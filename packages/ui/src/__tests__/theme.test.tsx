@@ -50,7 +50,7 @@ describe("tokens", () => {
 describe("ThemeProvider", () => {
   function Swap() {
     const { theme, setTheme } = useTheme();
-    return <button onClick={() => setTheme({ color: { accent: "#00ffcc" } })}>{theme.color.accent}</button>;
+    return <button type="button" onClick={() => setTheme({ color: { accent: "#00ffcc" } })}>{theme.color.accent}</button>;
   }
 
   it("sets CSS variables and can switch theme at runtime", () => {

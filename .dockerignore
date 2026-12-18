@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/storybook-static
+**/coverage
+**/data
+**/.env
+**/.env.*
+.git
+.github
+*.log

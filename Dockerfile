@@ -1,0 +1,46 @@
+# syntax=docker/dockerfile:1
+
+# ZETA: one container with the server, API and web app. Data lives in /data.
+# Multi-arch: linux/amd64 and linux/arm64 (Raspberry Pi 4/5).
+
+ARG NODE_VERSION=26
+ARG PNPM_VERSION=12.30.1
+
+# Build stage runs on the build machine's own arch: the output is plain JS, so
+# cross builds need no emulation.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build
+ARG PNPM_VERSION
+RUN npm install -g pnpm@${PNPM_VERSION}
+WORKDIR /repo
+
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm fetch
+
+COPY . .
+ARG ZETA_VERSION
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm install --offline --frozen-lockfile --filter "@zeta/server..." \
+ && ZETA_VERSION=${ZETA_VERSION} pnpm --filter @zeta/server build \
+ && mkdir -p /out/data
+
+FROM node:${NODE_VERSION}-slim AS runtime
+ENV NODE_ENV=production \
+    PORT=8080 \
+    ZETA_DATA_DIR=/data \
+    ZETA_WEB_DIR=/app/web
+WORKDIR /app
+
+# The server bundle has no node_modules: one JS file plus SQL migrations.
+COPY --from=build /repo/apps/server/dist ./dist
+COPY --from=build /repo/apps/server/drizzle ./drizzle
+
+# No RUN steps here, so arm64 images build without CPU emulation.
+COPY --from=build --chown=node:node /out/data /data
+USER node
+VOLUME ["/data"]
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=2s --retries=3 \
+  CMD ["node", "-e", "fetch(`http://127.0.0.1:${process.env.PORT}/api/health`).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+CMD ["node", "dist/index.js"]

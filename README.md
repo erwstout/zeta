@@ -6,11 +6,39 @@ Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
 
 | Package | What |
 | --- | --- |
+| [`apps/server`](apps/server) | `@zeta/server`: Hono API, serves the web app, SQLite via `node:sqlite` + Drizzle |
+| [`packages/shared`](packages/shared) | `@zeta/shared`: Zod schemas and types for server and web |
 | [`packages/ui`](packages/ui) | `@zeta/ui`: design tokens, theming and the component library |
 
 ```sh
 pnpm install
-pnpm build
+pnpm dev        # server on :8080, data in apps/server/data
+pnpm lint       # Biome
+pnpm typecheck
 pnpm test
+pnpm build
 pnpm storybook
 ```
+
+## Run with Docker
+
+One container, one volume. Images are built for amd64 and arm64 (Raspberry Pi 4/5).
+
+```sh
+docker compose up -d   # see docker-compose.yml
+# or build from source:
+docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
+```
+
+| Env var | Default | What |
+| --- | --- | --- |
+| `PORT` | `8080` | HTTP port |
+| `ZETA_DATA_DIR` | `/data` | Database (`zeta.db`), images and backups |
+| `TZ` | `Etc/UTC` | Time zone for dates and nightly backups |
+
+Health check: `GET /api/health`.
+
+## Database
+
+SQLite file at `$ZETA_DATA_DIR/zeta.db`. Migrations run on startup.
+After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server db:generate` and commit the new file in `apps/server/drizzle`.

@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.ts";
+
+describe("config", () => {
+  it("defaults to the Docker layout", () => {
+    const c = loadConfig({}, "/app/dist");
+    expect(c).toMatchObject({ port: 8080, dataDir: "/data", dbFile: "/data/zeta.db", imagesDir: "/data/images" });
+  });
+
+  it("reads env vars", () => {
+    const c = loadConfig({ PORT: "3000", ZETA_DATA_DIR: "/srv/zeta", ZETA_WEB_DIR: "/srv/web" }, "/app/dist");
+    expect(c).toMatchObject({ port: 3000, dbFile: "/srv/zeta/zeta.db", webDir: "/srv/web" });
+  });
+
+  it("rejects a bad port", () => {
+    expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
+  });
+});
