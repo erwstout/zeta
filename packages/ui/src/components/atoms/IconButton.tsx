@@ -1,0 +1,43 @@
+import { cva, type VariantProps } from "class-variance-authority";
+import type { ButtonHTMLAttributes, Ref } from "react";
+import { cn } from "../../lib/utils";
+import { Icon, type IconName } from "./Icon";
+
+export const iconButtonVariants = cva(
+  "inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,transform] active:scale-95 disabled:pointer-events-none disabled:opacity-50",
+  {
+    variants: {
+      variant: {
+        ghost: "size-11 bg-fg/12 text-fg hover:bg-fg/18",
+        /** On game art: dark glass so it reads over any image. */
+        overlay: "size-11 bg-shade/45 text-on-art backdrop-blur-sm hover:bg-shade/60",
+        /** The floating Add button (FAB). */
+        primary: "size-[58px] bg-accent text-on-accent shadow-float hover:bg-accent/90",
+      },
+    },
+    defaultVariants: { variant: "ghost" },
+  },
+);
+
+export interface IconButtonProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">,
+    VariantProps<typeof iconButtonVariants> {
+  icon: IconName;
+  /** Required: icon-only buttons need an accessible name. */
+  label: string;
+  ref?: Ref<HTMLButtonElement>;
+}
+
+export function IconButton({ icon, label, variant, className, type, ...props }: IconButtonProps) {
+  return (
+    <button
+      type={type ?? "button"}
+      aria-label={label}
+      title={label}
+      className={cn(iconButtonVariants({ variant }), className)}
+      {...props}
+    >
+      <Icon name={icon} size={variant === "primary" ? 26 : 20} />
+    </button>
+  );
+}

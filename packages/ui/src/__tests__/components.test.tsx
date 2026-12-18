@@ -1,0 +1,121 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  Button, DurationStepper, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
+  formatMinutes, type GameSummary,
+} from "../index";
+
+const games: GameSummary[] = [
+  { id: "1", title: "Hollow Tide", status: "playing", platform: "Switch", ownership: "Physical", minutesPlayed: 1430 },
+  { id: "2", title: "Neon Meridian", status: "playing", platform: "PC" },
+  { id: "3", title: "Ashen Crown", status: "backlog" },
+];
+
+describe("atoms", () => {
+  it("Wordmark reads as ZETA", () => {
+    render(<Wordmark />);
+    expect(screen.getByRole("img", { name: "ZETA" })).toHaveTextContent("ZETA");
+  });
+
+  it("Button defaults to type=button and calls onClick", async () => {
+    const onClick = vi.fn();
+    render(<Button variant="primary" onClick={onClick}>Save</Button>);
+    const b = screen.getByRole("button", { name: "Save" });
+    expect(b).toHaveAttribute("type", "button");
+    await userEvent.click(b);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it("IconButton always has an accessible name", () => {
+    render(<IconButton icon="plus" label="Add game" />);
+    expect(screen.getByRole("button", { name: "Add game" })).toBeInTheDocument();
+  });
+
+  it("StatusPill shows the status label", () => {
+    render(<StatusPill status="completed" />);
+    expect(screen.getByText("Completed")).toBeInTheDocument();
+  });
+
+  it("formats minutes", () => {
+    expect(formatMinutes(1430)).toBe("23h 50m");
+    expect(formatMinutes(45)).toBe("45m");
+    expect(formatMinutes(120)).toBe("2h");
+  });
+});
+
+describe("molecules", () => {
+  it("StarRating: tap = full, again = half, again = clear; arrows step by half", async () => {
+    function Harness() {
+      const [v, setV] = useState(0);
+      return <StarRating value={v} onChange={setV} />;
+    }
+    const { container } = render(<Harness />);
+    const slider = screen.getByRole("slider");
+    const stars = container.querySelectorAll("button");
+    await userEvent.click(stars[2]!);
+    expect(slider).toHaveAttribute("aria-valuenow", "3");
+    await userEvent.click(stars[2]!);
+    expect(slider).toHaveAttribute("aria-valuenow", "2.5");
+    await userEvent.click(stars[2]!);
+    expect(slider).toHaveAttribute("aria-valuenow", "0");
+    slider.focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
+    expect(slider).toHaveAttribute("aria-valuenow", "1.5");
+  });
+
+  it("DurationStepper steps by 15 and never goes below 0", async () => {
+    const onChange = vi.fn();
+    render(<DurationStepper minutes={0} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: /Less time/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /More time/ }));
+    expect(onChange).toHaveBeenCalledWith(15);
+  });
+});
+
+describe("organisms", () => {
+  it("NowPlayingHero cycles games and logs the current one", async () => {
+    const onLog = vi.fn();
+    render(<NowPlayingHero games={games.slice(0, 2)} onLog={onLog} />);
+    expect(screen.getByText("1 of 2 playing")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next game" }));
+    expect(screen.getByRole("heading", { name: "Neon Meridian" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Log session/ }));
+    expect(onLog).toHaveBeenCalledWith(games[1]);
+  });
+
+  it("NowPlayingHero empty state offers Up next", async () => {
+    const onOpenUpNext = vi.fn();
+    render(<NowPlayingHero games={[]} onLog={() => {}} onOpenUpNext={onOpenUpNext} />);
+    await userEvent.click(screen.getByRole("button", { name: /Open Up next/ }));
+    expect(onOpenUpNext).toHaveBeenCalled();
+  });
+
+  it("QueueCard disables moves past the ends", () => {
+    render(<QueueCard game={games[2]!} position={1} total={1} onMove={() => {}} />);
+    expect(screen.getByRole("button", { name: "Move Ashen Crown up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Ashen Crown down" })).toBeDisabled();
+  });
+
+  it("LibraryGrid toggles selection in select mode", async () => {
+    const onToggle = vi.fn();
+    render(<LibraryGrid games={games} selecting selectedIds={new Set(["1"])} onToggleSelect={onToggle} />);
+    const first = screen.getByRole("button", { name: /Hollow Tide/ });
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: /Ashen Crown/ }));
+    expect(onToggle).toHaveBeenCalledWith(games[2]);
+  });
+
+  it("Sheet renders an accessible dialog and closes", async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <Sheet open onOpenChange={onOpenChange} title="Log a session">
+        <p>body</p>
+      </Sheet>,
+    );
+    expect(screen.getByRole("dialog", { name: "Log a session" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});

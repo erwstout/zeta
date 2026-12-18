@@ -1,0 +1,62 @@
+import { Select as SelectPrimitive } from "radix-ui";
+import type { ComponentProps } from "react";
+import { cn } from "../../lib/utils";
+import { Icon } from "./Icon";
+import { fieldShell } from "./TextInput";
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export interface SelectProps extends Omit<ComponentProps<typeof SelectPrimitive.Root>, "children"> {
+  options: SelectOption[];
+  placeholder?: string;
+  /** sm: compact pill for toolbars (44px). md: full form field (48px). */
+  size?: "sm" | "md";
+  "aria-label"?: string;
+  className?: string;
+}
+
+export function Select({ options, placeholder, size = "md", className, "aria-label": ariaLabel, ...props }: SelectProps) {
+  return (
+    <SelectPrimitive.Root {...props}>
+      <SelectPrimitive.Trigger
+        aria-label={ariaLabel}
+        className={cn(
+          size === "md"
+            ? cn(fieldShell, "flex items-center justify-between gap-2 text-left data-[placeholder]:text-muted")
+            : "inline-flex min-h-11 items-center gap-1.5 rounded-full bg-fg/10 px-4 text-small font-semibold text-fg hover:bg-fg/16",
+          className,
+        )}
+      >
+        <SelectPrimitive.Value placeholder={placeholder} />
+        <SelectPrimitive.Icon>
+          <Icon name="chevron-down" size={16} className="text-muted" />
+        </SelectPrimitive.Icon>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content
+          position="popper"
+          sideOffset={6}
+          className="zeta-root z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-line bg-raised p-1 text-fg shadow-float animate-fade-in"
+        >
+          <SelectPrimitive.Viewport>
+            {options.map((o) => (
+              <SelectPrimitive.Item
+                key={o.value}
+                value={o.value}
+                className="relative flex min-h-11 cursor-pointer select-none items-center rounded-md py-2 pl-3 pr-9 text-body outline-none data-[highlighted]:bg-fg/10"
+              >
+                <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
+                <SelectPrimitive.ItemIndicator className="absolute right-3 text-accent">
+                  <Icon name="check" size={16} />
+                </SelectPrimitive.ItemIndicator>
+              </SelectPrimitive.Item>
+            ))}
+          </SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
+  );
+}
