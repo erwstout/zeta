@@ -66,7 +66,7 @@ export const UserTheme: StoryObj = {
     return (
       <div className="flex max-w-xl flex-col gap-4">
         <div className="text-label font-bold uppercase text-muted">Current: {theme.name}</div>
-        <textarea value={json} onChange={(e) => setJson(e.target.value)} rows={8} className="rounded-lg border border-line bg-raised p-3 font-mono text-small" />
+        <textarea aria-label="Theme JSON" value={json} onChange={(e) => setJson(e.target.value)} rows={8} className="rounded-lg border border-line bg-raised p-3 font-mono text-small" />
         {err && <div className="text-status-dropped">{err}</div>}
         <div className="flex gap-2">
           <Button variant="primary" onClick={() => { try { setTheme(parseTheme(json)); setErr(""); } catch (e) { setErr(String(e)); } }}>Apply theme</Button>

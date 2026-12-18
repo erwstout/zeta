@@ -15,17 +15,16 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
-    "./theme.css": "./src/styles/theme.css",
-    "./tokens.css": "./src/styles/tokens.css",
-    "./fonts.css": "./src/styles/fonts.css"
+    "./theme.css": "./dist/theme.css",
+    "./tokens.css": "./dist/tokens.css",
+    "./fonts.css": "./dist/fonts.css"
   },
   "files": [
-    "dist",
-    "src/styles"
+    "dist"
   ],
   "scripts": {
     "gen:tokens": "node scripts/gen-tokens.ts",
-    "build": "pnpm gen:tokens && tsup && pnpm build:css",
+    "build": "pnpm gen:tokens && tsup && pnpm build:css && cp src/styles/tokens.css src/styles/theme.css src/styles/fonts.css dist/",
     "build:css": "tailwindcss -i ./src/styles/index.css -o ./dist/styles.css --minify",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
@@ -57,6 +56,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "axe-core": "^4.14.1",
     "jsdom": "^31.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

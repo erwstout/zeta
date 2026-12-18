@@ -53,7 +53,7 @@ describe("molecules", () => {
     }
     const { container } = render(<Harness />);
     const slider = screen.getByRole("slider");
-    const stars = container.querySelectorAll("button");
+    const stars = container.querySelectorAll("[data-star]");
     await userEvent.click(stars[2]!);
     expect(slider).toHaveAttribute("aria-valuenow", "3");
     await userEvent.click(stars[2]!);

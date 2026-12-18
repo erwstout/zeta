@@ -45,16 +45,16 @@ export function StarRating({ value, onChange, size = 28, label = "Rating", class
       className={cn("inline-flex rounded-md", className)}
     >
       {[0, 1, 2, 3, 4].map((i) => (
-        <button
+        // Pointer targets only: keyboard users use the slider's arrow keys, so no nested buttons.
+        <span
           key={i}
-          type="button"
-          tabIndex={-1}
+          data-star={i + 1}
           aria-hidden
           onClick={() => tap(i)}
-          className="flex min-h-11 min-w-11 items-center justify-center"
+          className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center"
         >
           <Star fill={fillFor(value, i)} size={size} />
-        </button>
+        </span>
       ))}
     </div>
   );

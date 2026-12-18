@@ -56,7 +56,7 @@ export function AppNav({ active, onNavigate, onAdd, layout = "auto", className }
       )}
       {showSidebar && (
         <nav
-          aria-label="Main"
+          aria-label="Main sidebar"
           className={cn(
             "sticky top-0 h-dvh w-60 shrink-0 flex-col gap-6 border-r border-line bg-bg p-5",
             layout === "auto" ? "hidden md:flex" : "flex",
