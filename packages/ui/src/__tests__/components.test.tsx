@@ -119,3 +119,21 @@ describe("organisms", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });
+
+describe("review fixes", () => {
+  it("LibraryGrid list view exposes selection state", () => {
+    render(<LibraryGrid games={games} view="list" selecting selectedIds={new Set(["1"])} onToggleSelect={() => {}} />);
+    expect(screen.getByRole("button", { name: /Hollow Tide/ })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: /Ashen Crown/ })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("Sheet portal carries the active theme", async () => {
+    const { ThemeProvider } = await import("../theme/ThemeProvider");
+    render(
+      <ThemeProvider theme={{ color: { accent: "#00ffcc" } }}>
+        <Sheet open onOpenChange={() => {}} title="Themed"><p>x</p></Sheet>
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("dialog").style.getPropertyValue("--zeta-color-accent")).toBe("#00ffcc");
+  });
+});

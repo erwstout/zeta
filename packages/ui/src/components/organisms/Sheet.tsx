@@ -1,6 +1,7 @@
 import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { useThemeStyle } from "../../theme/ThemeProvider";
 import { IconButton } from "../atoms/IconButton";
 
 export interface SheetProps {
@@ -21,11 +22,13 @@ export interface SheetProps {
  * App flows (LogSession, AddGame, Status, Finish, BacklogPicker) go inside as children.
  */
 export function Sheet({ open, onOpenChange, title, description, footer, children, className }: SheetProps) {
+  const themeStyle = useThemeStyle();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="zeta-root fixed inset-0 z-50 bg-shade/60 animate-fade-in" />
+        <Dialog.Overlay style={themeStyle} className="zeta-root fixed inset-0 z-50 bg-shade/60 animate-fade-in" />
         <Dialog.Content
+          style={themeStyle}
           className={cn(
             "zeta-root fixed z-50 flex max-h-[90dvh] flex-col bg-surface text-fg shadow-float outline-none animate-sheet-up",
             "inset-x-0 bottom-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)]",

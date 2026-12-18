@@ -1,6 +1,7 @@
 import { Select as SelectPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils";
+import { useThemeStyle } from "../../theme/ThemeProvider";
 import { Icon } from "./Icon";
 import { fieldShell } from "./TextInput";
 
@@ -19,6 +20,7 @@ export interface SelectProps extends Omit<ComponentProps<typeof SelectPrimitive.
 }
 
 export function Select({ options, placeholder, size = "md", className, "aria-label": ariaLabel, ...props }: SelectProps) {
+  const themeStyle = useThemeStyle();
   return (
     <SelectPrimitive.Root {...props}>
       <SelectPrimitive.Trigger
@@ -39,6 +41,7 @@ export function Select({ options, placeholder, size = "md", className, "aria-lab
         <SelectPrimitive.Content
           position="popper"
           sideOffset={6}
+          style={themeStyle}
           className="zeta-root z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-line bg-raised p-1 text-fg shadow-float animate-fade-in"
         >
           <SelectPrimitive.Viewport>

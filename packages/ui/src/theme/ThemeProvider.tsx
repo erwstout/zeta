@@ -53,6 +53,15 @@ export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext) ?? { theme: defaultTheme, setTheme: () => {} };
 }
 
+/**
+ * CSS variables for the current theme. Radix portals (Select menus, Sheets) render outside the
+ * provider's wrapper, so they apply these to stay on the user's theme.
+ */
+export function useThemeStyle(): CSSProperties {
+  const { theme } = useTheme();
+  return useMemo(() => themeToCssVars(theme) as CSSProperties, [theme]);
+}
+
 /** Apply a theme straight to an element (default: <html>), for apps that skip the provider. */
 export function applyTheme(theme: ZetaThemeOverrides, el: HTMLElement = document.documentElement) {
   const vars = themeToCssVars(resolveTheme(theme));

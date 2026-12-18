@@ -29,6 +29,7 @@ export function LibraryGrid({ games, view = "grid", selecting, selectedIds, onTo
               game={g}
               variant="status"
               onPress={press}
+              pressed={selecting ? !!selectedIds?.has(g.id) : undefined}
               className={cn(selecting && selectedIds?.has(g.id) && "bg-accent/8")}
             />
           </li>

@@ -18,10 +18,12 @@ export interface GameRowProps {
   /** Right-side content. Defaults by variant. */
   trailing?: ReactNode;
   onPress?: (game: GameSummary) => void;
+  /** Selection state in bulk-select mode (exposed as aria-pressed). */
+  pressed?: boolean;
   className?: string;
 }
 
-export function GameRow({ game, variant = "status", minutes, subtitle, trailing, onPress, className }: GameRowProps) {
+export function GameRow({ game, variant = "status", minutes, subtitle, trailing, onPress, pressed, className }: GameRowProps) {
   const sub = subtitle ?? [game.platform, game.ownership].filter(Boolean).join(" · ");
   const right =
     trailing ??
@@ -42,7 +44,7 @@ export function GameRow({ game, variant = "status", minutes, subtitle, trailing,
   );
   const cls = cn("flex min-h-[62px] w-full items-center gap-3 py-2 text-left", className);
   return onPress ? (
-    <button type="button" onClick={() => onPress(game)} className={cn(cls, "rounded-lg hover:bg-fg/5")}>
+    <button type="button" onClick={() => onPress(game)} aria-pressed={pressed} className={cn(cls, "rounded-lg hover:bg-fg/5")}>
       {content}
     </button>
   ) : (
