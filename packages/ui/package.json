@@ -24,7 +24,7 @@
   ],
   "scripts": {
     "gen:tokens": "node scripts/gen-tokens.ts",
-    "build": "pnpm gen:tokens && tsup && pnpm build:css && cp src/styles/tokens.css src/styles/theme.css src/styles/fonts.css dist/",
+    "build": "pnpm gen:tokens && tsup && pnpm build:css && node scripts/copy-css.ts",
     "build:css": "tailwindcss -i ./src/styles/index.css -o ./dist/styles.css --minify",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",

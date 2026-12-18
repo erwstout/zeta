@@ -128,3 +128,15 @@ describe("ThemeProvider behaviour", () => {
     expect(document.documentElement.style.getPropertyValue("--zeta-color-accent")).toBe("#123456");
   });
 });
+
+describe("follow-ups", () => {
+  it("rejects CSS-wide keywords as colors", () => {
+    for (const v of ["inherit", "initial", "unset", "currentColor"]) expect(isSafeColor(v)).toBe(false);
+  });
+
+  it("resolveTheme validates scheme and name for the controlled prop path", () => {
+    const t = resolveTheme({ scheme: "neon" as never, name: 42 as never });
+    expect(t.scheme).toBe(defaultTheme.scheme);
+    expect(t.name).toBe(defaultTheme.name);
+  });
+});

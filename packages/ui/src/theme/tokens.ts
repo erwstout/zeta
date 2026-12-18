@@ -91,8 +91,8 @@ export function cssVar(group: "color" | "status" | "scrim", token: string) {
 /** Fill in a partial user theme with default values. */
 export function resolveTheme(overrides: ZetaThemeOverrides = {}, base: ZetaTheme = defaultTheme): ZetaTheme {
   return {
-    name: overrides.name ?? base.name,
-    scheme: overrides.scheme ?? base.scheme,
+    name: typeof overrides.name === "string" ? overrides.name.slice(0, 80) : base.name,
+    scheme: overrides.scheme === "light" || overrides.scheme === "dark" ? overrides.scheme : base.scheme,
     color: { ...base.color, ...pickKnown(overrides.color, colorTokens, isSafeColor) },
     status: { ...base.status, ...pickKnown(overrides.status, gameStatuses, isSafeColor) },
     scrim: { ...base.scrim, ...pickKnown(overrides.scrim, scrimTokens, isSafeScrim) },
@@ -129,6 +129,8 @@ function pickKnown<K extends string>(
  * and only these functions, are allowed.
  */
 const SAFE_CHARS = /^[#0-9a-zA-Z.,%\s/+()-]+$/;
+/** Keywords that aren't colors: a theme must give a real value. */
+const CSS_WIDE_KEYWORDS = new Set(["inherit", "initial", "unset", "revert", "revert-layer", "currentcolor"]);
 const COLOR_FUNCTIONS = new Set(["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color-mix"]);
 const GRADIENT_FUNCTIONS = new Set(["linear-gradient", "radial-gradient", "repeating-linear-gradient", "repeating-radial-gradient"]);
 
@@ -140,6 +142,8 @@ function functionsAllowed(value: string, allowed: ReadonlySet<string>) {
   return (value.match(/\(/g)?.length ?? 0) === [...value.matchAll(/[a-zA-Z-]+\s*\(/g)].length;
 }
 
+// Extra check only. The regexes above are the security boundary: CSS.supports is missing in
+// some environments (e.g. jsdom), and it says nothing about whether a value loads remote content.
 function cssSupports(prop: string, value: string) {
   return typeof CSS === "undefined" || typeof CSS.supports !== "function" || CSS.supports(prop, value);
 }
@@ -147,6 +151,7 @@ function cssSupports(prop: string, value: string) {
 /** A safe color: hex, a named color, or rgb()/hsl()/oklch()/oklab()/color-mix()… with no quotes, escapes or urls. */
 export function isSafeColor(value: string) {
   const v = value.trim();
+  if (CSS_WIDE_KEYWORDS.has(v.toLowerCase())) return false;
   return v.length > 0 && v.length <= 200 && SAFE_CHARS.test(v) && functionsAllowed(v, COLOR_FUNCTIONS) && cssSupports("color", v);
 }
 
