@@ -2,7 +2,7 @@
 
 A privacy-focused, self-hosted video game backlog tracker.
 
-Monorepo (pnpm workspaces, Node 22+, TypeScript, React).
+Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
 
 | Package | What |
 | --- | --- |
