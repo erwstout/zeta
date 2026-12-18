@@ -36,10 +36,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Va
 
 export function Button({ variant, size, block, icon, asChild, className, children, type, ...props }: ButtonProps) {
   const cls = cn(buttonVariants({ variant, size, block }), className);
-  if (asChild) return <Slot.Root className={cls} {...props}>{children}</Slot.Root>;
+  const iconEl = icon && <Icon name={icon} size={size === "sm" ? 18 : 20} />;
+  if (asChild)
+    return (
+      <Slot.Root className={cls} {...props}>
+        {iconEl}
+        <Slot.Slottable>{children}</Slot.Slottable>
+      </Slot.Root>
+    );
   return (
     <button type={type ?? "button"} className={cls} {...props}>
-      {icon && <Icon name={icon} size={size === "sm" ? 18 : 20} />}
+      {iconEl}
       {children}
     </button>
   );

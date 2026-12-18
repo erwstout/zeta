@@ -1,9 +1,10 @@
 import { act, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { ThemeProvider, useTheme } from "../theme/ThemeProvider";
-import { cssVar, defaultTheme, parseTheme, resolveTheme, themeToCssVars } from "../theme/tokens";
+import { describe, expect, it, vi } from "vitest";
+import { Sheet } from "../components/organisms/Sheet";
+import { applyTheme, ThemeProvider, useTheme } from "../theme/ThemeProvider";
+import { cssVar, defaultTheme, isSafeColor, isSafeScrim, parseTheme, resolveTheme, themeToCssVars } from "../theme/tokens";
 
 describe("tokens", () => {
   it("tokens.css matches defaultTheme", () => {
@@ -63,5 +64,67 @@ describe("ThemeProvider", () => {
     act(() => screen.getByRole("button").click());
     expect(root.style.getPropertyValue("--zeta-color-accent")).toBe("#00ffcc");
     expect(screen.getByRole("button")).toHaveTextContent("#00ffcc");
+  });
+});
+
+describe("theme value allowlist", () => {
+  it.each([
+    'image-set("https://evil.example/a.png" 1x)',
+    "\\75rl(https://evil.example)",
+    "url(https://evil.example)",
+    "red; background: url(x)",
+    "var(--x)",
+    "attr(data-x)",
+    "rgb(0 0 0) (x)",
+    "",
+  ])("rejects %s", (v) => {
+    expect(isSafeColor(v)).toBe(false);
+    expect(isSafeScrim(v)).toBe(false);
+  });
+
+  it.each(["#C8F560", "#fff", "rebeccapurple", "rgb(10 20 30 / 50%)", "oklch(0.8 0.2 130)", "color-mix(in oklab, #fff 20%, transparent)"])(
+    "accepts color %s",
+    (v) => expect(isSafeColor(v)).toBe(true),
+  );
+
+  it("accepts gradients and none for the scrim, but not plain colors", () => {
+    expect(isSafeScrim(defaultTheme.scrim.hero)).toBe(true);
+    expect(isSafeScrim("radial-gradient(circle at 50% 0%, transparent, rgba(0,0,0,.8))")).toBe(true);
+    expect(isSafeScrim("none")).toBe(true);
+    expect(isSafeScrim("#000")).toBe(false);
+    expect(isSafeScrim('linear-gradient(red, blue), image-set("https://x")')).toBe(false);
+  });
+
+  it("parseTheme drops the known bypasses", () => {
+    const t = parseTheme(JSON.stringify({ color: { accent: 'image-set("https://x.example" 1x)', bg: "\\75rl(https://x.example)" } }));
+    expect(t.color.accent).toBe(defaultTheme.color.accent);
+    expect(t.color.bg).toBe(defaultTheme.color.bg);
+  });
+});
+
+describe("ThemeProvider behaviour", () => {
+  it("applies controlled theme changes after mount", () => {
+    const { container, rerender } = render(<ThemeProvider theme={{ color: { accent: "#111111" } }}><p>x</p></ThemeProvider>);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.style.getPropertyValue("--zeta-color-accent")).toBe("#111111");
+    rerender(<ThemeProvider theme={{ color: { accent: "#222222" } }}><p>x</p></ThemeProvider>);
+    expect(root.style.getPropertyValue("--zeta-color-accent")).toBe("#222222");
+  });
+
+  it("sets colorScheme without a React style warning", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container } = render(<ThemeProvider defaultTheme={{ scheme: "light" }}><p>x</p></ThemeProvider>);
+    expect((container.firstElementChild as HTMLElement).style.colorScheme).toBe("light");
+    expect(err).not.toHaveBeenCalled();
+    err.mockRestore();
+  });
+
+  it("portals outside a provider don't reset an applyTheme() theme", () => {
+    applyTheme({ color: { accent: "#123456" } });
+    render(<Sheet open onOpenChange={() => {}} title="T"><p>x</p></Sheet>);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.style.getPropertyValue("--zeta-color-accent")).toBe("");
+    expect(dialog.className).not.toContain("zeta-root");
+    expect(document.documentElement.style.getPropertyValue("--zeta-color-accent")).toBe("#123456");
   });
 });

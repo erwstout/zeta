@@ -93,35 +93,74 @@ export function resolveTheme(overrides: ZetaThemeOverrides = {}, base: ZetaTheme
   return {
     name: overrides.name ?? base.name,
     scheme: overrides.scheme ?? base.scheme,
-    color: { ...base.color, ...pickKnown(overrides.color, colorTokens) },
-    status: { ...base.status, ...pickKnown(overrides.status, gameStatuses) },
-    scrim: { ...base.scrim, ...pickKnown(overrides.scrim, scrimTokens) },
+    color: { ...base.color, ...pickKnown(overrides.color, colorTokens, isSafeColor) },
+    status: { ...base.status, ...pickKnown(overrides.status, gameStatuses, isSafeColor) },
+    scrim: { ...base.scrim, ...pickKnown(overrides.scrim, scrimTokens, isSafeScrim) },
   };
 }
 
-/** Turn a theme into a map of CSS custom properties. */
+/** Turn a theme into a map of CSS custom properties (color-scheme is set separately from `theme.scheme`). */
 export function themeToCssVars(theme: ZetaTheme): Record<string, string> {
-  const vars: Record<string, string> = { "color-scheme": theme.scheme };
+  const vars: Record<string, string> = {};
   for (const t of colorTokens) vars[cssVar("color", t)] = theme.color[t];
   for (const t of gameStatuses) vars[cssVar("status", t)] = theme.status[t];
   for (const t of scrimTokens) vars[cssVar("scrim", t)] = theme.scrim[t];
   return vars;
 }
 
-/** Keep only known keys whose values are safe CSS values (user themes are untrusted JSON). */
-function pickKnown<K extends string>(obj: Partial<Record<K, string>> | undefined, keys: readonly K[]) {
+/** Keep only known keys whose values pass the validator (user themes are untrusted JSON). */
+function pickKnown<K extends string>(
+  obj: Partial<Record<K, string>> | undefined,
+  keys: readonly K[],
+  valid: (v: string) => boolean,
+) {
   const out: Partial<Record<K, string>> = {};
   if (!obj) return out;
   for (const k of keys) {
     const v = obj[k];
-    if (typeof v === "string" && isSafeCssValue(v)) out[k] = v;
+    if (typeof v === "string" && valid(v)) out[k] = v;
   }
   return out;
 }
 
-/** Rejects values that could break out of a declaration or load remote content. */
-export function isSafeCssValue(value: string) {
-  return value.length <= 512 && !/[;{}<>]|url\s*\(|expression\s*\(|@import/i.test(value);
+/*
+ * Theme values are allowlisted, not denylisted: a shared theme must never be able to
+ * load anything remote (url(), image-set(), CSS escapes...). Only plain characters,
+ * and only these functions, are allowed.
+ */
+const SAFE_CHARS = /^[#0-9a-zA-Z.,%\s/+()-]+$/;
+const COLOR_FUNCTIONS = new Set(["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color-mix"]);
+const GRADIENT_FUNCTIONS = new Set(["linear-gradient", "radial-gradient", "repeating-linear-gradient", "repeating-radial-gradient"]);
+
+function functionsAllowed(value: string, allowed: ReadonlySet<string>) {
+  for (const m of value.matchAll(/([a-zA-Z-]+)\s*\(/g)) {
+    if (!allowed.has(m[1]!.toLowerCase())) return false;
+  }
+  // Every "(" must belong to a named, allowed function.
+  return (value.match(/\(/g)?.length ?? 0) === [...value.matchAll(/[a-zA-Z-]+\s*\(/g)].length;
+}
+
+function cssSupports(prop: string, value: string) {
+  return typeof CSS === "undefined" || typeof CSS.supports !== "function" || CSS.supports(prop, value);
+}
+
+/** A safe color: hex, a named color, or rgb()/hsl()/oklch()/oklab()/color-mix()… with no quotes, escapes or urls. */
+export function isSafeColor(value: string) {
+  const v = value.trim();
+  return v.length > 0 && v.length <= 200 && SAFE_CHARS.test(v) && functionsAllowed(v, COLOR_FUNCTIONS) && cssSupports("color", v);
+}
+
+/** A safe scrim: "none" or a linear/radial gradient built only from colors, lengths, angles and keywords. */
+export function isSafeScrim(value: string) {
+  const v = value.trim();
+  if (v === "none") return true;
+  return (
+    v.length <= 512 &&
+    SAFE_CHARS.test(v) &&
+    /^(repeating-)?(linear|radial)-gradient\(/i.test(v) &&
+    functionsAllowed(v, new Set([...GRADIENT_FUNCTIONS, ...COLOR_FUNCTIONS])) &&
+    cssSupports("background-image", v)
+  );
 }
 
 /** Parse a user theme from JSON text. Unknown keys and unsafe values are dropped. */

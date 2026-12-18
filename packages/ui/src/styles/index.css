@@ -1,4 +1,5 @@
 /* Prebuilt stylesheet: `import "@zeta/ui/styles.css"` in apps that don't run Tailwind. */
 @import "tailwindcss";
 @import "./theme.css";
-@source "../";
+@source "../components";
+@source "../theme";

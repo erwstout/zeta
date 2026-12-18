@@ -13,7 +13,7 @@ import "@zeta/ui/fonts.css";   // self-hosted Inter + Bricolage Grotesque (no Go
 import "@zeta/ui/styles.css";  // prebuilt CSS
 import { ThemeProvider, ToastProvider, Button } from "@zeta/ui";
 
-<ThemeProvider theme={savedUserTheme}>
+<ThemeProvider defaultTheme={savedUserTheme} onThemeChange={saveTheme}>
   <ToastProvider>
     <Button variant="primary" icon="play">Log session</Button>
   </ToastProvider>
@@ -38,9 +38,10 @@ Apps that run Tailwind v4 themselves can skip `styles.css` and use the tokens as
 { "name": "Ocean", "color": { "accent": "#5CE1E6", "bg": "#0A1418" } }
 ```
 
-- `parseTheme(json)` validates untrusted JSON (unknown keys and unsafe values are dropped) and fills the rest from the default.
-- `useTheme().setTheme(...)` swaps it at runtime; `onThemeChange` on the provider lets the app save it.
-- `src/styles/tokens.css` must match `defaultTheme` in `src/theme/tokens.ts`; a test enforces it.
+- `parseTheme(json)` validates untrusted JSON against an allowlist (plain colors, color functions, gradients; no quotes, escapes or `url()`), so a shared theme can't load anything remote. Unknown keys and rejected values fall back to the default.
+- `<ThemeProvider theme>` is controlled (changes apply live); `defaultTheme` is the uncontrolled initial value. `useTheme().setTheme(...)` calls `onThemeChange` so the app can save it.
+- Portaled UI (Sheet, Select) applies the same values via `useThemeStyle()`. Apps without a provider can call `applyTheme()` on `<html>`.
+- `src/styles/tokens.css` is generated from `defaultTheme` (`pnpm gen:tokens`, runs on build). Don't edit it by hand.
 
 ## What's in it
 

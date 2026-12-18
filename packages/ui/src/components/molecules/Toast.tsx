@@ -1,5 +1,5 @@
 import { Toast as ToastPrimitive } from "radix-ui";
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 
 interface ToastMessage {
   id: number;
@@ -12,7 +12,8 @@ const ToastContext = createContext<((t: Omit<ToastMessage, "id">) => void) | nul
 /** Wrap the app once. Toasts show 4s, one at a time, with an optional single action (Undo, Add to Up next). */
 export function ToastProvider({ children, duration = 4000 }: { children: ReactNode; duration?: number }) {
   const [current, setCurrent] = useState<ToastMessage | null>(null);
-  const show = useCallback((t: Omit<ToastMessage, "id">) => setCurrent({ ...t, id: Date.now() }), []);
+  const nextId = useRef(0);
+  const show = useCallback((t: Omit<ToastMessage, "id">) => setCurrent({ ...t, id: ++nextId.current }), []);
   return (
     <ToastContext.Provider value={show}>
       <ToastPrimitive.Provider duration={duration} swipeDirection="down">

@@ -42,7 +42,7 @@ export function Select({ options, placeholder, size = "md", className, "aria-lab
           position="popper"
           sideOffset={6}
           style={themeStyle}
-          className="zeta-root z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-line bg-raised p-1 text-fg shadow-float animate-fade-in"
+          className="z-50 font-body max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-hidden rounded-lg border border-line bg-raised p-1 text-fg shadow-float animate-fade-in"
         >
           <SelectPrimitive.Viewport>
             {options.map((o) => (
