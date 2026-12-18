@@ -35,7 +35,8 @@ export function openDatabase(file: string): Database {
     // Drizzle's proxy driver maps columns by position, so return arrays.
     stmt.setReturnArrays(true);
     if (method === "get") {
-      return { rows: (stmt.get(...args) as unknown[] | undefined) ?? [] };
+      // No row must stay undefined: Drizzle treats any array as the row.
+      return { rows: stmt.get(...args) as unknown as unknown[] };
     }
     return { rows: stmt.all(...args) as unknown[] };
   };

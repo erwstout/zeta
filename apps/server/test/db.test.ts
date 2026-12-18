@@ -70,6 +70,13 @@ describe("database", () => {
     expect(theme?.value).toEqual({ accent: "violet" });
   });
 
+  it("returns undefined from .get() when no row matches", async () => {
+    const { db } = await testDatabase();
+    expect(await db.select().from(games).where(eq(games.id, 1)).get()).toBeUndefined();
+    await db.insert(games).values({ title: "Inside" });
+    expect(await db.select().from(games).where(eq(games.id, 1)).get()).toMatchObject({ title: "Inside" });
+  });
+
   it("enforces foreign keys and cascades deletes", async () => {
     const { db } = await testDatabase();
     expect(await sqliteError(db.insert(libraryEntries).values({ gameId: 999 }))).toMatch(/FOREIGN KEY/);

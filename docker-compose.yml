@@ -1,9 +1,11 @@
 # Sample compose file for running ZETA at home.
-#   docker compose up -d   then open http://<host>:8080
+#   docker compose up -d --build   then open http://<host>:8080
 services:
   zeta:
-    image: ghcr.io/erwstout/zeta:latest
-    # To build from source instead: comment out `image` and use `build: .`
+    # Builds from this repo. Once release images are published, swap these two
+    # lines for: image: ghcr.io/erwstout/zeta:latest
+    build: .
+    image: zeta:local
     container_name: zeta
     restart: unless-stopped
     ports:

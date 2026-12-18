@@ -22,11 +22,11 @@ pnpm storybook
 
 ## Run with Docker
 
-One container, one volume. Images are built for amd64 and arm64 (Raspberry Pi 4/5).
+One container, one volume. Published images come with the first release; until then, build from source. Images are built for amd64 and arm64 (Raspberry Pi 4/5).
 
 ```sh
-docker compose up -d   # see docker-compose.yml
-# or build from source:
+docker compose up -d --build   # builds from source, see docker-compose.yml
+# or without compose:
 docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
 ```
 
