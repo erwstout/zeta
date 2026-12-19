@@ -19,8 +19,8 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm fetch
 COPY . .
 ARG ZETA_VERSION
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --offline --frozen-lockfile --filter "@zeta/server..." \
- && ZETA_VERSION=${ZETA_VERSION} pnpm --filter @zeta/server build \
+    pnpm install --offline --frozen-lockfile --filter "@zeta/server..." --filter "@zeta/web..." \
+ && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/server..." --filter "@zeta/web..." build \
  && mkdir -p /out/data
 
 FROM node:${NODE_VERSION}-slim AS runtime
@@ -30,9 +30,11 @@ ENV NODE_ENV=production \
     ZETA_WEB_DIR=/app/web
 WORKDIR /app
 
-# The server bundle has no node_modules: one JS file plus SQL migrations.
+# The server bundle has no node_modules: one JS file plus SQL migrations,
+# and the built web app as static files.
 COPY --from=build /repo/apps/server/dist ./dist
 COPY --from=build /repo/apps/server/drizzle ./drizzle
+COPY --from=build /repo/apps/web/dist ./web
 
 # No RUN steps here, so arm64 images build without CPU emulation.
 COPY --from=build --chown=node:node /out/data /data

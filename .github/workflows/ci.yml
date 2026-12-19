@@ -55,7 +55,7 @@ jobs:
           tags: zeta:ci
           build-args: ZETA_VERSION=ci-${{ github.sha }}
           cache-from: type=gha
-      - name: Smoke test (container reports healthy)
+      - name: Smoke test (healthy, serves the web app)
         run: |
           docker run -d --name zeta -p 8080:8080 zeta:ci
           for i in $(seq 1 30); do
@@ -65,4 +65,5 @@ jobs:
           done
           docker logs zeta
           curl -fsS http://localhost:8080/api/health
+          curl -fsS http://localhost:8080/library | grep -q '<div id="root">'
           [ "$(docker inspect --format '{{.State.Health.Status}}' zeta)" = healthy ]

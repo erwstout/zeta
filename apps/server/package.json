@@ -4,6 +4,11 @@
   "private": true,
   "description": "ZETA server: Hono API + static web app, SQLite via node:sqlite and Drizzle.",
   "type": "module",
+  "exports": {
+    "./api": {
+      "types": "./src/api-types.ts"
+    }
+  },
   "scripts": {
     "dev": "ZETA_DATA_DIR=./data node --watch src/index.ts",
     "start": "node dist/index.js",

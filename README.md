@@ -6,6 +6,7 @@ Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
 
 | Package | What |
 | --- | --- |
+| [`apps/web`](apps/web) | `@zeta/web`: the web app (Vite + React, TanStack Router + Query, typed Hono client) |
 | [`apps/server`](apps/server) | `@zeta/server`: Hono API, serves the web app, SQLite via `node:sqlite` + Drizzle |
 | [`packages/shared`](packages/shared) | `@zeta/shared`: Zod schemas and types for server and web |
 | [`packages/ui`](packages/ui) | `@zeta/ui`: design tokens, theming and the component library |
@@ -13,6 +14,8 @@ Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
 ```sh
 pnpm install
 pnpm dev        # server on :8080, data in apps/server/data
+pnpm dev:web    # builds @zeta/ui, then the web app on :5173 with hot reload, /api proxied to :8080
+                # editing @zeta/ui too? also run: pnpm --filter @zeta/ui dev
 pnpm lint       # Biome
 pnpm typecheck
 pnpm test

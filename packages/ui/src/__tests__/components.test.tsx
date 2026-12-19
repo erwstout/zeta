@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  Button, DurationStepper, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
+  AppNav, Button, DurationStepper, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
   formatMinutes, type GameSummary,
 } from "../index";
 
@@ -135,5 +135,34 @@ describe("review fixes", () => {
       </ThemeProvider>,
     );
     expect(screen.getByRole("dialog").style.getPropertyValue("--zeta-color-accent")).toBe("#00ffcc");
+  });
+});
+
+describe("AppNav", () => {
+  it("renders buttons that call onNavigate by default", async () => {
+    const onNavigate = vi.fn();
+    render(<AppNav layout="bottom" active="home" onNavigate={onNavigate} onAdd={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(onNavigate).toHaveBeenCalledWith("library");
+    expect(screen.getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("renders real links with renderLink, and no current item when active is null", () => {
+    render(
+      <AppNav
+        layout="sidebar"
+        active={null}
+        onAdd={() => {}}
+        renderLink={({ destination, ...props }) => <a href={`/${destination}`} {...props} />}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/library");
+    expect(screen.getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toHaveLength(0);
+  });
+
+  it("requires renderLink or onNavigate", () => {
+    // @ts-expect-error neither renderLink nor onNavigate
+    const nav = <AppNav active="home" onAdd={() => {}} />;
+    expect(nav).toBeTruthy();
   });
 });

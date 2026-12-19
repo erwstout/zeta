@@ -1,0 +1,8 @@
+@import "tailwindcss";
+@import "@zeta/ui/theme.css";
+@source "../node_modules/@zeta/ui/dist";
+
+html,
+body {
+  background: var(--zeta-color-bg);
+}
