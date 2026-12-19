@@ -83,12 +83,22 @@ export class Discover {
   private lastAttemptAt: number | null = null;
   private timers: NodeJS.Timeout[] = [];
 
+  private readonly db: Db;
+  private readonly provider: ProviderSource;
+  private readonly lookupsAvailable: () => Promise<boolean>;
+  private readonly now: () => Date;
+
   constructor(
-    private readonly db: Db,
-    private readonly provider: ProviderSource,
-    private readonly lookupsAvailable: () => Promise<boolean>,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+    db: Db,
+    provider: ProviderSource,
+    lookupsAvailable: () => Promise<boolean>,
+    now: () => Date = () => new Date(),
+  ) {
+    this.db = db;
+    this.provider = provider;
+    this.lookupsAvailable = lookupsAvailable;
+    this.now = now;
+  }
 
   /** Checks once soon after startup, then every hour, and refreshes picks older than a day. */
   start(firstCheckMs = 60_000): void {
