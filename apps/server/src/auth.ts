@@ -54,12 +54,17 @@ const tokenId = (token: string) => createHash("sha256").update(token).digest("he
 export class LoginThrottle {
   private readonly fails = new Map<string, { count: number; resetAt: number }>();
   private global = { count: 0, resetAt: 0 };
-  constructor(
-    private readonly max = 5,
-    private readonly windowMs = 15 * 60 * 1000,
-    private readonly now = () => Date.now(),
-    private readonly globalMax = 100,
-  ) {}
+  private readonly max: number;
+  private readonly windowMs: number;
+  private readonly now: () => number;
+  private readonly globalMax: number;
+
+  constructor(max = 5, windowMs = 15 * 60 * 1000, now = () => Date.now(), globalMax = 100) {
+    this.max = max;
+    this.windowMs = windowMs;
+    this.now = now;
+    this.globalMax = globalMax;
+  }
 
   /** Seconds to wait before trying again, or 0. */
   retryAfter(key: string): number {
@@ -94,28 +99,35 @@ export class LoginThrottle {
 
 /** A refused password: 401 when logging in, 403 when confirming a change while logged in. */
 export class AuthError extends Error {
-  constructor(
-    message: string,
-    readonly status: 401 | 403,
-  ) {
+  readonly status: 401 | 403;
+
+  constructor(message: string, status: 401 | 403) {
     super(message);
+    this.status = status;
   }
 }
 
 export class TooManyAttemptsError extends Error {
-  constructor(readonly retryAfter: number) {
+  readonly retryAfter: number;
+
+  constructor(retryAfter: number) {
     super(`Too many wrong passwords. Try again in ${Math.ceil(retryAfter / 60)} min.`);
+    this.retryAfter = retryAfter;
   }
 }
 
 /** Login: one password, sessions in an httpOnly cookie. Off when no password is set. */
 export class Auth {
-  constructor(
-    private readonly db: Db,
-    readonly throttle = new LoginThrottle(),
-    /** Key the throttle on X-Forwarded-For (ZETA_TRUST_PROXY). */
-    private readonly trustProxy = false,
-  ) {}
+  private readonly db: Db;
+  readonly throttle: LoginThrottle;
+  /** Key the throttle on X-Forwarded-For (ZETA_TRUST_PROXY). */
+  private readonly trustProxy: boolean;
+
+  constructor(db: Db, throttle = new LoginThrottle(), trustProxy = false) {
+    this.db = db;
+    this.throttle = throttle;
+    this.trustProxy = trustProxy;
+  }
 
   async enabled(): Promise<boolean> {
     return !!(await getSetting(this.db, "login"));

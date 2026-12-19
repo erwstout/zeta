@@ -77,12 +77,16 @@ export class IgdbProvider implements GameProvider {
   /** Earliest time the next API call may start. */
   private nextSlot = 0;
 
-  constructor(
-    private readonly creds: IgdbCredentials,
-    private readonly fetchImpl: typeof fetch = fetch,
-    /** Gap between API calls (rate limit). Tests pass 0. */
-    private readonly minIntervalMs = IGDB_MIN_INTERVAL_MS,
-  ) {}
+  private readonly creds: IgdbCredentials;
+  private readonly fetchImpl: typeof fetch;
+  /** Gap between API calls (rate limit). Tests pass 0. */
+  private readonly minIntervalMs: number;
+
+  constructor(creds: IgdbCredentials, fetchImpl: typeof fetch = fetch, minIntervalMs = IGDB_MIN_INTERVAL_MS) {
+    this.creds = creds;
+    this.fetchImpl = fetchImpl;
+    this.minIntervalMs = minIntervalMs;
+  }
 
   /** Gets a fresh token: checks the credentials work. */
   async verify(): Promise<void> {

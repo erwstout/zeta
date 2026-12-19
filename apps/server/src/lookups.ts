@@ -11,12 +11,16 @@ import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 export class Lookups {
   private cached: { key: string; provider: IgdbProvider } | null = null;
 
-  constructor(
-    private readonly db: Db,
-    private readonly fetchImpl: typeof fetch = fetch,
-    /** Gap between IGDB calls. Default: IGDB's rate limit. */
-    private readonly minIntervalMs?: number,
-  ) {}
+  private readonly db: Db;
+  private readonly fetchImpl: typeof fetch;
+  /** Gap between IGDB calls. Default: IGDB's rate limit. */
+  private readonly minIntervalMs?: number;
+
+  constructor(db: Db, fetchImpl: typeof fetch = fetch, minIntervalMs?: number) {
+    this.db = db;
+    this.fetchImpl = fetchImpl;
+    this.minIntervalMs = minIntervalMs;
+  }
 
   async status(): Promise<LookupStatus> {
     const [creds, lookups] = await Promise.all([getSetting(this.db, "igdb"), getSetting(this.db, "lookups")]);

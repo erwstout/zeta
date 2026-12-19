@@ -23,11 +23,13 @@ export const api = createApiClient();
 
 /** A non-2xx answer. `body` is the server's JSON error, when there is one. */
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: { error?: string; duplicate?: LibraryEntry; exact?: boolean } = {},
-  ) {
+  readonly status: number;
+  readonly body: { error?: string; duplicate?: LibraryEntry; exact?: boolean };
+
+  constructor(status: number, body: { error?: string; duplicate?: LibraryEntry; exact?: boolean } = {}) {
     super(body.error ?? `Request failed (${status})`);
+    this.status = status;
+    this.body = body;
   }
 }
 

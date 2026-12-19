@@ -46,7 +46,10 @@ export class ImageError extends Error {}
 
 /** Game art on disk, under the data dir's images folder. */
 export class ImageStore {
-  constructor(readonly dir: string) {
+  readonly dir: string;
+
+  constructor(dir: string) {
+    this.dir = dir;
     mkdirSync(dir, { recursive: true });
   }
 

@@ -7,11 +7,11 @@ import type { GameProvider, ImageSize } from "./providers/types.ts";
 
 /** A rule the request broke, with the HTTP status to answer with. */
 export class LibraryError extends Error {
-  constructor(
-    message: string,
-    readonly status: 400 | 404 | 409,
-  ) {
+  readonly status: 400 | 404 | 409;
+
+  constructor(message: string, status: 400 | 404 | 409) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -129,12 +129,14 @@ export async function findByTitle(db: Db, title: string): Promise<LibraryEntry |
 
 /** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
 export class DuplicateError extends LibraryError {
-  constructor(
-    readonly existing: LibraryEntry,
-    /** Exact: the same IGDB game. Can't be forced. */
-    readonly exact: boolean,
-  ) {
+  readonly existing: LibraryEntry;
+  /** Exact: the same IGDB game. Can't be forced. */
+  readonly exact: boolean;
+
+  constructor(existing: LibraryEntry, exact: boolean) {
     super(`“${existing.game.title}” is already in your library`, 409);
+    this.existing = existing;
+    this.exact = exact;
   }
 }
 
