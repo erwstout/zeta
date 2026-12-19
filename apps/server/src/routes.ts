@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  bulkStatusSchema, entryPatchSchema, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
+  bulkStatusSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
 } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
@@ -33,7 +33,7 @@ export function handleError(err: Error, c: Context) {
   return c.json({ error: "Something went wrong" }, 500);
 }
 
-/** A library entry id from the URL. Anything else is a 404. */
+/** A positive id from the URL (library entry or IGDB game). Anything else is a 404. */
 function entryId(param: string): number {
   const id = /^[1-9][0-9]{0,15}$/.test(param) ? Number(param) : Number.NaN;
   if (!Number.isSafeInteger(id)) throw new LibraryError("Game not found", 404);
@@ -114,6 +114,22 @@ export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
         inLibrary: inLibrary.get(h.id) ?? null,
       }));
       return c.json(results);
+    })
+    .get("/addons/:igdbId", async (c) => {
+      const igdbId = entryId(c.req.param("igdbId"));
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      const addons = await provider.addons(igdbId);
+      const inLibrary = await entryIdForIgdb(db, addons.map((a) => a.id));
+      const out: GameAddon[] = addons.map((a) => ({
+        igdbId: a.id,
+        title: a.title,
+        kind: a.kind,
+        releaseYear: a.releaseYear,
+        coverUrl: a.coverImageId ? `/api/lookups/thumb/${a.coverImageId}` : null,
+        inLibrary: inLibrary.get(a.id) ?? null,
+      }));
+      return c.json(out);
     })
     .get("/thumb/:imageId", async (c) => {
       const imageId = c.req.param("imageId");

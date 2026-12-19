@@ -1,11 +1,13 @@
 import { z } from "./zod.ts";
 import { type gameSourceSchema, gameStatusSchema, ratingSchema } from "./game.ts";
+import { normalizePlatform, normalizePlatforms } from "./platform.ts";
 
 /** A calendar date, YYYY-MM-DD. */
 export const isoDateSchema = z.iso.date();
 
 const title = z.string().trim().min(1, "Title is required").max(200);
-const platform = z.string().trim().min(1).max(60);
+/** Stored under one canonical name ("PS5" → "PlayStation 5"). */
+const platform = z.string().trim().min(1).max(60).transform(normalizePlatform);
 const year = z.number().int().min(1950).max(2100);
 /** Minutes, up to 10,000 hours. */
 const minutes = z.number().int().min(1).max(600_000);
@@ -92,7 +94,7 @@ export type NewGame = z.output<typeof newGameSchema>;
 export const entryPatchSchema = z
   .object({
     status: gameStatusSchema,
-    platforms: z.array(platform).max(20),
+    platforms: z.array(platform).max(20).transform(normalizePlatforms),
     storefront: z.string().trim().max(60).nullable(),
     rating: ratingSchema.nullable(),
     notes: z.string().max(10_000).nullable(),
@@ -118,6 +120,16 @@ export interface GameSearchResult {
   platforms: string[];
   coverUrl: string | null;
   /** Library entry id when this game is already in the library. */
+  inLibrary: number | null;
+}
+
+/** An expansion or DLC of a game, listed on the base game's page (search leaves them out). */
+export interface GameAddon {
+  igdbId: number;
+  title: string;
+  kind: "expansion" | "dlc";
+  releaseYear: number | null;
+  coverUrl: string | null;
   inLibrary: number | null;
 }
 

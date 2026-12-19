@@ -1,4 +1,4 @@
-import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
+import type { GameAddon, GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
 import { vi } from "vitest";
 
 let nextId = 100;
@@ -47,6 +47,7 @@ export function fakeApi({
   entries = [] as LibraryEntry[],
   lookups = { configured: false, enabled: true, available: false } as LookupStatus,
   searchResults = [] as GameSearchResult[],
+  addons = [] as GameAddon[],
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = { entries: entries.map((e) => structuredClone(e)), lookups, requests: [] as { method: string; path: string; body?: unknown }[] };
@@ -62,10 +63,11 @@ export function fakeApi({
     if (p === "/api/health") return Response.json({ status: "ok", version: "1.2.3", db: "ok" });
     if (p === "/api/lookups") return Response.json(state.lookups);
     if (p === "/api/lookups/search") return Response.json(searchResults);
+    if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; force?: boolean };
-      const title = b.title ?? searchResults.find((r) => r.igdbId === b.igdbId)?.title ?? "?";
+      const title = b.title ?? [...searchResults, ...addons].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
       const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], game: { title, source: b.source as "manual" } });

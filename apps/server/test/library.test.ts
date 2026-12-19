@@ -28,7 +28,7 @@ describe("library", () => {
   });
 
   it("adds a manual game and lists it", async () => {
-    const { res, body } = await add(t.app, { title: "Outer Wilds", releaseYear: 2019, platform: "PC" });
+    const { res, body } = await add(t.app, { title: "Outer Wilds", releaseYear: 2019, platform: "windows" });
     expect(res.status).toBe(201);
     expect(body).toMatchObject({
       status: "backlog",

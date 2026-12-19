@@ -25,6 +25,11 @@ export interface ProviderGame {
   timeToBeat: TimeToBeat | null;
 }
 
+/** An expansion or DLC of a base game. */
+export interface ProviderAddon extends Omit<ProviderSearchHit, "platforms"> {
+  kind: "expansion" | "dlc";
+}
+
 export type ImageSize = "thumb" | "cover" | "hero";
 
 /**
@@ -36,6 +41,8 @@ export interface GameProvider {
   search(query: string): Promise<ProviderSearchHit[]>;
   /** Null when the id is unknown. */
   game(id: number): Promise<ProviderGame | null>;
+  /** Expansions and DLC whose parent is this game. */
+  addons(id: number): Promise<ProviderAddon[]>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array>;
 }

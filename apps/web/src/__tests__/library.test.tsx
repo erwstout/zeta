@@ -110,6 +110,25 @@ describe("game page", () => {
     expect(screen.getByRole("slider", { name: "My rating" })).toHaveAttribute("aria-valuenow", "4.5");
   });
 
+  it("lists expansions and DLC on the base game, and adds one", async () => {
+    const api = fakeApi({
+      entries: [hades],
+      lookups: { configured: true, enabled: true, available: true },
+      addons: [
+        { igdbId: 901, title: "Hades: Big Expansion", kind: "expansion", releaseYear: 2023, coverUrl: null, inLibrary: null },
+        { igdbId: 900, title: "Hades: Soundtrack", kind: "dlc", releaseYear: 2020, coverUrl: null, inLibrary: 7 },
+      ],
+    });
+    renderAt("/library/1");
+    expect(await screen.findByText("Expansions and DLC")).toBeInTheDocument();
+    expect(screen.getByText("Expansion · 2023")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "In library" })).toHaveAttribute("href", "/library/7");
+    await userEvent.click(screen.getByRole("button", { name: "Add Hades: Big Expansion" }));
+    await waitFor(() =>
+      expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 901, status: "backlog", force: true } }),
+    );
+  });
+
   it("lets me add my own estimate when IGDB has none", async () => {
     const api = fakeApi({ entries: [celeste] });
     renderAt("/library/2");

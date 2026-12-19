@@ -5,6 +5,7 @@ import {
   Banner, Button, formatMinutes, GameHero, IconButton, MetaGrid, SectionHeader, Sheet, StarRating, Textarea, useToast,
 } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
+import { Addons } from "../components/Addons.tsx";
 import { EditGameSheet } from "../components/EditGameSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
@@ -78,6 +79,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
       <Notes entry={entry} />
       <PlayLog id={entry.id} />
       <About entry={entry} />
+      <Addons entry={entry} />
 
       <section className="flex flex-col gap-3">
         <SectionHeader title="Manage" />

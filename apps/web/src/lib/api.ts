@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
-import type { GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
+import type { GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
 import { hc } from "hono/client";
 
 /**
@@ -47,6 +47,7 @@ export const keys = {
   sessions: (id: number) => ["library", id, "sessions"] as const,
   lookups: ["lookups"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
+  addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
 };
 
 export const libraryQuery = () =>
@@ -75,6 +76,13 @@ export const searchQuery = (q: string) =>
     queryFn: () => read<GameSearchResult[]>(api.lookups.search.$get({ query: { q } })),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
+  });
+
+export const addonsQuery = (igdbId: number) =>
+  queryOptions({
+    queryKey: keys.addons(igdbId),
+    queryFn: () => read<GameAddon[]>(api.lookups.addons[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
+    staleTime: 10 * 60_000,
   });
 
 /** Uploads a cover image (multipart: the typed client can't send a File). */

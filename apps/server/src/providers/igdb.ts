@@ -1,5 +1,6 @@
+import { normalizePlatforms } from "@zeta/shared";
 import { MAX_IMAGE_BYTES } from "../images.ts";
-import { type GameProvider, type ImageSize, type ProviderGame, type ProviderSearchHit, ProviderError } from "./types.ts";
+import { type GameProvider, type ImageSize, type ProviderAddon, type ProviderGame, type ProviderSearchHit, ProviderError } from "./types.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const API_URL = "https://api.igdb.com/v4";
@@ -15,6 +16,9 @@ const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "
  */
 const MAIN_GAME_TYPES = [0, 4, 8, 9, 10, 11];
 
+/** DLC/add-on (1) and expansion (2): listed on the base game's page instead of in search. */
+const ADDON_TYPES = [1, 2];
+
 /** IGDB image ids are short lowercase alphanumerics. */
 export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
 
@@ -27,6 +31,7 @@ interface RawGame {
   id: number;
   name: string;
   first_release_date?: number;
+  game_type?: number;
   summary?: string;
   genres?: { name: string }[];
   platforms?: { name: string }[];
@@ -77,9 +82,25 @@ export class IgdbProvider implements GameProvider {
       id: g.id,
       title: g.name,
       releaseYear: year(g.first_release_date),
-      platforms: (g.platforms ?? []).map((p) => p.name),
+      platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
       coverImageId: g.cover?.image_id ?? null,
     }));
+  }
+
+  async addons(id: number): Promise<ProviderAddon[]> {
+    const rows = await this.query<RawGame>(
+      "games",
+      `fields name,first_release_date,game_type,cover.image_id; where parent_game = ${id} & game_type = (${ADDON_TYPES.join(",")}); sort first_release_date asc; limit 100;`,
+    );
+    return rows
+      .map((g) => ({
+        id: g.id,
+        title: g.name,
+        kind: g.game_type === 2 ? ("expansion" as const) : ("dlc" as const),
+        releaseYear: year(g.first_release_date),
+        coverImageId: g.cover?.image_id ?? null,
+      }))
+      .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "expansion" ? -1 : 1));
   }
 
   async game(id: number): Promise<ProviderGame | null> {
@@ -102,7 +123,7 @@ export class IgdbProvider implements GameProvider {
       releaseYear: year(g.first_release_date),
       genres: (g.genres ?? []).map((x) => x.name),
       summary: g.summary ?? null,
-      platforms: (g.platforms ?? []).map((p) => p.name),
+      platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
       coverImageId: g.cover?.image_id ?? null,
       heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
       timeToBeat: timeToBeat && (timeToBeat.rushed ?? timeToBeat.normal ?? timeToBeat.complete) != null ? timeToBeat : null,
