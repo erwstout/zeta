@@ -14,9 +14,6 @@ const fileSources: { value: FileImportSource; label: string }[] = [
   { value: "csv", label: "Other CSV" },
 ];
 
-/** Step-by-step guide: which Playnite add-on, how to export, how to import. */
-export const PLAYNITE_GUIDE = "https://github.com/erwstout/zeta/blob/main/docs/import-playnite.md";
-
 /** Start an import (Steam or a file) and see past ones. Every import is reviewed before anything is added. */
 export function ImportPage() {
   const qc = useQueryClient();
@@ -90,9 +87,9 @@ export function ImportPage() {
             <Banner title="Playnite needs a free add-on to export">
               Install Library Exporter Advanced (CSV) or playnite-json (JSON) in Playnite, export your library, then
               upload the file here. Playnite also brings in your Epic, GOG, Xbox and other games.{" "}
-              <a href={PLAYNITE_GUIDE} target="_blank" rel="noreferrer" className="font-semibold text-accent">
+              <Link to="/guides/$slug" params={{ slug: "playnite" }} className="font-semibold text-accent">
                 Step-by-step guide
-              </a>
+              </Link>
             </Banner>
           )}
           <div className="flex flex-wrap items-center gap-3">

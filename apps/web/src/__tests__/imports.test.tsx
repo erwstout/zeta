@@ -131,12 +131,27 @@ describe("import", () => {
     await userEvent.click(await screen.findByRole("combobox", { name: "File type" }));
     await userEvent.click(await screen.findByRole("option", { name: "Playnite (JSON or CSV)" }));
     expect(screen.getByText("Playnite needs a free add-on to export")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Step-by-step guide" })).toHaveAttribute("href", expect.stringMatching(/docs\/import-playnite\.md$/));
+    expect(screen.getByRole("link", { name: "Step-by-step guide" })).toHaveAttribute("href", "/guides/playnite");
     expect(screen.getByLabelText("Import file")).toHaveAttribute("accept", expect.stringContaining(".json"));
     await userEvent.upload(screen.getByLabelText("Import file"), new File(['[{"Name":"Hades"}]'], "games_export.json"));
     await userEvent.click(screen.getByRole("button", { name: "Upload and match" }));
     expect(await screen.findByRole("heading", { name: "Playnite import · games_export.json" })).toBeInTheDocument();
     expect(sent(state, "POST", "/api/imports/file")).toMatchObject([{ source: "playnite" }]);
+  });
+
+  it("serves the Playnite guide inside the app", async () => {
+    fakeApi({ importItems: items });
+    renderAt("/guides/playnite");
+    expect(await screen.findByRole("heading", { level: 1, name: "Import your Playnite library" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1. Install the export add-on" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Playnite" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "Back to Import" })).toHaveAttribute("href", "/import");
+  });
+
+  it("shows not found for an unknown guide", async () => {
+    fakeApi({ importItems: items });
+    renderAt("/guides/nope");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
   });
 
   it("imports from Steam once it is set up", async () => {

@@ -4,10 +4,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The release workflow runs these same checks before it publishes.
+  workflow_call:
 
+# A newer push to a PR cancels its older run. Never cancel on main or inside a
+# release (called from release.yml, where the event is the tag push).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -35,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # Build only; publishing to GHCR comes with the release ticket.
+      # Build only; release.yml publishes to GHCR on a version tag.
       # The build stage runs natively and the runtime stage has no RUN steps,
       # so arm64 needs no QEMU.
       - uses: docker/build-push-action@v7
@@ -56,14 +60,4 @@ jobs:
           build-args: ZETA_VERSION=ci-${{ github.sha }}
           cache-from: type=gha
       - name: Smoke test (healthy, serves the web app)
-        run: |
-          docker run -d --name zeta -p 8080:8080 zeta:ci
-          for i in $(seq 1 30); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' zeta)
-            [ "$status" = healthy ] && break
-            sleep 2
-          done
-          docker logs zeta
-          curl -fsS http://localhost:8080/api/health
-          curl -fsS http://localhost:8080/library | grep -q '<div id="root">'
-          [ "$(docker inspect --format '{{.State.Health.Status}}' zeta)" = healthy ]
+        run: .github/scripts/smoke-test.sh zeta:ci

@@ -33,15 +33,35 @@ pnpm build
 pnpm storybook
 ```
 
-## Run with Docker
+## Install
 
-One container, one volume. Published images come with the first release; until then, build from source. Images are built for amd64 and arm64 (Raspberry Pi 4/5).
+ZETA is one Docker container with one volume. Images are published to GitHub Container Registry for amd64 and arm64 (Raspberry Pi 4/5, 64-bit OS).
+
+**Docker Compose** (recommended): save [`docker-compose.yml`](docker-compose.yml), set your `TZ` in it, then:
 
 ```sh
-docker compose up -d --build   # builds from source, see docker-compose.yml
-# or without compose:
-docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
+docker compose up -d
 ```
+
+**Docker run:**
+
+```sh
+docker run -d --name zeta --restart unless-stopped \
+  -p 8080:8080 -e TZ=America/New_York -v zeta-data:/data \
+  ghcr.io/erwstout/zeta:latest
+```
+
+Then open `http://<your-server>:8080` and follow the setup.
+
+While the image is private (the repo is private), log in first with a GitHub token that has `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
+
+**Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back.
+
+**Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade. Prerelease tags (`0.2.0-rc.1`) never move `latest`.
+
+**Build from source** instead: `docker compose up -d --build` with the `build: .` line in `docker-compose.yml`, or `docker build -t zeta .`.
+
+### Settings
 
 | Env var | Default | What |
 | --- | --- | --- |
@@ -67,7 +87,7 @@ Health check: `GET /api/health`.
 
 **Reverse proxy:** set `ZETA_TRUST_PROXY=1` so the login limit counts each visitor separately (instead of everyone sharing the proxy's address) and the proxy's `X-Forwarded-Host` is used. ZETA reads the last value of each `X-Forwarded-*` header (the one your proxy added), so the proxy must set them: Caddy and Traefik do by default; for nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, `proxy_set_header X-Forwarded-Host $host;` and `proxy_set_header X-Forwarded-Proto $scheme;`. This assumes one proxy in front of ZETA. Only set it when ZETA is reachable through the proxy alone: anyone talking to ZETA directly could fake those headers.
 
-**Import:** Settings → Import games. Upload a CSV (only a “Title” or “Game” column is needed; status, rating, platform, year, notes and dates are read when present), a Backloggd-style CSV, or a Playnite export, which brings in Epic, GOG, Xbox and other stores ([how to export from Playnite](docs/import-playnite.md)). Steam import is off by default: turn it on in Settings → Steam (it warns that Steam sees the request), then add your own [Steam Web API key](https://steamcommunity.com/dev/apikey) and SteamID64, with Steam's Game details set to Public. ZETA matches every game to your library and IGDB, then shows the matches for review. Nothing is added until you confirm, and games you already have are merged (status, notes and play log kept; Steam link and playtime added), never duplicated.
+**Import:** Settings → Import games. Upload a CSV (only a “Title” or “Game” column is needed; status, rating, platform, year, notes and dates are read when present), a Backloggd-style CSV, or a Playnite export, which brings in Epic, GOG, Xbox and other stores ([how to export from Playnite](docs/import-playnite.md), also in the app under Import → Step-by-step guide). Steam import is off by default: turn it on in Settings → Steam (it warns that Steam sees the request), then add your own [Steam Web API key](https://steamcommunity.com/dev/apikey) and SteamID64, with Steam's Game details set to Public. ZETA matches every game to your library and IGDB, then shows the matches for review. Nothing is added until you confirm, and games you already have are merged (status, notes and play log kept; Steam link and playtime added), never duplicated.
 
 **Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
@@ -75,3 +95,9 @@ Health check: `GET /api/health`.
 
 SQLite file at `$ZETA_DATA_DIR/zeta.db`. Migrations run on startup.
 After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server db:generate` and commit the new file in `apps/server/drizzle`.
+
+## Releasing
+
+Push a version tag on a commit that is on `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, and only then tags it (`0.1.0`, `0.1`, and `latest` when it is the highest version, so a backport never moves `latest` back). Only tag the newest patch of a line: `0.1` follows the last `0.1.x` tag pushed. Then it creates a GitHub release with notes. The version shows in `GET /api/health`.
+
+After the first release, one time: to let anyone pull without logging in, open the package (GitHub → your profile → Packages → zeta → Package settings) and change its visibility to Public.

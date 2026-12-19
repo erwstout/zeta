@@ -72,6 +72,13 @@ const importJobRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/ImportJobPage.tsx"), "ImportJobRoute"),
 });
 
+// Lazy: guides are read once in a while.
+const guideRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/guides/$slug",
+  component: lazyRouteComponent(() => import("./routes/GuidePage.tsx"), "GuideRoute"),
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", HomePage),
   libraryRoute,
@@ -82,6 +89,7 @@ const routeTree = rootRoute.addChildren([
   page("/settings", SettingsPage),
   importRoute,
   importJobRoute,
+  guideRoute,
 ]);
 
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
