@@ -21,7 +21,7 @@ export type GameSource = z.infer<typeof gameSourceSchema>;
 /** Rating in half stars: 1 = half a star, 10 = five stars. */
 export const ratingSchema = z.number().int().min(1).max(10);
 
-export const importSources = ["steam", "backloggd", "csv"] as const;
+export const importSources = ["steam", "backloggd", "playnite", "csv"] as const;
 export const importSourceSchema = z.enum(importSources);
 export type ImportSource = z.infer<typeof importSourceSchema>;
 

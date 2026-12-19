@@ -83,7 +83,7 @@ describe("import", () => {
 
     const upload = screen.getByRole("button", { name: "Upload and match" });
     expect(upload).toBeDisabled();
-    await userEvent.upload(screen.getByLabelText("CSV file"), new File(["Game,Rating\nHades,4.5\n"], "mine.csv", { type: "text/csv" }));
+    await userEvent.upload(screen.getByLabelText("Import file"), new File(["Game,Rating\nHades,4.5\n"], "mine.csv", { type: "text/csv" }));
     await userEvent.click(upload);
 
     expect(await screen.findByRole("heading", { name: "Backloggd import · mine.csv" })).toBeInTheDocument();
@@ -123,6 +123,20 @@ describe("import", () => {
     await userEvent.click(screen.getByRole("button", { name: "Import" }));
     expect(await screen.findByText(para(/^Added 1, merged 1, skipped 1\.$/), {}, slow)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to my library" })).toBeInTheDocument();
+  });
+
+  it("explains how to export from Playnite, with a link to the guide", async () => {
+    const state = fakeApi({ importItems: items });
+    renderAt("/import");
+    await userEvent.click(await screen.findByRole("combobox", { name: "File type" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Playnite (JSON or CSV)" }));
+    expect(screen.getByText("Playnite needs a free add-on to export")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Step-by-step guide" })).toHaveAttribute("href", expect.stringMatching(/docs\/import-playnite\.md$/));
+    expect(screen.getByLabelText("Import file")).toHaveAttribute("accept", expect.stringContaining(".json"));
+    await userEvent.upload(screen.getByLabelText("Import file"), new File(['[{"Name":"Hades"}]'], "games_export.json"));
+    await userEvent.click(screen.getByRole("button", { name: "Upload and match" }));
+    expect(await screen.findByRole("heading", { name: "Playnite import · games_export.json" })).toBeInTheDocument();
+    expect(sent(state, "POST", "/api/imports/file")).toMatchObject([{ source: "playnite" }]);
   });
 
   it("imports from Steam once it is set up", async () => {

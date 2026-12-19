@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ImportItem, ImportJob, ImportJobSummary, LibraryEntry, SteamStatus } from "@zeta/shared";
 import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
+import { rowsFromPlayniteJson } from "../src/imports/playnite.ts";
 import { cleanUpImports, removeOldImports } from "../src/imports/index.ts";
 import { importJobs } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
@@ -462,4 +463,87 @@ it("spaces IGDB calls to stay under its rate limit", async () => {
   await Promise.all([provider.search("a"), provider.search("b"), provider.search("c")]);
   expect(times).toHaveLength(3);
   expect(times[2]! - times[0]!).toBeGreaterThanOrEqual(75);
+});
+
+describe("Playnite import", () => {
+  const csv =
+    "Name,Platforms,Sources,Completion Status,Time Played,Last Played,Game ID,Release Date,User Score\n" +
+    '"Hades","PC (Windows), Nintendo Switch",Steam,Beaten,90000,12/5/2024 3:12:00 PM,1145360,9/17/2020,90\n' +
+    "Celeste,PC (Windows),Epic,On Hold,7200,25/1/2024 10:00:00,abc,1/25/2018,\n" +
+    "Quake,PC (Windows),GOG,Not Played,0,,,,\n";
+
+  it("reads Library Exporter Advanced CSVs: seconds, stores, Steam ids and local dates", () => {
+    const { rows } = rowsFromCsv(csv, "playnite");
+    expect(rows).toEqual([
+      {
+        title: "Hades",
+        platform: "PC",
+        storefront: "Steam",
+        status: "completed",
+        steamAppId: 1145360,
+        steamMinutes: 1500,
+        lastPlayedOn: "2024-12-05",
+        releaseYear: 2020,
+        rating: 9,
+      },
+      { title: "Celeste", platform: "PC", storefront: "Epic", status: "paused", minutesPlayed: 120, lastPlayedOn: "2024-01-25", releaseYear: 2018 },
+      { title: "Quake", platform: "PC", storefront: "GOG", status: "backlog" },
+    ]);
+  });
+
+  it("reads playnite-json exports", () => {
+    const { rows, notice } = rowsFromPlayniteJson(
+      JSON.stringify([
+        { Name: "Hades", Platform: "PC (Windows)", Sources: "Steam", Playtime: 3600, LastPlayed: "2024-12-05T15:12:00", SteamId: "1145360", ReleaseDate: "2020-09-17T00:00:00" },
+        { Name: "Outer Wilds", Platform: "Unknown", Sources: "Epic", Playtime: 600 },
+        { Name: "", Platform: "PC" },
+        { Name: "Celeste", Platforms: [{ Name: "Nintendo Switch" }], Source: { Name: "Nintendo" }, CompletionStatus: { Name: "Completed" }, UserScore: 80, Notes: "Summit!" },
+      ]),
+    );
+    expect(rows).toEqual([
+      { title: "Hades", platform: "PC", storefront: "Steam", steamAppId: 1145360, steamMinutes: 60, lastPlayedOn: "2024-12-05", releaseYear: 2020 },
+      { title: "Outer Wilds", storefront: "Epic", minutesPlayed: 10 },
+      { title: "Celeste", platform: "Nintendo Switch", storefront: "Nintendo", status: "completed", rating: 8, notes: "Summit!" },
+    ]);
+    expect(notice).toBe("1 game had no name and was skipped.");
+    expect(() => rowsFromPlayniteJson("{nope")).toThrow(/valid JSON/);
+    expect(() => rowsFromPlayniteJson('{"a":1}')).toThrow(/list of games/);
+  });
+
+  it("imports with the same merge rules, keeps stores, and logs other playtime once", async () => {
+    const { app } = await setup({ igdb: false });
+    const celeste = await addGame(app, { source: "manual", title: "Celeste", platform: "PC" });
+    const up = async () => {
+      const form = new FormData();
+      form.set("file", new File([csv], "playnite.csv", { type: "text/csv" }));
+      form.set("source", "playnite");
+      const res = await app.request("/api/imports/file", { method: "POST", body: form });
+      expect(res.status).toBe(202);
+      const job = await settled(app, ((await res.json()) as ImportJobSummary).id);
+      await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+      return settled(app, job.id);
+    };
+    const done = await up();
+    expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "merged", "added"]);
+    const games = await library(app);
+    expect(games.find((g) => g.game.title === "Hades")).toMatchObject({ storefront: "Steam", steam: { appId: 1145360, minutes: 1500 }, minutesPlayed: 0 });
+    // Merged: status kept, store filled, playtime logged once.
+    expect(games.find((g) => g.id === celeste.id)).toMatchObject({ status: "backlog", storefront: "Epic", minutesPlayed: 120 });
+    const sessions = (await (await app.request(`/api/library/${celeste.id}/sessions`)).json()) as { playedOn: string; note: string }[];
+    expect(sessions).toMatchObject([{ playedOn: "2024-01-25", note: "Imported playtime" }]);
+
+    // Importing again doesn't add the playtime twice, and matches everything.
+    await up();
+    expect((await library(app)).find((g) => g.id === celeste.id)!.minutesPlayed).toBe(120);
+    expect(await library(app)).toHaveLength(3);
+  });
+
+  it("reads a JSON upload when Playnite is picked", async () => {
+    const { app } = await setup({ igdb: false });
+    const form = new FormData();
+    form.set("file", new File([JSON.stringify([{ Name: "Hades" }])], "games_export.json"));
+    form.set("source", "playnite");
+    const job = await settled(app, ((await (await app.request("/api/imports/file", { method: "POST", body: form })).json()) as ImportJobSummary).id);
+    expect(job).toMatchObject({ source: "playnite", items: [{ row: { title: "Hades" } }] });
+  });
 });

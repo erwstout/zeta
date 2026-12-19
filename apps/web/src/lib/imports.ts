@@ -1,7 +1,7 @@
 import type { ImportCandidate, ImportItem, ImportJobSummary, ImportTarget } from "@zeta/shared";
 import { formatMinutes, statusLabels } from "@zeta/ui";
 
-export const sourceLabels: Record<ImportJobSummary["source"], string> = { steam: "Steam", backloggd: "Backloggd", csv: "CSV" };
+export const sourceLabels: Record<ImportJobSummary["source"], string> = { steam: "Steam", backloggd: "Backloggd", playnite: "Playnite", csv: "CSV" };
 
 export const jobStatusLabels: Record<ImportJobSummary["status"], string> = {
   pending: "Starting",
@@ -51,7 +51,9 @@ export function rowDetails(item: ImportItem): string {
     r.platform,
     r.releaseYear && String(r.releaseYear),
     r.status && statusLabels[r.status],
+    r.storefront,
     r.steamMinutes ? `${formatMinutes(r.steamMinutes)} on Steam` : undefined,
+    r.minutesPlayed ? `${formatMinutes(r.minutesPlayed)} played` : undefined,
     r.rating ? `★${r.rating / 2}` : undefined,
   ]
     .filter(Boolean)

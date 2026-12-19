@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import type { ImportItem, ImportRow, ImportSource } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
-import { libraryEntries } from "../db/schema.ts";
+import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
-import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle } from "../library.ts";
+import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle, today } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
 
 export interface ApplyOptions {
@@ -68,8 +68,24 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
 const addInput = (row: ImportRow, source: ImportSource) => ({
   status: row.status ?? "backlog",
   platform: row.platform ?? (source === "steam" ? "PC" : undefined),
-  storefront: source === "steam" ? "Steam" : undefined,
+  storefront: row.storefront ?? (source === "steam" ? "Steam" : undefined),
 });
+
+/**
+ * Playtime from another tracker (Playnite) becomes one play session, dated
+ * the last time played, so it counts toward "Played". Only for a game with
+ * no play log yet: my own sessions are never doubled, and importing again
+ * doesn't add it twice.
+ */
+async function addPlaytime(db: Db, entryId: number, row: ImportRow) {
+  if (!row.minutesPlayed) return;
+  const logged = await db.select({ id: playSessions.id }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
+  if (logged) return;
+  await db
+    .insert(playSessions)
+    .values({ entryId, playedOn: row.lastPlayedOn ?? today(), minutes: row.minutesPlayed, note: "Imported playtime" })
+    .run();
+}
 
 /**
  * A new game from an import takes the file's dates as they are: adding a
@@ -89,6 +105,7 @@ async function fillNew(db: Db, entryId: number, row: ImportRow): Promise<{ note?
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
+  await addPlaytime(db, entryId, row);
   return linkSteam(db, entryId, row);
 }
 
@@ -103,7 +120,9 @@ async function mergeInto(db: Db, entryId: number, row: ImportRow): Promise<{ not
   if (!current.startedOn && row.startedOn && (!current.finishedOn || row.startedOn <= current.finishedOn)) set.startedOn = row.startedOn;
   if (!current.finishedOn && row.finishedOn && (!startedOn || row.finishedOn >= startedOn)) set.finishedOn = row.finishedOn;
   if (!current.platforms.length && row.platform) set.platforms = [row.platform];
+  if (!current.storefront && row.storefront) set.storefront = row.storefront;
   if (Object.keys(set).length) await db.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();
+  await addPlaytime(db, entryId, row);
   return linkSteam(db, entryId, row);
 }
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import type { ImportJobSummary } from "@zeta/shared";
+import type { FileImportSource, ImportJobSummary } from "@zeta/shared";
 import { Banner, Button, SectionHeader, Select, SettingRow } from "@zeta/ui";
 import { useState } from "react";
 import { Page } from "../components/Page.tsx";
@@ -8,10 +8,14 @@ import { api, importsQuery, keys, read, steamQuery, uploadImport } from "../lib/
 import { formatDate } from "../lib/games.ts";
 import { jobStatusLabels, sourceLabels } from "../lib/imports.ts";
 
-const fileSources = [
+const fileSources: { value: FileImportSource; label: string }[] = [
   { value: "backloggd", label: "Backloggd (CSV)" },
+  { value: "playnite", label: "Playnite (JSON or CSV)" },
   { value: "csv", label: "Other CSV" },
 ];
+
+/** Step-by-step guide: which Playnite add-on, how to export, how to import. */
+export const PLAYNITE_GUIDE = "https://github.com/erwstout/zeta/blob/main/docs/import-playnite.md";
 
 /** Start an import (Steam or a file) and see past ones. Every import is reviewed before anything is added. */
 export function ImportPage() {
@@ -19,7 +23,7 @@ export function ImportPage() {
   const navigate = useNavigate();
   const steam = useQuery(steamQuery());
   const jobs = useQuery(importsQuery());
-  const [source, setSource] = useState<"backloggd" | "csv">("backloggd");
+  const [source, setSource] = useState<FileImportSource>("backloggd");
   const [file, setFile] = useState<File | null>(null);
 
   const opened = (job: ImportJobSummary) => {
@@ -82,12 +86,21 @@ export function ImportPage() {
             has no export of its own; Backloggd-style CSVs from export tools (“Game”, “Rating”, “Status”, “Date Played”)
             work as they are. Up to 5 MB.
           </p>
+          {source === "playnite" && (
+            <Banner title="Playnite needs a free add-on to export">
+              Install Library Exporter Advanced (CSV) or playnite-json (JSON) in Playnite, export your library, then
+              upload the file here. Playnite also brings in your Epic, GOG, Xbox and other games.{" "}
+              <a href={PLAYNITE_GUIDE} target="_blank" rel="noreferrer" className="font-semibold text-accent">
+                Step-by-step guide
+              </a>
+            </Banner>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Select size="sm" aria-label="File type" value={source} onValueChange={(v) => setSource(v as typeof source)} options={fileSources} />
             <input
               type="file"
-              accept=".csv,.tsv,.txt,text/csv"
-              aria-label="CSV file"
+              accept={source === "playnite" ? ".json,.csv,application/json,text/csv" : ".csv,.tsv,.txt,text/csv"}
+              aria-label="Import file"
               className="text-small file:mr-3 file:rounded-lg file:border-0 file:bg-raised file:px-3 file:py-2 file:text-fg"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
