@@ -6,3 +6,62 @@ html,
 body {
   background: var(--zeta-color-bg);
 }
+
+/* Guides (/guides/…): Markdown rendered at build time. */
+.zeta-prose {
+  max-width: 44rem;
+  line-height: 1.6;
+  color: var(--zeta-color-text);
+}
+.zeta-prose > * + * {
+  margin-top: 0.875rem;
+}
+.zeta-prose h2 {
+  margin-top: 2rem;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.zeta-prose h3 {
+  margin-top: 1.5rem;
+  font-weight: 700;
+}
+.zeta-prose a {
+  color: var(--zeta-color-accent);
+  font-weight: 600;
+}
+.zeta-prose ol,
+.zeta-prose ul {
+  padding-left: 1.5rem;
+}
+.zeta-prose ol {
+  list-style: decimal;
+}
+.zeta-prose ul {
+  list-style: disc;
+}
+.zeta-prose li + li,
+.zeta-prose li > ul {
+  margin-top: 0.25rem;
+}
+.zeta-prose code {
+  border-radius: 0.25rem;
+  background: var(--zeta-color-surface);
+  padding: 0.1rem 0.3rem;
+  font-size: 0.9em;
+}
+.zeta-prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.zeta-prose th,
+.zeta-prose td {
+  border-bottom: 1px solid var(--zeta-color-line);
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+.zeta-prose th {
+  color: var(--zeta-color-muted);
+  font-weight: 700;
+}

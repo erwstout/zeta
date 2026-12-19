@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The release workflow runs these same checks before it publishes.
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -35,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # Build only; publishing to GHCR comes with the release ticket.
+      # Build only; release.yml publishes to GHCR on a version tag.
       # The build stage runs natively and the runtime stage has no RUN steps,
       # so arm64 needs no QEMU.
       - uses: docker/build-push-action@v7
@@ -56,14 +58,4 @@ jobs:
           build-args: ZETA_VERSION=ci-${{ github.sha }}
           cache-from: type=gha
       - name: Smoke test (healthy, serves the web app)
-        run: |
-          docker run -d --name zeta -p 8080:8080 zeta:ci
-          for i in $(seq 1 30); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' zeta)
-            [ "$status" = healthy ] && break
-            sleep 2
-          done
-          docker logs zeta
-          curl -fsS http://localhost:8080/api/health
-          curl -fsS http://localhost:8080/library | grep -q '<div id="root">'
-          [ "$(docker inspect --format '{{.State.Health.Status}}' zeta)" = healthy ]
+        run: .github/scripts/smoke-test.sh zeta:ci

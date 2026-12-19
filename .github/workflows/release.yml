@@ -1,0 +1,107 @@
+name: Release
+
+# Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to publish
+# ghcr.io/<owner>/zeta for amd64 and arm64, then a GitHub release with notes.
+# Tags with a dash (v0.2.0-rc.1) are prereleases: they don't move `latest`.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+
+# One release per tag; never cancel a publish halfway.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    name: Publish image
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      # Signed build provenance on the image.
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version from tag
+        id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tags: 1.2.3, 1.2 and 1 (1.x only), and latest for non-prereleases.
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref_name, 'v0.') }}
+          labels: |
+            org.opencontainers.image.title=ZETA
+            org.opencontainers.image.description=A privacy-focused, self-hosted video game backlog tracker.
+            org.opencontainers.image.licenses=MIT
+      - id: push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          build-args: ZETA_VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          sbom: true
+          provenance: mode=max
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Check both architectures were published
+        run: |
+          docker buildx imagetools inspect "ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}" | tee manifest.txt
+          grep -q 'linux/amd64' manifest.txt
+          grep -q 'linux/arm64' manifest.txt
+      - name: Smoke test the published image
+        run: |
+          image="ghcr.io/${{ github.repository }}@${{ steps.push.outputs.digest }}"
+          docker pull --platform linux/amd64 "$image"
+          .github/scripts/smoke-test.sh "$image" "${{ steps.version.outputs.version }}"
+
+  github-release:
+    name: GitHub release
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          notes=$(printf 'Docker image (amd64 + arm64):\n\n```sh\ndocker pull %s:%s\n```\n\nDigest: `%s`' "$image" "${TAG#v}" "$DIGEST")
+          prerelease=()
+          [[ "$TAG" == *-* ]] && prerelease=(--prerelease --latest=false)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "ZETA ${TAG#v}" --notes "$notes" "${prerelease[@]}"
