@@ -279,12 +279,13 @@ export function importRoutes({ imports }: RouteDeps) {
         try {
           text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         } catch {
-          return c.json({ error: "Save the file as UTF-8 CSV, then try again" }, 400);
+          const kind = source.data === "playnite" ? "file" : "CSV";
+          return c.json({ error: `Save the ${kind} as UTF-8, then try again` }, 400);
         }
         // Playnite exports come as JSON (playnite-json) or CSV (Library Exporter Advanced).
         const isJson = source.data === "playnite" && /^\uFEFF?\s*[[{]/.test(text);
         const { rows, notice } = isJson ? rowsFromPlayniteJson(text) : rowsFromCsv(text, source.data);
-        return c.json(await imports.startFile(source.data, file.name || "import.csv", notice, rows), 202);
+        return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
       },
     )
     .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))

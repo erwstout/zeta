@@ -56,6 +56,8 @@ export function parseCsv(text: string): string[][] {
 
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
+const playniteOnlyStoreNames = ["source", "sources", "library"];
+
 /** Header names each field is read from (lowercase, letters and digits only). */
 const columns = {
   title: ["title", "game", "name", "gametitle", "gamename"],
@@ -109,16 +111,25 @@ const isRealDate = (iso: string) => {
 
 /**
  * A date as Playnite's CSV writes it: in the Windows date format, e.g.
- * "12/5/2024 3:12:00 PM". Read as month/day (US), or day/month when the
- * first number can't be a month. Only used for "last played".
+ * "12/5/2024 3:12:00 PM" (US) or "05.12.2024 15:12" (Germany). Dotted dates
+ * are always day.month. For slashes and dashes the order is picked once per
+ * file by `dayFirst` (see `slashDatesDayFirst`). Only used for "last played".
  */
-export function parseLocalDate(value: string): string | undefined {
-  const m = value.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\b/);
+export function parseLocalDate(value: string, dayFirst = false): string | undefined {
+  const m = value.trim().match(/^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b/);
   if (!m) return undefined;
-  let [month, day] = [Number(m[1]), Number(m[2])];
-  if (month > 12) [month, day] = [day, month];
-  const iso = `${m[3]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const [a, b] = [Number(m[1]), Number(m[3])];
+  const [month, day] = dayFirst || m[2] === "." ? [b, a] : [a, b];
+  const iso = `${m[4]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
   return isRealDate(iso) ? iso : undefined;
+}
+
+/** A file is day/month when any of its slash or dash dates starts with a number over 12. */
+export function slashDatesDayFirst(values: string[]): boolean {
+  return values.some((v) => {
+    const m = v.trim().match(/^(\d{1,2})[/-]\d{1,2}[/-]\d{4}\b/);
+    return !!m && Number(m[1]) > 12;
+  });
 }
 
 /**
@@ -166,14 +177,19 @@ export function rowsFromCsv(
   const keys = header.map(headerKey);
   const index = {} as Record<Field, number>;
   for (const field of Object.keys(columns) as Field[]) {
-    index[field] = keys.findIndex((k) => (columns[field] as readonly string[]).includes(k));
+    let names: readonly string[] = columns[field];
+    // Elsewhere "Source" or "Library" often means something else ("Physical", "Game Pass").
+    if (field === "storefront" && source !== "playnite") names = names.filter((n) => !playniteOnlyStoreNames.includes(n));
+    index[field] = keys.findIndex((k) => names.includes(k));
   }
   if (index.title < 0) throw new ImportFileError("No title column found. Name one column “Title” or “Game”.");
   if (lines.length > MAX_IMPORT_ROWS) throw new ImportFileError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`);
 
   const get = (line: string[], field: Field) => (index[field] >= 0 ? (line[index[field]] ?? "").trim() : "");
   const ratings = lines.map((l) => Number.parseFloat(get(l, "rating"))).filter((n) => Number.isFinite(n));
-  const scale = ratingScale(ratings);
+  // Playnite scores are always 0–100.
+  const scale = source === "playnite" ? 10 : ratingScale(ratings);
+  const dayFirst = source === "playnite" && slashDatesDayFirst(lines.map((l) => get(l, "lastPlayed")));
   // Announced games can be a few years out; later is a typo.
   const maxYear = new Date().getFullYear() + 5;
 
@@ -190,7 +206,7 @@ export function rowsFromCsv(
     if (year && year <= maxYear) row.releaseYear = year;
     const platform = get(line, "platform").split(/[,;|]/)[0]?.trim();
     if (platform) row.platform = normalizePlatform(platform).slice(0, 60);
-    const status = parseImportStatus(get(line, "status"));
+    const status = parseImportStatus(get(line, "status"), source);
     if (status) row.status = status;
     const rating = Number.parseFloat(get(line, "rating"));
     if (Number.isFinite(rating) && rating > 0) {
@@ -218,7 +234,7 @@ export function rowsFromCsv(
     const store = get(line, "storefront").split(/[,;|]/)[0]?.trim();
     if (store) row.storefront = store.slice(0, 60);
     const lastPlayedCell = get(line, "lastPlayed");
-    const lastPlayed = parseDate(lastPlayedCell) ?? (source === "playnite" ? parseLocalDate(lastPlayedCell) : undefined);
+    const lastPlayed = parseDate(lastPlayedCell) ?? (source === "playnite" ? parseLocalDate(lastPlayedCell, dayFirst) : undefined);
     if (lastPlayed) row.lastPlayedOn = lastPlayed;
     const steamId = get(line, "steamAppId") || (/^steam$/i.test(row.storefront ?? "") ? get(line, "gameId") : "");
     const appId = /^\d+$/.test(steamId) ? Number(steamId) : Number.NaN;

@@ -173,8 +173,14 @@ const statusWords: Record<string, GameStatus> = {
   quit: "dropped",
 };
 
-/** "Completed", "on hold", "Want to play"… → a status, or undefined when unknown. */
-export function parseImportStatus(value: string): GameStatus | undefined {
+/**
+ * "Completed", "on hold", "Want to play"… → a status, or undefined when
+ * unknown. `source` "playnite": Playnite's "Played" only means started at
+ * some point (it has its own "Abandoned"), so it imports as Backlog
+ * (decided by the user); the review screen can bulk-change it.
+ */
+export function parseImportStatus(value: string, source?: string): GameStatus | undefined {
   const key = value.toLowerCase().replace(/[^a-z]/g, "");
+  if (source === "playnite" && key === "played") return "backlog";
   return gameStatusSchema.safeParse(key).data ?? statusWords[key];
 }

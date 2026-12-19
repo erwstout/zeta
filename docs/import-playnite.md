@@ -27,6 +27,8 @@ Use **Library Exporter Advanced** (by darklinkpower). It is in Playnite's add-on
 
 Name is always exported.
 
+Library Exporter Advanced names the columns in Playnite's language. ZETA reads the English names, so set Playnite to English (Settings → General → Language) before you export.
+
 ## 3. Export
 
 1. Open the main menu → **Extensions** → **Library Exporter Advanced** → **Open export window**.
@@ -47,7 +49,7 @@ Name is always exported.
 | Name | Title (matched to IGDB when lookups are on) |
 | Platforms | Platform (the first one) |
 | Sources | Store |
-| Completion Status | Status: Not Played and Plan to Play → Backlog, Playing → Playing, On Hold → Paused, Beaten and Completed → Completed, Abandoned → Dropped, Played → Dropped |
+| Completion Status | Status: Not Played and Plan to Play → Backlog, Playing → Playing, On Hold → Paused, Beaten and Completed → Completed, Abandoned → Dropped, Played → Backlog (it only means started at some point; change it in bulk on the review screen if you like) |
 | Time Played | Steam games: Steam playtime. Others: one play log entry called "Imported playtime", dated Last Played, only if the game has no play log yet |
 | Game Id (for Steam games) | Steam link, so a later Steam import merges into the same game |
 | Release Date | Year, to tell remakes apart |
@@ -56,14 +58,14 @@ Name is always exported.
 
 The same duplicate rules apply as for every import: a game already in your library is merged (its status, notes, rating and play log stay as they are, and only empty fields are filled), and anything ZETA isn't sure about goes to "Needs a look". Nothing is added until you click **Import**.
 
-Dates in Playnite's CSV use your Windows date format. ZETA reads them as month/day/year, or day/month/year when the first number is over 12.
+Dates in Playnite's CSV use your Windows date format. Dates with dots (05.12.2024) are read as day.month.year. For slashes, ZETA looks at the whole file: if any date starts with a number over 12, every date is read as day/month/year, otherwise as month/day/year (US).
 
 ## Another option: JSON with playnite-json
 
-ZETA also reads the JSON file written by the [playnite-json](https://github.com/zachvlat/playnite-json) add-on (`games_export.json` in your Playnite folder). It has no release, so you build it from source, and it has no completion status, so every game comes in as Backlog. Use the CSV route above unless you already use playnite-json.
+ZETA also reads the JSON file written by the [playnite-json](https://github.com/zachvlat/playnite-json) add-on (`games_export.json` in your Playnite folder). It has no published release, so you build it from source, and it has no completion status, so every game comes in as Backlog. Use the CSV route above unless you already use playnite-json.
 
 ## Troubleshooting
 
-- **"No title column found"**: pick **Playnite** as the file type, and make sure the file has a header row with "Name".
+- **"No title column found"**: pick **Playnite** as the file type, and make sure the file has a header row with "Name". If the headers are in another language, switch Playnite to English and export again.
 - **Every game is in "Not found"**: game lookups are off or have no IGDB key. Games can still be added by hand, or turn lookups on in Settings → Game database and import again.
 - **Wrong times**: Playnite saves time played in seconds. If you edited the CSV in a spreadsheet, keep that column as plain numbers.

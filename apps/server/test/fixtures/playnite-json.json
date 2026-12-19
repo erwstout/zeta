@@ -1,0 +1,39 @@
+[
+  {
+    "Id": "6f1c2a0e-3b7d-4c1e-9a55-1f2e3d4c5b6a",
+    "Name": "Hades",
+    "Description": "<p>Defy the god of the dead.</p>",
+    "Platform": "PC (Windows)",
+    "Playtime": 3600,
+    "LastPlayed": "2024-12-05T15:12:00",
+    "Genres": ["Action", "Roguelike"],
+    "Sources": "Steam",
+    "ReleaseDate": "2020-09-17T00:00:00",
+    "CommunityHubUrl": "https://steamcommunity.com/app/1145360",
+    "Added": "2023-01-02T10:00:00",
+    "SteamId": "1145360",
+    "CoverArtUrl": "https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg",
+    "CommunityScore": 93,
+    "CriticScore": 93,
+    "UserScore": 90
+  },
+  {
+    "Id": "0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d",
+    "Name": "Outer Wilds",
+    "Description": null,
+    "Platform": "Unknown",
+    "Playtime": 600,
+    "LastPlayed": null,
+    "Genres": [],
+    "Sources": "Epic",
+    "ReleaseDate": null,
+    "CommunityHubUrl": null,
+    "Added": null,
+    "SteamId": null,
+    "CoverArtUrl": "placeholder.png",
+    "CommunityScore": null,
+    "CriticScore": null,
+    "UserScore": null
+  },
+  { "Id": "11111111-1111-1111-1111-111111111111", "Name": "", "Platform": "PC (Windows)", "Playtime": 0, "Sources": "Unknown", "SteamId": null }
+]
