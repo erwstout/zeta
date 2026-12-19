@@ -1,0 +1,199 @@
+import { normalizePlatforms } from "@zeta/shared";
+import { MAX_IMAGE_BYTES } from "../images.ts";
+import { type GameProvider, type ImageSize, type ProviderAddon, type ProviderGame, type ProviderSearchHit, ProviderError } from "./types.ts";
+
+const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
+const API_URL = "https://api.igdb.com/v4";
+const IMAGE_URL = "https://images.igdb.com/igdb/image/upload";
+const TIMEOUT_MS = 15_000;
+
+const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "t_cover_big", hero: "t_1080p" };
+
+/**
+ * IGDB game types that are games in their own right: main game, standalone
+ * expansion, remake, remaster, expanded game, port. Leaves out DLC, bundles,
+ * mods, episodes, seasons, packs and updates.
+ */
+const MAIN_GAME_TYPES = [0, 4, 8, 9, 10, 11];
+
+/** DLC/add-on (1) and expansion (2): listed on the base game's page instead of in search. */
+const ADDON_TYPES = [1, 2];
+
+/**
+ * DLC that isn't something you play: soundtracks, art books and cosmetics.
+ * Left off the base game's list. Expansions are never filtered.
+ */
+const NOISE_DLC =
+  /\b(soundtracks?|OST|original sound|music pack|art ?books?|digital art|wallpapers?|avatars?|themes?|costumes?|outfits?|skins?|cosmetics?|emotes?|stickers?|livery|liveries|hairstyles?|accessor(y|ies)|bonus content|pre-?order bonus)\b/i;
+
+/** IGDB image ids are short lowercase alphanumerics. */
+export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
+
+export interface IgdbCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+interface RawGame {
+  id: number;
+  name: string;
+  first_release_date?: number;
+  game_type?: number;
+  summary?: string;
+  genres?: { name: string }[];
+  platforms?: { name: string }[];
+  cover?: { image_id: string };
+  artworks?: { image_id: string }[];
+  screenshots?: { image_id: string }[];
+}
+
+interface RawTimeToBeat {
+  hastily?: number;
+  normally?: number;
+  completely?: number;
+}
+
+/** Search text inside an Apicalypse string: no quotes or backslashes. */
+const clean = (q: string) => q.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
+
+const year = (unix?: number) => (unix == null ? null : new Date(unix * 1000).getUTCFullYear());
+
+const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(seconds / 60) : null);
+
+/**
+ * IGDB over its v4 API, with the person's own Twitch app key. Tokens are
+ * cached until shortly before they expire and renewed once on a 401.
+ */
+export class IgdbProvider implements GameProvider {
+  private token: { value: string; expiresAt: number } | null = null;
+
+  constructor(
+    private readonly creds: IgdbCredentials,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  /** Gets a fresh token: checks the credentials work. */
+  async verify(): Promise<void> {
+    this.token = null;
+    await this.accessToken();
+  }
+
+  async search(query: string): Promise<ProviderSearchHit[]> {
+    const q = clean(query);
+    if (!q) return [];
+    const rows = await this.query<RawGame>(
+      "games",
+      `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name; where version_parent = null & game_type = (${MAIN_GAME_TYPES.join(",")}); limit 20;`,
+    );
+    return rows.map((g) => ({
+      id: g.id,
+      title: g.name,
+      releaseYear: year(g.first_release_date),
+      platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
+      coverImageId: g.cover?.image_id ?? null,
+    }));
+  }
+
+  async addons(id: number): Promise<ProviderAddon[]> {
+    const rows = await this.query<RawGame>(
+      "games",
+      `fields name,first_release_date,game_type,cover.image_id; where parent_game = ${id} & game_type = (${ADDON_TYPES.join(",")}); sort first_release_date asc; limit 100;`,
+    );
+    return rows
+      .filter((g) => g.game_type === 2 || !NOISE_DLC.test(g.name))
+      .map((g) => ({
+        id: g.id,
+        title: g.name,
+        kind: g.game_type === 2 ? ("expansion" as const) : ("dlc" as const),
+        releaseYear: year(g.first_release_date),
+        coverImageId: g.cover?.image_id ?? null,
+      }))
+      .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "expansion" ? -1 : 1));
+  }
+
+  async game(id: number): Promise<ProviderGame | null> {
+    const [games, times] = await Promise.all([
+      this.query<RawGame>(
+        "games",
+        `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id; where id = ${id}; limit 1;`,
+      ),
+      this.query<RawTimeToBeat>("game_time_to_beats", `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
+    ]);
+    const g = games[0];
+    if (!g) return null;
+    const t = times[0];
+    const timeToBeat = t
+      ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) }
+      : null;
+    return {
+      id: g.id,
+      title: g.name,
+      releaseYear: year(g.first_release_date),
+      genres: (g.genres ?? []).map((x) => x.name),
+      summary: g.summary ?? null,
+      platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
+      coverImageId: g.cover?.image_id ?? null,
+      heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
+      timeToBeat: timeToBeat && (timeToBeat.rushed ?? timeToBeat.normal ?? timeToBeat.complete) != null ? timeToBeat : null,
+    };
+  }
+
+  async image(imageId: string, size: ImageSize): Promise<Uint8Array> {
+    if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
+    const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
+    if (!res.ok) throw new ProviderError(`IGDB image failed (${res.status})`);
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
+    return bytes;
+  }
+
+  private async query<T>(endpoint: string, body: string, retried = false): Promise<T[]> {
+    const res = await this.request(`${API_URL}/${endpoint}`, {
+      method: "POST",
+      headers: {
+        "Client-ID": this.creds.clientId,
+        Authorization: `Bearer ${await this.accessToken()}`,
+        Accept: "application/json",
+        "Content-Type": "text/plain",
+      },
+      body,
+    });
+    if (res.status === 401 && !retried) {
+      this.token = null;
+      return this.query(endpoint, body, true);
+    }
+    if (res.status === 401 || res.status === 403) throw new ProviderError("IGDB refused the key", true);
+    if (!res.ok) throw new ProviderError(`IGDB request failed (${res.status})`);
+    return (await res.json()) as T[];
+  }
+
+  private async accessToken(): Promise<string> {
+    if (this.token && Date.now() < this.token.expiresAt) return this.token.value;
+    const res = await this.request(TOKEN_URL, {
+      method: "POST",
+      body: new URLSearchParams({
+        client_id: this.creds.clientId,
+        client_secret: this.creds.clientSecret,
+        grant_type: "client_credentials",
+      }),
+    });
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      throw new ProviderError("Twitch refused the client ID or secret", true);
+    }
+    if (!res.ok) throw new ProviderError(`Twitch token request failed (${res.status})`);
+    const body = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!body.access_token) throw new ProviderError("Twitch sent no token");
+    // Renew a minute early so a token never expires mid-request.
+    this.token = { value: body.access_token, expiresAt: Date.now() + Math.max(0, (body.expires_in ?? 3600) - 60) * 1000 };
+    return this.token.value;
+  }
+
+  private async request(url: string, init: RequestInit): Promise<Response> {
+    try {
+      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch (err) {
+      throw new ProviderError(`Can't reach IGDB: ${(err as Error).message}`);
+    }
+  }
+}

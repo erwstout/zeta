@@ -1,6 +1,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
@@ -118,11 +119,10 @@ function migrationsWith(dir: string, tag: string, statements: string[]): string 
   return out;
 }
 
-/** The CREATE TABLE statement drizzle-kit wrote for a table, under a new name. */
-function createTableSql(table: string, as: string): string {
-  const init = readFileSync(join(migrationsDir, "0000_init.sql"), "utf8");
-  const stmt = init.split("--> statement-breakpoint").find((s) => s.includes(`CREATE TABLE \`${table}\``));
-  return stmt!.trim().replace(`\`${table}\``, `\`${as}\``);
+/** The table's current CREATE TABLE statement (after all migrations), under a new name. */
+function createTableSql(sqlite: DatabaseSync, table: string, as: string): string {
+  const row = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string };
+  return `${row.sql.replace(`\`${table}\``, `\`${as}\``)};`;
 }
 
 describe("migrations", () => {
@@ -145,7 +145,7 @@ describe("migrations", () => {
     // drizzle-kit's SQLite table rebuild: new table, copy, drop old, rename.
     const folder = migrationsWith(dir, "0001_rebuild", [
       "PRAGMA foreign_keys=OFF;",
-      createTableSql("library_entries", "__new_library_entries"),
+      createTableSql(database.sqlite, "library_entries", "__new_library_entries"),
       "INSERT INTO `__new_library_entries` SELECT * FROM `library_entries`;",
       "DROP TABLE `library_entries`;",
       "ALTER TABLE `__new_library_entries` RENAME TO `library_entries`;",

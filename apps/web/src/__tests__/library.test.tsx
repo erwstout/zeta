@@ -1,0 +1,231 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.tsx";
+import { createAppRouter, createQueryClient } from "../router.tsx";
+import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
+import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+
+function renderAt(path: string) {
+  const queryClient = createQueryClient({ retry: false });
+  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(<App router={router} queryClient={queryClient} />);
+  return router;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const hades = makeEntry({
+  id: 1,
+  status: "playing",
+  platforms: ["Switch"],
+  rating: 9,
+  game: {
+    title: "Hades",
+    source: "igdb",
+    sourceId: "113112",
+    releaseYear: 2020,
+    genres: ["Roguelike"],
+    summary: "Defy the god of the dead.",
+    timeToBeat: { rushed: 1200, normal: 1500, complete: 3600 },
+  },
+});
+const celeste = makeEntry({ id: 2, status: "completed", platforms: ["PC"], game: { title: "Celeste" } });
+const tunic = makeEntry({ id: 3, status: "backlog", platforms: ["PC"], game: { title: "Tunic" } });
+
+
+describe("library", () => {
+  it("lists games and filters by status and search", async () => {
+    fakeApi({ entries: [hades, celeste, tunic] });
+    const router = renderAt("/library");
+    expect(await screen.findByRole("button", { name: /Hades/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /Celeste|Tunic/ })).toHaveLength(2);
+
+    await userEvent.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Completed/ }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Hades/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Celeste/ })).toBeInTheDocument();
+    expect(router.state.location.search).toMatchObject({ status: "completed" });
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await userEvent.type(screen.getByRole("searchbox"), "tun");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Celeste/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Tunic/ })).toBeInTheDocument();
+  });
+
+  it("shows an empty state", async () => {
+    fakeApi();
+    renderAt("/library");
+    expect(await screen.findByText("Your library is empty")).toBeInTheDocument();
+  });
+
+  it("changes status for several games at once", async () => {
+    const api = fakeApi({ entries: [hades, celeste, tunic] });
+    renderAt("/library");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+    const bar = screen.getByRole("toolbar", { name: "Selected games" });
+    expect(within(bar).getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(within(bar).getByRole("button", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Dropped/ }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [2, 3], status: "dropped" } }));
+    expect(await screen.findByText("Updated 2 games")).toBeInTheDocument();
+  });
+
+  it("never changes selected games that a filter hides", async () => {
+    const api = fakeApi({ entries: [hades, celeste, tunic] });
+    renderAt("/library");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Backlog/ }));
+    const bar = screen.getByRole("toolbar", { name: "Selected games" });
+    await waitFor(() => expect(within(bar).getByText("1 selected")).toBeInTheDocument());
+    await userEvent.click(within(bar).getByRole("button", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Paused/ }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [3], status: "paused" } }));
+  });
+
+  it("opens a game page", async () => {
+    fakeApi({ entries: [hades, celeste] });
+    const router = renderAt("/library");
+    await userEvent.click(await screen.findByRole("button", { name: /Hades/ }));
+    expect(await screen.findByRole("heading", { name: "Hades", level: 1 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/library/1");
+  });
+});
+
+describe("game page", () => {
+  it("shows details, time to beat from IGDB, and no custom estimate", async () => {
+    fakeApi({ entries: [hades] });
+    renderAt("/library/1");
+    expect(await screen.findByRole("heading", { name: "Hades", level: 1 })).toBeInTheDocument();
+    expect(document.title).toBe("Hades · ZETA");
+    expect(screen.getByText("20h")).toBeInTheDocument(); // rushed
+    expect(screen.getByText("25h")).toBeInTheDocument(); // normal
+    expect(screen.getByText("60h")).toBeInTheDocument(); // 100%
+    expect(screen.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    expect(screen.getByText("Defy the god of the dead.")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "My rating" })).toHaveAttribute("aria-valuenow", "4.5");
+  });
+
+  it("lists expansions and DLC on the base game, and adds one", async () => {
+    const api = fakeApi({
+      entries: [hades],
+      lookups: { configured: true, enabled: true, available: true },
+      addons: [
+        { igdbId: 901, title: "Hades: Big Expansion", kind: "expansion", releaseYear: 2023, coverUrl: null, inLibrary: null },
+        { igdbId: 900, title: "Hades: Soundtrack", kind: "dlc", releaseYear: 2020, coverUrl: null, inLibrary: 7 },
+      ],
+    });
+    renderAt("/library/1");
+    expect(await screen.findByText("Expansions and DLC")).toBeInTheDocument();
+    expect(screen.getByText("Expansion · 2023")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "In library" })).toHaveAttribute("href", "/library/7");
+    await userEvent.click(screen.getByRole("button", { name: "Add Hades: Big Expansion" }));
+    await waitFor(() =>
+      expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 901, status: "backlog", force: true } }),
+    );
+  });
+
+  it("lets me add my own estimate when IGDB has none", async () => {
+    const api = fakeApi({ entries: [celeste] });
+    renderAt("/library/2");
+    await userEvent.click(await screen.findByRole("button", { name: "Add" }));
+    await userEvent.type(screen.getByLabelText("Estimated hours"), "8.5");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library/2", body: { customTtbMinutes: 510 } }));
+    expect(await screen.findByText("8h 30m")).toBeInTheDocument();
+  });
+
+  it("changes status", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    renderAt("/library/3");
+    await userEvent.click(await screen.findByRole("button", { name: "Change status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Playing/ }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library/3", body: { status: "playing" } }));
+  });
+
+  it("deletes a game after asking", async () => {
+    const api = fakeApi({ entries: [{ ...tunic }] });
+    const router = renderAt("/library/3");
+    await userEvent.click(await screen.findByRole("button", { name: "Delete game" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete Tunic?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
+    expect(api.entries).toHaveLength(0);
+  });
+
+  it("says when a game doesn't exist", async () => {
+    fakeApi();
+    renderAt("/library/999");
+    expect(await screen.findByText("Game not found")).toBeInTheDocument();
+  });
+});
+
+describe("add game", () => {
+  const openAdd = async () => {
+    await userEvent.click((await screen.findAllByRole("button", { name: "Add game" }))[0]!);
+    return screen.findByRole("dialog");
+  };
+
+  it("adds by hand when lookups are off, and warns about duplicates", async () => {
+    const api = fakeApi({ entries: [celeste] });
+    renderAt("/library");
+    await screen.findByRole("button", { name: /Celeste/ });
+    const dialog = await openAdd();
+    expect(await within(dialog).findByText(/Add an IGDB key in Settings/)).toBeInTheDocument();
+
+    await userEvent.type(within(dialog).getByLabelText("Title"), "CELESTE");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+    expect(await within(dialog).findByText("Possible duplicate")).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add anyway" }));
+    await waitFor(() => expect(api.entries).toHaveLength(2));
+    expect(api.requests.at(-2)?.body).toMatchObject({ source: "manual", title: "CELESTE", status: "backlog", force: true });
+    expect(await screen.findByText("Added CELESTE")).toBeInTheDocument();
+  });
+
+  it("searches IGDB and adds a result", async () => {
+    const api = fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
+      searchResults: [
+        { igdbId: 7, title: "Outer Wilds", releaseYear: 2019, platforms: ["PC", "PS4"], coverUrl: null, inLibrary: null },
+        { igdbId: 8, title: "Hades", releaseYear: 2020, platforms: ["PC"], coverUrl: null, inLibrary: 1 },
+      ],
+    });
+    renderAt("/");
+    const dialog = await openAdd();
+    await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
+    const list = await within(dialog).findByRole("list", { name: "Search results" });
+    expect(within(list).getByText("In library")).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("button", { name: /Outer Wilds/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Playing" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+    await waitFor(() =>
+      expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 7, status: "playing", force: false } }),
+    );
+    expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
+  });
+});
+
+describe("library filters", () => {
+  it("validates search params", () => {
+    expect(validateLibrarySearch({ status: "bogus", sort: "title", view: "list", q: "  " })).toEqual({
+      status: undefined,
+      q: undefined,
+      sort: "title",
+      platform: undefined,
+      view: "list",
+    });
+  });
+
+  it("sorts and filters", () => {
+    const list = [hades, celeste, tunic];
+    expect(filterLibrary(list, { sort: "title" }).map((e) => e.game.title)).toEqual(["Celeste", "Hades", "Tunic"]);
+    expect(filterLibrary(list, { platform: "PC" }).map((e) => e.id)).toEqual([3, 2]);
+    expect(filterLibrary(list, { q: "HAD" }).map((e) => e.id)).toEqual([1]);
+  });
+});
+

@@ -1,0 +1,231 @@
+import { useQuery } from "@tanstack/react-query";
+import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
+import type { LibraryEntry } from "@zeta/shared";
+import {
+  Banner, Button, formatMinutes, GameHero, IconButton, MetaGrid, SectionHeader, Sheet, StarRating, Textarea, useToast,
+} from "@zeta/ui";
+import { useEffect, useRef, useState } from "react";
+import { Addons } from "../components/Addons.tsx";
+import { EditGameSheet } from "../components/EditGameSheet.tsx";
+import { EmptyState } from "../components/EmptyState.tsx";
+import { StatusSheet } from "../components/StatusSheet.tsx";
+import { TimeToBeat } from "../components/TimeToBeat.tsx";
+import { entryQuery, sessionsQuery } from "../lib/api.ts";
+import { formatDate, toSummary, useCover, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
+
+/** One game: hero, status, my details, time to beat, notes, play log, about. */
+export function GamePage({ id }: { id: number }) {
+  const entry = useQuery(entryQuery(id));
+  const title = entry.data?.game.title;
+  useEffect(() => {
+    if (title) document.title = `${title} · ZETA`;
+  }, [title]);
+
+  if (entry.isPending) return <p className="text-muted">Loading…</p>;
+  if (entry.isError) {
+    return (
+      <EmptyState icon="library" title="Game not found">
+        It may have been deleted.
+      </EmptyState>
+    );
+  }
+  return <GameDetails entry={entry.data} />;
+}
+
+function GameDetails({ entry }: { entry: LibraryEntry }) {
+  const router = useRouter();
+  const canGoBack = useCanGoBack();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const patch = usePatchEntry(entry.id);
+  const [sheet, setSheet] = useState<"status" | "edit" | "delete" | null>(null);
+  const game = toSummary(entry);
+  const back = () => (canGoBack ? router.history.back() : void navigate({ to: "/library" }));
+
+  return (
+    <div className="flex flex-col gap-8">
+      <GameHero
+        game={game}
+        onBack={back}
+        actions={<IconButton variant="overlay" icon="edit" label="Edit details" onClick={() => setSheet("edit")} />}
+        className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-2xl"
+      />
+
+      <section className="flex flex-wrap items-center gap-3">
+        <Button variant="primary" onClick={() => setSheet("status")}>Change status</Button>
+        <StarRating
+          label="My rating"
+          value={entry.rating ? entry.rating / 2 : 0}
+          onChange={(v) => patch.mutate({ rating: v ? Math.round(v * 2) : null })}
+        />
+      </section>
+      {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
+
+      <section className="flex flex-col gap-3">
+        <SectionHeader title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }} />
+        <MetaGrid
+          items={[
+            { label: "Platform", value: entry.platforms.join(", ") || "—" },
+            { label: "Store", value: entry.storefront ?? "—" },
+            { label: "Played", value: entry.minutesPlayed ? formatMinutes(entry.minutesPlayed) : "—" },
+            { label: "Added", value: formatDate(entry.createdAt) },
+            { label: "Started", value: formatDate(entry.startedOn) },
+            { label: "Finished", value: formatDate(entry.finishedOn) },
+          ]}
+        />
+      </section>
+
+      <TimeToBeat entry={entry} />
+      <Notes entry={entry} />
+      <PlayLog id={entry.id} />
+      <About entry={entry} />
+      <Addons entry={entry} />
+
+      <section className="flex flex-col gap-3">
+        <SectionHeader title="Manage" />
+        <div className="flex flex-wrap gap-2">
+          <CoverButtons entry={entry} />
+          <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
+        </div>
+      </section>
+
+      <StatusSheet
+        open={sheet === "status"}
+        onOpenChange={(o) => setSheet(o ? "status" : null)}
+        value={entry.status}
+        onPick={(status) => patch.mutate({ status })}
+      />
+      <EditGameSheet entry={entry} open={sheet === "edit"} onOpenChange={(o) => setSheet(o ? "edit" : null)} />
+      <DeleteSheet
+        entry={entry}
+        open={sheet === "delete"}
+        onOpenChange={(o) => setSheet(o ? "delete" : null)}
+        onDeleted={() => {
+          toast({ text: `Deleted ${entry.game.title}` });
+          void navigate({ to: "/library", replace: true });
+        }}
+      />
+    </div>
+  );
+}
+
+function Notes({ entry }: { entry: LibraryEntry }) {
+  const patch = usePatchEntry(entry.id);
+  const [text, setText] = useState(entry.notes ?? "");
+  // Follow saved changes from elsewhere unless there are unsaved edits.
+  const saved = entry.notes ?? "";
+  const lastSaved = useRef(saved);
+  useEffect(() => {
+    const previous = lastSaved.current;
+    lastSaved.current = saved;
+    setText((t) => (t === previous ? saved : t));
+  }, [saved]);
+  const dirty = text !== saved;
+
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="Notes" />
+      <Textarea aria-label="Notes" value={text} onChange={(e) => setText(e.target.value)} maxLength={10_000} placeholder="Builds, thoughts, where you left off…" />
+      {dirty && (
+        <div className="flex gap-2">
+          <Button size="sm" variant="primary" disabled={patch.isPending} onClick={() => patch.mutate({ notes: text.trim() ? text : null })}>
+            Save notes
+          </Button>
+          <Button size="sm" onClick={() => setText(saved)}>Discard</Button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PlayLog({ id }: { id: number }) {
+  const sessions = useQuery(sessionsQuery(id));
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="Play log" />
+      {sessions.data?.length ? (
+        <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+          {sessions.data.map((s) => (
+            <li key={s.id} className="flex min-h-14 items-center gap-3 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{formatDate(s.playedOn)}{s.finished && " · Finished"}</div>
+                {s.note && <div className="truncate text-small text-muted">{s.note}</div>}
+              </div>
+              {s.minutes != null && <span className="font-display text-heading font-extrabold tabular-nums">{formatMinutes(s.minutes)}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-xl bg-surface p-4 text-muted">{sessions.isPending ? "Loading…" : "No sessions logged yet."}</p>
+      )}
+    </section>
+  );
+}
+
+function About({ entry }: { entry: LibraryEntry }) {
+  const { game } = entry;
+  if (!game.summary && !game.releaseYear && !game.genres.length) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionHeader title="About" />
+      <div className="flex flex-col gap-3 rounded-xl bg-surface p-4">
+        {game.summary && <p className="whitespace-pre-line">{game.summary}</p>}
+        <p className="text-small text-muted">
+          {[game.releaseYear, game.genres.join(", ")].filter(Boolean).join(" · ")}
+          {game.source === "igdb" && " · Data from IGDB"}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function CoverButtons({ entry }: { entry: LibraryEntry }) {
+  const { upload, remove } = useCover(entry.id);
+  const input = useRef<HTMLInputElement>(null);
+  const error = upload.error ?? remove.error;
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+        aria-label="Cover image"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) upload.mutate(file);
+          e.target.value = "";
+        }}
+      />
+      <Button icon="import" disabled={upload.isPending} onClick={() => input.current?.click()}>
+        {upload.isPending ? "Uploading…" : entry.game.coverUrl ? "Change cover" : "Upload cover"}
+      </Button>
+      {entry.game.coverUrl && entry.game.source === "manual" && (
+        <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove cover</Button>
+      )}
+      {error && <p role="alert" className="w-full text-small text-status-dropped">{error.message}</p>}
+    </>
+  );
+}
+
+function DeleteSheet({ entry, open, onOpenChange, onDeleted }: { entry: LibraryEntry; open: boolean; onOpenChange: (o: boolean) => void; onDeleted: () => void }) {
+  const del = useDeleteEntry(entry.id);
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`Delete ${entry.game.title}?`}
+      description="Removes it from your library with its notes and play log. This can't be undone."
+      footer={
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={() => onOpenChange(false)}>Keep it</Button>
+          <Button variant="primary" className="flex-1" disabled={del.isPending} onClick={() => del.mutate(undefined, { onSuccess: onDeleted })}>
+            Delete
+          </Button>
+        </div>
+      }
+    >
+      {del.isError ? <Banner tone="warn" title="Couldn't delete">{del.error.message}</Banner> : <span />}
+    </Sheet>
+  );
+}

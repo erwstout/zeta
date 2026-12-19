@@ -3,8 +3,9 @@ import {
   createRootRouteWithContext, createRoute, createRouter, type RouterHistory,
 } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
+import { GamePage } from "./routes/GamePage.tsx";
 import { HomePage } from "./routes/HomePage.tsx";
-import { LibraryPage } from "./routes/LibraryPage.tsx";
+import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 import { SettingsPage } from "./routes/SettingsPage.tsx";
 import { StatsPage } from "./routes/StatsPage.tsx";
@@ -22,9 +23,29 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const page = <TPath extends string>(path: TPath, component: () => React.ReactNode) =>
   createRoute({ getParentRoute: () => rootRoute, path, component });
 
+const libraryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/library",
+  validateSearch: validateLibrarySearch,
+  component: function Library() {
+    return <LibraryPage search={libraryRoute.useSearch()} />;
+  },
+});
+
+const gameRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/library/$entryId",
+  component: function Game() {
+    const { entryId } = gameRoute.useParams();
+    // Key: a fresh page (and form state) per game.
+    return <GamePage key={entryId} id={Number(entryId)} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", HomePage),
-  page("/library", LibraryPage),
+  libraryRoute,
+  gameRoute,
   page("/up-next", UpNextPage),
   page("/stats", StatsPage),
   page("/settings", SettingsPage),

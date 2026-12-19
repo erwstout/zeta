@@ -1,0 +1,154 @@
+import type { Context } from "hono";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import {
+  bulkStatusSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
+} from "@zeta/shared";
+import type { Database } from "./db/client.ts";
+import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
+import {
+  addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
+  listEntries, listSessions, patchEntry, removeCover, setCover,
+} from "./library.ts";
+import type { Lookups } from "./lookups.ts";
+import { IMAGE_ID } from "./providers/igdb.ts";
+import { ProviderError } from "./providers/types.ts";
+import { jsonBody } from "./validate.ts";
+
+export interface RouteDeps {
+  database: Database;
+  images: ImageStore;
+  lookups: Lookups;
+}
+
+/** Turns known errors into JSON answers; anything else is a real 500. */
+export function handleError(err: Error, c: Context) {
+  if (err instanceof DuplicateError) {
+    return c.json({ error: err.message, duplicate: err.existing, exact: err.exact }, 409);
+  }
+  if (err instanceof LibraryError) return c.json({ error: err.message }, err.status);
+  if (err instanceof ImageError) return c.json({ error: err.message }, 400);
+  if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
+  console.error(err);
+  return c.json({ error: "Something went wrong" }, 500);
+}
+
+/** A positive id from the URL (library entry or IGDB game). Anything else is a 404. */
+function entryId(param: string): number {
+  const id = /^[1-9][0-9]{0,15}$/.test(param) ? Number(param) : Number.NaN;
+  if (!Number.isSafeInteger(id)) throw new LibraryError("Game not found", 404);
+  return id;
+}
+
+const lookupsOff = { error: "Game lookups are off or no IGDB key is set" } as const;
+
+/** Library: list, add, edit, bulk status, delete, cover upload. */
+export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await listEntries(db)))
+    .post("/", jsonBody(newGameSchema), async (c) => {
+      const input = c.req.valid("json");
+      if (input.source === "manual") return c.json(await addManual(db, input), 201);
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      return c.json(await addFromProvider(db, provider, images, input), 201);
+    })
+    .patch("/", jsonBody(bulkStatusSchema), async (c) => {
+      const { ids, status } = c.req.valid("json");
+      return c.json({ updated: await bulkStatus(db, ids, status) });
+    })
+    .get("/:id", async (c) => {
+      const entry = await getEntry(db, entryId(c.req.param("id")));
+      return entry ? c.json(entry) : c.json({ error: "Game not found" }, 404);
+    })
+    .patch("/:id", jsonBody(entryPatchSchema), async (c) =>
+      c.json(await patchEntry(db, entryId(c.req.param("id")), c.req.valid("json"))),
+    )
+    .delete("/:id", async (c) => {
+      await deleteEntry(db, images, entryId(c.req.param("id")));
+      return c.body(null, 204);
+    })
+    .get("/:id/sessions", async (c) => c.json(await listSessions(db, entryId(c.req.param("id")))))
+    .put(
+      "/:id/cover",
+      bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: "Image is larger than 10 MB" }, 413) }),
+      async (c) => {
+        const body = await c.req.parseBody();
+        const file = body.file;
+        if (!(file instanceof File)) return c.json({ error: "Send the image as the form field “file”" }, 400);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        return c.json(await setCover(db, images, entryId(c.req.param("id")), bytes));
+      },
+    )
+    .delete("/:id/cover", async (c) => c.json(await removeCover(db, images, entryId(c.req.param("id")))));
+}
+
+/** Game database: status, key, on/off, search and search thumbnails. */
+export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await lookups.status()))
+    .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
+      await lookups.saveCredentials(c.req.valid("json"));
+      return c.json(await lookups.status());
+    })
+    .delete("/igdb", async (c) => {
+      await lookups.clearCredentials();
+      return c.json(await lookups.status());
+    })
+    .put("/enabled", jsonBody(lookupsSchema), async (c) => {
+      await lookups.setEnabled(c.req.valid("json").enabled);
+      return c.json(await lookups.status());
+    })
+    .get("/search", async (c) => {
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      const hits = await provider.search(c.req.query("q") ?? "");
+      const inLibrary = await entryIdForIgdb(db, hits.map((h) => h.id));
+      const results: GameSearchResult[] = hits.map((h) => ({
+        igdbId: h.id,
+        title: h.title,
+        releaseYear: h.releaseYear,
+        platforms: h.platforms,
+        // Thumbnails come through the server: the browser never talks to IGDB.
+        coverUrl: h.coverImageId ? `/api/lookups/thumb/${h.coverImageId}` : null,
+        inLibrary: inLibrary.get(h.id) ?? null,
+      }));
+      return c.json(results);
+    })
+    .get("/addons/:igdbId", async (c) => {
+      const igdbId = entryId(c.req.param("igdbId"));
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      const addons = await provider.addons(igdbId);
+      const inLibrary = await entryIdForIgdb(db, addons.map((a) => a.id));
+      const out: GameAddon[] = addons.map((a) => ({
+        igdbId: a.id,
+        title: a.title,
+        kind: a.kind,
+        releaseYear: a.releaseYear,
+        coverUrl: a.coverImageId ? `/api/lookups/thumb/${a.coverImageId}` : null,
+        inLibrary: inLibrary.get(a.id) ?? null,
+      }));
+      return c.json(out);
+    })
+    .get("/thumb/:imageId", async (c) => {
+      const imageId = c.req.param("imageId");
+      if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      const bytes = await provider.image(imageId, "thumb");
+      return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+    });
+}
+
+/** Stored art. Names are content hashes, so they can be cached forever. */
+export function imageRoutes({ images }: RouteDeps) {
+  return new Hono().get("/:name", async (c) => {
+    const image = await images.read(c.req.param("name"));
+    if (!image) return c.json({ error: "Not found" }, 404);
+    return c.body(image.bytes as Uint8Array<ArrayBuffer>, 200, {
+      "Content-Type": image.type,
+      "Cache-Control": "public, max-age=31536000, immutable",
+    });
+  });
+}

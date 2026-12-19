@@ -62,7 +62,7 @@ describe("app shell", () => {
     renderAt("/settings");
     expect(await screen.findByText("1.2.3")).toBeInTheDocument();
     expect(screen.getByTestId("server-status")).toHaveTextContent("Running");
-    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/api\/health$/);
+    expect(fetchMock.mock.calls.map((c) => String((c as unknown[])[0]))).toContainEqual(expect.stringMatching(/\/api\/health$/));
   });
 
   it("says when the database is down", async () => {

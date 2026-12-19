@@ -42,6 +42,8 @@ docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
 
 Health check: `GET /api/health`.
 
+**Game search (optional):** ZETA looks games up on [IGDB](https://www.igdb.com) with your own free key. Register an app at [dev.twitch.tv](https://dev.twitch.tv/console/apps), then paste its Client ID and Client Secret in Settings → Game database. Lookups run on the server only, and art is downloaded once to `$ZETA_DATA_DIR/images`. Switch lookups off for fully offline use: adding games by hand (with a cover upload) always works.
+
 **Bind mounts:** ZETA runs as uid 1000. For a host folder (`./zeta-data:/data`), run `sudo chown -R 1000:1000 ./zeta-data` first, or set `user: "<uid>:<gid>"` to the folder's owner. If the folder isn't writable, ZETA stops at startup and says how to fix it.
 
 **No login yet:** login comes in a later milestone. Until then, only run ZETA on a trusted home network.

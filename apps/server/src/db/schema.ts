@@ -28,6 +28,10 @@ export const games = sqliteTable(
     /** Paths under the data dir's images folder. */
     coverPath: text("cover_path"),
     heroPath: text("hero_path"),
+    /** Time to beat from the game database, in minutes. */
+    ttbRushed: integer("ttb_rushed"),
+    ttbNormal: integer("ttb_normal"),
+    ttbComplete: integer("ttb_complete"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -50,6 +54,8 @@ export const libraryEntries = sqliteTable(
     notes: text("notes"),
     startedOn: text("started_on"),
     finishedOn: text("finished_on"),
+    /** My own time to beat, in minutes. Only allowed when the game has none from the database. */
+    customTtbMinutes: integer("custom_ttb_minutes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -3,6 +3,7 @@ import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
+import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 
 const config = loadConfig();
@@ -14,8 +15,10 @@ try {
 }
 const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
+const renamed = await normalizeSavedPlatforms(database.db);
+if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
 
-const app = createApp({ database, webDir: config.webDir });
+const app = createApp({ database, imagesDir: config.imagesDir, webDir: config.webDir });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
 });
