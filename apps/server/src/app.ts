@@ -21,8 +21,9 @@ const STATIC_EXTENSIONS = new Set([
   ".woff", ".woff2", ".ttf", ".otf",
 ]);
 
-export function createApp({ database, webDir }: AppOptions) {
-  const api = new Hono()
+/** The JSON API, mounted at /api. Chained so its routes stay in the type. */
+export function createApi(database: Database) {
+  return new Hono()
     .get("/health", async (c) => {
       let db: Health["db"] = "ok";
       try {
@@ -35,7 +36,12 @@ export function createApp({ database, webDir }: AppOptions) {
     })
     // Catch-all so unknown API paths get a JSON 404, never the web app.
     .all("*", (c) => c.json({ error: "Not found" }, 404));
+}
 
+/** API routes, for the web app's typed client (`hc<ApiRoutes>("/api")`). */
+export type ApiRoutes = ReturnType<typeof createApi>;
+
+export function createApp({ database, webDir }: AppOptions) {
   const app = new Hono();
   app.use(
     secureHeaders({
@@ -49,7 +55,7 @@ export function createApp({ database, webDir }: AppOptions) {
       },
     }),
   );
-  app.route("/api", api);
+  app.route("/api", createApi(database));
 
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.
@@ -67,5 +73,3 @@ export function createApp({ database, webDir }: AppOptions) {
 
   return app;
 }
-
-export type ApiType = ReturnType<typeof createApp>;

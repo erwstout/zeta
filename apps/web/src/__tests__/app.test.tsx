@@ -1,0 +1,73 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.tsx";
+import { destinationFor } from "../lib/nav.ts";
+import { createAppRouter, createQueryClient } from "../router.tsx";
+
+function renderAt(path: string) {
+  const queryClient = createQueryClient();
+  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(<App router={router} queryClient={queryClient} />);
+  return router;
+}
+
+/** The phone bottom bar (jsdom has no media queries, so both navs render). */
+const bottomNav = () => screen.getByRole("navigation", { name: "Main" });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("app shell", () => {
+  it("renders home with the nav", async () => {
+    renderAt("/");
+    expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
+    expect(within(bottomNav()).getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("navigates between destinations", async () => {
+    const router = renderAt("/");
+    await screen.findByRole("heading", { name: "Home", level: 1 });
+    await userEvent.click(within(bottomNav()).getByRole("button", { name: "Up next" }));
+    expect(await screen.findByRole("heading", { name: "Up next", level: 1 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/up-next");
+    expect(within(bottomNav()).getByRole("button", { name: "Up next" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows a not found page for unknown paths", async () => {
+    renderAt("/nope");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+
+  it("opens the add game sheet", async () => {
+    renderAt("/library");
+    await screen.findByRole("heading", { name: "Library", level: 1 });
+    await userEvent.click(screen.getAllByRole("button", { name: "Add game" })[0]!);
+    expect(await screen.findByRole("dialog", { name: "Add game" })).toBeInTheDocument();
+  });
+
+  it("shows server status and version from the typed API client", async () => {
+    const fetchMock = vi.fn(async () => Response.json({ status: "ok", version: "1.2.3", db: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderAt("/settings");
+    expect(await screen.findByText("1.2.3")).toBeInTheDocument();
+    expect(screen.getByTestId("server-status")).toHaveTextContent("Running");
+    expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/api\/health$/);
+  });
+
+  it("says when the server is unreachable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+    renderAt("/settings");
+    expect(await screen.findByText("Can't reach the server", {}, { timeout: 3000 })).toBeInTheDocument();
+  });
+});
+
+describe("destinationFor", () => {
+  it("maps paths to nav destinations", () => {
+    expect(destinationFor("/")).toBe("home");
+    expect(destinationFor("/library")).toBe("library");
+    expect(destinationFor("/library/42")).toBe("library");
+    expect(destinationFor("/libraryx")).toBeNull();
+    expect(destinationFor("/nope")).toBeNull();
+  });
+});
