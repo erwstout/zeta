@@ -1,0 +1,49 @@
+import type { DiscoverPick } from "@zeta/shared";
+import { Art, Button, Sheet } from "@zeta/ui";
+
+export interface PickSheetProps {
+  pick: DiscoverPick | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onAdd: (pick: DiscoverPick) => void;
+  onHide: (pick: DiscoverPick) => void;
+  adding?: boolean;
+}
+
+/** A suggested game that isn't in the library yet: art, details, why, Add and Hide. */
+export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: PickSheetProps) {
+  if (!pick) return null;
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={pick.title}
+      description={[pick.releaseYear ?? (pick.comingSoon ? "Coming soon" : null), pick.genres.join(", ")].filter(Boolean).join(" · ") || undefined}
+      footer={
+        <div className="flex gap-2">
+          <Button variant="primary" icon="plus" className="flex-1" disabled={adding} onClick={() => onAdd(pick)}>
+            Add to backlog
+          </Button>
+          <Button
+            icon="hide"
+            onClick={() => {
+              onOpenChange(false);
+              onHide(pick);
+            }}
+          >
+            Hide
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex gap-4">
+        <Art src={pick.coverUrl} title={pick.title} shape="cover" width={112} className="shrink-0 rounded-lg" />
+        <div className="flex min-w-0 flex-col gap-2">
+          <p className="font-semibold text-accent">{pick.why}</p>
+          {pick.comingSoon && <p className="text-small text-muted">Not out yet.</p>}
+          {pick.summary ? <p className="text-small text-muted">{pick.summary}</p> : <p className="text-small text-muted">No summary on IGDB.</p>}
+        </div>
+      </div>
+    </Sheet>
+  );
+}

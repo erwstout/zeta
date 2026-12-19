@@ -3,6 +3,7 @@ import { SectionHeader } from "@zeta/ui";
 import { GameDatabaseSettings } from "../components/GameDatabaseSettings.tsx";
 import { Page } from "../components/Page.tsx";
 import { DataSettings } from "../components/settings/DataSettings.tsx";
+import { DiscoverSettings } from "../components/settings/DiscoverSettings.tsx";
 import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
 import { LoginSettings } from "../components/settings/LoginSettings.tsx";
 import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
@@ -26,6 +27,7 @@ export function SettingsPage() {
       <GameDatabaseSettings />
       <SteamSettings />
       <DisplaySettings />
+      <DiscoverSettings />
       <OwnedSettings />
       <DataSettings />
       <section className="flex flex-col gap-3">

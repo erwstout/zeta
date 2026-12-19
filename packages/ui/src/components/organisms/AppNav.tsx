@@ -5,12 +5,13 @@ import { Icon, type IconName } from "../atoms/Icon";
 import { IconButton } from "../atoms/IconButton";
 import { Wordmark } from "../atoms/Wordmark";
 
-export type NavDestination = "home" | "library" | "queue" | "stats" | "settings";
+export type NavDestination = "home" | "library" | "queue" | "discover" | "stats" | "settings";
 
 export const navItems: { id: NavDestination; label: string; icon: IconName }[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "library", label: "Library", icon: "library" },
   { id: "queue", label: "Up next", icon: "queue" },
+  { id: "discover", label: "Discover", icon: "discover" },
   { id: "stats", label: "Stats", icon: "stats" },
   { id: "settings", label: "Settings", icon: "settings" },
 ];
@@ -48,7 +49,7 @@ export type AppNavProps = NavItemTarget & {
   className?: string;
 };
 
-/** Five destinations and the persistent Add. */
+/** Six destinations and the persistent Add. */
 export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto", className }: AppNavProps) {
   const item = ({ destination, className, children, ...rest }: NavLinkProps) =>
     renderLink ? (

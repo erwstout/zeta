@@ -12,10 +12,11 @@ import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network
 import { Auth } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import {
-  authRoutes, dataRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
+  authRoutes, dataRoutes, discoverRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
   settingsRoutes, steamRoutes, upNextRoutes,
 } from "./routes.ts";
 import { Imports } from "./imports/index.ts";
+import { Discover } from "./discover/index.ts";
 import { version } from "./version.ts";
 
 export interface AppOptions extends NetworkOptions {
@@ -32,6 +33,8 @@ export interface AppOptions extends NetworkOptions {
   auth?: Auth;
   /** Gap between IGDB calls. Default: IGDB's rate limit. Tests pass 0. */
   igdbMinIntervalMs?: number;
+  /** Refresh Discover's picks daily in the background. Off in tests. */
+  discoverSchedule?: boolean;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -54,6 +57,7 @@ export function createApi(deps: RouteDeps) {
     .route("/lookups", lookupRoutes(deps))
     .route("/steam", steamRoutes(deps))
     .route("/imports", importRoutes(deps))
+    .route("/discover", discoverRoutes(deps))
     .route("/images", imageRoutes(deps))
     .get("/health", async (c) => {
       let db: Health["db"] = "ok";
@@ -84,12 +88,18 @@ function setCacheHeaders(path: string, c: Context) {
 }
 
 export function createApp(options: AppOptions) {
-  const { database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, igdbMinIntervalMs, ...network } =
+  const { database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, igdbMinIntervalMs, discoverSchedule, ...network } =
     options;
   const auth = authOption ?? new Auth(database.db, undefined, network.trustProxy);
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const imports = new Imports(database.db, lookups, images, fetchImpl);
+  const discover = new Discover(
+    database.db,
+    () => lookups.provider(),
+    async () => (await lookups.status()).available,
+  );
+  if (discoverSchedule) discover.start();
   const app = new Hono();
   app.onError(handleError);
   app.use(
@@ -114,6 +124,7 @@ export function createApp(options: AppOptions) {
       images,
       lookups,
       imports,
+      discover,
       auth,
       backups: backups ?? new Backups(null, ""),
     }),

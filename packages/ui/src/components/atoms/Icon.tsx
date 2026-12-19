@@ -1,5 +1,5 @@
 import {
-  ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Ellipsis,
+  ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Ellipsis, EyeOff, RefreshCw,
   Download, Gamepad2, GripVertical, House, Info, LayoutGrid, Library, List, ListOrdered, Lock, Minus, Pencil, Play,
   Plus, Search, Settings, SlidersHorizontal, Star, Trash2, TriangleAlert, Trophy, Upload, WifiOff, X,
   type LucideIcon,
@@ -42,6 +42,9 @@ export const icons = {
   export: Download,
   lock: Lock,
   offline: WifiOff,
+  discover: Compass,
+  hide: EyeOff,
+  refresh: RefreshCw,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

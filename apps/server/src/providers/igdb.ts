@@ -1,6 +1,8 @@
 import { normalizePlatforms } from "@zeta/shared";
 import { MAX_IMAGE_BYTES } from "../images.ts";
-import { type GameProvider, type ImageSize, type ProviderAddon, type ProviderGame, type ProviderSearchHit, ProviderError } from "./types.ts";
+import {
+  type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
+} from "./types.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const API_URL = "https://api.igdb.com/v4";
@@ -54,6 +56,56 @@ interface RawGame {
   artworks?: { image_id: string }[];
   screenshots?: { image_id: string }[];
 }
+
+interface RawCandidate {
+  id: number;
+  name: string;
+  first_release_date?: number;
+  summary?: string;
+  cover?: { image_id: string };
+  genres?: { id: number; name: string }[];
+  themes?: { id: number; name: string }[];
+  involved_companies?: { developer?: boolean; company?: { id: number; name: string } }[];
+  collections?: { id: number; name: string }[];
+  similar_games?: number[];
+  total_rating?: number;
+  total_rating_count?: number;
+}
+
+/** Fields for Discover: what a pick card shows, and what scoring needs. */
+const CANDIDATE_FIELDS =
+  "fields name,first_release_date,summary,cover.image_id,genres.name,themes.name,involved_companies.developer,involved_companies.company.name,collections.name,similar_games,total_rating,total_rating_count;";
+
+/** A main game, not an edition or port listed under another. */
+const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent = null`;
+
+/** Most ids in one `where id = (…)` query. */
+const ID_BATCH = 500;
+
+const named = (list?: { id: number; name: string }[]) => (list ?? []).filter((x) => x?.id && x.name).map(({ id, name }) => ({ id, name }));
+
+function toCandidate(g: RawCandidate): ProviderCandidate {
+  const developers = new Map<number, string>();
+  for (const ic of g.involved_companies ?? []) if (ic.developer && ic.company?.id) developers.set(ic.company.id, ic.company.name);
+  return {
+    id: g.id,
+    title: g.name,
+    releaseYear: year(g.first_release_date),
+    releaseDate: g.first_release_date ?? null,
+    summary: g.summary ?? null,
+    coverImageId: g.cover?.image_id ?? null,
+    genres: named(g.genres),
+    themes: named(g.themes),
+    developers: [...developers].map(([id, name]) => ({ id, name })),
+    series: named(g.collections),
+    similar: (g.similar_games ?? []).filter((id) => Number.isSafeInteger(id) && id > 0),
+    rating: g.total_rating ?? null,
+    ratingCount: g.total_rating_count ?? 0,
+  };
+}
+
+/** Whole positive ids only, no repeats: they go into a query string. */
+const safeIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
 
 interface RawTimeToBeat {
   hastily?: number;
@@ -166,6 +218,60 @@ export class IgdbProvider implements GameProvider {
       }
     }
     return out;
+  }
+
+  async discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]> {
+    const all = safeIds(ids);
+    const out: ProviderCandidate[] = [];
+    for (let i = 0; i < all.length; i += ID_BATCH) {
+      const batch = all.slice(i, i + ID_BATCH);
+      const where = `id = (${batch.join(",")})${mainOnly ? ` & ${MAIN_ONLY}` : ""}`;
+      const rows = await this.query<RawCandidate>("games", `${CANDIDATE_FIELDS} where ${where}; limit ${ID_BATCH};`);
+      out.push(...rows.map(toCandidate));
+    }
+    return out;
+  }
+
+  async popularIn({ genreIds, themeIds }: { genreIds: number[]; themeIds: number[] }): Promise<ProviderCandidate[]> {
+    const parts = [
+      safeIds(genreIds).length ? `genres = (${safeIds(genreIds).join(",")})` : null,
+      safeIds(themeIds).length ? `themes = (${safeIds(themeIds).join(",")})` : null,
+    ].filter(Boolean);
+    if (!parts.length) return [];
+    const rows = await this.query<RawCandidate>(
+      "games",
+      `${CANDIDATE_FIELDS} where (${parts.join(" | ")}) & ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit 200;`,
+    );
+    return rows.map(toCandidate);
+  }
+
+  async inSeries(seriesIds: number[]): Promise<ProviderCandidate[]> {
+    const ids = safeIds(seriesIds);
+    if (!ids.length) return [];
+    const rows = await this.query<RawCandidate>(
+      "games",
+      `${CANDIDATE_FIELDS} where collections = (${ids.join(",")}) & ${MAIN_ONLY}; sort first_release_date desc; limit 200;`,
+    );
+    return rows.map(toCandidate);
+  }
+
+  async recentFromDevelopers(companyIds: number[], since: number): Promise<ProviderCandidate[]> {
+    const ids = safeIds(companyIds);
+    if (!ids.length) return [];
+    const companies = await this.query<{ id: number; developed?: number[] }>(
+      "companies",
+      `fields developed; where id = (${ids.join(",")}); limit ${ids.length};`,
+    );
+    // Newest ids first: big studios have long lists, and recent games have higher ids.
+    const developed = safeIds(companies.flatMap((c) => c.developed ?? []))
+      .sort((a, b) => b - a)
+      .slice(0, ID_BATCH);
+    if (!developed.length) return [];
+    const rows = await this.query<RawCandidate>(
+      "games",
+      `${CANDIDATE_FIELDS} where id = (${developed.join(",")}) & ${MAIN_ONLY} & (first_release_date >= ${Math.floor(since)} | first_release_date = null); limit ${ID_BATCH};`,
+    );
+    return rows.map(toCandidate);
   }
 
   async image(imageId: string, size: ImageSize): Promise<Uint8Array> {

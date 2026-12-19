@@ -31,7 +31,7 @@ describe("database", () => {
       .prepare("select name from sqlite_master where type = 'table' and name not like '\\_\\_%' escape '\\' and name != 'sqlite_sequence' order by name")
       .all()
       .map((r) => r.name);
-    expect(tables).toEqual(["auth_sessions", "games", "import_jobs", "library_entries", "play_sessions", "settings", "up_next"]);
+    expect(tables).toEqual(["auth_sessions", "discover_hidden", "discover_picks", "games", "import_jobs", "library_entries", "play_sessions", "settings", "up_next"]);
   });
 
   it("is safe to migrate twice and keeps data on disk", async () => {

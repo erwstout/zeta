@@ -18,12 +18,12 @@ const json = (method: string, body?: unknown): RequestInit => ({
 describe("settings", () => {
   it("has defaults and saves only what is sent", async () => {
     const { app } = await testApp();
-    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [] });
+    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true });
 
     const res = await app.request("/api/settings", json("PATCH", { libraryView: "list", platforms: ["ps5", "PC", "PlayStation 5"], storefronts: ["Steam", "Steam", "Physical"] }));
     expect(res.status).toBe(200);
     const saved = (await res.json()) as AppSettings;
-    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"] });
+    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"], discoverUnreleased: true });
 
     const theme = { name: "Mine", color: { accent: "#ff0066" } };
     const withTheme = (await (await app.request("/api/settings", json("PATCH", { theme }))).json()) as AppSettings;

@@ -50,6 +50,13 @@ const upNextRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/UpNextPage.tsx"), "UpNextPage"),
 });
 
+// Lazy: Discover is its own screen and pulls in its sheets.
+const discoverRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/discover",
+  component: lazyRouteComponent(() => import("./routes/DiscoverPage.tsx"), "DiscoverPage"),
+});
+
 const logRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/log",
@@ -84,6 +91,7 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   gameRoute,
   upNextRoute,
+  discoverRoute,
   logRoute,
   page("/stats", StatsPage),
   page("/settings", SettingsPage),

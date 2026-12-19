@@ -63,6 +63,8 @@ export const keys = {
   imports: ["imports"] as const,
   importJob: (id: number) => ["imports", id] as const,
   importStatus: (id: number) => ["imports", id, "status"] as const,
+  discover: ["discover"] as const,
+  discoverHidden: ["discover", "hidden"] as const,
 };
 
 /** Login and first-run state. Loaded before anything else is shown. */
