@@ -101,12 +101,17 @@ export class Imports {
   /** A start or apply is being set up (it may still call Steam). */
   private claimed = false;
 
-  constructor(
-    private readonly db: Db,
-    private readonly lookups: Lookups,
-    private readonly images: ImageStore,
-    private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+  private readonly db: Db;
+  private readonly lookups: Lookups;
+  private readonly images: ImageStore;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(db: Db, lookups: Lookups, images: ImageStore, fetchImpl: typeof fetch = fetch) {
+    this.db = db;
+    this.lookups = lookups;
+    this.images = images;
+    this.fetchImpl = fetchImpl;
+  }
 
   async list(): Promise<ImportJobSummary[]> {
     const rows = await this.db.select(summaryColumns).from(importJobs).orderBy(desc(importJobs.id)).limit(50).all();

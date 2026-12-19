@@ -51,11 +51,11 @@ export interface GameProvider {
 
 /** The provider could not be reached, or rejected us. */
 export class ProviderError extends Error {
-  constructor(
-    message: string,
-    /** True when the credentials were refused. */
-    readonly badCredentials = false,
-  ) {
+  /** True when the credentials were refused. */
+  readonly badCredentials: boolean;
+
+  constructor(message: string, badCredentials = false) {
     super(message);
+    this.badCredentials = badCredentials;
   }
 }

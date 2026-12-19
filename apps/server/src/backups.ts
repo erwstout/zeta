@@ -23,12 +23,16 @@ export class Backups {
   private timer: NodeJS.Timeout | null = null;
   private running: Promise<BackupInfo> | null = null;
 
-  constructor(
-    /** The live database file, or null when there is none (in-memory tests). */
-    private readonly dbFile: string | null,
-    private readonly dir: string,
-    readonly keep = 7,
-  ) {}
+  /** The live database file, or null when there is none (in-memory tests). */
+  private readonly dbFile: string | null;
+  private readonly dir: string;
+  readonly keep: number;
+
+  constructor(dbFile: string | null, dir: string, keep = 7) {
+    this.dbFile = dbFile;
+    this.dir = dir;
+    this.keep = keep;
+  }
 
   status(): BackupStatus {
     return { available: !!this.dbFile, backups: this.list(), keep: this.keep };
