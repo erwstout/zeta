@@ -1,7 +1,7 @@
 import {
   ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Ellipsis,
-  Gamepad2, GripVertical, House, Info, LayoutGrid, Library, List, ListOrdered, Minus, Pencil, Play,
-  Plus, Search, Settings, SlidersHorizontal, Star, Trash2, TriangleAlert, Trophy, Upload, X,
+  Download, Gamepad2, GripVertical, House, Info, LayoutGrid, Library, List, ListOrdered, Lock, Minus, Pencil, Play,
+  Plus, Search, Settings, SlidersHorizontal, Star, Trash2, TriangleAlert, Trophy, Upload, WifiOff, X,
   type LucideIcon,
 } from "lucide-react";
 import type { SVGProps } from "react";
@@ -39,6 +39,9 @@ export const icons = {
   info: Info,
   warn: TriangleAlert,
   import: Upload,
+  export: Download,
+  lock: Lock,
+  offline: WifiOff,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

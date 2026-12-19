@@ -202,7 +202,8 @@ export function authRoutes({ auth }: RouteDeps) {
     .get("/", async (c) => c.json(await auth.status(c)))
     .post("/login", jsonBody(loginSchema), async (c) => {
       await auth.login(c, c.req.valid("json").password);
-      return c.json(await auth.status(c));
+      // Not auth.status(): this request doesn't carry the new cookie yet.
+      return c.json({ enabled: await auth.enabled(), authenticated: true, onboarded: await auth.onboarded() });
     })
     .post("/logout", async (c) => {
       await auth.logout(c);

@@ -7,7 +7,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { libraryQuery } from "../lib/api.ts";
+import { libraryQuery, settingsQuery } from "../lib/api.ts";
 import { toSummary, useBulkStatus } from "../lib/games.ts";
 
 export const sorts = {
@@ -66,6 +66,9 @@ export function filterLibrary(entries: LibraryEntry[], { status, q, sort = "adde
 
 export function LibraryPage({ search }: { search: LibrarySearch }) {
   const library = useQuery(libraryQuery());
+  // The default view comes from Settings; the URL only records a change from it.
+  const defaultView = useQuery(settingsQuery()).data?.libraryView ?? "grid";
+  const view = search.view ?? defaultView;
   const navigate = useNavigate({ from: "/library" });
   const toast = useToast();
   const bulk = useBulkStatus();
@@ -125,8 +128,8 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         platform={search.platform ?? ALL_PLATFORMS}
         platformOptions={platforms.length > 1 ? [{ value: ALL_PLATFORMS, label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: p }))] : undefined}
         onPlatformChange={(p) => set({ platform: p === ALL_PLATFORMS ? undefined : p })}
-        view={search.view ?? "grid"}
-        onViewChange={(v) => set({ view: v === "grid" ? undefined : v })}
+        view={view}
+        onViewChange={(v) => set({ view: v === defaultView ? undefined : v })}
         onSelectMode={entries.length ? () => (selecting ? stopSelecting() : setSelecting(true)) : undefined}
       />
 
@@ -139,7 +142,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
       ) : (
         <LibraryGrid
           games={shown.map(toSummary)}
-          view={search.view ?? "grid"}
+          view={view}
           selecting={selecting}
           selectedIds={selected}
           onToggleSelect={(g) =>

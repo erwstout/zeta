@@ -76,11 +76,13 @@ describe("login", () => {
 
     const ok = await app.request("/api/auth/login", json("POST", { password: "correct horse" }));
     expect(ok.status).toBe(200);
+    expect(await ok.clone().json()).toEqual({ enabled: true, authenticated: true, onboarded: false });
     const cookie = cookieOf(ok);
     expect((await app.request("/api/library", { headers: { Cookie: cookie } })).status).toBe(200);
 
     const out = await app.request("/api/auth/logout", json("POST", undefined, cookie));
     expect(out.status).toBe(200);
+    expect(await out.json()).toMatchObject({ enabled: true, authenticated: false });
     expect((await app.request("/api/library", { headers: { Cookie: cookie } })).status).toBe(401);
   });
 

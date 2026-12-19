@@ -49,3 +49,6 @@ export function normalizePlatform(name: string): string {
 
 /** Normalized, without duplicates, in order. */
 export const normalizePlatforms = (names: string[]) => [...new Set(names.map(normalizePlatform).filter(Boolean))];
+
+/** Every known platform's canonical name, for pickers. */
+export const platformNames: readonly string[] = platforms.map(([name]) => name);

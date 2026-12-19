@@ -56,7 +56,11 @@ Health check: `GET /api/health`.
 
 **Bind mounts:** ZETA runs as uid 1000. For a host folder (`./zeta-data:/data`), run `sudo chown -R 1000:1000 ./zeta-data` first, or set `user: "<uid>:<gid>"` to the folder's owner. If the folder isn't writable, ZETA stops at startup and says how to fix it.
 
-**No login yet:** login comes in a later milestone. Until then, only run ZETA on a trusted home network.
+**First run:** ZETA walks you through setup: an optional password, then game lookups or fully offline.
+
+**Login (optional):** one password (scrypt-hashed), with an httpOnly session cookie that lasts 30 days. The cookie is marked Secure when ZETA is reached over HTTPS (directly or via a proxy that sets `X-Forwarded-Proto`). With login off, anyone on your network can open ZETA, so only do that on a network you trust. Forgot the password? Stop ZETA and, on the host, run `sqlite3 zeta.db "DELETE FROM settings WHERE key = 'login'"` in the data folder.
+
+**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
 ## Database
 
