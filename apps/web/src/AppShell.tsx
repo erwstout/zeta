@@ -29,7 +29,7 @@ export function AppShell() {
       </a>
       <AppNav
         active={destinationFor(pathname)}
-        renderLink={({ id, ...props }) => <Link to={navPaths[id]} {...props} />}
+        renderLink={({ destination, ...props }) => <Link to={navPaths[destination]} {...props} />}
         onAdd={() => setAdding(true)}
       />
       {/* Bottom padding clears the phone nav bar and floating Add button. */}

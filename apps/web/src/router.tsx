@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { type DefaultOptions, QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext, createRoute, createRouter, type RouterHistory,
 } from "@tanstack/react-router";
@@ -30,9 +30,10 @@ const routeTree = rootRoute.addChildren([
   page("/settings", SettingsPage),
 ]);
 
-export function createQueryClient() {
+/** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
+export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   return new QueryClient({
-    defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+    defaultOptions: { queries: { staleTime: 30_000, retry: 1, ...queries } },
   });
 }
 

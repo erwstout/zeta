@@ -153,10 +153,16 @@ describe("AppNav", () => {
         layout="sidebar"
         active={null}
         onAdd={() => {}}
-        renderLink={({ id, ...props }) => <a href={`/${id}`} {...props} />}
+        renderLink={({ destination, ...props }) => <a href={`/${destination}`} {...props} />}
       />,
     );
     expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/library");
     expect(screen.getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toHaveLength(0);
+  });
+
+  it("requires renderLink or onNavigate", () => {
+    // @ts-expect-error neither renderLink nor onNavigate
+    const nav = <AppNav active="home" onAdd={() => {}} />;
+    expect(nav).toBeTruthy();
   });
 });

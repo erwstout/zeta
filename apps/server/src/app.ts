@@ -45,6 +45,8 @@ export type ApiRoutes = ReturnType<typeof createApi>;
  * Vite puts hashed, never-changing bundles in assets/: cache those for a year.
  * Everything else (index.html, favicon) must revalidate, so after an upgrade
  * the browser picks up the new index and never asks for deleted bundles.
+ * So never put unhashed files under an `assets/` folder in apps/web/public:
+ * they would be cached as immutable too.
  */
 function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");

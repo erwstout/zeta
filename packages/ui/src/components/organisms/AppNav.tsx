@@ -15,37 +15,46 @@ export const navItems: { id: NavDestination; label: string; icon: IconName }[] =
   { id: "settings", label: "Settings", icon: "settings" },
 ];
 
-/** Props for one nav item's element. Spread them onto your link. */
+/** Props for one nav item's element. Take `destination` out, spread the rest onto your link. */
 export interface NavLinkProps {
-  id: NavDestination;
+  destination: NavDestination;
   className: string;
   "aria-current"?: "page";
   children: ReactNode;
 }
 
-export interface AppNavProps {
+/** Items are either real links (preferred) or buttons. One of the two is required. */
+type NavItemTarget =
+  | {
+      /**
+       * Render each item as a real link (e.g. a router `<Link>`), so items get URLs,
+       * open in a new tab and announce as links.
+       */
+      renderLink: (props: NavLinkProps) => ReactNode;
+      onNavigate?: never;
+    }
+  | {
+      /** Render items as buttons that call this. */
+      onNavigate: (destination: NavDestination) => void;
+      renderLink?: never;
+    };
+
+export type AppNavProps = NavItemTarget & {
   /** Current destination, or null when the page belongs to none (e.g. not found). */
   active: NavDestination | null;
-  /** Called by the default button items. Not needed with `renderLink`. */
-  onNavigate?: (id: NavDestination) => void;
-  /**
-   * Render each item as a real link (e.g. a router `<Link>`), so items get URLs,
-   * open in a new tab and announce as links. Default: buttons that call `onNavigate`.
-   */
-  renderLink?: (props: NavLinkProps) => ReactNode;
   onAdd: () => void;
   /** Phone: bottom bar + floating Add. Desktop: left sidebar, Add at the top. Default "auto" switches at md. */
   layout?: "bottom" | "sidebar" | "auto";
   className?: string;
-}
+};
 
 /** Five destinations and the persistent Add. */
 export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto", className }: AppNavProps) {
-  const item = ({ id, className, children, ...rest }: NavLinkProps) =>
+  const item = ({ destination, className, children, ...rest }: NavLinkProps) =>
     renderLink ? (
-      renderLink({ id, className, children, ...rest })
+      renderLink({ destination, className, children, ...rest })
     ) : (
-      <button type="button" onClick={() => onNavigate?.(id)} className={className} {...rest}>
+      <button type="button" onClick={() => onNavigate?.(destination)} className={className} {...rest}>
         {children}
       </button>
     );
@@ -61,7 +70,7 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
               {navItems.map((it) => (
                 <li key={it.id} className="flex-1">
                   {item({
-                    id: it.id,
+                    destination: it.id,
                     "aria-current": active === it.id ? "page" : undefined,
                     className: cn(
                       "flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[11px] font-semibold",
@@ -95,7 +104,7 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
             {navItems.map((it) => (
               <li key={it.id}>
                 {item({
-                  id: it.id,
+                  destination: it.id,
                   "aria-current": active === it.id ? "page" : undefined,
                   className: cn(
                     "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-semibold",
