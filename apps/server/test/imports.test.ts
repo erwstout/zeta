@@ -121,13 +121,16 @@ describe("CSV parsing", () => {
         "Hades,2020,4.5,Completed,2024-03-05,PC\n" +
         "Celeste,,3,Shelved,2024-01-02,Switch\n" +
         ",2021,4,Played,,\n" +
-        "Doom,1993,,Abandoned,,\n",
+        "Doom,1993,,Abandoned,,\n" +
+        "Quake,1996,,Played,2023-07-01,\n",
     );
     expect(skipped).toBe(1);
     expect(rows).toEqual([
       { title: "Hades", releaseYear: 2020, rating: 9, status: "completed", finishedOn: "2024-03-05", platform: "PC" },
       { title: "Celeste", rating: 6, status: "paused", startedOn: "2024-01-02", platform: "Nintendo Switch" },
       { title: "Doom", releaseYear: 1993, status: "dropped" },
+      // "Played" (tried, not finished) imports as Dropped.
+      { title: "Quake", releaseYear: 1996, status: "dropped", finishedOn: "2023-07-01" },
     ]);
   });
 

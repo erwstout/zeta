@@ -147,7 +147,8 @@ const statusWords: Record<string, GameStatus> = {
   finished: "completed",
   mastered: "completed",
   retired: "completed",
-  played: "completed",
+  // Decided: Backloggd's "Played" (tried, not finished) counts as Dropped.
+  played: "dropped",
   abandoned: "dropped",
   dropped: "dropped",
   quit: "dropped",
