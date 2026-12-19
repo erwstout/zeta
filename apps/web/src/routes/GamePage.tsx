@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
 import {
-  Banner, Button, formatMinutes, GameHero, IconButton, MetaGrid, SectionHeader, Sheet, StarRating, Textarea, useToast,
+  Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, SectionHeader, Sheet, StarRating, Textarea, useToast,
 } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
 import { Addons } from "../components/Addons.tsx";
@@ -46,7 +46,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const back = () => (canGoBack ? router.history.back() : void navigate({ to: "/library" }));
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col">
       <GameHero
         game={game}
         onBack={back}
@@ -54,46 +54,48 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-2xl"
       />
 
-      <section className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>Log session</Button>
-        <Button onClick={() => setSheet("status")}>Change status</Button>
-        <UpNextButton entry={entry} />
-        <StarRating
-          label="My rating"
-          value={entry.rating ? entry.rating / 2 : 0}
-          onChange={(v) => patch.mutate({ rating: v ? Math.round(v * 2) : null })}
-        />
-      </section>
-      {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
+      <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
+        <section className="flex flex-wrap items-center gap-3">
+          <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>Log session</Button>
+          <Button onClick={() => setSheet("status")}>Change status</Button>
+          <UpNextButton entry={entry} />
+          <StarRating
+            label="My rating"
+            value={entry.rating ? entry.rating / 2 : 0}
+            onChange={(v) => patch.mutate({ rating: v ? Math.round(v * 2) : null })}
+          />
+        </section>
+        {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
 
-      <section className="flex flex-col gap-3">
-        <SectionHeader title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }} />
-        <MetaGrid
-          items={[
-            { label: "Platform", value: entry.platforms.join(", ") || "—" },
-            { label: "Store", value: entry.storefront ?? "—" },
-            { label: "Played", value: entry.minutesPlayed ? formatMinutes(entry.minutesPlayed) : "—" },
-            ...(entry.steam ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
-            { label: "Added", value: formatDate(entry.createdAt) },
-            { label: "Started", value: formatDate(entry.startedOn) },
-            { label: "Finished", value: formatDate(entry.finishedOn) },
-          ]}
-        />
-      </section>
+        <section className="flex flex-col gap-3">
+          <SectionHeader title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }} />
+          <MetaGrid
+            items={[
+              { label: "Platform", value: entry.platforms.join(", ") || "—" },
+              { label: "Store", value: entry.storefront ?? "—" },
+              { label: "Played", value: entry.minutesPlayed ? formatMinutes(entry.minutesPlayed) : "—" },
+              ...(entry.steam ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
+              { label: "Added", value: formatDate(entry.createdAt) },
+              { label: "Started", value: formatDate(entry.startedOn) },
+              { label: "Finished", value: formatDate(entry.finishedOn) },
+            ]}
+          />
+        </section>
 
-      <TimeToBeat entry={entry} />
-      <Notes entry={entry} />
-      <PlayLog id={entry.id} />
-      <About entry={entry} />
-      <Addons entry={entry} />
+        <TimeToBeat entry={entry} />
+        <Notes entry={entry} />
+        <PlayLog id={entry.id} />
+        <About entry={entry} />
+        <Addons entry={entry} />
 
-      <section className="flex flex-col gap-3">
-        <SectionHeader title="Manage" />
-        <div className="flex flex-wrap gap-2">
-          <CoverButtons entry={entry} />
-          <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
-        </div>
-      </section>
+        <section className="flex flex-col gap-3">
+          <SectionHeader title="Manage" />
+          <div className="flex flex-wrap gap-2">
+            <CoverButtons entry={entry} />
+            <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
+          </div>
+        </section>
+      </HeroSheet>
 
       <StatusSheet
         open={sheet === "status"}

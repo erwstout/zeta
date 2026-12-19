@@ -8,7 +8,7 @@ import { AppNav, type NavDestination } from "../components/organisms/AppNav";
 import { ImportReview, type ImportItem } from "../components/organisms/ImportReview";
 import { BulkBar, LibraryGrid } from "../components/organisms/LibraryGrid";
 import { LibraryToolbar, type LibraryView, type StatusFilter } from "../components/organisms/LibraryToolbar";
-import { GameHero, NowPlayingHero } from "../components/organisms/NowPlayingHero";
+import { GameHero, HeroSheet, NowPlayingHero } from "../components/organisms/NowPlayingHero";
 import { QueueCard } from "../components/organisms/QueueCard";
 import { SetupStep } from "../components/organisms/SetupStep";
 import { Sheet } from "../components/organisms/Sheet";
@@ -50,7 +50,14 @@ export const NowPlayingEmpty: StoryObj = {
 };
 
 export const GamePage: StoryObj = {
-  render: () => <div className="-m-5 max-w-xl"><GameHero game={sampleGames[0]!} onBack={() => {}} /></div>,
+  render: () => (
+    <div className="-m-5 max-w-xl">
+      <GameHero game={sampleGames[0]!} onBack={() => {}} />
+      <HeroSheet className="px-5 pb-6">
+        <p className="text-muted">Details slide up over the hero like a sheet.</p>
+      </HeroSheet>
+    </div>
+  ),
 };
 
 export const UpNext: StoryObj = {

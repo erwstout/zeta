@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
-import { Banner, Button, formatMinutes, GameRow, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
+import { Banner, Button, formatMinutes, GameRow, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
@@ -51,7 +51,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
   const open = (id: string) => navigate({ to: "/library/$entryId", params: { entryId: id } });
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col">
       <NowPlayingHero
         games={playing.map(toSummary)}
         onLog={(g) => actions.logSession({ entryId: Number(g.id) })}
@@ -64,19 +64,21 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
         }}
         className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-2xl"
       />
-      {playing.length === 0 && (
-        <Button icon="play" className="-mt-4 self-start" onClick={() => actions.logSession()}>Log a session</Button>
-      )}
+      <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
+        {playing.length === 0 && (
+          <Button icon="play" className="self-start" onClick={() => actions.logSession()}>Log a session</Button>
+        )}
 
-      <UpNextStrip
-        games={queue.map(toSummary)}
-        onOpen={(g) => open(g.id)}
-        onSeeAll={() => navigate({ to: "/up-next" })}
-        onStart={(g) => start.mutate(Number(g.id), { onSuccess: () => toast({ text: `Now playing ${g.title}` }) })}
-      />
+        <UpNextStrip
+          games={queue.map(toSummary)}
+          onOpen={(g) => open(g.id)}
+          onSeeAll={() => navigate({ to: "/up-next" })}
+          onStart={(g) => start.mutate(Number(g.id), { onSuccess: () => toast({ text: `Now playing ${g.title}` }) })}
+        />
 
-      <QuickStats entries={entries} playing={playing.length} />
-      <RecentLog />
+        <QuickStats entries={entries} playing={playing.length} />
+        <RecentLog />
+      </HeroSheet>
     </div>
   );
 }
