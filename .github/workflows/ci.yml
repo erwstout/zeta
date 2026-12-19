@@ -7,9 +7,11 @@ on:
   # The release workflow runs these same checks before it publishes.
   workflow_call:
 
+# A newer push to a PR cancels its older run. Never cancel on main or inside a
+# release (called from release.yml, where the event is the tag push).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

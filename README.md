@@ -53,6 +53,8 @@ docker run -d --name zeta --restart unless-stopped \
 
 Then open `http://<your-server>:8080` and follow the setup.
 
+While the image is private (the repo is private), log in first with a GitHub token that has `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
+
 **Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back.
 
 **Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade. Prerelease tags (`0.2.0-rc.1`) never move `latest`.
@@ -96,4 +98,6 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 ## Releasing
 
-Push a version tag: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow runs CI, publishes the image (`0.1.0`, `0.1` and `latest`), checks both architectures and smoke-tests it, then creates a GitHub release with notes. The version shows in `GET /api/health`.
+Push a version tag on a commit that is on `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, and only then tags it (`0.1.0`, `0.1`, and `latest` when it is the highest version, so a backport never moves `latest` back). Then it creates a GitHub release with notes. The version shows in `GET /api/health`.
+
+After the first release, one time: to let anyone pull without logging in, open the package (GitHub → your profile → Packages → zeta → Package settings) and change its visibility to Public.

@@ -31,10 +31,10 @@ export function markdown(): Plugin {
     name: "zeta-markdown",
     enforce: "pre",
     async load(id) {
-      const [file] = id.split("?");
-      if (!file?.endsWith(".md")) return null;
-      this.addWatchFile(file);
-      const source = await readFile(file, "utf8");
+      // Plain `x.md` only: `x.md?raw` and other queries keep Vite's own handling.
+      if (!id.endsWith(".md")) return null;
+      this.addWatchFile(id);
+      const source = await readFile(id, "utf8");
       const match = /^# (.+)\n/m.exec(source);
       const title = match?.[1]?.trim() ?? "";
       const body = match ? source.replace(match[0], "") : source;
