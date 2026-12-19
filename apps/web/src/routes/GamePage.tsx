@@ -10,8 +10,10 @@ import { EditGameSheet } from "../components/EditGameSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
+import { useAppActions } from "../lib/actions.tsx";
 import { entryQuery, sessionsQuery } from "../lib/api.ts";
 import { formatDate, toSummary, useCover, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
+import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 /** One game: hero, status, my details, time to beat, notes, play log, about. */
 export function GamePage({ id }: { id: number }) {
@@ -38,6 +40,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const navigate = useNavigate();
   const toast = useToast();
   const patch = usePatchEntry(entry.id);
+  const actions = useAppActions();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | null>(null);
   const game = toSummary(entry);
   const back = () => (canGoBack ? router.history.back() : void navigate({ to: "/library" }));
@@ -52,7 +55,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
       />
 
       <section className="flex flex-wrap items-center gap-3">
-        <Button variant="primary" onClick={() => setSheet("status")}>Change status</Button>
+        <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>Log session</Button>
+        <Button onClick={() => setSheet("status")}>Change status</Button>
+        <UpNextButton entry={entry} />
         <StarRating
           label="My rating"
           value={entry.rating ? entry.rating / 2 : 0}
@@ -138,20 +143,48 @@ function Notes({ entry }: { entry: LibraryEntry }) {
   );
 }
 
+/** Add to Up next, or show its place there with a way to take it off. Not for games being played. */
+function UpNextButton({ entry }: { entry: LibraryEntry }) {
+  const add = useAddToUpNext();
+  const remove = useRemoveFromUpNext();
+  if (entry.status === "playing" && entry.upNextPosition == null) return null;
+  if (entry.upNextPosition != null) {
+    return (
+      <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id)}>
+        #{entry.upNextPosition} in Up next · Remove
+      </Button>
+    );
+  }
+  return (
+    <Button icon="queue" disabled={add.isPending} onClick={() => add.mutate({ entryId: entry.id })}>
+      Add to Up next
+    </Button>
+  );
+}
+
 function PlayLog({ id }: { id: number }) {
   const sessions = useQuery(sessionsQuery(id));
+  const actions = useAppActions();
+  const navigate = useNavigate();
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeader title="Play log" />
+      <SectionHeader title="Play log" action={sessions.data?.length ? { label: "See all", onClick: () => navigate({ to: "/log", search: { game: id } }) } : undefined} />
       {sessions.data?.length ? (
         <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
-          {sessions.data.map((s) => (
-            <li key={s.id} className="flex min-h-14 items-center gap-3 py-2">
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold">{formatDate(s.playedOn)}{s.finished && " · Finished"}</div>
-                {s.note && <div className="truncate text-small text-muted">{s.note}</div>}
-              </div>
-              {s.minutes != null && <span className="font-display text-heading font-extrabold tabular-nums">{formatMinutes(s.minutes)}</span>}
+          {sessions.data.slice(0, 10).map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                aria-label={`Edit session on ${formatDate(s.playedOn)}`}
+                onClick={() => actions.logSession({ session: s })}
+                className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{formatDate(s.playedOn)}{s.finished && " · Finished"}</span>
+                  {s.note && <span className="block truncate text-small text-muted">{s.note}</span>}
+                </span>
+                {s.minutes != null && <span className="font-display text-heading font-extrabold tabular-nums">{formatMinutes(s.minutes)}</span>}
+              </button>
             </li>
           ))}
         </ul>

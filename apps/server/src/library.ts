@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms, type PlaySession } from "@zeta/shared";
+import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
-import { games, libraryEntries, playSessions } from "./db/schema.ts";
+import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 
@@ -24,12 +24,24 @@ export const normalizeTitle = (title: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** Today in the server's time zone (TZ), as YYYY-MM-DD. */
-const today = () => new Date().toLocaleDateString("en-CA");
+export const today = () => new Date().toLocaleDateString("en-CA");
+
+/** A database handle or an open transaction. */
+export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
+
+/** Statuses that take a game out of Up next: it has started, or it's over. */
+export const leavesUpNext = (status: GameStatus) => status === "playing" || status === "completed" || status === "dropped";
+
+/** Up next, in order: entry id → place (1 = next). */
+export async function upNextPositions(db: Conn): Promise<Map<number, number>> {
+  const rows = await db.select({ entryId: upNext.entryId }).from(upNext).orderBy(upNext.position).all();
+  return new Map(rows.map((r, i) => [r.entryId, i + 1]));
+}
 
 const columns = { entry: libraryEntries, game: games };
 type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$inferSelect };
 
-function toEntry({ entry, game }: Row, minutesPlayed: number): LibraryEntry {
+function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: number | null): LibraryEntry {
   const ttb = { rushed: game.ttbRushed, normal: game.ttbNormal, complete: game.ttbComplete };
   return {
     id: entry.id,
@@ -42,6 +54,7 @@ function toEntry({ entry, game }: Row, minutesPlayed: number): LibraryEntry {
     finishedOn: entry.finishedOn,
     customTtbMinutes: entry.customTtbMinutes,
     minutesPlayed,
+    upNextPosition,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
     game: {
@@ -71,20 +84,22 @@ async function minutesByEntry(db: Db, ids?: number[]): Promise<Map<number, numbe
 
 /** Every library entry, newest first. A single user's library is small enough to send whole. */
 export async function listEntries(db: Db): Promise<LibraryEntry[]> {
-  const [rows, minutes] = await Promise.all([
+  const [rows, minutes, queue] = await Promise.all([
     db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
     minutesByEntry(db),
+    upNextPositions(db),
   ]);
-  return rows.map((r) => toEntry(r, minutes.get(r.entry.id) ?? 0));
+  return rows.map((r) => toEntry(r, minutes.get(r.entry.id) ?? 0, queue.get(r.entry.id) ?? null));
 }
 
 export async function getEntry(db: Db, id: number): Promise<LibraryEntry | null> {
   const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
   if (!row) return null;
-  return toEntry(row, (await minutesByEntry(db, [id])).get(id) ?? 0);
+  const [minutes, queue] = await Promise.all([minutesByEntry(db, [id]), upNextPositions(db)]);
+  return toEntry(row, minutes.get(id) ?? 0, queue.get(id) ?? null);
 }
 
-async function requireEntry(db: Db, id: number): Promise<LibraryEntry> {
+export async function requireEntry(db: Db, id: number): Promise<LibraryEntry> {
   const entry = await getEntry(db, id);
   if (!entry) throw new LibraryError("Game not found", 404);
   return entry;
@@ -129,7 +144,7 @@ interface EntryInput {
 }
 
 /** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
-function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
+export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
   if (status === "playing" && !current.startedOn) out.startedOn = today();
   if (status === "completed" && !current.finishedOn) out.finishedOn = today();
@@ -267,6 +282,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
     }
     const set = { ...entryPatch, ...statusDates };
     if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, id)).run();
+    if (entryPatch.status && leavesUpNext(entryPatch.status)) await tx.delete(upNext).where(eq(upNext.entryId, id)).run();
   });
   return requireEntry(db, id);
 }
@@ -285,6 +301,7 @@ export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Pro
         .where(eq(libraryEntries.id, row.id))
         .run();
     }
+    if (leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
     return changed;
   });
 }
@@ -324,17 +341,6 @@ async function removeUnusedImages(db: Db, images: ImageStore, names: (string | n
       .get();
     if (!used) await images.remove(name);
   }
-}
-
-/** Play log for one entry, newest first. */
-export async function listSessions(db: Db, id: number): Promise<PlaySession[]> {
-  await requireEntry(db, id);
-  return db
-    .select({ id: playSessions.id, playedOn: playSessions.playedOn, minutes: playSessions.minutes, note: playSessions.note, finished: playSessions.finished })
-    .from(playSessions)
-    .where(eq(playSessions.entryId, id))
-    .orderBy(desc(playSessions.playedOn), desc(playSessions.id))
-    .all();
 }
 
 /**

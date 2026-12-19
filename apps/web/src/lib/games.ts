@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
-import type { GameSummary } from "@zeta/ui";
+import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, keys, read, uploadCover } from "./api.ts";
 
 /** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
@@ -14,6 +14,7 @@ export function toSummary(entry: LibraryEntry): GameSummary {
     platform: entry.platforms.join(", ") || undefined,
     ownership: entry.storefront ?? undefined,
     minutesPlayed: entry.minutesPlayed,
+    queuePosition: entry.upNextPosition ?? undefined,
     rating: entry.rating ? entry.rating / 2 : undefined,
     genres: entry.game.genres,
   };
@@ -81,4 +82,35 @@ export function formatDate(iso: string | null | undefined) {
   if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, dateFormat);
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, dateFormat);
+}
+
+/**
+ * The one time to beat to show on a card: IGDB's normal time, else rushed,
+ * else 100%, else my own estimate. Null when there is none.
+ */
+export function timeToBeat(entry: LibraryEntry): { minutes: number; mine: boolean } | null {
+  const t = entry.game.timeToBeat;
+  const igdb = t?.normal ?? t?.rushed ?? t?.complete;
+  if (igdb) return { minutes: igdb, mine: false };
+  return entry.customTtbMinutes ? { minutes: entry.customTtbMinutes, mine: true } : null;
+}
+
+/** "~25h to beat", or null. */
+export function timeToBeatLabel(entry: LibraryEntry): string | null {
+  const ttb = timeToBeat(entry);
+  return ttb ? `~${formatMinutes(ttb.minutes)} to beat${ttb.mine ? " (your est.)" : ""}` : null;
+}
+
+/** Percent of the time to beat played so far, 0–100, or undefined. */
+export function progressPercent(entry: LibraryEntry): number | undefined {
+  const ttb = timeToBeat(entry);
+  if (!ttb || !entry.minutesPlayed) return undefined;
+  return Math.min(100, Math.round((entry.minutesPlayed / ttb.minutes) * 100));
+}
+
+/** YYYY-MM-DD for n days before today, in the browser's time zone. */
+export function daysAgoIso(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return d.toLocaleDateString("en-CA");
 }

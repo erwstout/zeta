@@ -44,7 +44,10 @@ export const healthQuery = (client: ApiClient = api) =>
 export const keys = {
   library: ["library"] as const,
   entry: (id: number) => ["library", id] as const,
-  sessions: (id: number) => ["library", id, "sessions"] as const,
+  sessions: (id: number) => ["sessions", "entry", id] as const,
+  /** Every play log query (timeline, per game, this week). */
+  allSessions: ["sessions"] as const,
+  timeline: (filter: SessionFilter) => ["sessions", filter] as const,
   lookups: ["lookups"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
@@ -65,6 +68,26 @@ export const sessionsQuery = (id: number) =>
   queryOptions({
     queryKey: keys.sessions(id),
     queryFn: () => read<PlaySession[]>(api.library[":id"].sessions.$get({ param: { id: String(id) } })),
+  });
+
+export interface SessionFilter {
+  entryId?: number;
+  /** YYYY-MM-DD, inclusive. */
+  from?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** The play log across games, newest first. */
+export const timelineQuery = (filter: SessionFilter) =>
+  queryOptions({
+    queryKey: keys.timeline(filter),
+    queryFn: () => {
+      // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
+      const query = new URLSearchParams();
+      for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
+      return read<PlaySession[]>(fetch(`/api/sessions?${query}`));
+    },
   });
 
 export const lookupsQuery = () =>

@@ -3,17 +3,20 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   bulkStatusSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
+  newSessionSchema, sessionPatchSchema, sessionQuerySchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
 import {
   addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
-  listEntries, listSessions, patchEntry, removeCover, setCover,
+  listEntries, patchEntry, removeCover, setCover,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { ProviderError } from "./providers/types.ts";
-import { jsonBody } from "./validate.ts";
+import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
+import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
+import { jsonBody, queryParams } from "./validate.ts";
 
 export interface RouteDeps {
   database: Database;
@@ -33,10 +36,10 @@ export function handleError(err: Error, c: Context) {
   return c.json({ error: "Something went wrong" }, 500);
 }
 
-/** A positive id from the URL (library entry or IGDB game). Anything else is a 404. */
-function entryId(param: string): number {
+/** A positive id from the URL (library entry, session or IGDB game). Anything else is a 404. */
+function entryId(param: string, notFound = "Game not found"): number {
   const id = /^[1-9][0-9]{0,15}$/.test(param) ? Number(param) : Number.NaN;
-  if (!Number.isSafeInteger(id)) throw new LibraryError("Game not found", 404);
+  if (!Number.isSafeInteger(id)) throw new LibraryError(notFound, 404);
   return id;
 }
 
@@ -68,7 +71,10 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       await deleteEntry(db, images, entryId(c.req.param("id")));
       return c.body(null, 204);
     })
-    .get("/:id/sessions", async (c) => c.json(await listSessions(db, entryId(c.req.param("id")))))
+    .get("/:id/sessions", async (c) => c.json(await listSessions(db, { entryId: entryId(c.req.param("id")), limit: 500 })))
+    .post("/:id/sessions", jsonBody(newSessionSchema), async (c) =>
+      c.json(await createSession(db, entryId(c.req.param("id")), c.req.valid("json")), 201),
+    )
     .put(
       "/:id/cover",
       bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: "Image is larger than 10 MB" }, 413) }),
@@ -81,6 +87,31 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       },
     )
     .delete("/:id/cover", async (c) => c.json(await removeCover(db, images, entryId(c.req.param("id")))));
+}
+
+/** Play log across all games: timeline, edit, delete. Logging goes through /library/:id/sessions. */
+export function sessionRoutes({ database: { db } }: RouteDeps) {
+  return new Hono()
+    .get("/", queryParams(sessionQuerySchema), async (c) => c.json(await listSessions(db, c.req.valid("query"))))
+    .patch("/:id", jsonBody(sessionPatchSchema), async (c) =>
+      c.json(await patchSession(db, entryId(c.req.param("id"), "Session not found"), c.req.valid("json"))),
+    )
+    .delete("/:id", async (c) => {
+      await deleteSession(db, entryId(c.req.param("id"), "Session not found"));
+      return c.body(null, 204);
+    });
+}
+
+/** Up next queue. Each call answers with the queue's entry ids, in order. */
+export function upNextRoutes({ database: { db } }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json({ ids: await upNextIds(db) }))
+    .post("/", jsonBody(upNextAddSchema), async (c) => {
+      const { entryId: id, top } = c.req.valid("json");
+      return c.json({ ids: await addToUpNext(db, id, top) });
+    })
+    .put("/", jsonBody(upNextOrderSchema), async (c) => c.json({ ids: await reorderUpNext(db, c.req.valid("json").ids) }))
+    .delete("/:entryId", async (c) => c.json({ ids: await removeFromUpNext(db, [entryId(c.req.param("entryId"))]) }));
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */

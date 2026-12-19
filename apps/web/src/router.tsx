@@ -1,15 +1,15 @@
 import { type DefaultOptions, QueryClient } from "@tanstack/react-query";
 import {
-  createRootRouteWithContext, createRoute, createRouter, type RouterHistory,
+  createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, type RouterHistory,
 } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
 import { GamePage } from "./routes/GamePage.tsx";
 import { HomePage } from "./routes/HomePage.tsx";
 import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
+import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 import { SettingsPage } from "./routes/SettingsPage.tsx";
 import { StatsPage } from "./routes/StatsPage.tsx";
-import { UpNextPage } from "./routes/UpNextPage.tsx";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -42,11 +42,28 @@ const gameRoute = createRoute({
   },
 });
 
+// Lazy: drag and drop is only needed here.
+const upNextRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/up-next",
+  component: lazyRouteComponent(() => import("./routes/UpNextPage.tsx"), "UpNextPage"),
+});
+
+const logRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/log",
+  validateSearch: validateLogSearch,
+  component: function Log() {
+    return <LogPage search={logRoute.useSearch()} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", HomePage),
   libraryRoute,
   gameRoute,
-  page("/up-next", UpNextPage),
+  upNextRoute,
+  logRoute,
   page("/stats", StatsPage),
   page("/settings", SettingsPage),
 ]);

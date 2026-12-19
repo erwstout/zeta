@@ -39,6 +39,8 @@ export interface LibraryEntry {
   customTtbMinutes: number | null;
   /** Total minutes from the play log. */
   minutesPlayed: number;
+  /** Place in the Up next queue (1 = next), or null when not queued. */
+  upNextPosition: number | null;
   createdAt: string;
   updatedAt: string;
   game: {
@@ -56,14 +58,58 @@ export interface LibraryEntry {
   };
 }
 
-/** A logged play session (read-only until milestone 4). */
+/** A logged play session, with just enough of its game to show in a timeline. */
 export interface PlaySession {
   id: number;
+  entryId: number;
   playedOn: string;
   minutes: number | null;
   note: string | null;
+  /** "I finished it": logging this marked the game completed. */
   finished: boolean;
+  game: { title: string; coverUrl: string | null };
 }
+
+/** One session can't be longer than a day. */
+const sessionMinutes = z.number().int().min(1).max(24 * 60);
+
+/** Log a session. Leave out minutes when you don't know how long. */
+export const newSessionSchema = z.object({
+  playedOn: isoDateSchema,
+  minutes: sessionMinutes.nullable().optional(),
+  note: z.string().trim().max(2000).nullable().optional(),
+  finished: z.boolean().default(false),
+});
+export type NewSession = z.output<typeof newSessionSchema>;
+
+export const sessionPatchSchema = z
+  .object({
+    playedOn: isoDateSchema,
+    minutes: sessionMinutes.nullable(),
+    note: z.string().trim().max(2000).nullable(),
+    finished: z.boolean(),
+  })
+  .partial();
+export type SessionPatch = z.infer<typeof sessionPatchSchema>;
+
+/** Timeline filters. Dates are inclusive. */
+export const sessionQuerySchema = z.object({
+  entryId: z.coerce.number().int().positive().optional(),
+  from: isoDateSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+const entryIdSchema = z.number().int().positive();
+
+/** Put a game in Up next: at the end, or at the top. */
+export const upNextAddSchema = z.object({ entryId: entryIdSchema, top: z.boolean().optional() });
+
+/** The whole queue in its new order. Must hold exactly the queued games. */
+export const upNextOrderSchema = z.object({ ids: z.array(entryIdSchema).max(5000) });
+
+/** Past this many, the app nudges: a long queue stops being a plan. */
+export const UP_NEXT_NUDGE = 7;
 
 const entryFields = {
   status: gameStatusSchema.default("backlog"),

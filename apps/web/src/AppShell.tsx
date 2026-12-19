@@ -1,13 +1,17 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { AppNav } from "@zeta/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AddGameSheet } from "./components/AddGameSheet.tsx";
+import { LogSessionSheet } from "./components/LogSessionSheet.tsx";
+import { type AppActions, AppActionsContext } from "./lib/actions.tsx";
 import { destinationFor, navPaths } from "./lib/nav.ts";
 
 /** Nav (bottom bar on phone, sidebar on desktop) around the current page. */
 export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [adding, setAdding] = useState(false);
+  const [logging, setLogging] = useState<Parameters<AppActions["logSession"]>[0] | null>(null);
+  const actions = useMemo<AppActions>(() => ({ addGame: () => setAdding(true), logSession: (t = {}) => setLogging(t) }), []);
   const main = useRef<HTMLElement>(null);
 
   // After client navigation, move focus to the new page so screen readers
@@ -20,30 +24,38 @@ export function AppShell() {
   }, [pathname]);
 
   return (
-    <div className="flex min-h-dvh">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2"
-      >
-        Skip to content
-      </a>
-      <AppNav
-        active={destinationFor(pathname)}
-        renderLink={({ destination, ...props }) => <Link to={navPaths[destination]} {...props} />}
-        onAdd={() => setAdding(true)}
-      />
-      {/* Bottom padding clears the phone nav bar and floating Add button. */}
-      <main
-        id="main"
-        ref={main}
-        tabIndex={-1}
-        className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
-      >
-        <div className="mx-auto w-full max-w-5xl">
-          <Outlet />
-        </div>
-      </main>
-      <AddGameSheet open={adding} onOpenChange={setAdding} />
-    </div>
+    <AppActionsContext value={actions}>
+      <div className="flex min-h-dvh">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2"
+        >
+          Skip to content
+        </a>
+        <AppNav
+          active={destinationFor(pathname)}
+          renderLink={({ destination, ...props }) => <Link to={navPaths[destination]} {...props} />}
+          onAdd={() => setAdding(true)}
+        />
+        {/* Bottom padding clears the phone nav bar and floating Add button. */}
+        <main
+          id="main"
+          ref={main}
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <Outlet />
+          </div>
+        </main>
+        <AddGameSheet open={adding} onOpenChange={setAdding} />
+        <LogSessionSheet
+          open={logging !== null}
+          onOpenChange={(o) => !o && setLogging(null)}
+          entryId={logging?.entryId}
+          session={logging?.session}
+        />
+      </div>
+    </AppActionsContext>
   );
 }

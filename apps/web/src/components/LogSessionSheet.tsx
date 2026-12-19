@@ -1,0 +1,144 @@
+import { useQuery } from "@tanstack/react-query";
+import type { LibraryEntry, PlaySession } from "@zeta/shared";
+import {
+  Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, Select, Sheet, Textarea, TextInput, useToast,
+} from "@zeta/ui";
+import { useState } from "react";
+import { libraryQuery } from "../lib/api.ts";
+import { todayIso, toSummary } from "../lib/games.ts";
+import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
+import { Field } from "./Field.tsx";
+
+export interface LogSessionSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The game to log for. Left out: pick one (games you're playing first). */
+  entryId?: number;
+  /** Edit this session instead of logging a new one. */
+  session?: PlaySession;
+}
+
+const MAX_MINUTES = 24 * 60;
+
+/** Pick order: playing first, then paused, backlog and the rest, A–Z within each. */
+const pickOrder: Record<LibraryEntry["status"], number> = { playing: 0, paused: 1, backlog: 2, wishlist: 3, completed: 4, dropped: 5 };
+
+/**
+ * "Log session": date, time played, a note and "I finished it". Opens from
+ * anywhere (Home, game page, play log). The form remounts each time it opens.
+ */
+export function LogSessionSheet(props: LogSessionSheetProps) {
+  const { open, onOpenChange, session } = props;
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title={session ? "Edit session" : "Log session"}>
+      {open && <LogSessionForm key={session?.id ?? props.entryId ?? "pick"} {...props} />}
+    </Sheet>
+  );
+}
+
+function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps) {
+  const library = useQuery(libraryQuery());
+  const toast = useToast();
+  const log = useLogSession();
+  const patch = usePatchSession();
+  const del = useDeleteSession();
+
+  const [gameId, setGameId] = useState<number | undefined>(session?.entryId ?? entryId);
+  const [playedOn, setPlayedOn] = useState(session?.playedOn ?? todayIso());
+  const [minutes, setMinutes] = useState(session ? (session.minutes ?? 0) : 60);
+  const [note, setNote] = useState(session?.note ?? "");
+  const [finished, setFinished] = useState(session?.finished ?? false);
+
+  const entries = library.data ?? [];
+  const game = entries.find((e) => e.id === gameId);
+  const fixedGame = session || entryId !== undefined;
+  const choices = [...entries].sort((a, b) => pickOrder[a.status] - pickOrder[b.status] || a.game.title.localeCompare(b.game.title));
+  const error = log.error ?? patch.error ?? del.error;
+  const busy = log.isPending || patch.isPending || del.isPending;
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(playedOn);
+  const title = game?.game.title ?? session?.game.title ?? "game";
+
+  const save = () => {
+    if (!gameId || !validDate) return;
+    const body = { playedOn, minutes: minutes > 0 ? minutes : null, note: note.trim() || null, finished };
+    const done = () => {
+      onOpenChange(false);
+      if (session) toast({ text: "Session updated" });
+      else if (finished) toast({ text: `Marked ${title} completed` });
+      else toast({ text: body.minutes ? `Logged ${formatMinutes(body.minutes)} of ${title}` : `Logged a session of ${title}` });
+    };
+    if (session) patch.mutate({ id: session.id, ...body }, { onSuccess: done });
+    else log.mutate({ entryId: gameId, ...body }, { onSuccess: done });
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-5 pb-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      {fixedGame ? (
+        game ? <GameRow game={toSummary(game)} variant="picker" /> : <p className="font-semibold">{title}</p>
+      ) : (
+        <Field label="Game" group>
+          <Select
+            aria-label="Game"
+            placeholder={library.isPending ? "Loading…" : entries.length ? "Pick a game" : "Your library is empty"}
+            value={gameId ? String(gameId) : undefined}
+            onValueChange={(v) => setGameId(Number(v))}
+            options={choices.map((e) => ({ value: String(e.id), label: e.game.title }))}
+          />
+        </Field>
+      )}
+
+      <Field label="Date">
+        <TextInput type="date" value={playedOn} max={todayIso()} required onChange={(e) => setPlayedOn(e.target.value)} />
+      </Field>
+
+      <Field label="Time played" group>
+        <DurationStepper minutes={minutes} onChange={(m) => setMinutes(Math.min(MAX_MINUTES, m))} />
+        <span className="text-small text-muted">Leave at 0m if you didn't keep track.</span>
+      </Field>
+
+      <Field label="Note">
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="What happened? Where did you leave off?" />
+      </Field>
+
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <Checkbox checked={finished} onCheckedChange={(v) => setFinished(v === true)} />
+        <span>
+          <span className="block font-semibold">I finished it</span>
+          <span className="block text-small text-muted">Marks the game completed{session?.finished ? "" : " on this date"}.</span>
+        </span>
+      </label>
+
+      {error && <Banner tone="warn" title="Couldn't save">{error.message}</Banner>}
+
+      <div className="flex gap-2">
+        {session && (
+          <Button
+            type="button"
+            icon="trash"
+            disabled={busy}
+            onClick={() =>
+              del.mutate(session.id, {
+                onSuccess: () => {
+                  onOpenChange(false);
+                  toast({ text: "Session deleted" });
+                },
+              })
+            }
+          >
+            Delete
+          </Button>
+        )}
+        <Button type="submit" variant="primary" icon="check" className="flex-1" disabled={busy || !gameId || !validDate}>
+          {session ? "Save" : "Log session"}
+        </Button>
+      </div>
+    </form>
+  );
+}
