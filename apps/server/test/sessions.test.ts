@@ -57,6 +57,25 @@ describe("play log", () => {
     expect((await entry(app, game)).finishedOn).toBe("2026-12-14");
   });
 
+  it("keeps the latest finish when a game has two finished sessions", async () => {
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-10");
+    // Moving the later one before the earlier: the earlier is now the latest finish.
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { playedOn: "2026-12-01" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-05");
+    // Moving it back after the earlier one: it is the latest finish again.
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { playedOn: "2026-12-08" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-08");
+  });
+
+  it("falls back to the other finished session when one is unticked", async () => {
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { finished: false });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2026-12-05" });
+  });
+
   it("doesn't restart a dropped game", async () => {
     const dropped = await add(app, "Anthem", "dropped");
     await log(app, dropped, { playedOn: "2026-12-12", minutes: 20 });

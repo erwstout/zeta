@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, max } from "drizzle-orm";
 import type { NewSession, PlaySession, SessionPatch } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -97,23 +97,40 @@ export async function createSession(db: Db, entryId: number, input: NewSession):
   return requireSession(db, id);
 }
 
+/** The date of the game's latest "I finished it" session, or null. */
+async function latestFinish(tx: Conn, entryId: number): Promise<string | null> {
+  const row = await tx
+    .select({ playedOn: max(playSessions.playedOn) })
+    .from(playSessions)
+    .where(and(eq(playSessions.entryId, entryId), eq(playSessions.finished, true)))
+    .get();
+  return row?.playedOn ?? null;
+}
+
 export async function patchSession(db: Db, id: number, patch: SessionPatch): Promise<PlaySession> {
   if (patch.playedOn) checkDate(patch.playedOn);
   await db.transaction(async (tx) => {
     const current = await tx.select().from(playSessions).where(eq(playSessions.id, id)).get();
     if (!current) throw new LibraryError("Session not found", 404);
+    const finishBefore = current.finished ? await latestFinish(tx, current.entryId) : null;
     const set = { ...patch, ...(patch.note !== undefined && { note: patch.note || null }) };
     if (Object.keys(set).length) await tx.update(playSessions).set(set).where(eq(playSessions.id, id)).run();
     const playedOn = patch.playedOn ?? current.playedOn;
     await applyToEntry(tx, current.entryId, playedOn, { finished: patch.finished === true && !current.finished, start: false });
-    // Moving the date of the "I finished it" session moves the finish date with it,
-    // unless the finish date was set some other way since.
-    if (current.finished && patch.finished !== false && playedOn !== current.playedOn) {
-      await tx
-        .update(libraryEntries)
-        .set({ finishedOn: playedOn })
-        .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, current.playedOn)))
-        .run();
+
+    // The finish date follows the finished sessions: after moving or unticking one,
+    // it is the latest finished session's date again. A finish date set by hand
+    // (not the sessions' latest) is left alone, and with no finished session left
+    // the date stays, as the status never moves back.
+    if (finishBefore) {
+      const finishAfter = await latestFinish(tx, current.entryId);
+      if (finishAfter && finishAfter !== finishBefore) {
+        await tx
+          .update(libraryEntries)
+          .set({ finishedOn: finishAfter })
+          .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, finishBefore)))
+          .run();
+      }
     }
   });
   return requireSession(db, id);
