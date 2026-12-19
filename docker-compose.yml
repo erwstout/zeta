@@ -12,6 +12,9 @@ services:
       - "8080:8080"
     environment:
       TZ: Etc/UTC # e.g. America/New_York, used for dates and nightly backups
+      # ZETA_TRUST_PROXY: "1"          # only behind a reverse proxy
+      # ZETA_ALLOWED_HOSTS: zeta.example.com  # extra names while login is off
+      # ZETA_RESET_LOGIN: "1"          # one start only: forget a lost password
     volumes:
       - zeta-data:/data # database, images and backups
       # Or a folder on the host. ZETA runs as uid 1000, so give it the folder

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { extname, relative } from "node:path";
-import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
@@ -8,6 +8,7 @@ import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
 import { Lookups } from "./lookups.ts";
+import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
 import { Auth } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import {
@@ -16,7 +17,7 @@ import {
 } from "./routes.ts";
 import { version } from "./version.ts";
 
-export interface AppOptions {
+export interface AppOptions extends NetworkOptions {
   database: Database;
   /** Where game art is stored. */
   imagesDir: string;
@@ -77,28 +78,8 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
-/**
- * Refuses writes that a browser sent from another site (CSRF), even with
- * login off. Browsers label every request with Sec-Fetch-Site (or at least
- * Origin on writes); scripts and tools send neither and are let through.
- */
-function sameOriginWrites(): MiddlewareHandler {
-  return async (c, next) => {
-    if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
-    const site = c.req.header("sec-fetch-site");
-    const origin = c.req.header("origin");
-    let ok = true;
-    if (site) ok = site === "same-origin" || site === "none";
-    else if (origin) {
-      const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? new URL(c.req.url).host;
-      ok = URL.canParse(origin) && new URL(origin).host === host;
-    }
-    return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
-  };
-}
-
-export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption }: AppOptions) {
-  const auth = authOption ?? new Auth(database.db);
+export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, ...network }: AppOptions) {
+  const auth = authOption ?? new Auth(database.db, undefined, network.trustProxy);
   const app = new Hono();
   app.onError(handleError);
   app.use(
@@ -113,7 +94,8 @@ export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backu
       },
     }),
   );
-  app.use("/api/*", sameOriginWrites());
+  app.use("/api/*", localHostsOnly(() => auth.enabled(), network));
+  app.use("/api/*", sameOriginWrites(network));
   app.use("/api/*", auth.guard());
   app.route(
     "/api",

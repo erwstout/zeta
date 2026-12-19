@@ -5,6 +5,8 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
+import type { Conn } from "./library.ts";
+import { clientAddress, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 
@@ -101,6 +103,8 @@ export class Auth {
   constructor(
     private readonly db: Db,
     readonly throttle = new LoginThrottle(),
+    /** Key the throttle on X-Forwarded-For (ZETA_TRUST_PROXY). */
+    private readonly trustProxy = false,
   ) {}
 
   async enabled(): Promise<boolean> {
@@ -151,7 +155,8 @@ export class Auth {
     const login = await getSetting(this.db, "login");
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
-    await this.startSession(c);
+    const token = await this.db.transaction((tx) => newSession(tx));
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
   }
 
   async logout(c: Context): Promise<void> {
@@ -168,9 +173,13 @@ export class Auth {
     const login = await getSetting(this.db, "login");
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
     const hash = await hashPassword(password);
-    await setSetting(this.db, "login", { hash });
-    await this.db.delete(authSessions);
-    await this.startSession(c);
+    // One transaction: old sessions never outlive a password change.
+    const token = await this.db.transaction(async (tx) => {
+      await setSetting(tx, "login", { hash });
+      await tx.delete(authSessions);
+      return newSession(tx);
+    });
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
   }
 
   /** Turns login off (trusted home network only). Needs the password. */
@@ -178,8 +187,10 @@ export class Auth {
     const login = await getSetting(this.db, "login");
     if (!login) return;
     await this.checkPassword(c, password, login.hash);
-    await deleteSetting(this.db, "login");
-    await this.db.delete(authSessions);
+    await this.db.transaction(async (tx) => {
+      await deleteSetting(tx, "login");
+      await tx.delete(authSessions);
+    });
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
   }
 
@@ -194,35 +205,38 @@ export class Auth {
   }
 
   private async checkPassword(c: Context, password: string, hash: string, status: 401 | 403 = 403): Promise<void> {
-    const key = clientKey(c);
+    const key = throttleKey(clientAddress(c, this.trustProxy));
     const wait = this.throttle.retryAfter(key);
     if (wait) throw new TooManyAttemptsError(wait);
-    if (!(await verifyPassword(password, hash))) {
-      this.throttle.fail(key);
-      throw new AuthError("Wrong password", status);
-    }
+    // Count the try before hashing, so guesses sent in parallel (while
+    // earlier ones are still hashing) hit the limit too.
+    this.throttle.fail(key);
+    if (!(await verifyPassword(password, hash))) throw new AuthError("Wrong password", status);
     this.throttle.clear(key);
   }
+}
 
-  private async startSession(c: Context): Promise<void> {
-    const token = randomBytes(32).toString("base64url");
-    const now = new Date().toISOString();
-    // Tidy up expired sessions while we're here.
-    await this.db.delete(authSessions).where(lte(authSessions.expiresAt, now));
-    const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
-    await this.db.insert(authSessions).values({ id: tokenId(token), expiresAt });
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
-  }
+/** Clears out a forgotten password (ZETA_RESET_LOGIN=1 at startup): login goes off, sessions end. */
+export async function resetLogin(db: Db): Promise<boolean> {
+  const had = !!(await getSetting(db, "login"));
+  await db.transaction(async (tx) => {
+    await deleteSetting(tx, "login");
+    await tx.delete(authSessions);
+  });
+  return had;
+}
+
+/** Stores a new session and returns its token (for the cookie). Tidies expired ones. */
+async function newSession(db: Conn): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await db.delete(authSessions).where(lte(authSessions.expiresAt, new Date().toISOString()));
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
+  await db.insert(authSessions).values({ id: tokenId(token), expiresAt });
+  return token;
 }
 
 function cookieOptions(c: Context) {
   // Secure only over HTTPS (directly or behind a proxy): most home servers are plain HTTP.
   const https = new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
   return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: SESSION_DAYS * 24 * 60 * 60 } as const;
-}
-
-/** The caller's address, for the throttle. Behind a proxy every caller shares one key, which only makes it stricter. */
-function clientKey(c: Context): string {
-  const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
-  return incoming?.socket?.remoteAddress ?? "local";
 }

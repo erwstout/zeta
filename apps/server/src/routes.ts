@@ -240,8 +240,8 @@ export function dataRoutes({ database: { db }, backups }: RouteDeps) {
       return c.json(data, 200, { "Content-Disposition": `attachment; filename="zeta-export-${date}.json"`, "Cache-Control": "no-store" });
     })
     .get("/backups", (c) => c.json(backups.status()))
-    .post("/backups", (c) => {
-      backups.run();
+    .post("/backups", async (c) => {
+      await backups.run();
       return c.json(backups.status());
     });
 }

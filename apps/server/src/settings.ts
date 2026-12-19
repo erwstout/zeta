@@ -37,7 +37,7 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
 }
 
 /** Display and "what I own" settings, with defaults filled in. */
-export async function getAppSettings(db: Db): Promise<AppSettings> {
+export async function getAppSettings(db: Conn): Promise<AppSettings> {
   const [theme, libraryView, platforms, storefronts] = await Promise.all([
     getSetting(db, "theme"),
     getSetting(db, "libraryView"),

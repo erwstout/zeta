@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppSettings, BackupStatus } from "@zeta/shared";
 import { Backups } from "../src/backups.ts";
@@ -81,8 +82,8 @@ describe("backups", () => {
   it("writes a complete copy, one per day, and keeps the newest few", async () => {
     const { dir, database, backups } = await fileDatabase();
     database.sqlite.exec("INSERT INTO settings (key, value) VALUES ('platforms', '[\"PC\"]')");
-    for (const day of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]) backups.run(new Date(`${day}T12:00:00`));
-    backups.run(new Date("2026-12-04T18:00:00")); // same day: replaces
+    for (const day of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]) await backups.run(new Date(`${day}T12:00:00`));
+    await backups.run(new Date("2026-12-04T18:00:00")); // same day: replaces
     const names = readdirSync(join(dir, "backups")).sort();
     expect(names).toEqual(["zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db"]);
 
@@ -92,17 +93,31 @@ describe("backups", () => {
     database.close();
   });
 
-  it("backs up while a write is in progress", async () => {
+  it("backs up while a write is in progress, without blocking the server", async () => {
     const { database, backups } = await fileDatabase();
-    await database.db.transaction(async () => {
-      expect(() => backups.run()).not.toThrow();
+    await database.db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO settings (key, value) VALUES ('platforms', '["PC"]')`);
+      let ticked = false;
+      setImmediate(() => {
+        ticked = true;
+      });
+      await backups.run();
+      // The event loop kept turning while the copy ran.
+      expect(ticked).toBe(true);
     });
+    database.close();
+  });
+
+  it("runs one backup at a time", async () => {
+    const { database, backups } = await fileDatabase();
+    const [a, b] = await Promise.all([backups.run(), backups.run()]);
+    expect(a).toBe(b);
     database.close();
   });
 
   it("ignores other files in the folder", async () => {
     const { dir, database, backups } = await fileDatabase();
-    backups.run();
+    await backups.run();
     writeFileSync(join(dir, "backups", "notes.txt"), "hi");
     expect(backups.list().map((b) => b.name)).toEqual([expect.stringMatching(/^zeta-\d{4}-\d{2}-\d{2}\.db$/)]);
     database.close();

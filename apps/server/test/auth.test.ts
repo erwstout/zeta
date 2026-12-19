@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Auth, hashPassword, LoginThrottle, verifyPassword } from "../src/auth.ts";
+import { Auth, hashPassword, LoginThrottle, resetLogin, verifyPassword } from "../src/auth.ts";
+import { isLocalHost, throttleKey } from "../src/network.ts";
 import { testApp, testDatabase } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof testApp>>["app"];
@@ -133,6 +134,38 @@ describe("login", () => {
     expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
   });
 
+  it("counts guesses sent in parallel", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle(5)) });
+    await enableLogin(app);
+    const statuses = await Promise.all(
+      Array.from({ length: 20 }, async () => (await app.request("/api/auth/login", json("POST", { password: "nope" }))).status),
+    );
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(15);
+  });
+
+  it("keys the throttle on X-Forwarded-For only when the proxy is trusted", async () => {
+    const send = (app: App, ip: string) =>
+      app.request("/api/auth/login", { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": `1.1.1.1, ${ip}` } });
+    for (const trustProxy of [false, true]) {
+      const database = await testDatabase();
+      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, new LoginThrottle(1), trustProxy) });
+      await enableLogin(app);
+      expect((await send(app, "203.0.113.1")).status).toBe(401);
+      // A different client behind the proxy: its own count only when trusted.
+      expect((await send(app, "203.0.113.2")).status).toBe(trustProxy ? 401 : 429);
+    }
+  });
+
+  it("can be reset at startup (ZETA_RESET_LOGIN)", async () => {
+    const t = await testApp();
+    const cookie = await enableLogin(t.app);
+    expect(await resetLogin(t.database.db)).toBe(true);
+    expect(await (await t.app.request("/api/auth", { headers: { Cookie: cookie } })).json()).toMatchObject({ enabled: false });
+    expect(await resetLogin(t.database.db)).toBe(false);
+  });
+
   it("ignores expired and forged sessions", async () => {
     await enableLogin(app);
     expect((await app.request("/api/library", { headers: { Cookie: "zeta_session=forged" } })).status).toBe(401);
@@ -147,6 +180,55 @@ describe("login", () => {
   it("counts a library from before onboarding as set up", async () => {
     await app.request("/api/library", json("POST", { source: "manual", title: "Celeste" }));
     expect(await (await app.request("/api/auth")).json()).toMatchObject({ onboarded: true });
+  });
+});
+
+describe("network", () => {
+  it("keys IPv6 by /64", () => {
+    expect(throttleKey("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2::/64");
+    expect(throttleKey("2001:db8:1:2::9")).toBe("2001:db8:1:2::/64");
+    expect(throttleKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
+    expect(throttleKey("::ffff:192.168.1.5")).toBe("192.168.1.5");
+    expect(throttleKey("10.0.0.2")).toBe("10.0.0.2");
+  });
+
+  it("knows local host names", () => {
+    for (const h of ["localhost", "127.0.0.1", "::1", "192.168.1.20", "nas", "zeta.local", "zeta.lan", "zeta.home.arpa", "app.localhost"]) {
+      expect(isLocalHost(h), h).toBe(true);
+    }
+    for (const h of ["evil.example", "zeta.example.com"]) expect(isLocalHost(h), h).toBe(false);
+    expect(isLocalHost("zeta.example.com", ["zeta.example.com"])).toBe(true);
+    expect(isLocalHost("anything.example", ["*"])).toBe(true);
+  });
+});
+
+describe("host check (DNS rebinding)", () => {
+  const put = (app: App, host: string, extra: Record<string, string> = {}) =>
+    app.request(`http://${host}/api/auth/password`, {
+      ...json("PUT", { password: "correct horse" }),
+      headers: { "Content-Type": "application/json", Host: host, ...extra },
+    });
+
+  it("refuses public host names while login is off", async () => {
+    const { app } = await testApp();
+    const res = await put(app, "evil.example");
+    expect(res.status).toBe(421);
+    expect(((await res.json()) as { error: string }).error).toContain("ZETA_ALLOWED_HOSTS");
+    expect((await app.request("http://evil.example/api/library", { headers: { Host: "evil.example" } })).status).toBe(421);
+    expect((await put(app, "192.168.1.20:8080")).status).toBe(200);
+  });
+
+  it("allows listed hosts, and any host once login is on", async () => {
+    const { app } = await testApp({ allowedHosts: ["zeta.example.com"] });
+    expect((await put(app, "zeta.example.com")).status).toBe(200);
+    // Login is on now: the session cookie protects every host.
+    expect((await app.request("http://other.example/api/auth", { headers: { Host: "other.example" } })).status).toBe(200);
+  });
+
+  it("reads X-Forwarded-Host only from a trusted proxy", async () => {
+    const spoof = { "X-Forwarded-Host": "zeta.lan" };
+    expect((await put((await testApp()).app, "evil.example", spoof)).status).toBe(421);
+    expect((await put((await testApp({ trustProxy: true })).app, "evil.example", spoof)).status).toBe(200);
   });
 });
 

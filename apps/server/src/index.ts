@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { resetLogin } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
@@ -19,10 +20,22 @@ await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
 
+if (config.resetLogin) {
+  const had = await resetLogin(database.db);
+  console.warn(had ? "ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN." : "ZETA_RESET_LOGIN: no password was set.");
+}
+
 const backups = new Backups(config.dbFile, config.backupsDir);
 backups.start();
 
-const app = createApp({ database, imagesDir: config.imagesDir, webDir: config.webDir, backups });
+const app = createApp({
+  database,
+  imagesDir: config.imagesDir,
+  webDir: config.webDir,
+  backups,
+  trustProxy: config.trustProxy,
+  allowedHosts: config.allowedHosts,
+});
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
 });

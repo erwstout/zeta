@@ -1,6 +1,6 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { backup, DatabaseSync } from "node:sqlite";
 import type { BackupInfo, BackupStatus } from "@zeta/shared";
 import { LibraryError } from "./library.ts";
 
@@ -14,12 +14,14 @@ const localDate = (d: Date) => d.toLocaleDateString("en-CA");
 /**
  * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
  *
- * Copies are made with `VACUUM INTO` on a separate read-only connection, so a
- * backup never waits on (or breaks) a write in progress, and each file is a
- * complete, compact database that can simply replace zeta.db.
+ * Copies use SQLite's online backup API from a separate read-only connection,
+ * a few hundred pages per step, so the server keeps answering while a backup
+ * runs and a write in progress is never blocked. Each file is a complete
+ * database that can simply replace zeta.db.
  */
 export class Backups {
   private timer: NodeJS.Timeout | null = null;
+  private running: Promise<BackupInfo> | null = null;
 
   constructor(
     /** The live database file, or null when there is none (in-memory tests). */
@@ -48,8 +50,15 @@ export class Backups {
       .sort((a, b) => b.name.localeCompare(a.name));
   }
 
-  /** Backs up now (replacing today's file), then deletes all but the newest `keep`. */
-  run(now = new Date()): BackupInfo {
+  /** Backs up now (replacing today's file), then deletes all but the newest `keep`. One at a time. */
+  run(now = new Date()): Promise<BackupInfo> {
+    this.running ??= this.write(now).finally(() => {
+      this.running = null;
+    });
+    return this.running;
+  }
+
+  private async write(now: Date): Promise<BackupInfo> {
     if (!this.dbFile) throw new LibraryError("Backups need a database file", 409);
     mkdirSync(this.dir, { recursive: true });
     const name = `zeta-${localDate(now)}.db`;
@@ -59,7 +68,10 @@ export class Backups {
     rmSync(tmp, { force: true });
     const source = new DatabaseSync(this.dbFile, { readOnly: true });
     try {
-      source.prepare("VACUUM INTO ?").run(tmp);
+      await backup(source, tmp, { rate: 200 });
+    } catch (err) {
+      rmSync(tmp, { force: true });
+      throw err;
     } finally {
       source.close();
     }
@@ -96,11 +108,9 @@ export class Backups {
   }
 
   private safeRun() {
-    try {
-      const b = this.run();
-      console.log(`Backup written: ${b.name}`);
-    } catch (err) {
-      console.error(`Backup failed: ${(err as Error).message}`);
-    }
+    this.run().then(
+      (b) => console.log(`Backup written: ${b.name}`),
+      (err: Error) => console.error(`Backup failed: ${err.message}`),
+    );
   }
 }
