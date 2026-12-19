@@ -1,0 +1,106 @@
+import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { BackupInfo, BackupStatus } from "@zeta/shared";
+import { LibraryError } from "./library.ts";
+
+/** One file per day: a manual backup later the same day replaces it. */
+const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Local date (server TZ) as YYYY-MM-DD. */
+const localDate = (d: Date) => d.toLocaleDateString("en-CA");
+
+/**
+ * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
+ *
+ * Copies are made with `VACUUM INTO` on a separate read-only connection, so a
+ * backup never waits on (or breaks) a write in progress, and each file is a
+ * complete, compact database that can simply replace zeta.db.
+ */
+export class Backups {
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    /** The live database file, or null when there is none (in-memory tests). */
+    private readonly dbFile: string | null,
+    private readonly dir: string,
+    readonly keep = 7,
+  ) {}
+
+  status(): BackupStatus {
+    return { available: !!this.dbFile, backups: this.list(), keep: this.keep };
+  }
+
+  /** Newest first. */
+  list(): BackupInfo[] {
+    let names: string[];
+    try {
+      names = readdirSync(this.dir).filter((n) => NAME.test(n));
+    } catch {
+      return [];
+    }
+    return names
+      .map((name) => {
+        const s = statSync(join(this.dir, name));
+        return { name, bytes: s.size, createdAt: s.mtime.toISOString() };
+      })
+      .sort((a, b) => b.name.localeCompare(a.name));
+  }
+
+  /** Backs up now (replacing today's file), then deletes all but the newest `keep`. */
+  run(now = new Date()): BackupInfo {
+    if (!this.dbFile) throw new LibraryError("Backups need a database file", 409);
+    mkdirSync(this.dir, { recursive: true });
+    const name = `zeta-${localDate(now)}.db`;
+    const file = join(this.dir, name);
+    // Write to a temp name first, so a crash never leaves a half-written backup.
+    const tmp = `${file}.tmp`;
+    rmSync(tmp, { force: true });
+    const source = new DatabaseSync(this.dbFile, { readOnly: true });
+    try {
+      source.prepare("VACUUM INTO ?").run(tmp);
+    } finally {
+      source.close();
+    }
+    renameSync(tmp, file);
+    for (const old of this.list().slice(this.keep)) rmSync(join(this.dir, old.name), { force: true });
+    const s = statSync(file);
+    return { name, bytes: s.size, createdAt: s.mtime.toISOString() };
+  }
+
+  /**
+   * Runs a backup now if the newest is over a day old (or there is none),
+   * then every night at 3:00 server time.
+   */
+  start(hour = 3): void {
+    if (!this.dbFile) return;
+    const newest = this.list()[0];
+    if (!newest || Date.now() - Date.parse(newest.createdAt) > DAY) this.safeRun();
+    const schedule = () => {
+      const next = new Date();
+      next.setHours(hour, 0, 0, 0);
+      if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+      this.timer = setTimeout(() => {
+        this.safeRun();
+        schedule();
+      }, next.getTime() - Date.now());
+      this.timer.unref();
+    };
+    schedule();
+  }
+
+  stop(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private safeRun() {
+    try {
+      const b = this.run();
+      console.log(`Backup written: ${b.name}`);
+    } catch (err) {
+      console.error(`Backup failed: ${(err as Error).message}`);
+    }
+  }
+}

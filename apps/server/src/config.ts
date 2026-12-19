@@ -6,6 +6,7 @@ export interface Config {
   dataDir: string;
   dbFile: string;
   imagesDir: string;
+  backupsDir: string;
   /** Built web app to serve. Missing folder = API only. */
   webDir: string;
   migrationsDir: string;
@@ -24,6 +25,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     dataDir,
     dbFile: resolve(dataDir, "zeta.db"),
     imagesDir: resolve(dataDir, "images"),
+    backupsDir: resolve(dataDir, "backups"),
     webDir: resolve(env.ZETA_WEB_DIR ?? resolve(baseDir, "../../web/dist")),
     migrationsDir: resolve(env.ZETA_MIGRATIONS_DIR ?? resolve(baseDir, "../drizzle")),
   };

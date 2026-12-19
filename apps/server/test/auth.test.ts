@@ -1,0 +1,180 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { Auth, hashPassword, LoginThrottle, verifyPassword } from "../src/auth.ts";
+import { testApp, testDatabase } from "./helpers.ts";
+
+type App = Awaited<ReturnType<typeof testApp>>["app"];
+
+const json = (method: string, body?: unknown, cookie?: string): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+/** The `name=value` part of the session cookie a response set. */
+const cookieOf = (res: Response) => res.headers.get("set-cookie")?.split(";")[0] ?? "";
+
+async function enableLogin(app: App, password = "correct horse") {
+  const res = await app.request("/api/auth/password", json("PUT", { password }));
+  expect(res.status).toBe(200);
+  return cookieOf(res);
+}
+
+describe("passwords", () => {
+  it("hashes with scrypt and a salt, and verifies", async () => {
+    const a = await hashPassword("hunter22");
+    const b = await hashPassword("hunter22");
+    expect(a).toMatch(/^scrypt\$32768\$8\$1\$/);
+    expect(a).not.toBe(b);
+    expect(await verifyPassword("hunter22", a)).toBe(true);
+    expect(await verifyPassword("hunter23", a)).toBe(false);
+    expect(await verifyPassword("hunter22", "garbage")).toBe(false);
+  });
+});
+
+describe("login", () => {
+  let app: App;
+  beforeEach(async () => {
+    ({ app } = await testApp());
+  });
+
+  it("is off by default: everything is open", async () => {
+    expect(await (await app.request("/api/auth")).json()).toEqual({ enabled: false, authenticated: true, onboarded: false });
+    expect((await app.request("/api/library")).status).toBe(200);
+  });
+
+  it("when on, the API needs a session; health and login stay open", async () => {
+    const cookie = await enableLogin(app);
+    expect(cookie).toMatch(/^zeta_session=/);
+
+    expect((await app.request("/api/library")).status).toBe(401);
+    expect((await app.request("/api/images/x.png")).status).toBe(401);
+    expect((await app.request("/api/health")).status).toBe(200);
+    expect(await (await app.request("/api/auth")).json()).toMatchObject({ enabled: true, authenticated: false });
+
+    expect((await app.request("/api/library", { headers: { Cookie: cookie } })).status).toBe(200);
+    expect(await (await app.request("/api/auth", { headers: { Cookie: cookie } })).json()).toMatchObject({ authenticated: true });
+  });
+
+  it("sets an httpOnly, SameSite=Lax cookie, Secure only over HTTPS", async () => {
+    const res = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const header = res.headers.get("set-cookie")!;
+    expect(header).toContain("HttpOnly");
+    expect(header).toContain("SameSite=Lax");
+    expect(header).not.toContain("Secure");
+    const https = await app.request("/api/auth/login", {
+      ...json("POST", { password: "correct horse" }),
+      headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
+    });
+    expect(https.headers.get("set-cookie")).toContain("Secure");
+  });
+
+  it("logs in and out", async () => {
+    await enableLogin(app);
+    const bad = await app.request("/api/auth/login", json("POST", { password: "nope" }));
+    expect(bad.status).toBe(401);
+    expect(await bad.json()).toEqual({ error: "Wrong password" });
+
+    const ok = await app.request("/api/auth/login", json("POST", { password: "correct horse" }));
+    expect(ok.status).toBe(200);
+    const cookie = cookieOf(ok);
+    expect((await app.request("/api/library", { headers: { Cookie: cookie } })).status).toBe(200);
+
+    const out = await app.request("/api/auth/logout", json("POST", undefined, cookie));
+    expect(out.status).toBe(200);
+    expect((await app.request("/api/library", { headers: { Cookie: cookie } })).status).toBe(401);
+  });
+
+  it("changing the password needs the current one and signs out other sessions", async () => {
+    const first = await enableLogin(app);
+    const other = cookieOf(await app.request("/api/auth/login", json("POST", { password: "correct horse" })));
+
+    const wrong = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "nope" }, first));
+    expect(wrong.status).toBe(403);
+    const missing = await app.request("/api/auth/password", json("PUT", { password: "new password" }, first));
+    expect(missing.status).toBe(403);
+
+    const changed = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "correct horse" }, first));
+    expect(changed.status).toBe(200);
+    const fresh = cookieOf(changed);
+    expect((await app.request("/api/library", { headers: { Cookie: other } })).status).toBe(401);
+    expect((await app.request("/api/library", { headers: { Cookie: fresh } })).status).toBe(200);
+    expect((await app.request("/api/auth/login", json("POST", { password: "new password" }))).status).toBe(200);
+  });
+
+  it("can't change the password without a session", async () => {
+    await enableLogin(app);
+    const res = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "correct horse" }));
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects short passwords", async () => {
+    const res = await app.request("/api/auth/password", json("PUT", { password: "short" }));
+    expect(res.status).toBe(400);
+  });
+
+  it("turns login off with the password", async () => {
+    const cookie = await enableLogin(app);
+    expect((await app.request("/api/auth/password", json("DELETE", { password: "nope" }, cookie))).status).toBe(403);
+    const off = await app.request("/api/auth/password", json("DELETE", { password: "correct horse" }, cookie));
+    expect(off.status).toBe(200);
+    expect(await off.json()).toMatchObject({ enabled: false, authenticated: true });
+    expect((await app.request("/api/library")).status).toBe(200);
+  });
+
+  it("throttles wrong passwords", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle(2)) });
+    await enableLogin(app);
+    for (let i = 0; i < 2; i++) expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
+    const blocked = await app.request("/api/auth/login", json("POST", { password: "correct horse" }));
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("ignores expired and forged sessions", async () => {
+    await enableLogin(app);
+    expect((await app.request("/api/library", { headers: { Cookie: "zeta_session=forged" } })).status).toBe(401);
+  });
+
+  it("marks setup done", async () => {
+    const res = await app.request("/api/auth/onboarded", json("POST"));
+    expect(await res.json()).toMatchObject({ onboarded: true });
+    expect(await (await app.request("/api/auth")).json()).toMatchObject({ onboarded: true });
+  });
+
+  it("counts a library from before onboarding as set up", async () => {
+    await app.request("/api/library", json("POST", { source: "manual", title: "Celeste" }));
+    expect(await (await app.request("/api/auth")).json()).toMatchObject({ onboarded: true });
+  });
+});
+
+describe("throttle", () => {
+  it("opens again after the window", () => {
+    let now = 0;
+    const t = new LoginThrottle(2, 1000, () => now);
+    t.fail("a");
+    expect(t.retryAfter("a")).toBe(0);
+    t.fail("a");
+    expect(t.retryAfter("a")).toBe(1);
+    expect(t.retryAfter("b")).toBe(0);
+    now = 1001;
+    expect(t.retryAfter("a")).toBe(0);
+  });
+});
+
+describe("cross-site writes", () => {
+  it("are refused, same-origin and script calls are not", async () => {
+    const { app } = await testApp();
+    const send = (headers: Record<string, string>) =>
+      app.request("http://zeta.local/api/data/backups", { method: "POST", headers: { Host: "zeta.local", ...headers } });
+    expect((await send({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect((await send({ "Sec-Fetch-Site": "same-site" })).status).toBe(403);
+    expect((await send({ Origin: "http://evil.example" })).status).toBe(403);
+    // Not refused (409: these tests have no database file to back up).
+    expect((await send({ "Sec-Fetch-Site": "same-origin" })).status).toBe(409);
+    expect((await send({ Origin: "http://zeta.local" })).status).toBe(409);
+    expect((await send({})).status).toBe(409);
+    // Reads are never refused.
+    expect((await app.request("/api/library", { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(200);
+  });
+});

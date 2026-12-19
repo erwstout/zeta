@@ -113,3 +113,15 @@ export const importJobs = sqliteTable("import_jobs", {
   createdAt: createdAt(),
   finishedAt: text("finished_at"),
 });
+
+/** Login sessions. Only a hash of the cookie's token is stored. */
+export const authSessions = sqliteTable(
+  "auth_sessions",
+  {
+    /** SHA-256 of the session token, hex. */
+    id: text("id").primaryKey(),
+    createdAt: createdAt(),
+    expiresAt: text("expires_at").notNull(),
+  },
+  (t) => [index("auth_sessions_expires_idx").on(t.expiresAt)],
+);

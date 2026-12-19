@@ -1,10 +1,14 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import {
-  bulkStatusSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
-  newSessionSchema, sessionPatchSchema, sessionQuerySchema, upNextAddSchema, upNextOrderSchema,
+  bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
+  loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
+  upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
+import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
+import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
 import {
@@ -14,6 +18,8 @@ import {
 import type { Lookups } from "./lookups.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { ProviderError } from "./providers/types.ts";
+import { exportAll } from "./export.ts";
+import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
 import { jsonBody, queryParams } from "./validate.ts";
@@ -22,6 +28,8 @@ export interface RouteDeps {
   database: Database;
   images: ImageStore;
   lookups: Lookups;
+  auth: Auth;
+  backups: Backups;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -29,9 +37,13 @@ export function handleError(err: Error, c: Context) {
   if (err instanceof DuplicateError) {
     return c.json({ error: err.message, duplicate: err.existing, exact: err.exact }, 409);
   }
-  if (err instanceof LibraryError) return c.json({ error: err.message }, err.status);
+  if (err instanceof LibraryError || err instanceof AuthError) return c.json({ error: err.message }, err.status);
+  if (err instanceof TooManyAttemptsError) {
+    return c.json({ error: err.message }, 429, { "Retry-After": String(err.retryAfter) });
+  }
   if (err instanceof ImageError) return c.json({ error: err.message }, 400);
   if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
+  if (err instanceof HTTPException) return err.getResponse();
   console.error(err);
   return c.json({ error: "Something went wrong" }, 500);
 }
@@ -182,4 +194,53 @@ export function imageRoutes({ images }: RouteDeps) {
       "Cache-Control": "public, max-age=31536000, immutable",
     });
   });
+}
+
+/** Login status, log in and out, password on/off. */
+export function authRoutes({ auth }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await auth.status(c)))
+    .post("/login", jsonBody(loginSchema), async (c) => {
+      await auth.login(c, c.req.valid("json").password);
+      return c.json(await auth.status(c));
+    })
+    .post("/logout", async (c) => {
+      await auth.logout(c);
+      return c.json(await auth.status(c));
+    })
+    .put("/password", jsonBody(setPasswordSchema), async (c) => {
+      const { password, currentPassword } = c.req.valid("json");
+      await auth.setPassword(c, password, currentPassword);
+      return c.json({ enabled: true, authenticated: true, onboarded: await auth.onboarded() });
+    })
+    .delete("/password", jsonBody(disableLoginSchema), async (c) => {
+      await auth.disable(c, c.req.valid("json").password);
+      return c.json(await auth.status(c));
+    })
+    .post("/onboarded", async (c) => {
+      await auth.finishOnboarding();
+      return c.json(await auth.status(c));
+    });
+}
+
+/** Display and "what I own" settings. */
+export function settingsRoutes({ database: { db } }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await getAppSettings(db)))
+    .patch("/", jsonBody(settingsPatchSchema), async (c) => c.json(await patchAppSettings(db, c.req.valid("json"))));
+}
+
+/** Full JSON export (a download) and nightly SQLite backups. */
+export function dataRoutes({ database: { db }, backups }: RouteDeps) {
+  return new Hono()
+    .get("/export", async (c) => {
+      const data = await exportAll(db);
+      const date = data.exportedAt.slice(0, 10);
+      return c.json(data, 200, { "Content-Disposition": `attachment; filename="zeta-export-${date}.json"`, "Cache-Control": "no-store" });
+    })
+    .get("/backups", (c) => c.json(backups.status()))
+    .post("/backups", (c) => {
+      backups.run();
+      return c.json(backups.status());
+    });
 }

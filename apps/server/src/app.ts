@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { extname, relative } from "node:path";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
@@ -8,7 +8,12 @@ import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
 import { Lookups } from "./lookups.ts";
-import { handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes, upNextRoutes } from "./routes.ts";
+import { Auth } from "./auth.ts";
+import { Backups } from "./backups.ts";
+import {
+  authRoutes, dataRoutes, handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
+  settingsRoutes, upNextRoutes,
+} from "./routes.ts";
 import { version } from "./version.ts";
 
 export interface AppOptions {
@@ -19,6 +24,10 @@ export interface AppOptions {
   webDir?: string;
   /** For outside calls (IGDB). Tests pass a fake. */
   fetch?: typeof fetch;
+  /** Nightly backups. Default: none (API reports them unavailable). */
+  backups?: Backups;
+  /** Login. Tests pass one to tune the throttle. */
+  auth?: Auth;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -32,6 +41,9 @@ const STATIC_EXTENSIONS = new Set([
 export function createApi(deps: RouteDeps) {
   const { database } = deps;
   return new Hono()
+    .route("/auth", authRoutes(deps))
+    .route("/settings", settingsRoutes(deps))
+    .route("/data", dataRoutes(deps))
     .route("/library", libraryRoutes(deps))
     .route("/sessions", sessionRoutes(deps))
     .route("/up-next", upNextRoutes(deps))
@@ -65,7 +77,28 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
-export function createApp({ database, imagesDir, webDir, fetch: fetchImpl }: AppOptions) {
+/**
+ * Refuses writes that a browser sent from another site (CSRF), even with
+ * login off. Browsers label every request with Sec-Fetch-Site (or at least
+ * Origin on writes); scripts and tools send neither and are let through.
+ */
+function sameOriginWrites(): MiddlewareHandler {
+  return async (c, next) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
+    const site = c.req.header("sec-fetch-site");
+    const origin = c.req.header("origin");
+    let ok = true;
+    if (site) ok = site === "same-origin" || site === "none";
+    else if (origin) {
+      const host = c.req.header("x-forwarded-host") ?? c.req.header("host") ?? new URL(c.req.url).host;
+      ok = URL.canParse(origin) && new URL(origin).host === host;
+    }
+    return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
+  };
+}
+
+export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption }: AppOptions) {
+  const auth = authOption ?? new Auth(database.db);
   const app = new Hono();
   app.onError(handleError);
   app.use(
@@ -80,7 +113,18 @@ export function createApp({ database, imagesDir, webDir, fetch: fetchImpl }: App
       },
     }),
   );
-  app.route("/api", createApi({ database, images: new ImageStore(imagesDir), lookups: new Lookups(database.db, fetchImpl) }));
+  app.use("/api/*", sameOriginWrites());
+  app.use("/api/*", auth.guard());
+  app.route(
+    "/api",
+    createApi({
+      database,
+      images: new ImageStore(imagesDir),
+      lookups: new Lookups(database.db, fetchImpl),
+      auth,
+      backups: backups ?? new Backups(null, ""),
+    }),
+  );
 
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.
