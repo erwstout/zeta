@@ -1,0 +1,153 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LibraryEntry } from "@zeta/shared";
+import { playSessions } from "../src/db/schema.ts";
+import { normalizeTitle } from "../src/library.ts";
+import { sniffImage } from "../src/images.ts";
+import { PNG, testApp } from "./helpers.ts";
+
+
+type App = Awaited<ReturnType<typeof testApp>>;
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+async function add(app: App["app"], body: Record<string, unknown>) {
+  const res = await app.request("/api/library", json("POST", { source: "manual", ...body }));
+  return { res, body: (await res.json()) as LibraryEntry & { error?: string; duplicate?: LibraryEntry } };
+}
+
+describe("library", () => {
+  let t: App;
+  beforeEach(async () => {
+    t = await testApp();
+  });
+
+  it("adds a manual game and lists it", async () => {
+    const { res, body } = await add(t.app, { title: "Outer Wilds", releaseYear: 2019, platform: "PC" });
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({
+      status: "backlog",
+      platforms: ["PC"],
+      minutesPlayed: 0,
+      game: { title: "Outer Wilds", source: "manual", releaseYear: 2019, coverUrl: null, timeToBeat: null },
+    });
+    const list = (await (await t.app.request("/api/library")).json()) as LibraryEntry[];
+    expect(list.map((e) => e.game.title)).toEqual(["Outer Wilds"]);
+  });
+
+  it("rejects a bad body with a 400 and the issues", async () => {
+    const res = await t.app.request("/api/library", json("POST", { source: "manual", title: "  " }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "Invalid request", issues: [{ path: "title" }] });
+  });
+
+  it("warns about duplicates, ignoring case and punctuation, unless forced", async () => {
+    await add(t.app, { title: "Hades II" });
+    const dup = await add(t.app, { title: "hades ii!" });
+    expect(dup.res.status).toBe(409);
+    expect(dup.body.duplicate?.game.title).toBe("Hades II");
+    const forced = await add(t.app, { title: "hades ii!", force: true });
+    expect(forced.res.status).toBe(201);
+  });
+
+  it("normalizes titles for matching", () => {
+    expect(normalizeTitle("Pokémon: Legends – Arceus")).toBe(normalizeTitle("pokemon legends arceus"));
+  });
+
+  it("sets start and finish dates from status changes", async () => {
+    const { body } = await add(t.app, { title: "Celeste", status: "playing" });
+    expect(body.startedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const res = await t.app.request(`/api/library/${body.id}`, json("PATCH", { status: "completed", rating: 9 }));
+    expect(await res.json()).toMatchObject({ status: "completed", rating: 9, finishedOn: expect.stringMatching(/^\d{4}/) });
+  });
+
+  it("edits manual game details, and refuses a finish before the start", async () => {
+    const { body } = await add(t.app, { title: "Celest" });
+    const ok = await t.app.request(`/api/library/${body.id}`, json("PATCH", { title: "Celeste", releaseYear: 2018, notes: "B-sides" }));
+    expect(await ok.json()).toMatchObject({ notes: "B-sides", game: { title: "Celeste", releaseYear: 2018 } });
+    const bad = await t.app.request(`/api/library/${body.id}`, json("PATCH", { startedOn: "2024-05-02", finishedOn: "2024-05-01" }));
+    expect(bad.status).toBe(400);
+  });
+
+  it("sets a custom time to beat when the game has none", async () => {
+    const { body } = await add(t.app, { title: "Homebrew game" });
+    const res = await t.app.request(`/api/library/${body.id}`, json("PATCH", { customTtbMinutes: 600 }));
+    expect(await res.json()).toMatchObject({ customTtbMinutes: 600 });
+  });
+
+  it("changes status in bulk", async () => {
+    const a = (await add(t.app, { title: "A" })).body;
+    const b = (await add(t.app, { title: "B" })).body;
+    const res = await t.app.request("/api/library", json("PATCH", { ids: [a.id, b.id], status: "dropped" }));
+    expect(await res.json()).toEqual({ updated: 2 });
+    const list = (await (await t.app.request("/api/library")).json()) as LibraryEntry[];
+    expect(list.every((e) => e.status === "dropped")).toBe(true);
+  });
+
+  it("totals play time and lists sessions", async () => {
+    const { body } = await add(t.app, { title: "Balatro" });
+    await t.database.db.insert(playSessions).values([
+      { entryId: body.id, playedOn: "2026-12-01", minutes: 45 },
+      { entryId: body.id, playedOn: "2026-12-02", minutes: 30, note: "Ante 8" },
+    ]);
+    const entry = (await (await t.app.request(`/api/library/${body.id}`)).json()) as LibraryEntry;
+    expect(entry.minutesPlayed).toBe(75);
+    const sessions = (await (await t.app.request(`/api/library/${body.id}/sessions`)).json()) as { note: string | null }[];
+    expect(sessions.map((s) => s.note)).toEqual(["Ante 8", null]);
+  });
+
+  it("404s an unknown game", async () => {
+    expect((await t.app.request("/api/library/999")).status).toBe(404);
+    expect((await t.app.request("/api/library/abc")).status).toBe(404);
+    expect((await t.app.request("/api/library/999", json("PATCH", { status: "dropped" }))).status).toBe(404);
+  });
+
+  it("uploads a cover, serves it, and cleans it up on delete", async () => {
+    const { body } = await add(t.app, { title: "Tunic" });
+    const form = new FormData();
+    form.set("file", new File([PNG], "cover.png", { type: "image/png" }));
+    const res = await t.app.request(`/api/library/${body.id}/cover`, { method: "PUT", body: form });
+    expect(res.status).toBe(200);
+    const { game } = (await res.json()) as LibraryEntry;
+    expect(game.coverUrl).toMatch(/^\/api\/images\/[a-f0-9]{32}\.png$/);
+
+    const img = await t.app.request(game.coverUrl!);
+    expect(img.headers.get("content-type")).toBe("image/png");
+    expect(img.headers.get("cache-control")).toContain("immutable");
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(PNG);
+
+    expect((await t.app.request(`/api/library/${body.id}`, { method: "DELETE" })).status).toBe(204);
+    expect(readdirSync(t.imagesDir)).toEqual([]);
+    expect((await t.app.request(`/api/library/${body.id}`)).status).toBe(404);
+  });
+
+  it("refuses files that are not images", async () => {
+    const { body } = await add(t.app, { title: "Tunic" });
+    const form = new FormData();
+    form.set("file", new File(["<svg onload=alert(1)>"], "x.png", { type: "image/png" }));
+    const res = await t.app.request(`/api/library/${body.id}/cover`, { method: "PUT", body: form });
+    expect(res.status).toBe(400);
+    expect(readdirSync(t.imagesDir)).toEqual([]);
+  });
+
+  it("only serves stored image names", async () => {
+    for (const name of ["..%2Fzeta.db", "x.svg", "abc.png"]) {
+      expect((await t.app.request(`/api/images/${name}`)).status).toBe(404);
+    }
+    expect(existsSync(join(t.imagesDir))).toBe(true);
+  });
+});
+
+describe("sniffImage", () => {
+  it("knows image types by their bytes", () => {
+    expect(sniffImage(PNG)).toBe("png");
+    expect(sniffImage(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe("jpg");
+    expect(sniffImage(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("webp");
+    expect(sniffImage(new TextEncoder().encode("<svg xmlns='x'></svg>"))).toBeNull();
+  });
+});

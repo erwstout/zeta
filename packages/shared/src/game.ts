@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod.ts";
 
 /** One clear status per game, no overlapping flags. */
 export const gameStatuses = [

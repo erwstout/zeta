@@ -1,0 +1,158 @@
+import { readdirSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
+import { PNG, testApp } from "./helpers.ts";
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const HADES = {
+  id: 113112,
+  name: "Hades",
+  first_release_date: 1600300800, // 2020-09-17
+  summary: "Defy the god of the dead.",
+  genres: [{ name: "Roguelike" }, { name: "Action" }],
+  platforms: [{ name: "PC (Microsoft Windows)", abbreviation: "PC" }, { name: "Nintendo Switch", abbreviation: "Switch" }],
+  cover: { image_id: "co2i0p" },
+  artworks: [{ image_id: "ar9xy" }],
+};
+
+/** A fake Twitch + IGDB. `ttb` is what game_time_to_beats returns. */
+function fakeIgdb({ ttb = [{ hastily: 72000, normally: 90000, completely: 216000 }] as object[], badKey = false } = {}) {
+  const calls: { url: string; body?: string; auth?: string | null }[] = [];
+  const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined, auth: headers.get("authorization") });
+    if (url.startsWith("https://id.twitch.tv/")) {
+      return badKey ? new Response("{}", { status: 400 }) : Response.json({ access_token: "tok", expires_in: 5000000 });
+    }
+    if (url === "https://api.igdb.com/v4/games") {
+      return Response.json(String(init?.body).startsWith("search") ? [{ ...HADES, summary: undefined }] : [HADES]);
+    }
+    if (url === "https://api.igdb.com/v4/game_time_to_beats") return Response.json(ttb);
+    if (url.startsWith("https://images.igdb.com/")) return new Response(PNG);
+    return new Response("nope", { status: 404 });
+  });
+  return { fetch: fetch as unknown as typeof globalThis.fetch, calls };
+}
+
+async function setup(fake = fakeIgdb()) {
+  const t = await testApp({ fetch: fake.fetch });
+  const res = await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "secret" }));
+  return { ...t, fake, saved: res };
+}
+
+describe("lookups", () => {
+  it("starts unconfigured, so search is off", async () => {
+    const { app } = await testApp({ fetch: fakeIgdb().fetch });
+    expect(await (await app.request("/api/lookups")).json()).toEqual({ configured: false, enabled: true, available: false });
+    expect((await app.request("/api/lookups/search?q=hades")).status).toBe(409);
+  });
+
+  it("checks the key with Twitch before saving it, and never returns the secret", async () => {
+    const bad = await setup(fakeIgdb({ badKey: true }));
+    expect(bad.saved.status).toBe(400);
+    expect(((await (await bad.app.request("/api/lookups")).json()) as LookupStatus).configured).toBe(false);
+
+    const good = await setup();
+    const status = await good.saved.json();
+    expect(status).toEqual({ configured: true, enabled: true, available: true });
+    expect(JSON.stringify(status)).not.toContain("secret");
+  });
+
+  it("searches IGDB through the server, with proxied thumbnails", async () => {
+    const { app, fake } = await setup();
+    const res = await app.request("/api/lookups/search?q=hades%22%3B%20fields%20*");
+    const results = (await res.json()) as GameSearchResult[];
+    expect(results).toEqual([
+      { igdbId: 113112, title: "Hades", releaseYear: 2020, platforms: ["PC", "Switch"], coverUrl: "/api/lookups/thumb/co2i0p", inLibrary: null },
+    ]);
+    const search = fake.calls.find((c) => c.body?.startsWith("search"));
+    // Quotes are stripped, so a query can't break out of the search string.
+    expect(search?.body).toMatch(/^search "hades ; fields \*"; fields /);
+    expect(search?.auth).toBe("Bearer tok");
+
+    const thumb = await app.request(results[0]!.coverUrl!);
+    expect(thumb.headers.get("content-type")).toBe("image/jpeg");
+    expect(fake.calls.at(-1)?.url).toBe("https://images.igdb.com/igdb/image/upload/t_cover_small/co2i0p.jpg");
+  });
+
+  it("turns lookups off (fully offline)", async () => {
+    const { app } = await setup();
+    const res = await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
+    expect(await res.json()).toEqual({ configured: true, enabled: false, available: false });
+    expect((await app.request("/api/lookups/search?q=hades")).status).toBe(409);
+  });
+
+  it("adds an IGDB game with art and time to beat stored locally", async () => {
+    const { app, fake, imagesDir } = await setup();
+    const res = await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112, status: "playing" }));
+    expect(res.status).toBe(201);
+    const entry = (await res.json()) as LibraryEntry;
+    expect(entry).toMatchObject({
+      status: "playing",
+      platforms: [],
+      game: {
+        source: "igdb",
+        sourceId: "113112",
+        title: "Hades",
+        releaseYear: 2020,
+        genres: ["Roguelike", "Action"],
+        summary: "Defy the god of the dead.",
+        timeToBeat: { rushed: 1200, normal: 1500, complete: 3600 },
+      },
+    });
+    expect(entry.game.coverUrl).toMatch(/^\/api\/images\//);
+    expect(entry.game.heroUrl).toBe(entry.game.coverUrl); // same fake bytes, same stored file
+    expect(readdirSync(imagesDir)).toHaveLength(1);
+    expect(fake.calls.map((c) => c.url)).toContain("https://images.igdb.com/igdb/image/upload/t_1080p/ar9xy.jpg");
+
+    // Search now marks it as in the library.
+    const results = (await (await app.request("/api/lookups/search?q=hades")).json()) as GameSearchResult[];
+    expect(results[0]?.inLibrary).toBe(entry.id);
+
+    // The same IGDB game again is an exact duplicate, even when forced.
+    const again = await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112, force: true }));
+    expect(again.status).toBe(409);
+    expect(await again.json()).toMatchObject({ exact: true, duplicate: { id: entry.id } });
+  });
+
+  it("refuses a custom time to beat when IGDB has one", async () => {
+    const { app } = await setup();
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    const res = await app.request(`/api/library/${entry.id}`, json("PATCH", { customTtbMinutes: 60 }));
+    expect(res.status).toBe(400);
+    // Title comes from IGDB too.
+    expect((await app.request(`/api/library/${entry.id}`, json("PATCH", { title: "Hadez" }))).status).toBe(400);
+  });
+
+  it("allows a custom time to beat when IGDB has none", async () => {
+    const { app } = await setup(fakeIgdb({ ttb: [] }));
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    expect(entry.game.timeToBeat).toBeNull();
+    const res = await app.request(`/api/library/${entry.id}`, json("PATCH", { customTtbMinutes: 600 }));
+    expect(await res.json()).toMatchObject({ customTtbMinutes: 600 });
+  });
+
+  it("warns when a manual game has the same title", async () => {
+    const { app } = await setup();
+    await app.request("/api/library", json("POST", { source: "manual", title: "HADES" }));
+    const res = await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ exact: false });
+  });
+
+  it("reports IGDB being down as a 502", async () => {
+    const fake = fakeIgdb();
+    const { app } = await setup(fake);
+    vi.mocked(fake.fetch).mockImplementation(async () => {
+      throw new TypeError("fetch failed");
+    });
+    const res = await app.request("/api/lookups/search?q=hades");
+    expect(res.status).toBe(502);
+  });
+});

@@ -1,0 +1,321 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import type { EntryPatch, GameStatus, LibraryEntry, PlaySession } from "@zeta/shared";
+import type { Db } from "./db/client.ts";
+import { games, libraryEntries, playSessions } from "./db/schema.ts";
+import { type ImageStore, imageUrl } from "./images.ts";
+import type { GameProvider, ImageSize } from "./providers/types.ts";
+
+/** A rule the request broke, with the HTTP status to answer with. */
+export class LibraryError extends Error {
+  constructor(
+    message: string,
+    readonly status: 400 | 404 | 409,
+  ) {
+    super(message);
+  }
+}
+
+/** Title for duplicate checks: case, accents, spaces and punctuation ignored. */
+export const normalizeTitle = (title: string) =>
+  title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Today in the server's time zone (TZ), as YYYY-MM-DD. */
+const today = () => new Date().toLocaleDateString("en-CA");
+
+const columns = { entry: libraryEntries, game: games };
+type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$inferSelect };
+
+function toEntry({ entry, game }: Row, minutesPlayed: number): LibraryEntry {
+  const ttb = { rushed: game.ttbRushed, normal: game.ttbNormal, complete: game.ttbComplete };
+  return {
+    id: entry.id,
+    status: entry.status,
+    platforms: entry.platforms,
+    storefront: entry.storefront,
+    rating: entry.rating,
+    notes: entry.notes,
+    startedOn: entry.startedOn,
+    finishedOn: entry.finishedOn,
+    customTtbMinutes: entry.customTtbMinutes,
+    minutesPlayed,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt,
+    game: {
+      id: game.id,
+      source: game.source,
+      sourceId: game.sourceId,
+      title: game.title,
+      releaseYear: game.releaseYear,
+      genres: game.genres,
+      summary: game.summary,
+      coverUrl: imageUrl(game.coverPath),
+      heroUrl: imageUrl(game.heroPath),
+      timeToBeat: ttb.rushed ?? ttb.normal ?? ttb.complete ? ttb : null,
+    },
+  };
+}
+
+async function minutesByEntry(db: Db, ids?: number[]): Promise<Map<number, number>> {
+  const rows = await db
+    .select({ entryId: playSessions.entryId, total: sql<number>`coalesce(sum(${playSessions.minutes}), 0)` })
+    .from(playSessions)
+    .where(ids ? inArray(playSessions.entryId, ids) : undefined)
+    .groupBy(playSessions.entryId)
+    .all();
+  return new Map(rows.map((r) => [r.entryId, Number(r.total)]));
+}
+
+/** Every library entry, newest first. A single user's library is small enough to send whole. */
+export async function listEntries(db: Db): Promise<LibraryEntry[]> {
+  const [rows, minutes] = await Promise.all([
+    db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
+    minutesByEntry(db),
+  ]);
+  return rows.map((r) => toEntry(r, minutes.get(r.entry.id) ?? 0));
+}
+
+export async function getEntry(db: Db, id: number): Promise<LibraryEntry | null> {
+  const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
+  if (!row) return null;
+  return toEntry(row, (await minutesByEntry(db, [id])).get(id) ?? 0);
+}
+
+async function requireEntry(db: Db, id: number): Promise<LibraryEntry> {
+  const entry = await getEntry(db, id);
+  if (!entry) throw new LibraryError("Game not found", 404);
+  return entry;
+}
+
+/** The entry for an IGDB game, if it is already in the library. */
+export async function entryIdForIgdb(db: Db, igdbIds: number[]): Promise<Map<number, number>> {
+  if (!igdbIds.length) return new Map();
+  const rows = await db
+    .select({ sourceId: games.sourceId, entryId: libraryEntries.id })
+    .from(games)
+    .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
+    .where(and(eq(games.source, "igdb"), inArray(games.sourceId, igdbIds.map(String))))
+    .all();
+  return new Map(rows.map((r) => [Number(r.sourceId), r.entryId]));
+}
+
+/** An entry whose title matches, ignoring case, accents and punctuation. */
+export async function findByTitle(db: Db, title: string): Promise<LibraryEntry | null> {
+  const wanted = normalizeTitle(title);
+  if (!wanted) return null;
+  const rows = await db.select({ id: libraryEntries.id, title: games.title }).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).all();
+  const hit = rows.find((r) => normalizeTitle(r.title) === wanted);
+  return hit ? getEntry(db, hit.id) : null;
+}
+
+/** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
+export class DuplicateError extends LibraryError {
+  constructor(
+    readonly existing: LibraryEntry,
+    /** Exact: the same IGDB game. Can't be forced. */
+    readonly exact: boolean,
+  ) {
+    super(`“${existing.game.title}” is already in your library`, 409);
+  }
+}
+
+interface EntryInput {
+  status: GameStatus;
+  platform?: string;
+  force?: boolean;
+}
+
+/** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
+function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
+  const out: { startedOn?: string; finishedOn?: string } = {};
+  if (status === "playing" && !current.startedOn) out.startedOn = today();
+  if (status === "completed" && !current.finishedOn) out.finishedOn = today();
+  return out;
+}
+
+export async function addManual(db: Db, input: EntryInput & { title: string; releaseYear?: number }): Promise<LibraryEntry> {
+  if (!input.force) {
+    const existing = await findByTitle(db, input.title);
+    if (existing) throw new DuplicateError(existing, false);
+  }
+  const id = await db.transaction(async (tx) => {
+    const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
+    const entry = await tx
+      .insert(libraryEntries)
+      .values({
+        gameId: game.id,
+        status: input.status,
+        platforms: input.platform ? [input.platform] : [],
+        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
+      })
+      .returning({ id: libraryEntries.id })
+      .get();
+    return entry.id;
+  });
+  return requireEntry(db, id);
+}
+
+/**
+ * Adds a game from IGDB: details, time to beat and art are fetched once and
+ * kept locally, so the game page never calls out again.
+ */
+export async function addFromProvider(
+  db: Db,
+  provider: GameProvider,
+  images: ImageStore,
+  input: EntryInput & { igdbId: number },
+): Promise<LibraryEntry> {
+  const already = (await entryIdForIgdb(db, [input.igdbId])).get(input.igdbId);
+  if (already) throw new DuplicateError(await requireEntry(db, already), true);
+
+  const details = await provider.game(input.igdbId);
+  if (!details) throw new LibraryError("IGDB has no game with that id", 404);
+  if (!input.force) {
+    const existing = await findByTitle(db, details.title);
+    if (existing) throw new DuplicateError(existing, false);
+  }
+
+  // Art is nice to have: a failed download still adds the game.
+  const download = async (imageId: string | null, size: ImageSize) => {
+    if (!imageId) return null;
+    try {
+      return await images.save(await provider.image(imageId, size));
+    } catch (err) {
+      console.warn(`Skipping ${size} art for IGDB game ${input.igdbId}: ${(err as Error).message}`);
+      return null;
+    }
+  };
+  const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
+
+  const ttb = details.timeToBeat;
+  const id = await db.transaction(async (tx) => {
+    // A games row can be left from a deleted entry: reuse it with fresh data.
+    const values = {
+      source: "igdb" as const,
+      sourceId: String(details.id),
+      title: details.title,
+      releaseYear: details.releaseYear,
+      genres: details.genres,
+      summary: details.summary,
+      coverPath,
+      heroPath,
+      ttbRushed: ttb?.rushed ?? null,
+      ttbNormal: ttb?.normal ?? null,
+      ttbComplete: ttb?.complete ?? null,
+    };
+    const game = await tx
+      .insert(games)
+      .values(values)
+      .onConflictDoUpdate({ target: [games.source, games.sourceId], set: values })
+      .returning({ id: games.id })
+      .get();
+    const platform = input.platform ?? (details.platforms.length === 1 ? details.platforms[0] : undefined);
+    const entry = await tx
+      .insert(libraryEntries)
+      .values({
+        gameId: game.id,
+        status: input.status,
+        platforms: platform ? [platform] : [],
+        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
+      })
+      .returning({ id: libraryEntries.id })
+      .get();
+    return entry.id;
+  });
+  return requireEntry(db, id);
+}
+
+export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
+  const current = await requireEntry(db, id);
+  const { title, releaseYear, ...entryPatch } = patch;
+
+  if ((title !== undefined || releaseYear !== undefined) && current.game.source !== "manual") {
+    throw new LibraryError("Title and year come from IGDB and can't be edited", 400);
+  }
+  // Decided: a custom estimate only when IGDB has none, never an override.
+  if (entryPatch.customTtbMinutes != null && current.game.timeToBeat) {
+    throw new LibraryError("This game already has a time to beat from IGDB", 400);
+  }
+  const startedOn = entryPatch.startedOn !== undefined ? entryPatch.startedOn : current.startedOn;
+  const finishedOn = entryPatch.finishedOn !== undefined ? entryPatch.finishedOn : current.finishedOn;
+  if (startedOn && finishedOn && finishedOn < startedOn) {
+    throw new LibraryError("Finish date is before the start date", 400);
+  }
+
+  const statusDates = entryPatch.status && entryPatch.status !== current.status ? datesFor(entryPatch.status, { startedOn, finishedOn }) : {};
+  await db.transaction(async (tx) => {
+    if (title !== undefined || releaseYear !== undefined) {
+      await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
+    }
+    const set = { ...entryPatch, ...statusDates };
+    if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, id)).run();
+  });
+  return requireEntry(db, id);
+}
+
+/** Sets one status on many games. Returns how many changed. */
+export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
+    for (const row of rows) {
+      if (row.status === status) continue;
+      await tx
+        .update(libraryEntries)
+        .set({ status, ...datesFor(status, row) })
+        .where(eq(libraryEntries.id, row.id))
+        .run();
+    }
+    return rows.length;
+  });
+}
+
+/** Deletes the entry, its game, and any art no other game uses. */
+export async function deleteEntry(db: Db, images: ImageStore, id: number): Promise<void> {
+  const entry = await requireEntry(db, id);
+  const game = await db.select().from(games).where(eq(games.id, entry.game.id)).get();
+  await db.delete(games).where(eq(games.id, entry.game.id)).run();
+  await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath]);
+}
+
+/** Replaces the cover with an uploaded image. */
+export async function setCover(db: Db, images: ImageStore, id: number, bytes: Uint8Array): Promise<LibraryEntry> {
+  const entry = await requireEntry(db, id);
+  const name = await images.save(bytes);
+  const old = await db.select({ coverPath: games.coverPath }).from(games).where(eq(games.id, entry.game.id)).get();
+  await db.update(games).set({ coverPath: name }).where(eq(games.id, entry.game.id)).run();
+  if (old?.coverPath !== name) await removeUnusedImages(db, images, [old?.coverPath]);
+  return requireEntry(db, id);
+}
+
+export async function removeCover(db: Db, images: ImageStore, id: number): Promise<LibraryEntry> {
+  const entry = await requireEntry(db, id);
+  const old = await db.select({ coverPath: games.coverPath }).from(games).where(eq(games.id, entry.game.id)).get();
+  await db.update(games).set({ coverPath: null }).where(eq(games.id, entry.game.id)).run();
+  await removeUnusedImages(db, images, [old?.coverPath]);
+  return requireEntry(db, id);
+}
+
+async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {
+  for (const name of new Set(names.filter((n): n is string => !!n))) {
+    const used = await db
+      .select({ id: games.id })
+      .from(games)
+      .where(sql`${games.coverPath} = ${name} or ${games.heroPath} = ${name}`)
+      .get();
+    if (!used) await images.remove(name);
+  }
+}
+
+/** Play log for one entry, newest first. */
+export async function listSessions(db: Db, id: number): Promise<PlaySession[]> {
+  await requireEntry(db, id);
+  return db
+    .select({ id: playSessions.id, playedOn: playSessions.playedOn, minutes: playSessions.minutes, note: playSessions.note, finished: playSessions.finished })
+    .from(playSessions)
+    .where(eq(playSessions.entryId, id))
+    .orderBy(desc(playSessions.playedOn), desc(playSessions.id))
+    .all();
+}

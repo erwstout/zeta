@@ -45,7 +45,8 @@ export function GameCover({ game, badge = "none", selected, showTitle = true, wi
       {footer}
     </>
   );
-  const cls = cn("block min-w-0 text-left", className);
+  // Fill the cell unless a width is given (a button would otherwise shrink to its content).
+  const cls = cn("block min-w-0 text-left", width === undefined && "w-full", className);
   if (!onPress) return <div className={cls} style={{ width }}>{body}</div>;
   return (
     <button

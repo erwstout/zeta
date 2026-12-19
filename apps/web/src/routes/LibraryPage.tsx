@@ -1,12 +1,190 @@
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import type { GameStatus, LibraryEntry } from "@zeta/shared";
+import {
+  Banner, BulkBar, Button, gameStatuses, LibraryGrid, LibraryToolbar, type LibraryView, type StatusFilter, useToast,
+} from "@zeta/ui";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
-import { Page } from "../components/Page.tsx";
+import { StatusSheet } from "../components/StatusSheet.tsx";
+import { libraryQuery } from "../lib/api.ts";
+import { toSummary, useBulkStatus } from "../lib/games.ts";
 
-export function LibraryPage() {
+export const sorts = {
+  added: "Recently added",
+  updated: "Recently updated",
+  title: "Title",
+  year: "Release year",
+  rating: "Rating",
+  played: "Most played",
+} as const;
+export type LibrarySort = keyof typeof sorts;
+
+/** Library filters live in the URL, so Back from a game keeps them. */
+export interface LibrarySearch {
+  status?: GameStatus;
+  q?: string;
+  sort?: LibrarySort;
+  platform?: string;
+  view?: LibraryView;
+}
+
+const pick = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
+  allowed.includes(value as T) ? (value as T) : undefined;
+
+export function validateLibrarySearch(search: Record<string, unknown>): LibrarySearch {
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.slice(0, 100) : undefined);
+  return {
+    status: pick(search.status, gameStatuses),
+    q: text(search.q),
+    sort: pick(search.sort, Object.keys(sorts) as LibrarySort[]),
+    platform: text(search.platform),
+    view: pick(search.view, ["grid", "list"] as const),
+  };
+}
+
+const ALL_PLATFORMS = "__all";
+
+const compare: Record<LibrarySort, (a: LibraryEntry, b: LibraryEntry) => number> = {
+  added: (a, b) => b.id - a.id,
+  updated: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  title: (a, b) => a.game.title.localeCompare(b.game.title, undefined, { sensitivity: "base", numeric: true }),
+  year: (a, b) => (b.game.releaseYear ?? -1) - (a.game.releaseYear ?? -1),
+  rating: (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
+  played: (a, b) => b.minutesPlayed - a.minutesPlayed,
+};
+
+const fold = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Filters and sorts the whole library in the browser: a single user's library is small. */
+export function filterLibrary(entries: LibraryEntry[], { status, q, sort = "added", platform }: LibrarySearch) {
+  const needle = q ? fold(q.trim()) : "";
+  return entries
+    .filter((e) => (!status || e.status === status) && (!platform || e.platforms.includes(platform)) && (!needle || fold(e.game.title).includes(needle)))
+    .sort((a, b) => compare[sort](a, b) || b.id - a.id);
+}
+
+export function LibraryPage({ search }: { search: LibrarySearch }) {
+  const library = useQuery(libraryQuery());
+  const navigate = useNavigate({ from: "/library" });
+  const toast = useToast();
+  const bulk = useBulkStatus();
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [statusOpen, setStatusOpen] = useState(false);
+  // Typing updates the box right away; the URL follows without piling up history.
+  const [query, setQuery] = useState(search.q ?? "");
+  useEffect(() => setQuery(search.q ?? ""), [search.q]);
+
+  useEffect(() => {
+    document.title = "Library · ZETA";
+  }, []);
+
+  const set = (patch: Partial<LibrarySearch>) =>
+    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+
+  const entries = library.data ?? [];
+  const shown = useMemo(() => filterLibrary(entries, { ...search, q: query }), [entries, search, query]);
+  const counts = useMemo(() => {
+    const out: Partial<Record<StatusFilter, number>> = { all: entries.length };
+    for (const e of entries) out[e.status] = (out[e.status] ?? 0) + 1;
+    return out;
+  }, [entries]);
+  const platforms = useMemo(() => [...new Set(entries.flatMap((e) => e.platforms))].sort(), [entries]);
+
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+
+  if (library.isError) {
+    return (
+      <Banner tone="warn" title="Couldn't load your library" action={{ label: "Retry", onClick: () => void library.refetch() }}>
+        {library.error.message}
+      </Banner>
+    );
+  }
+
   return (
-    <Page title="Library">
-      <EmptyState icon="library" title="Your library is empty">
-        Every game you add lands here.
-      </EmptyState>
-    </Page>
+    <div className="flex flex-col gap-6">
+      <LibraryToolbar
+        query={query}
+        onQueryChange={(q) => {
+          setQuery(q);
+          set({ q: q || undefined });
+        }}
+        status={search.status ?? "all"}
+        onStatusChange={(s) => set({ status: s === "all" ? undefined : s })}
+        counts={counts}
+        sort={search.sort ?? "added"}
+        sortOptions={Object.entries(sorts).map(([value, label]) => ({ value, label }))}
+        onSortChange={(s) => set({ sort: s === "added" ? undefined : (s as LibrarySort) })}
+        platform={search.platform ?? ALL_PLATFORMS}
+        platformOptions={platforms.length > 1 ? [{ value: ALL_PLATFORMS, label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: p }))] : undefined}
+        onPlatformChange={(p) => set({ platform: p === ALL_PLATFORMS ? undefined : p })}
+        view={search.view ?? "grid"}
+        onViewChange={(v) => set({ view: v === "grid" ? undefined : v })}
+        onSelectMode={entries.length ? () => (selecting ? stopSelecting() : setSelecting(true)) : undefined}
+      />
+
+      {library.isPending ? (
+        <p className="text-muted">Loading…</p>
+      ) : entries.length === 0 ? (
+        <EmptyState icon="library" title="Your library is empty">
+          Every game you add lands here. Use the Add button to search for one or add it by hand.
+        </EmptyState>
+      ) : (
+        <LibraryGrid
+          games={shown.map(toSummary)}
+          view={search.view ?? "grid"}
+          selecting={selecting}
+          selectedIds={selected}
+          onToggleSelect={(g) =>
+            setSelected((prev) => {
+              const next = new Set(prev);
+              if (!next.delete(g.id)) next.add(g.id);
+              return next;
+            })
+          }
+          onOpen={(g) => void navigate({ to: "/library/$entryId", params: { entryId: g.id } })}
+          emptyText="No games match these filters."
+          className={selecting ? "pb-24" : undefined}
+        />
+      )}
+
+      {entries.length > 0 && (search.status || search.platform || query) && (
+        <Button
+          size="sm"
+          className="self-center"
+          onClick={() => {
+            setQuery("");
+            set({ status: undefined, platform: undefined, q: undefined });
+          }}
+        >
+          Clear filters
+        </Button>
+      )}
+
+      {selecting && (
+        <BulkBar count={selected.size} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />
+      )}
+      <StatusSheet
+        open={statusOpen}
+        onOpenChange={setStatusOpen}
+        title={`Status for ${selected.size} ${selected.size === 1 ? "game" : "games"}`}
+        onPick={(status) =>
+          bulk.mutate(
+            { ids: [...selected].map(Number), status },
+            {
+              onSuccess: ({ updated }) => {
+                toast({ text: `Updated ${updated} ${updated === 1 ? "game" : "games"}` });
+                stopSelecting();
+              },
+              onError: (err) => toast({ text: `Couldn't update: ${err.message}` }),
+            },
+          )
+        }
+      />
+    </div>
   );
 }

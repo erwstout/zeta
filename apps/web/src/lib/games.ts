@@ -1,0 +1,76 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
+import type { GameSummary } from "@zeta/ui";
+import { api, keys, read, uploadCover } from "./api.ts";
+
+/** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
+export function toSummary(entry: LibraryEntry): GameSummary {
+  return {
+    id: String(entry.id),
+    title: entry.game.title,
+    status: entry.status,
+    coverUrl: entry.game.coverUrl,
+    heroUrl: entry.game.heroUrl,
+    platform: entry.platforms.join(", ") || undefined,
+    ownership: entry.storefront ?? undefined,
+    minutesPlayed: entry.minutesPlayed,
+    rating: entry.rating ? entry.rating / 2 : undefined,
+    genres: entry.game.genres,
+  };
+}
+
+/** Keeps the cache in step after an entry changes. */
+function useEntryUpdated() {
+  const qc = useQueryClient();
+  return (entry: LibraryEntry) => {
+    qc.setQueryData(keys.entry(entry.id), entry);
+    qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));
+  };
+}
+
+export function usePatchEntry(id: number) {
+  const updated = useEntryUpdated();
+  return useMutation({
+    mutationFn: (patch: EntryPatch) => read<LibraryEntry>(api.library[":id"].$patch({ param: { id: String(id) }, json: patch })),
+    onSuccess: updated,
+  });
+}
+
+export function useBulkStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { ids: number[]; status: GameStatus }) => read<{ updated: number }>(api.library.$patch({ json: body })),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.library }),
+  });
+}
+
+export function useDeleteEntry(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => read<void>(api.library[":id"].$delete({ param: { id: String(id) } })),
+    onSuccess: () => {
+      qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
+      qc.removeQueries({ queryKey: keys.entry(id) });
+    },
+  });
+}
+
+export function useCover(id: number) {
+  const updated = useEntryUpdated();
+  const upload = useMutation({ mutationFn: (file: File) => uploadCover(id, file), onSuccess: updated });
+  const remove = useMutation({
+    mutationFn: () => read<LibraryEntry>(api.library[":id"].cover.$delete({ param: { id: String(id) } })),
+    onSuccess: updated,
+  });
+  return { upload, remove };
+}
+
+/** Today as YYYY-MM-DD in the browser's time zone. */
+export const todayIso = () => new Date().toLocaleDateString("en-CA");
+
+/** "2026-12-19" → "Dec 19, 2026". */
+export function formatDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}

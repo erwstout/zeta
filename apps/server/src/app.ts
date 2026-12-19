@@ -6,12 +6,19 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
 import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
+import { ImageStore } from "./images.ts";
+import { Lookups } from "./lookups.ts";
+import { handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps } from "./routes.ts";
 import { version } from "./version.ts";
 
 export interface AppOptions {
   database: Database;
+  /** Where game art is stored. */
+  imagesDir: string;
   /** Built web app folder. Skipped when missing. */
   webDir?: string;
+  /** For outside calls (IGDB). Tests pass a fake. */
+  fetch?: typeof fetch;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -22,8 +29,12 @@ const STATIC_EXTENSIONS = new Set([
 ]);
 
 /** The JSON API, mounted at /api. Chained so its routes stay in the type. */
-export function createApi(database: Database) {
+export function createApi(deps: RouteDeps) {
+  const { database } = deps;
   return new Hono()
+    .route("/library", libraryRoutes(deps))
+    .route("/lookups", lookupRoutes(deps))
+    .route("/images", imageRoutes(deps))
     .get("/health", async (c) => {
       let db: Health["db"] = "ok";
       try {
@@ -52,8 +63,9 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
-export function createApp({ database, webDir }: AppOptions) {
+export function createApp({ database, imagesDir, webDir, fetch: fetchImpl }: AppOptions) {
   const app = new Hono();
+  app.onError(handleError);
   app.use(
     secureHeaders({
       // No third-party scripts, fonts or images: everything is served from here.
@@ -66,7 +78,7 @@ export function createApp({ database, webDir }: AppOptions) {
       },
     }),
   );
-  app.route("/api", createApi(database));
+  app.route("/api", createApi({ database, images: new ImageStore(imagesDir), lookups: new Lookups(database.db, fetchImpl) }));
 
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.

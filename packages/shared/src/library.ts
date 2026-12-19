@@ -1,0 +1,140 @@
+import { z } from "./zod.ts";
+import { type gameSourceSchema, gameStatusSchema, ratingSchema } from "./game.ts";
+
+/** A calendar date, YYYY-MM-DD. */
+export const isoDateSchema = z.iso.date();
+
+const title = z.string().trim().min(1, "Title is required").max(200);
+const platform = z.string().trim().min(1).max(60);
+const year = z.number().int().min(1950).max(2100);
+/** Minutes, up to 10,000 hours. */
+const minutes = z.number().int().min(1).max(600_000);
+
+/** Time to beat from the game database, in minutes. Any part may be missing. */
+export const timeToBeatSchema = z.object({
+  rushed: z.number().int().nullable(),
+  normal: z.number().int().nullable(),
+  complete: z.number().int().nullable(),
+});
+export type TimeToBeat = z.infer<typeof timeToBeatSchema>;
+
+/** True when the game database gave at least one time to beat. */
+export const hasTimeToBeat = (t: TimeToBeat | null | undefined) =>
+  !!t && (t.rushed != null || t.normal != null || t.complete != null);
+
+/** A game in my library, as the API returns it. */
+export interface LibraryEntry {
+  id: number;
+  status: z.infer<typeof gameStatusSchema>;
+  platforms: string[];
+  storefront: string | null;
+  /** Half stars, 1 to 10. */
+  rating: number | null;
+  notes: string | null;
+  startedOn: string | null;
+  finishedOn: string | null;
+  /** My own estimate, only allowed when the game database has none. */
+  customTtbMinutes: number | null;
+  /** Total minutes from the play log. */
+  minutesPlayed: number;
+  createdAt: string;
+  updatedAt: string;
+  game: {
+    id: number;
+    source: z.infer<typeof gameSourceSchema>;
+    sourceId: string | null;
+    title: string;
+    releaseYear: number | null;
+    genres: string[];
+    summary: string | null;
+    /** Served URLs (under /api/images), or null. */
+    coverUrl: string | null;
+    heroUrl: string | null;
+    timeToBeat: TimeToBeat | null;
+  };
+}
+
+/** A logged play session (read-only until milestone 4). */
+export interface PlaySession {
+  id: number;
+  playedOn: string;
+  minutes: number | null;
+  note: string | null;
+  finished: boolean;
+}
+
+const entryFields = {
+  status: gameStatusSchema.default("backlog"),
+  platform: platform.optional(),
+  /** Add even if a game with this title is already in the library. */
+  force: z.boolean().optional(),
+};
+
+/** Add a game by hand. Works with lookups off. */
+export const newManualGameSchema = z.object({
+  source: z.literal("manual"),
+  title,
+  releaseYear: year.optional(),
+  ...entryFields,
+});
+
+/** Add a game from IGDB by its id. */
+export const newIgdbGameSchema = z.object({
+  source: z.literal("igdb"),
+  igdbId: z.number().int().positive(),
+  ...entryFields,
+});
+
+export const newGameSchema = z.discriminatedUnion("source", [newManualGameSchema, newIgdbGameSchema]);
+export type NewGame = z.output<typeof newGameSchema>;
+
+/** Edit my copy of a game. Game fields (title, year...) only change for manual games. */
+export const entryPatchSchema = z
+  .object({
+    status: gameStatusSchema,
+    platforms: z.array(platform).max(20),
+    storefront: z.string().trim().max(60).nullable(),
+    rating: ratingSchema.nullable(),
+    notes: z.string().max(10_000).nullable(),
+    startedOn: isoDateSchema.nullable(),
+    finishedOn: isoDateSchema.nullable(),
+    customTtbMinutes: minutes.nullable(),
+    title,
+    releaseYear: year.nullable(),
+  })
+  .partial();
+export type EntryPatch = z.infer<typeof entryPatchSchema>;
+
+export const bulkStatusSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(5000),
+  status: gameStatusSchema,
+});
+
+/** One IGDB search hit. `coverUrl` is proxied through the server. */
+export interface GameSearchResult {
+  igdbId: number;
+  title: string;
+  releaseYear: number | null;
+  platforms: string[];
+  coverUrl: string | null;
+  /** Library entry id when this game is already in the library. */
+  inLibrary: number | null;
+}
+
+/** IGDB credentials (a Twitch app). The secret is write-only. */
+export const igdbSettingsSchema = z.object({
+  clientId: z.string().trim().min(1).max(100),
+  clientSecret: z.string().trim().min(1).max(200),
+});
+
+export const lookupsSchema = z.object({ enabled: z.boolean() });
+
+/** What the web app may know about lookups. Never includes the secret. */
+export interface LookupStatus {
+  /** IGDB credentials are saved. */
+  configured: boolean;
+  /** Lookups switched on (off = fully offline). */
+  enabled: boolean;
+  /** Configured and enabled: search can be used. */
+  available: boolean;
+}

@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
+import type { GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
 import { hc } from "hono/client";
 
 /**
@@ -14,9 +15,69 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 
 export const api = createApiClient();
 
+/** A non-2xx answer. `body` is the server's JSON error, when there is one. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { error?: string; duplicate?: LibraryEntry; exact?: boolean } = {},
+  ) {
+    super(body.error ?? `Request failed (${status})`);
+  }
+}
+
+/** Reads a JSON answer, throwing ApiError for anything but 2xx. */
+export async function read<T>(res: Response | Promise<Response>): Promise<T> {
+  const r = await res;
+  if (r.status === 204) return undefined as T;
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, body as ApiError["body"]);
+  return body as T;
+}
+
 export const healthQuery = (client: ApiClient = api) =>
   queryOptions({
     queryKey: ["health"],
     // 503 still carries a Health body, so read it either way.
     queryFn: async () => (await client.health.$get()).json(),
   });
+
+export const keys = {
+  library: ["library"] as const,
+  entry: (id: number) => ["library", id] as const,
+  sessions: (id: number) => ["library", id, "sessions"] as const,
+  lookups: ["lookups"] as const,
+  search: (q: string) => ["lookups", "search", q] as const,
+};
+
+export const libraryQuery = () =>
+  queryOptions({ queryKey: keys.library, queryFn: () => read<LibraryEntry[]>(api.library.$get()) });
+
+export const entryQuery = (id: number) =>
+  queryOptions({
+    queryKey: keys.entry(id),
+    queryFn: () => read<LibraryEntry>(api.library[":id"].$get({ param: { id: String(id) } })),
+  });
+
+export const sessionsQuery = (id: number) =>
+  queryOptions({
+    queryKey: keys.sessions(id),
+    queryFn: () => read<PlaySession[]>(api.library[":id"].sessions.$get({ param: { id: String(id) } })),
+  });
+
+export const lookupsQuery = () =>
+  queryOptions({ queryKey: keys.lookups, queryFn: () => read<LookupStatus>(api.lookups.$get()) });
+
+export const searchQuery = (q: string) =>
+  queryOptions({
+    queryKey: keys.search(q),
+    queryFn: () => read<GameSearchResult[]>(api.lookups.search.$get({ query: { q } })),
+    enabled: q.trim().length >= 2,
+    staleTime: 5 * 60_000,
+  });
+
+/** Uploads a cover image (multipart: the typed client can't send a File). */
+export async function uploadCover(id: number, file: File): Promise<LibraryEntry> {
+  const form = new FormData();
+  form.set("file", file);
+  return read<LibraryEntry>(fetch(`/api/library/${id}/cover`, { method: "PUT", body: form }));
+}
