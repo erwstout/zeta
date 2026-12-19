@@ -17,7 +17,8 @@ type Incoming = { incoming?: { socket?: { remoteAddress?: string } } };
 /** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
 export function clientAddress(c: Context, trustProxy = false): string {
   if (trustProxy) {
-    const hop = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
+    // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
+    const hop = lastValue(c, "x-forwarded-for");
     if (hop) return hop;
   }
   return (c.env as Incoming | undefined)?.incoming?.socket?.remoteAddress ?? "local";
@@ -37,9 +38,15 @@ export function throttleKey(address: string): string {
   return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
 }
 
+/**
+ * A forwarded header's value as the nearest proxy set it: the last one.
+ * Proxies that append (or pass through) keep the client's own value in front.
+ */
+const lastValue = (c: Context, name: string) => c.req.header(name)?.split(",").at(-1)?.trim() || undefined;
+
 /** The host name the browser asked for, without the port. */
 export function requestHost(c: Context, trustProxy = false): string {
-  const forwarded = trustProxy ? c.req.header("x-forwarded-host")?.split(",")[0]?.trim() : undefined;
+  const forwarded = trustProxy ? lastValue(c, "x-forwarded-host") : undefined;
   const host = forwarded || c.req.header("host") || new URL(c.req.url).host;
   return host.toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
 }
@@ -47,8 +54,8 @@ export function requestHost(c: Context, trustProxy = false): string {
 /** This server's origin as the browser sees it (scheme, host and port). */
 export function requestOrigin(c: Context, trustProxy = false): string | null {
   const url = new URL(c.req.url);
-  const proto = (trustProxy && c.req.header("x-forwarded-proto")?.split(",")[0]?.trim()) || url.protocol.replace(":", "");
-  const host = (trustProxy && c.req.header("x-forwarded-host")?.split(",")[0]?.trim()) || c.req.header("host") || url.host;
+  const proto = (trustProxy && lastValue(c, "x-forwarded-proto")) || url.protocol.replace(":", "");
+  const host = (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || url.host;
   const candidate = `${proto}://${host}`;
   // new URL() drops default ports, the same way a browser's Origin does.
   return URL.canParse(candidate) ? new URL(candidate).origin : null;

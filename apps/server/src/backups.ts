@@ -68,6 +68,8 @@ export class Backups {
     rmSync(tmp, { force: true });
     const source = new DatabaseSync(this.dbFile, { readOnly: true });
     try {
+      // If the server writes mid-copy, SQLite restarts the copy from the start.
+      // Fine at this size; under constant writes a backup would just take longer.
       await backup(source, tmp, { rate: 200 });
     } catch (err) {
       rmSync(tmp, { force: true });

@@ -1,6 +1,7 @@
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
-import { resetLogin } from "./auth.ts";
+import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
@@ -20,10 +21,10 @@ await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
 
-if (config.resetLogin) {
-  const had = await resetLogin(database.db);
-  console.warn(had ? "ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN." : "ZETA_RESET_LOGIN: no password was set.");
-}
+const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
+if (reset === "reset") console.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");
+if (reset === "no-password") console.warn("ZETA_RESET_LOGIN: no password was set. Remove ZETA_RESET_LOGIN.");
+if (reset === "already-done") console.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
 
 const backups = new Backups(config.dbFile, config.backupsDir);
 backups.start();

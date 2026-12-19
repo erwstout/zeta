@@ -1,4 +1,5 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { and, count, eq, gt, lte } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
@@ -6,7 +7,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
-import { clientAddress, throttleKey } from "./network.ts";
+import { clientAddress, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 
@@ -46,19 +47,24 @@ export async function verifyPassword(password: string, stored: string): Promise<
 const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /**
- * Wrong-password throttle: 5 tries per 15 minutes from one address. Kept in
+ * Wrong-password throttle: 5 tries per 15 minutes from one address, and 100
+ * across all addresses (so rotating addresses doesn't get around it). Kept in
  * memory: a restart clears it, which is fine for a home server.
  */
 export class LoginThrottle {
   private readonly fails = new Map<string, { count: number; resetAt: number }>();
+  private global = { count: 0, resetAt: 0 };
   constructor(
     private readonly max = 5,
     private readonly windowMs = 15 * 60 * 1000,
     private readonly now = () => Date.now(),
+    private readonly globalMax = 100,
   ) {}
 
   /** Seconds to wait before trying again, or 0. */
   retryAfter(key: string): number {
+    const g = this.global.resetAt - this.now();
+    if (g > 0 && this.global.count >= this.globalMax) return Math.ceil(g / 1000);
     const f = this.fails.get(key);
     if (!f) return 0;
     const left = f.resetAt - this.now();
@@ -70,6 +76,8 @@ export class LoginThrottle {
   }
 
   fail(key: string) {
+    if (this.global.resetAt <= this.now()) this.global = { count: 1, resetAt: this.now() + this.windowMs };
+    else this.global.count++;
     const f = this.fails.get(key);
     if (!f || f.resetAt <= this.now()) this.fails.set(key, { count: 1, resetAt: this.now() + this.windowMs });
     else f.count++;
@@ -77,8 +85,10 @@ export class LoginThrottle {
     if (this.fails.size > 1000) this.fails.delete(this.fails.keys().next().value!);
   }
 
+  /** A right password: this address starts over (the global count keeps counting down on its own). */
   clear(key: string) {
     this.fails.delete(key);
+    this.global.count = Math.max(0, this.global.count - 1);
   }
 }
 
@@ -140,7 +150,7 @@ export class Auth {
     if (Date.parse(row.expiresAt) - Date.now() < (SESSION_DAYS / 2) * DAY) {
       const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
       await this.db.update(authSessions).set({ expiresAt }).where(eq(authSessions.id, id));
-      setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
+      setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
     }
     return id;
   }
@@ -156,7 +166,7 @@ export class Auth {
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
     const token = await this.db.transaction((tx) => newSession(tx));
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
   }
 
   async logout(c: Context): Promise<void> {
@@ -179,7 +189,7 @@ export class Auth {
       await tx.delete(authSessions);
       return newSession(tx);
     });
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c));
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
   }
 
   /** Turns login off (trusted home network only). Needs the password. */
@@ -226,6 +236,22 @@ export async function resetLogin(db: Db): Promise<boolean> {
   return had;
 }
 
+/**
+ * ZETA_RESET_LOGIN, once: resets and leaves a marker file, so a variable
+ * left set can't turn login off again on every restart. Removing the
+ * variable removes the marker, ready for next time.
+ */
+export async function resetLoginOnce(db: Db, enabled: boolean, markerFile: string): Promise<"reset" | "no-password" | "already-done" | "off"> {
+  if (!enabled) {
+    rmSync(markerFile, { force: true });
+    return "off";
+  }
+  if (existsSync(markerFile)) return "already-done";
+  const had = await resetLogin(db);
+  writeFileSync(markerFile, `${new Date().toISOString()}\n`);
+  return had ? "reset" : "no-password";
+}
+
 /** Stores a new session and returns its token (for the cookie). Tidies expired ones. */
 async function newSession(db: Conn): Promise<string> {
   const token = randomBytes(32).toString("base64url");
@@ -235,8 +261,8 @@ async function newSession(db: Conn): Promise<string> {
   return token;
 }
 
-function cookieOptions(c: Context) {
-  // Secure only over HTTPS (directly or behind a proxy): most home servers are plain HTTP.
-  const https = new URL(c.req.url).protocol === "https:" || c.req.header("x-forwarded-proto") === "https";
+function cookieOptions(c: Context, trustProxy: boolean) {
+  // Secure only over HTTPS (directly, or behind a trusted proxy): most home servers are plain HTTP.
+  const https = requestOrigin(c, trustProxy)?.startsWith("https:") ?? false;
   return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: SESSION_DAYS * 24 * 60 * 60 } as const;
 }

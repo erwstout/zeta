@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Auth, hashPassword, LoginThrottle, resetLogin, verifyPassword } from "../src/auth.ts";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Auth, hashPassword, LoginThrottle, resetLogin, resetLoginOnce, verifyPassword } from "../src/auth.ts";
 import { isLocalHost, throttleKey } from "../src/network.ts";
 import { testApp, testDatabase } from "./helpers.ts";
 
@@ -62,9 +65,9 @@ describe("login", () => {
     expect(header).toContain("HttpOnly");
     expect(header).toContain("SameSite=Lax");
     expect(header).not.toContain("Secure");
-    const https = await app.request("/api/auth/login", {
+    const https = await app.request("https://zeta.lan/api/auth/login", {
       ...json("POST", { password: "correct horse" }),
-      headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
+      headers: { "Content-Type": "application/json", Host: "zeta.lan" },
     });
     expect(https.headers.get("set-cookie")).toContain("Secure");
   });
@@ -166,6 +169,33 @@ describe("login", () => {
     expect(await resetLogin(t.database.db)).toBe(false);
   });
 
+  it("resets only once while ZETA_RESET_LOGIN stays set", async () => {
+    const t = await testApp();
+    const marker = join(mkdtempSync(join(tmpdir(), "zeta-reset-")), ".login-reset");
+    await enableLogin(t.app);
+    expect(await resetLoginOnce(t.database.db, true, marker)).toBe("reset");
+    await enableLogin(t.app, "new password");
+    // Restarted with the variable still set: the new password survives.
+    expect(await resetLoginOnce(t.database.db, true, marker)).toBe("already-done");
+    expect(await t.database.db.query.settings.findFirst()).toBeDefined();
+    expect(await (await t.app.request("/api/auth")).json()).toMatchObject({ enabled: true });
+    // Variable removed: the marker goes, ready for next time.
+    expect(await resetLoginOnce(t.database.db, false, marker)).toBe("off");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it("marks the cookie Secure from X-Forwarded-Proto only behind a trusted proxy", async () => {
+    for (const trustProxy of [false, true]) {
+      const database = await testDatabase();
+      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, undefined, trustProxy) });
+      const res = await app.request("/api/auth/password", {
+        ...json("PUT", { password: "correct horse" }),
+        headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
+      });
+      expect(res.headers.get("set-cookie")?.includes("Secure")).toBe(trustProxy);
+    }
+  });
+
   it("ignores expired and forged sessions", async () => {
     await enableLogin(app);
     expect((await app.request("/api/library", { headers: { Cookie: "zeta_session=forged" } })).status).toBe(401);
@@ -226,13 +256,29 @@ describe("host check (DNS rebinding)", () => {
   });
 
   it("reads X-Forwarded-Host only from a trusted proxy", async () => {
-    const spoof = { "X-Forwarded-Host": "zeta.lan" };
-    expect((await put((await testApp()).app, "evil.example", spoof)).status).toBe(421);
-    expect((await put((await testApp({ trustProxy: true })).app, "evil.example", spoof)).status).toBe(200);
+    const forwarded = { "X-Forwarded-Host": "zeta.lan" };
+    expect((await put((await testApp()).app, "evil.example", forwarded)).status).toBe(421);
+    expect((await put((await testApp({ trustProxy: true })).app, "evil.example", forwarded)).status).toBe(200);
+  });
+
+  it("uses the proxy's own (last) X-Forwarded-Host, not one the page sent", async () => {
+    const { app } = await testApp({ trustProxy: true });
+    // An appending proxy puts the real host last; the page's value comes first.
+    expect((await put(app, "evil.example", { "X-Forwarded-Host": "localhost, evil.example" })).status).toBe(421);
+    expect((await put(app, "evil.example", { "X-Forwarded-Host": "evil.example, zeta.lan" })).status).toBe(200);
   });
 });
 
 describe("throttle", () => {
+  it("caps tries across all addresses", () => {
+    const t = new LoginThrottle(5, 1000, () => 0, 3);
+    t.fail("a");
+    t.fail("b");
+    expect(t.retryAfter("c")).toBe(0);
+    t.fail("c");
+    expect(t.retryAfter("d")).toBe(1);
+  });
+
   it("opens again after the window", () => {
     let now = 0;
     const t = new LoginThrottle(2, 1000, () => now);
