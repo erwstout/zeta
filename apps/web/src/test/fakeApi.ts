@@ -124,7 +124,8 @@ export function fakeApi({
       const list = state.sessions
         .filter((s) => (!entryId || s.entryId === Number(entryId)) && (!from || s.playedOn >= from))
         .sort((a, b) => b.playedOn.localeCompare(a.playedOn) || b.id - a.id);
-      return Response.json(list.slice(0, limit));
+      const offset = Number(url.searchParams.get("offset") ?? 0);
+      return Response.json(list.slice(offset, offset + limit));
     }
     const sm = p.match(/^\/api\/sessions\/(\d+)$/);
     if (sm) {

@@ -157,7 +157,7 @@ describe("play log", () => {
     await router.navigate({ to: "/log", search: { game: 1 } });
     await waitFor(() => expect(screen.queryByText(/Fox time/)).not.toBeInTheDocument());
 
-    await userEvent.click(screen.getByRole("button", { name: /Hades/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Hades/ }));
     const sheet = await screen.findByRole("dialog", { name: "Edit session" });
     await userEvent.click(within(sheet).getByRole("button", { name: /Less time/ }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
@@ -171,6 +171,20 @@ describe("play log", () => {
     renderAt("/log?game=999");
     expect(await screen.findByText("Couldn't load the play log")).toBeInTheDocument();
     expect(screen.queryByText("No sessions yet")).not.toBeInTheDocument();
+  });
+
+  it("pages with Show more, and leaves out a day's total until the day is fully loaded", async () => {
+    const many = Array.from({ length: 51 }, (_, i) => session({ id: 100 + i, playedOn: "2026-12-01", minutes: 10 }));
+    const api = fakeApi({ entries: [hades], sessions: many });
+    renderAt("/log");
+    const day = await screen.findByRole("region", { name: "Dec 1, 2026" });
+    expect(within(day).getAllByRole("listitem")).toHaveLength(50);
+    expect(within(day).queryByText("8h 20m")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(within(day).getAllByRole("listitem")).toHaveLength(51));
+    expect(within(day).getByText("8h 30m")).toBeInTheDocument();
+    expect(api.requests.map((r) => r.path)).toContain("/api/sessions");
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
   });
 
   it("deletes a session", async () => {

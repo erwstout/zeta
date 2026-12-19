@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import type { GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
 import { hc } from "hono/client";
@@ -74,16 +74,24 @@ export interface SessionFilter {
   offset?: number;
 }
 
+function fetchSessions(filter: SessionFilter) {
+  // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
+  return read<PlaySession[]>(fetch(`${API_BASE}/sessions?${query}`));
+}
+
 /** The play log across games, newest first. */
 export const timelineQuery = (filter: SessionFilter) =>
-  queryOptions({
-    queryKey: keys.timeline(filter),
-    queryFn: () => {
-      // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
-      const query = new URLSearchParams();
-      for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
-      return read<PlaySession[]>(fetch(`${API_BASE}/sessions?${query}`));
-    },
+  queryOptions({ queryKey: keys.timeline(filter), queryFn: () => fetchSessions(filter) });
+
+/** The play log a page at a time (offset paging), for the log screen. */
+export const timelinePagesQuery = (filter: Omit<SessionFilter, "limit" | "offset">, pageSize: number) =>
+  infiniteQueryOptions({
+    queryKey: [...keys.timeline(filter), "pages", pageSize] as const,
+    queryFn: ({ pageParam }) => fetchSessions({ ...filter, limit: pageSize, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.length < pageSize ? undefined : pages.length * pageSize),
   });
 
 export const lookupsQuery = () =>

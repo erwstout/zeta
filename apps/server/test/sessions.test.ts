@@ -41,6 +41,12 @@ describe("play log", () => {
     expect(await entry(app, game)).toMatchObject({ status: "completed", startedOn: "2026-12-01", finishedOn: "2026-12-12" });
   });
 
+  it("dates a replay's finish by its session", async () => {
+    await log(app, game, { playedOn: "2026-01-05", finished: true });
+    await log(app, game, { playedOn: "2026-12-12", finished: true });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-12");
+  });
+
   it("moves the finish date when the finishing session's date is edited", async () => {
     const { body: s } = await log(app, game, { playedOn: "2026-12-12", finished: true });
     await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-11" });

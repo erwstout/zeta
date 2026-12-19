@@ -1,11 +1,10 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { PlaySession } from "@zeta/shared";
 import { Banner, Button, formatMinutes, GameRow, Select } from "@zeta/ui";
-import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
-import { libraryQuery, timelineQuery } from "../lib/api.ts";
+import { libraryQuery, timelinePagesQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { formatDate } from "../lib/games.ts";
 
@@ -27,9 +26,8 @@ export function LogPage({ search }: { search: LogSearch }) {
   const navigate = useNavigate();
   const actions = useAppActions();
   const library = useQuery(libraryQuery());
-  const [limit, setLimit] = useState(PAGE);
-  const sessions = useQuery({ ...timelineQuery({ entryId: search.game, limit }), placeholderData: keepPreviousData });
-  const list = sessions.data ?? [];
+  const sessions = useInfiniteQuery(timelinePagesQuery({ entryId: search.game }, PAGE));
+  const list = sessions.data?.pages.flat() ?? [];
   const games = [...(library.data ?? [])].sort((a, b) => a.game.title.localeCompare(b.game.title));
 
   return (
@@ -40,7 +38,6 @@ export function LogPage({ search }: { search: LogSearch }) {
           aria-label="Filter by game"
           value={search.game ? String(search.game) : ALL}
           onValueChange={(v) => {
-            setLimit(PAGE);
             void navigate({ to: "/log", search: v === ALL ? {} : { game: Number(v) }, replace: true });
           }}
           options={[{ value: ALL, label: "All games" }, ...games.map((e) => ({ value: String(e.id), label: e.game.title }))]}
@@ -62,11 +59,14 @@ export function LogPage({ search }: { search: LogSearch }) {
         </EmptyState>
       ) : (
         <>
-          {byDay(list).map(([day, items]) => (
+          {byDay(list).map(([day, items], i, days) => (
             <section key={day} aria-label={formatDate(day)} className="flex flex-col gap-2">
               <h2 className="flex justify-between text-label font-bold uppercase text-muted">
                 <span>{formatDate(day)}</span>
-                <span>{formatMinutes(items.reduce((sum, s) => sum + (s.minutes ?? 0), 0))}</span>
+                {/* The last loaded day may go on in the next page: no total until it's all here. */}
+                {!(sessions.hasNextPage && i === days.length - 1) && (
+                  <span>{formatMinutes(items.reduce((sum, s) => sum + (s.minutes ?? 0), 0))}</span>
+                )}
               </h2>
               <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
                 {items.map((s) => (
@@ -84,9 +84,9 @@ export function LogPage({ search }: { search: LogSearch }) {
               </ul>
             </section>
           ))}
-          {list.length >= limit && (
-            <Button className="self-center" disabled={sessions.isFetching} onClick={() => setLimit((l) => l + PAGE)}>
-              {sessions.isFetching ? "Loading…" : "Show more"}
+          {sessions.hasNextPage && (
+            <Button className="self-center" disabled={sessions.isFetchingNextPage} onClick={() => sessions.fetchNextPage()}>
+              {sessions.isFetchingNextPage ? "Loading…" : "Show more"}
             </Button>
           )}
         </>
