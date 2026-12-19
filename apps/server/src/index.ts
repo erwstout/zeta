@@ -43,6 +43,7 @@ const app = createApp({
   imagesDir: config.imagesDir,
   webDir: config.webDir,
   backups,
+  discoverSchedule: true,
   trustProxy: config.trustProxy,
   allowedHosts: config.allowedHosts,
 });

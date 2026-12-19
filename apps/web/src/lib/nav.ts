@@ -5,6 +5,7 @@ export const navPaths = {
   home: "/",
   library: "/library",
   queue: "/up-next",
+  discover: "/discover",
   stats: "/stats",
   settings: "/settings",
 } as const satisfies Record<NavDestination, string>;

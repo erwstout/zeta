@@ -22,6 +22,10 @@ export interface SettingsMap {
   libraryView: LibraryViewSetting;
   platforms: string[];
   storefronts: string[];
+  /** Discover shows games that aren't out yet. Missing = on. */
+  discoverUnreleased: { enabled: boolean };
+  /** When Discover's new-game picks were last worked out. */
+  discoverRefreshedAt: { at: string };
 }
 
 export async function getSetting<K extends keyof SettingsMap>(db: Conn, key: K): Promise<SettingsMap[K] | null> {
@@ -42,13 +46,20 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
 
 /** Display and "what I own" settings, with defaults filled in. */
 export async function getAppSettings(db: Conn): Promise<AppSettings> {
-  const [theme, libraryView, platforms, storefronts] = await Promise.all([
+  const [theme, libraryView, platforms, storefronts, discoverUnreleased] = await Promise.all([
     getSetting(db, "theme"),
     getSetting(db, "libraryView"),
     getSetting(db, "platforms"),
     getSetting(db, "storefronts"),
+    getSetting(db, "discoverUnreleased"),
   ]);
-  return { theme, libraryView: libraryView ?? "grid", platforms: platforms ?? [], storefronts: storefronts ?? [] };
+  return {
+    theme,
+    libraryView: libraryView ?? "grid",
+    platforms: platforms ?? [],
+    storefronts: storefronts ?? [],
+    discoverUnreleased: discoverUnreleased?.enabled ?? true,
+  };
 }
 
 /** Saves only the fields given. A null theme goes back to ZETA Default. */
@@ -59,6 +70,7 @@ export async function patchAppSettings(db: Db, patch: SettingsPatch): Promise<Ap
     if (patch.libraryView) await setSetting(tx, "libraryView", patch.libraryView);
     if (patch.platforms) await setSetting(tx, "platforms", patch.platforms);
     if (patch.storefronts) await setSetting(tx, "storefronts", patch.storefronts);
+    if (patch.discoverUnreleased !== undefined) await setSetting(tx, "discoverUnreleased", { enabled: patch.discoverUnreleased });
   });
   return getAppSettings(db);
 }

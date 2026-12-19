@@ -6,8 +6,9 @@ import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
   upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema,
+  steamKeySchema, hidePickSchema, pickKeySchema,
 } from "@zeta/shared";
+import type { Discover } from "./discover/index.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
@@ -35,6 +36,7 @@ export interface RouteDeps {
   auth: Auth;
   backups: Backups;
   imports: Imports;
+  discover: Discover;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -179,13 +181,37 @@ export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
       }));
       return c.json(out);
     })
-    .get("/thumb/:imageId", async (c) => {
-      const imageId = c.req.param("imageId");
-      if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
-      const bytes = await provider.image(imageId, "thumb");
-      return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+    .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
+    // Bigger covers, for Discover's pick cards.
+    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover"));
+}
+
+/** An IGDB image, fetched by the server so the browser never talks to IGDB. */
+async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover") {
+  const imageId = c.req.param("imageId") ?? "";
+  if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
+  const provider = await lookups.provider();
+  if (!provider) return c.json(lookupsOff, 409);
+  const bytes = await provider.image(imageId, size);
+  return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+}
+
+/** Discover: picks, refresh, hide and restore. */
+export function discoverRoutes({ discover, lookups }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await discover.state()))
+    .post("/refresh", async (c) => {
+      if (!(await lookups.status()).available) return c.json(lookupsOff, 409);
+      discover.refreshInBackground();
+      return c.json(await discover.state(), 202);
+    })
+    .get("/hidden", async (c) => c.json(await discover.hidden()))
+    .post("/hidden", jsonBody(hidePickSchema), async (c) => c.json(await discover.hide(c.req.valid("json")), 201))
+    .delete("/hidden/:key", async (c) => {
+      const key = pickKeySchema.safeParse(c.req.param("key"));
+      if (!key.success) return c.json({ error: "Not found" }, 404);
+      await discover.unhide(key.data);
+      return c.body(null, 204);
     });
 }
 

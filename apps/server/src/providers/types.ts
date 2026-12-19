@@ -1,4 +1,5 @@
 import type { TimeToBeat } from "@zeta/shared";
+import type { GameMeta } from "../discover/types.ts";
 
 /** A search hit from a game database. */
 export interface ProviderSearchHit {
@@ -30,6 +31,20 @@ export interface ProviderAddon extends Omit<ProviderSearchHit, "platforms"> {
   kind: "expansion" | "dlc";
 }
 
+/** A game as Discover sees it: what to show, plus what to score with. */
+export interface ProviderCandidate extends GameMeta {
+  id: number;
+  title: string;
+  releaseYear: number | null;
+  /** Unix seconds. Null = no date yet. */
+  releaseDate: number | null;
+  summary: string | null;
+  coverImageId: string | null;
+  /** IGDB's 0–100 rating (critics and players), if rated. */
+  rating: number | null;
+  ratingCount: number;
+}
+
 export type ImageSize = "thumb" | "cover" | "hero";
 
 /**
@@ -45,6 +60,24 @@ export interface GameProvider {
   addons(id: number): Promise<ProviderAddon[]>;
   /** IGDB game ids for Steam app ids. Apps IGDB doesn't know are left out. */
   steamGames(appIds: number[]): Promise<Map<number, number>>;
+  /**
+   * Discover details for these games. `mainOnly` leaves out DLC, bundles
+   * and editions (for suggestions); library games are fetched as they are.
+   */
+  discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]>;
+  /**
+   * A fixed list of well-rated, well-known games. The same for everyone:
+   * nothing about my taste goes into the query; picks are scored locally.
+   */
+  popular(): Promise<ProviderCandidate[]>;
+  /**
+   * A fixed list of well-known games released since `since` (unix seconds),
+   * plus the most anticipated upcoming ones. The same for everyone; studio
+   * matches are found locally.
+   */
+  recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]>;
+  /** Main games in these series (IGDB collections), released or not. */
+  inSeries(seriesIds: number[]): Promise<ProviderCandidate[]>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array>;
 }

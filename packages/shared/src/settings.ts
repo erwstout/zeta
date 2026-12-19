@@ -33,6 +33,8 @@ export interface AppSettings {
   platforms: string[];
   /** Storefronts and formats I use (Steam, Physical…). */
   storefronts: string[];
+  /** Discover's series row shows games that aren't out yet. Default on. */
+  discoverUnreleased: boolean;
 }
 
 export const settingsPatchSchema = z
@@ -44,6 +46,7 @@ export const settingsPatchSchema = z
       .array(storefront)
       .max(50)
       .transform((list) => [...new Set(list)]),
+    discoverUnreleased: z.boolean(),
   })
   .partial();
 export type SettingsPatch = z.output<typeof settingsPatchSchema>;

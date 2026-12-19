@@ -13,6 +13,7 @@ import { QueueCard } from "../components/organisms/QueueCard";
 import { SetupStep } from "../components/organisms/SetupStep";
 import { Sheet } from "../components/organisms/Sheet";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
+import { PickRow } from "../components/organisms/PickRow";
 import { sampleGames } from "./fixtures";
 
 const meta: Meta = { title: "Organisms" };
@@ -125,6 +126,23 @@ export const Setup: StoryObj = {
             />
           )}
         </SetupStep>
+      </div>
+    );
+  },
+};
+
+const whys = ["About 6 hours to beat", "Because you rated Hades 5 stars", "You like Roguelike and Fantasy", "New from Supergiant Games", "In your backlog since Mar 2024"];
+
+export const DiscoverRows: StoryObj = {
+  render: function Render() {
+    const [hidden, setHidden] = useState<string[]>([]);
+    const picks = sampleGames
+      .filter((g) => !hidden.includes(g.id))
+      .map((g, i) => ({ id: g.id, title: g.title, coverUrl: g.coverUrl, why: whys[i % whys.length]!, comingSoon: i === 2 }));
+    return (
+      <div className="flex max-w-3xl flex-col gap-8">
+        <PickRow title="From your backlog" picks={picks.slice(0, 4)} actionLabel="Up next" actionIcon="queue" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} />
+        <PickRow title="Series and studios" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} busyIds={new Set([picks[0]?.id ?? ""])} />
       </div>
     );
   },

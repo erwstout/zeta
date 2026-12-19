@@ -1,5 +1,5 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
+  AppSettings, AuthStatus, BackupStatus, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, SteamStatus,
 } from "@zeta/shared";
 import { vi } from "vitest";
@@ -55,13 +55,15 @@ export function fakeApi({
   addons = [] as GameAddon[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
-  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [] } as AppSettings,
+  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
   steam = { enabled: false, configured: false, steamId: null } as SteamStatus,
   /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
   importItems = [] as ImportItem[],
   jobs = [] as ImportJob[],
+  discover = { rows: [], refreshedAt: null, refreshing: false, error: null, lookups: false, rated: 0, ratedNeeded: 5 } as DiscoverState,
+  hidden = [] as HiddenPick[],
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = {
@@ -74,6 +76,8 @@ export function fakeApi({
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
     steam: { ...steam },
     jobs: jobs.map((j) => structuredClone(j)),
+    discover: structuredClone(discover),
+    hidden: hidden.map((h) => structuredClone(h)),
     requests: [] as { method: string; path: string; body?: unknown }[],
   };
   const queueIds = () =>
@@ -217,16 +221,40 @@ export function fakeApi({
       }
       return Response.json(job);
     }
+    if (p === "/api/discover" || p === "/api/discover/refresh") {
+      const hiddenKeys = new Set(state.hidden.map((h) => h.key));
+      const rows = state.discover.rows
+        .map((r) => ({ ...r, picks: r.picks.filter((pk) => !hiddenKeys.has(pk.key) && !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null)) }))
+        .filter((r) => r.picks.length);
+      return Response.json({ ...state.discover, rows }, { status: method === "POST" ? 202 : 200 });
+    }
+    if (p === "/api/discover/hidden" && method === "GET") return Response.json(state.hidden);
+    if (p === "/api/discover/hidden" && method === "POST") {
+      const b = body as { key: string; reason?: HiddenPick["reason"]; genre?: string };
+      const pick = state.discover.rows.flatMap((r) => r.picks).find((pk) => pk.key === b.key);
+      if (!pick) return Response.json({ error: "That pick is gone. Refresh Discover." }, { status: 404 });
+      const hiddenPick: HiddenPick = { key: b.key, title: pick.title, reason: b.reason ?? null, genre: b.genre ?? null, hiddenAt: "2026-12-19T09:00:00.000Z" };
+      state.hidden.unshift(hiddenPick);
+      return Response.json(hiddenPick, { status: 201 });
+    }
+    const dh = p.match(/^\/api\/discover\/hidden\/(.+)$/);
+    if (dh && method === "DELETE") {
+      state.hidden = state.hidden.filter((h) => h.key !== decodeURIComponent(dh[1]!));
+      return new Response(null, { status: 204 });
+    }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean };
-      const title = b.title ?? [...searchResults, ...addons].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
+      const picks = state.discover.rows.flatMap((r) => r.picks);
+      const title = b.title ?? [...searchResults, ...addons, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
       const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], storefront: b.storefront ?? null, game: { title, source: b.source as "manual" } });
       state.entries.unshift(entry);
+      // Like the server: a game in the library is no longer a pick.
+      if (b.igdbId) for (const r of state.discover.rows) r.picks = r.picks.filter((pk) => pk.igdbId !== b.igdbId);
       return Response.json(entry, { status: 201 });
     }
     if (p === "/api/library" && method === "PATCH") {

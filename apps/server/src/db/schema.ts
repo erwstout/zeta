@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { gameSources, gameStatuses, importJobStatuses, importSources } from "@zeta/shared";
+import { discoverRowIds, gameSources, gameStatuses, hideReasons, importJobStatuses, importSources } from "@zeta/shared";
+import type { GameMeta } from "../discover/types.ts";
 
 const createdAt = () =>
   text("created_at")
@@ -32,6 +33,9 @@ export const games = sqliteTable(
     ttbRushed: integer("ttb_rushed"),
     ttbNormal: integer("ttb_normal"),
     ttbComplete: integer("ttb_complete"),
+    /** IGDB details Discover uses (themes, studios, series, similar games). A cache: fetched again after 30 days. */
+    discoverMeta: text("discover_meta", { mode: "json" }).$type<GameMeta>(),
+    discoverMetaAt: text("discover_meta_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -145,3 +149,38 @@ export const authSessions = sqliteTable(
   },
   (t) => [index("auth_sessions_expires_idx").on(t.expiresAt)],
 );
+
+/** Discover's new-game picks from the last refresh. Rebuilt whole on each refresh. */
+export const discoverPicks = sqliteTable(
+  "discover_picks",
+  {
+    igdbId: integer("igdb_id").primaryKey(),
+    row: text("row", { enum: discoverRowIds }).notNull(),
+    /** Order within the row (0 = first). */
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    releaseYear: integer("release_year"),
+    /** Unix seconds. Null = no date yet. */
+    releaseDate: integer("release_date"),
+    /** IGDB rating count: a game with ratings is out even without a date. */
+    ratingCount: integer("rating_count").notNull().default(0),
+    coverImageId: text("cover_image_id"),
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    summary: text("summary"),
+    why: text("why").notNull(),
+  },
+  (t) => [index("discover_picks_row_idx").on(t.row, t.position)],
+);
+
+/** Picks I hid. Kept until restored in Settings. */
+export const discoverHidden = sqliteTable("discover_hidden", {
+  /** `igdb:<id>` or `entry:<id>`. */
+  key: text("key").primaryKey(),
+  title: text("title").notNull(),
+  reason: text("reason", { enum: hideReasons }),
+  /** For reason "genre": the genre to lower. */
+  genre: text("genre"),
+  hiddenAt: text("hidden_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+});
