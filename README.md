@@ -1,5 +1,15 @@
 # ZETA
 
+[![CI](https://github.com/erwstout/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erwstout/zeta/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
+![Node](https://img.shields.io/badge/node-26_LTS-5FA04E?logo=nodedotjs&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Docker](https://img.shields.io/badge/docker-amd64_%7C_arm64-2496ED?logo=docker&logoColor=white)
+![Lint](https://img.shields.io/badge/lint-Biome-60A5FA?logo=biome&logoColor=white)
+![Self-hosted](https://img.shields.io/badge/self--hosted-no_tracking-8B5CF6)
+
 A privacy-focused, self-hosted video game backlog tracker.
 
 Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
