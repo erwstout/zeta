@@ -21,7 +21,9 @@ const HADES = {
 };
 
 const ADDONS = [
-  { id: 900, name: "Hades: Soundtrack", game_type: 1, first_release_date: 1600300800 },
+  { id: 900, name: "Hades: Extra Weapon", game_type: 1, first_release_date: 1600300800 },
+  { id: 902, name: "Hades Original Soundtrack", game_type: 1, first_release_date: 1600300800 },
+  { id: 903, name: "Hades: Zagreus Costume Pack", game_type: 1, first_release_date: 1600300800 },
   { id: 901, name: "Hades: Big Expansion", game_type: 2, first_release_date: 1700000000, cover: { image_id: "exp1" } },
 ];
 
@@ -90,12 +92,12 @@ describe("lookups", () => {
     expect(fake.calls.at(-1)?.url).toBe("https://images.igdb.com/igdb/image/upload/t_cover_small/co2i0p.jpg");
   });
 
-  it("lists a game's expansions and DLC, expansions first", async () => {
+  it("lists a game's expansions and DLC, expansions first, without soundtracks or cosmetics", async () => {
     const { app, fake } = await setup();
     const res = await app.request("/api/lookups/addons/113112");
     expect(await res.json()).toEqual([
       { igdbId: 901, title: "Hades: Big Expansion", kind: "expansion", releaseYear: 2023, coverUrl: "/api/lookups/thumb/exp1", inLibrary: null },
-      { igdbId: 900, title: "Hades: Soundtrack", kind: "dlc", releaseYear: 2020, coverUrl: null, inLibrary: null },
+      { igdbId: 900, title: "Hades: Extra Weapon", kind: "dlc", releaseYear: 2020, coverUrl: null, inLibrary: null },
     ]);
     expect(fake.calls.at(-1)?.body).toContain("where parent_game = 113112 & game_type = (1,2)");
     expect((await app.request("/api/lookups/addons/abc")).status).toBe(404);

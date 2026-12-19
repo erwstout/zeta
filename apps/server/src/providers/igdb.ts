@@ -19,6 +19,13 @@ const MAIN_GAME_TYPES = [0, 4, 8, 9, 10, 11];
 /** DLC/add-on (1) and expansion (2): listed on the base game's page instead of in search. */
 const ADDON_TYPES = [1, 2];
 
+/**
+ * DLC that isn't something you play: soundtracks, art books and cosmetics.
+ * Left off the base game's list. Expansions are never filtered.
+ */
+const NOISE_DLC =
+  /\b(soundtracks?|OST|original sound|music pack|art ?books?|digital art|wallpapers?|avatars?|themes?|costumes?|outfits?|skins?|cosmetics?|emotes?|stickers?|livery|liveries|hairstyles?|accessor(y|ies)|bonus content|pre-?order bonus)\b/i;
+
 /** IGDB image ids are short lowercase alphanumerics. */
 export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
 
@@ -93,6 +100,7 @@ export class IgdbProvider implements GameProvider {
       `fields name,first_release_date,game_type,cover.image_id; where parent_game = ${id} & game_type = (${ADDON_TYPES.join(",")}); sort first_release_date asc; limit 100;`,
     );
     return rows
+      .filter((g) => g.game_type === 2 || !NOISE_DLC.test(g.name))
       .map((g) => ({
         id: g.id,
         title: g.name,

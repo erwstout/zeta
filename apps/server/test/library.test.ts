@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntry } from "@zeta/shared";
 import { playSessions } from "../src/db/schema.ts";
-import { normalizeTitle } from "../src/library.ts";
+import { normalizeSavedPlatforms, normalizeTitle } from "../src/library.ts";
+import { libraryEntries } from "../src/db/schema.ts";
 import { sniffImage } from "../src/images.ts";
 import { PNG, testApp } from "./helpers.ts";
 
@@ -53,6 +54,16 @@ describe("library", () => {
     expect(dup.body.duplicate?.game.title).toBe("Hades II");
     const forced = await add(t.app, { title: "hades ii!", force: true });
     expect(forced.res.status).toBe(201);
+  });
+
+  it("standardizes platform names saved before normalization, once", async () => {
+    const { body } = await add(t.app, { title: "Old entry" });
+    // Saved the old way, straight into the database.
+    await t.database.db.update(libraryEntries).set({ platforms: ["PS5", "PlayStation 5", "Playdate"] }).run();
+    expect(await normalizeSavedPlatforms(t.database.db)).toBe(1);
+    const entry = (await (await t.app.request(`/api/library/${body.id}`)).json()) as LibraryEntry;
+    expect(entry.platforms).toEqual(["PlayStation 5", "Playdate"]);
+    expect(await normalizeSavedPlatforms(t.database.db)).toBe(0);
   });
 
   it("normalizes titles for matching", () => {

@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import type { EntryPatch, GameStatus, LibraryEntry, PlaySession } from "@zeta/shared";
+import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms, type PlaySession } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions } from "./db/schema.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
@@ -160,7 +160,8 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
 
 /**
  * Adds a game from IGDB: details, time to beat and art are fetched once and
- * kept locally, so the game page never calls out again.
+ * kept locally, so the game page shows them without calling out. Only its
+ * expansions and DLC list asks IGDB, and only while lookups are on.
  */
 export async function addFromProvider(
   db: Db,
@@ -334,4 +335,24 @@ export async function listSessions(db: Db, id: number): Promise<PlaySession[]> {
     .where(eq(playSessions.entryId, id))
     .orderBy(desc(playSessions.playedOn), desc(playSessions.id))
     .all();
+}
+
+/**
+ * Rewrites saved platform names to their canonical form ("PS5" →
+ * "PlayStation 5"). Runs at startup; only rows that change are written, so
+ * it is cheap once everything is normalized, and picks up new aliases later.
+ */
+export async function normalizeSavedPlatforms(db: Db): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: libraryEntries.id, platforms: libraryEntries.platforms }).from(libraryEntries).all();
+    let changed = 0;
+    for (const row of rows) {
+      const next = normalizePlatforms(row.platforms);
+      if (next.length === row.platforms.length && next.every((p, i) => p === row.platforms[i])) continue;
+      // Keep updated_at: this is housekeeping, not an edit.
+      await tx.update(libraryEntries).set({ platforms: next, updatedAt: sql`${libraryEntries.updatedAt}` }).where(eq(libraryEntries.id, row.id)).run();
+      changed++;
+    }
+    return changed;
+  });
 }
