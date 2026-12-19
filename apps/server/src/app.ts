@@ -14,6 +14,13 @@ export interface AppOptions {
   webDir?: string;
 }
 
+/** File types the web build serves. A missing one is a 404, not the app. */
+const STATIC_EXTENSIONS = new Set([
+  ".js", ".mjs", ".css", ".map", ".json", ".webmanifest", ".wasm", ".txt", ".xml",
+  ".html", ".ico", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif",
+  ".woff", ".woff2", ".ttf", ".otf",
+]);
+
 export function createApp({ database, webDir }: AppOptions) {
   const api = new Hono()
     .get("/health", async (c) => {
@@ -49,10 +56,13 @@ export function createApp({ database, webDir }: AppOptions) {
     const root = relative(process.cwd(), webDir) || ".";
     app.use("*", serveStatic({ root }));
     // SPA fallback: app routes get index.html so client routing works. Paths
-    // with a file extension are missing files (e.g. an old hashed bundle after
-    // an upgrade) and get a real 404, never HTML served as JS.
+    // ending in a static file extension are missing files (e.g. an old hashed
+    // bundle after an upgrade) and get a real 404, never HTML served as JS.
+    // Other dots (e.g. a slug like /game/foo.2) still reach the app.
     const indexHtml = serveStatic({ root, path: "index.html" });
-    app.use("*", async (c, next) => (extname(c.req.path) ? c.notFound() : indexHtml(c, next)));
+    app.use("*", async (c, next) =>
+      STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()) ? c.notFound() : indexHtml(c, next),
+    );
   }
 
   return app;

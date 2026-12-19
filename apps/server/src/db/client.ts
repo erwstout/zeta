@@ -24,6 +24,9 @@ const STATEMENT_CACHE_SIZE = 200;
  *
  * There is one connection, so `db.transaction()` holds a lock: while it is
  * open, queries from outside it wait until it ends instead of running inside it.
+ * So inside a transaction, never await a promise whose query started outside
+ * it (e.g. a shared or cached lookup): that query waits for the lock and the
+ * transaction waits for the query, a deadlock. Start such queries inside.
  */
 export function openDatabase(file: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -154,7 +157,9 @@ export async function runMigrations(database: Database, migrationsFolder: string
           }
           sqlite.exec("COMMIT");
         } catch (err) {
-          sqlite.exec("ROLLBACK");
+          // SQLite may have rolled back already (e.g. a failed COMMIT); a
+          // second ROLLBACK would throw and hide the real error.
+          if (sqlite.isTransaction) sqlite.exec("ROLLBACK");
           throw err;
         }
       } finally {

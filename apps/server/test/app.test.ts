@@ -52,7 +52,7 @@ describe("web app", () => {
     expect(asset.status).toBe(200);
     expect(await asset.text()).toContain("zeta");
 
-    for (const path of ["/", "/library/42"]) {
+    for (const path of ["/", "/library/42", "/game/foo.2"]) {
       const res = await app.request(path);
       expect(res.status).toBe(200);
       expect(await res.text()).toContain("<title>ZETA</title>");
