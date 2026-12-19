@@ -19,7 +19,6 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
       qc.setQueryData(keys.lookups, s);
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
       void qc.invalidateQueries({ queryKey: keys.discover, exact: true });
-    void qc.invalidateQueries({ queryKey: keys.discover, exact: true });
       setClientSecret("");
       onSaved?.(s);
     },

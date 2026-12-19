@@ -79,8 +79,10 @@ const CANDIDATE_FIELDS =
 /** A main game, not an edition or port listed under another. */
 const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent = null`;
 
-/** Most ids in one `where id = (…)` query. */
+/** Most ids in one `where id = (…)` query, and most rows per answer. */
 const ID_BATCH = 500;
+/** Series per query: big series have dozens of games, and an answer holds 500. */
+const SERIES_BATCH = 20;
 
 const named = (list?: { id: number; name: string }[]) => (list ?? []).filter((x) => x?.id && x.name).map(({ id, name }) => ({ id, name }));
 
@@ -232,46 +234,41 @@ export class IgdbProvider implements GameProvider {
     return out;
   }
 
-  async popularIn({ genreIds, themeIds }: { genreIds: number[]; themeIds: number[] }): Promise<ProviderCandidate[]> {
-    const parts = [
-      safeIds(genreIds).length ? `genres = (${safeIds(genreIds).join(",")})` : null,
-      safeIds(themeIds).length ? `themes = (${safeIds(themeIds).join(",")})` : null,
-    ].filter(Boolean);
-    if (!parts.length) return [];
+  async popular(): Promise<ProviderCandidate[]> {
     const rows = await this.query<RawCandidate>(
       "games",
-      `${CANDIDATE_FIELDS} where (${parts.join(" | ")}) & ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit 200;`,
+      `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit ${ID_BATCH};`,
     );
     return rows.map(toCandidate);
+  }
+
+  async recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]> {
+    const [recent, upcoming] = [
+      await this.query<RawCandidate>(
+        "games",
+        `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & first_release_date >= ${Math.floor(since)} & first_release_date <= ${Math.floor(now)} & total_rating_count >= 3; sort total_rating_count desc; limit ${ID_BATCH};`,
+      ),
+      await this.query<RawCandidate>(
+        "games",
+        `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & (first_release_date > ${Math.floor(now)} | first_release_date = null) & hypes >= 3; sort hypes desc; limit ${ID_BATCH};`,
+      ),
+    ];
+    return [...recent, ...upcoming].map(toCandidate);
   }
 
   async inSeries(seriesIds: number[]): Promise<ProviderCandidate[]> {
-    const ids = safeIds(seriesIds);
-    if (!ids.length) return [];
-    const rows = await this.query<RawCandidate>(
-      "games",
-      `${CANDIDATE_FIELDS} where collections = (${ids.join(",")}) & ${MAIN_ONLY}; sort first_release_date desc; limit 200;`,
-    );
-    return rows.map(toCandidate);
-  }
-
-  async recentFromDevelopers(companyIds: number[], since: number): Promise<ProviderCandidate[]> {
-    const ids = safeIds(companyIds);
-    if (!ids.length) return [];
-    const companies = await this.query<{ id: number; developed?: number[] }>(
-      "companies",
-      `fields developed; where id = (${ids.join(",")}); limit ${ids.length};`,
-    );
-    // Newest ids first: big studios have long lists, and recent games have higher ids.
-    const developed = safeIds(companies.flatMap((c) => c.developed ?? []))
-      .sort((a, b) => b - a)
-      .slice(0, ID_BATCH);
-    if (!developed.length) return [];
-    const rows = await this.query<RawCandidate>(
-      "games",
-      `${CANDIDATE_FIELDS} where id = (${developed.join(",")}) & ${MAIN_ONLY} & (first_release_date >= ${Math.floor(since)} | first_release_date = null); limit ${ID_BATCH};`,
-    );
-    return rows.map(toCandidate);
+    // Sorted, so the query says nothing about which series matter most.
+    const ids = safeIds(seriesIds).sort((a, b) => a - b);
+    const out: ProviderCandidate[] = [];
+    for (let i = 0; i < ids.length; i += SERIES_BATCH) {
+      const batch = ids.slice(i, i + SERIES_BATCH);
+      const rows = await this.query<RawCandidate>(
+        "games",
+        `${CANDIDATE_FIELDS} where collections = (${batch.join(",")}) & ${MAIN_ONLY}; limit ${ID_BATCH};`,
+      );
+      out.push(...rows.map(toCandidate));
+    }
+    return out;
   }
 
   async image(imageId: string, size: ImageSize): Promise<Uint8Array> {

@@ -1,12 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { DiscoverPick, DiscoverRow, DiscoverState, HidePick, LibraryEntry } from "@zeta/shared";
+import type { DiscoverPick, DiscoverRow, DiscoverState, HidePick } from "@zeta/shared";
 import { Banner, Button, PickRow, ScreenHeader, useToast } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
-import { api, keys, read } from "../lib/api.ts";
+import { useAppActions } from "../lib/actions.tsx";
+import { keys } from "../lib/api.ts";
 import { discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
@@ -29,6 +30,7 @@ export function updatedLabel(iso: string, now = Date.now()): string {
 export function DiscoverPage() {
   const discover = useQuery(discoverQuery());
   const refresh = useRefreshDiscover();
+  const toast = useToast();
   useEffect(() => {
     document.title = "Discover · ZETA";
   }, []);
@@ -41,7 +43,7 @@ export function DiscoverPage() {
           title="Discover"
           actions={
             state?.lookups && state.rated >= state.ratedNeeded ? (
-              <Button size="sm" icon="refresh" disabled={state.refreshing || refresh.isPending} onClick={() => refresh.mutate()}>
+              <Button size="sm" icon="refresh" disabled={state.refreshing || refresh.isPending} onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}>
                 {state.refreshing ? "Refreshing…" : "Refresh"}
               </Button>
             ) : undefined
@@ -57,14 +59,15 @@ export function DiscoverPage() {
       ) : discover.isError ? (
         <EmptyState icon="warn" title="Couldn't load Discover">{discover.error.message}</EmptyState>
       ) : (
-        <Discover state={discover.data} refreshError={refresh.error?.message ?? null} />
+        <Discover state={discover.data} />
       )}
     </div>
   );
 }
 
-function Discover({ state, refreshError }: { state: DiscoverState; refreshError: string | null }) {
+function Discover({ state }: { state: DiscoverState }) {
   const navigate = useNavigate();
+  const actions = useAppActions();
   const toast = useToast();
   const qc = useQueryClient();
   const addPick = useAddPick();
@@ -72,13 +75,6 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
   const unhide = useUnhidePick();
   const queue = useAddToUpNext();
   const unqueue = useRemoveFromUpNext();
-  const complete = useMutation({
-    mutationFn: (id: number) => read<LibraryEntry>(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "completed" } })),
-    onSuccess: (entry) => {
-      qc.setQueryData(keys.entry(entry.id), entry);
-      void qc.invalidateQueries({ queryKey: keys.library, exact: true });
-    },
-  });
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [hiding, setHiding] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
   const [viewing, setViewing] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
@@ -93,7 +89,8 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
     });
   const openEntry = (entryId: number) => navigate({ to: "/library/$entryId", params: { entryId: String(entryId) } });
 
-  const add = (pick: DiscoverPick, status: "backlog" | "completed" = "backlog") => {
+  // Games not out yet can't be played: they go on the wishlist.
+  const add = (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = pick.comingSoon ? "wishlist" : "backlog") => {
     if (pick.igdbId == null) return;
     setPickBusy(pick.key, true);
     addPick.mutate(
@@ -102,7 +99,12 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
         onSuccess: (entry) => {
           setViewing((v) => ({ ...v, open: false }));
           toast({
-            text: status === "completed" ? `Added ${entry.game.title} as completed` : `Added ${entry.game.title} to your backlog`,
+            text:
+              status === "completed"
+                ? `Added ${entry.game.title} as completed`
+                : status === "wishlist"
+                  ? `Added ${entry.game.title} to your wishlist`
+                  : `Added ${entry.game.title} to your backlog`,
             action: { label: "Open", onClick: () => void openEntry(entry.id) },
           });
         },
@@ -142,7 +144,8 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
         onSuccess: () => {
           if (choice.reason === "played" && pick.entryId != null) {
             const entryId = pick.entryId;
-            toast({ text: `Hid ${pick.title}`, action: { label: "Mark completed", onClick: () => complete.mutate(entryId) } });
+            // Logging it (marked finished) sets it completed with a date.
+            toast({ text: `Hid ${pick.title}`, action: { label: "Log it", onClick: () => actions.logSession({ entryId }) } });
           } else if (choice.reason === "played") {
             toast({ text: `Hid ${pick.title}`, action: { label: "Add as completed", onClick: () => add(pick, "completed") } });
           } else {
@@ -172,9 +175,9 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
           Discover learns your taste from your ratings ({state.rated} of {state.ratedNeeded} rated).
         </Banner>
       )}
-      {(state.error || refreshError) && (
+      {state.error && (
         <Banner tone="warn" title="Couldn't refresh picks">
-          {refreshError ?? state.error}
+          {state.error}
         </Banner>
       )}
 
@@ -183,7 +186,15 @@ function Discover({ state, refreshError }: { state: DiscoverState; refreshError:
           key={row.id}
           title={row.title}
           hint={rowHints[row.id]}
-          picks={row.picks.map((p) => ({ id: p.key, title: p.title, coverUrl: p.coverUrl, why: p.why, releaseYear: p.releaseYear, comingSoon: p.comingSoon }))}
+          picks={row.picks.map((p) => ({
+            id: p.key,
+            title: p.title,
+            coverUrl: p.coverUrl,
+            why: p.why,
+            releaseYear: p.releaseYear,
+            comingSoon: p.comingSoon,
+            ...(p.comingSoon && p.entryId == null ? { actionLabel: "Wishlist", actionIcon: "star" as const } : {}),
+          }))}
           busyIds={busy}
           actionLabel={row.id === "backlog" ? "Up next" : "Add"}
           actionIcon={row.id === "backlog" ? "queue" : "plus"}

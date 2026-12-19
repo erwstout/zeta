@@ -24,7 +24,7 @@ export function HidePickSheet({ pick, open, onOpenChange, onHide }: HidePickShee
       id: "played",
       reason: "played",
       title: "Already played",
-      description: pick.entryId ? "You can mark it completed next." : "You can add it as completed next.",
+      description: pick.entryId ? "You can log it next." : "You can add it as completed next.",
     },
     ...pick.genres.slice(0, 2).map((genre) => ({
       id: `genre:${genre}`,

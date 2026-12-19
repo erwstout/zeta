@@ -105,6 +105,27 @@ describe("discover", () => {
     );
   });
 
+  it("adds a game that isn't out yet to the wishlist", async () => {
+    const api = fakeApi({ entries: [tunic], discover: full });
+    renderAt("/discover");
+    const series = await screen.findByRole("region", { name: "Series and studios" });
+    await userEvent.click(within(series).getByRole("button", { name: "Wishlist" }));
+    expect(await screen.findByText("Added Hades III to your wishlist")).toBeInTheDocument();
+    expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 300, status: "wishlist" } });
+  });
+
+  it("offers to log a backlog game hidden as already played", async () => {
+    fakeApi({ entries: [tunic], discover: full });
+    renderAt("/discover");
+    const backlog = await screen.findByRole("region", { name: "From your backlog" });
+    await userEvent.click(within(backlog).getByRole("button", { name: "Hide Tunic" }));
+    const hide = await screen.findByRole("dialog", { name: "Hide Tunic?" });
+    await userEvent.click(within(hide).getByRole("radio", { name: /Already played/ }));
+    await userEvent.click(within(hide).getByRole("button", { name: "Hide" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Log it" }));
+    expect(await screen.findByRole("dialog", { name: /Log/ })).toBeInTheDocument();
+  });
+
   it("nudges to rate games, and points to Settings with lookups off", async () => {
     fakeApi({ entries: [tunic], discover: { ...full, rows: full.rows.slice(0, 1), rated: 2 } });
     renderAt("/discover");

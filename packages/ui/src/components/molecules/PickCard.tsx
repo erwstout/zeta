@@ -14,6 +14,9 @@ export interface PickSummary {
   releaseYear?: number | null;
   /** Not out yet: shows a "Coming soon" tag on the art. */
   comingSoon?: boolean;
+  /** This pick's own action, in place of the row's (e.g. "Add to wishlist" for a game not out yet). */
+  actionLabel?: string;
+  actionIcon?: IconName;
 }
 
 export interface PickCardProps {
@@ -50,8 +53,15 @@ export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onO
         </span>
       </button>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="primary" icon={actionIcon} disabled={busy} onClick={() => onAction(pick)} className="min-w-0 flex-1 px-2">
-          {actionLabel}
+        <Button
+          size="sm"
+          variant="primary"
+          icon={pick.actionIcon ?? actionIcon}
+          disabled={busy}
+          onClick={() => onAction(pick)}
+          className="min-w-0 flex-1 px-2"
+        >
+          <span className="truncate">{pick.actionLabel ?? actionLabel}</span>
         </Button>
         <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-9 shrink-0" onClick={() => onHide(pick)} />
       </div>

@@ -10,7 +10,7 @@ export interface GameMeta {
   themes: Named[];
   /** Developers only (not publishers or porters). */
   developers: Named[];
-  /** Series (IGDB collections and franchises). */
+  /** Series (IGDB collections). */
   series: Named[];
   /** IGDB's similar games, by id. */
   similar: number[];

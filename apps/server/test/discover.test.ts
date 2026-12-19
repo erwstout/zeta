@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
@@ -46,17 +47,17 @@ function fakeProvider(all: ProviderCandidate[]) {
       calls.push(`meta:${mainOnly}:${ids.join(",")}`);
       return ids.flatMap((id) => byId.get(id) ?? []);
     },
-    async popularIn({ genreIds, themeIds }) {
-      calls.push(`popular:${genreIds.join(",")}:${themeIds.join(",")}`);
-      return all.filter((c) => c.genres.some((g) => genreIds.includes(g.id)) || c.themes.some((t) => themeIds.includes(t.id)));
+    async popular() {
+      calls.push("popular");
+      return all.filter((c) => c.ratingCount >= 20);
     },
     async inSeries(ids) {
       calls.push(`series:${ids.join(",")}`);
       return all.filter((c) => c.series.some((s) => ids.includes(s.id)));
     },
-    async recentFromDevelopers(ids, since) {
-      calls.push(`studios:${ids.join(",")}`);
-      return all.filter((c) => c.developers.some((d) => ids.includes(d.id)) && (c.releaseDate == null || c.releaseDate >= since));
+    async recentAndUpcoming(since) {
+      calls.push("recent");
+      return all.filter((c) => c.releaseDate == null || c.releaseDate >= since);
     },
   };
   return { provider: provider as GameProvider, calls };
@@ -69,6 +70,7 @@ interface AddOptions {
   genres?: string[];
   ttbNormal?: number | null;
   createdAt?: string;
+  releaseYear?: number;
 }
 
 async function addGame(db: Db, title: string, o: AddOptions = {}) {
@@ -80,6 +82,7 @@ async function addGame(db: Db, title: string, o: AddOptions = {}) {
       title,
       genres: o.genres ?? [],
       ttbNormal: o.ttbNormal ?? null,
+      releaseYear: o.releaseYear ?? null,
     })
     .returning({ id: games.id })
     .get();
@@ -114,6 +117,9 @@ const pool = [
   candidate(204, "Popular Rogue", { genres: [ROGUE], themes: [FANTASY] }),
   candidate(205, "Hades II", { genres: [ROGUE], series: [HADES_SERIES], developers: [SUPERGIANT], releaseDate: nowSec - 30 * 24 * 3600 }),
   candidate(206, "Hades III", { genres: [ROGUE], series: [HADES_SERIES], releaseDate: nowSec + YEAR }),
+  candidate(209, "Hades Zero", { genres: [ROGUE], series: [HADES_SERIES], releaseDate: null, releaseYear: null, ratingCount: 50 }),
+  candidate(210, "Hades Next", { genres: [ROGUE], series: [HADES_SERIES], releaseDate: null, releaseYear: null, ratingCount: 0, rating: null }),
+  candidate(211, "God of War", { genres: [ROGUE], series: [HADES_SERIES], releaseYear: 2018 }),
   candidate(207, "Supergiant New", { genres: [RPG], developers: [SUPERGIANT], releaseDate: nowSec - 100 * 24 * 3600 }),
   candidate(208, "Supergiant Old", { genres: [RPG], developers: [SUPERGIANT], releaseDate: nowSec - 10 * YEAR }),
 ];
@@ -295,6 +301,79 @@ describe("discover", () => {
   });
 });
 
+describe("discover refresh rules", () => {
+  it("doesn't retry a failed first refresh on every visit", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    let calls = 0;
+    fake.provider.discoverMeta = async () => {
+      calls++;
+      throw new Error("IGDB refused the key");
+    };
+    await discover.state();
+    await expect(discover.refresh()).rejects.toThrow(); // joins the run state() started
+    expect(calls).toBe(1);
+    const state = await discover.state();
+    await discover.state();
+    expect(calls).toBe(1);
+    expect(state).toMatchObject({ error: "IGDB refused the key", refreshing: false });
+  });
+
+  it("runs once more when asked during a refresh, so a new hide counts", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    const before = fake.calls.filter((c) => c === "popular").length;
+    const running = discover.refresh();
+    await discover.hide({ key: "igdb:204", reason: "genre", genre: "Roguelike" });
+    await running;
+    expect(fake.calls.filter((c) => c === "popular").length).toBe(before + 2);
+  });
+
+  it("refreshes after restoring a genre hide, but not other hides", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    await discover.hide({ key: "igdb:201" });
+    await discover.unhide("igdb:201");
+    const n = fake.calls.length;
+    await discover.hide({ key: "igdb:204", reason: "genre", genre: "Roguelike" });
+    await discover.refresh();
+    const afterHide = fake.calls.length;
+    expect(afterHide).toBeGreaterThan(n);
+    await discover.unhide("igdb:204");
+    await discover.refresh();
+    expect(fake.calls.length).toBeGreaterThan(afterHide);
+  });
+
+  it("matches hand-added games by title and year, so reboots still show", async () => {
+    const { db, discover } = await setup();
+    await ratedLibrary(db);
+    await addGame(db, "God of War", { releaseYear: 2005, status: "completed" });
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toContain("God of War");
+    await addGame(db, "Hades II", { releaseYear: 2024 });
+    expect(titles(await discover.state(), "series")).not.toContain("Hades II");
+  });
+
+  it("treats a dated-less game with ratings as out, and without as coming soon", async () => {
+    const { db, discover } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    const series = rowOf(await discover.state(), "series")!.picks;
+    expect(series.find((p) => p.title === "Hades Zero")?.comingSoon).toBe(false);
+    expect(series.find((p) => p.title === "Hades Next")?.comingSoon).toBe(true);
+  });
+
+  it("drops hides of games removed from the library", async () => {
+    const { db, discover } = await setup();
+    const id = await addGame(db, "Short One", { ttbNormal: 300 });
+    await discover.hide({ key: `entry:${id}` });
+    await db.delete(libraryEntries).where(eq(libraryEntries.id, id)).run();
+    expect(await discover.hidden()).toEqual([]);
+  });
+});
+
 describe("discover API", () => {
   const json = (method: string, body: unknown): RequestInit => ({
     method,
@@ -368,7 +447,6 @@ describe("IGDB queries for Discover", () => {
           total_rating_count: 400,
         },
       ],
-      companies: [{ id: 500, developed: [10, 30, 20] }],
     });
     const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
     const [hades] = await igdb.discoverMeta([1, 1, 0], false);
@@ -384,18 +462,19 @@ describe("IGDB queries for Discover", () => {
     await igdb.discoverMeta([2], true);
     expect(bodies[1]!.body).toContain("version_parent = null");
 
-    await igdb.popularIn({ genreIds: [1, 2], themeIds: [] });
-    expect(bodies[2]!.body).toContain("where (genres = (1,2)) &");
+    // Fixed lists: nothing about taste goes into these queries.
+    await igdb.popular();
+    const where = bodies[2]!.body.split(" where ")[1]!;
+    expect(where).not.toMatch(/genres|themes|collections|companies|id =/);
 
-    await igdb.inSeries([700]);
-    expect(bodies[3]!.body).toContain("collections = (700)");
+    await igdb.inSeries([700, 5]);
+    expect(bodies[3]!.body).toContain("collections = (5,700)");
 
-    await igdb.recentFromDevelopers([500], 1700000000);
-    expect(bodies[4]).toMatchObject({ url: "https://api.igdb.com/v4/companies" });
-    expect(bodies[5]!.body).toContain("where id = (30,20,10)");
-    expect(bodies[5]!.body).toContain("first_release_date >= 1700000000 | first_release_date = null");
+    await igdb.recentAndUpcoming(1700000000, 1800000000);
+    expect(bodies[4]!.body).toContain("first_release_date >= 1700000000 & first_release_date <= 1800000000");
+    expect(bodies[5]!.body).toContain("(first_release_date > 1800000000 | first_release_date = null) & hypes >= 3");
 
-    expect(await igdb.popularIn({ genreIds: [], themeIds: [] })).toEqual([]);
+    expect(await igdb.inSeries([])).toEqual([]);
     expect(bodies).toHaveLength(6);
   });
 });

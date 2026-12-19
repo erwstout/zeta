@@ -13,6 +13,7 @@ CREATE TABLE `discover_picks` (
 	`title` text NOT NULL,
 	`release_year` integer,
 	`release_date` integer,
+	`rating_count` integer DEFAULT 0 NOT NULL,
 	`cover_image_id` text,
 	`genres` text DEFAULT '[]' NOT NULL,
 	`summary` text,

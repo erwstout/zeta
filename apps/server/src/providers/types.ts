@@ -65,12 +65,19 @@ export interface GameProvider {
    * and editions (for suggestions); library games are fetched as they are.
    */
   discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]>;
-  /** Well-rated, well-known games in any of these genres or themes. */
-  popularIn(filter: { genreIds: number[]; themeIds: number[] }): Promise<ProviderCandidate[]>;
+  /**
+   * A fixed list of well-rated, well-known games. The same for everyone:
+   * nothing about my taste goes into the query; picks are scored locally.
+   */
+  popular(): Promise<ProviderCandidate[]>;
+  /**
+   * A fixed list of well-known games released since `since` (unix seconds),
+   * plus the most anticipated upcoming ones. The same for everyone; studio
+   * matches are found locally.
+   */
+  recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]>;
   /** Main games in these series (IGDB collections), released or not. */
   inSeries(seriesIds: number[]): Promise<ProviderCandidate[]>;
-  /** Main games these studios developed, released since `since` (unix seconds) or not out yet. */
-  recentFromDevelopers(companyIds: number[], since: number): Promise<ProviderCandidate[]>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array>;
 }

@@ -162,6 +162,8 @@ export const discoverPicks = sqliteTable(
     releaseYear: integer("release_year"),
     /** Unix seconds. Null = no date yet. */
     releaseDate: integer("release_date"),
+    /** IGDB rating count: a game with ratings is out even without a date. */
+    ratingCount: integer("rating_count").notNull().default(0),
     coverImageId: text("cover_image_id"),
     genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     summary: text("summary"),

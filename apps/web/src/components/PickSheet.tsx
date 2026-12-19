@@ -10,7 +10,7 @@ export interface PickSheetProps {
   adding?: boolean;
 }
 
-/** A suggested game that isn't in the library yet: art, details, why, Add and Hide. */
+/** A suggested game that isn't in the library yet: art, details, why, Add and Hide. Games not out yet go on the wishlist. */
 export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: PickSheetProps) {
   if (!pick) return null;
   return (
@@ -21,8 +21,8 @@ export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: P
       description={[pick.releaseYear ?? (pick.comingSoon ? "Coming soon" : null), pick.genres.join(", ")].filter(Boolean).join(" · ") || undefined}
       footer={
         <div className="flex gap-2">
-          <Button variant="primary" icon="plus" className="flex-1" disabled={adding} onClick={() => onAdd(pick)}>
-            Add to backlog
+          <Button variant="primary" icon={pick.comingSoon ? "star" : "plus"} className="flex-1" disabled={adding} onClick={() => onAdd(pick)}>
+            {pick.comingSoon ? "Add to wishlist" : "Add to backlog"}
           </Button>
           <Button
             icon="hide"

@@ -26,6 +26,10 @@ const META_MAX_AGE_DAYS = 30;
 const REFRESH_EVERY_MS = 24 * 60 * 60 * 1000;
 /** Studios' games from the last this many years count as new. */
 const STUDIO_YEARS = 3;
+/** After a failed refresh, opening Discover retries no sooner than this. */
+const RETRY_AFTER_MS = 15 * 60 * 1000;
+/** Most series asked about in one refresh. */
+const MAX_SERIES = 200;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -61,11 +65,20 @@ interface LibraryRow extends LibraryGame {
  *
  * The backlog row is built on each request from local data. The other rows
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
- * demand), then stored. Only game ids go out to IGDB, never the profile.
+ * demand), then stored.
+ *
+ * What IGDB sees: ids of games in my library, IGDB's similar games of my
+ * favorites, the series of games I played (sorted, unranked), and two fixed
+ * lists that are the same for everyone (popular games; recent and upcoming
+ * games). My ratings, taste profile, top genres and favorite studios never
+ * go out: those picks are scored here.
  */
 export class Discover {
   private running: Promise<void> | null = null;
+  /** A refresh was asked for while one ran: run once more, so the newest data counts. */
+  private again = false;
   private lastError: string | null = null;
+  private lastAttemptAt: number | null = null;
   private timers: NodeJS.Timeout[] = [];
 
   constructor(
@@ -101,23 +114,31 @@ export class Discover {
     await this.refresh();
   }
 
-  /** Works out new-game picks now. A refresh already running is joined, not repeated. */
+  /**
+   * Works out new-game picks now. Asked for while one runs, that run is
+   * joined and then runs once more, since it may have read older data (e.g.
+   * before a hide).
+   */
   refresh(): Promise<void> {
-    if (!this.running) {
-      this.running = this.doRefresh()
-        .then(
-          () => {
-            this.lastError = null;
-          },
-          (err: Error) => {
-            this.lastError = err.message;
-            throw err;
-          },
-        )
-        .finally(() => {
-          this.running = null;
-        });
+    if (this.running) {
+      this.again = true;
+      return this.running;
     }
+    this.running = (async () => {
+      try {
+        do {
+          this.again = false;
+          this.lastAttemptAt = this.now().getTime();
+          await this.doRefresh();
+        } while (this.again);
+        this.lastError = null;
+      } catch (err) {
+        this.lastError = (err as Error).message;
+        throw err;
+      } finally {
+        this.running = null;
+      }
+    })();
     return this.running;
   }
 
@@ -146,13 +167,13 @@ export class Discover {
     const canSuggest = lookups && rated >= DISCOVER_MIN_RATED;
     if (canSuggest) {
       const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
-      const ownedTitles = new Set(library.map((g) => normalizeTitle(g.title)));
+      const ownedByHand = handAdded(library);
       const nowSec = this.now().getTime() / 1000;
       const showUnreleased = unreleased?.enabled ?? true;
       const stored = await this.db.select().from(discoverPicks).orderBy(asc(discoverPicks.row), asc(discoverPicks.position)).all();
       for (const id of ["loved", "forYou", "series"] as const) {
         const picks = stored
-          .filter((p) => p.row === id && !owned.has(p.igdbId) && !ownedTitles.has(normalizeTitle(p.title)) && !hidden.has(`igdb:${p.igdbId}`))
+          .filter((p) => p.row === id && !owned.has(p.igdbId) && !ownedByHand(p) && !hidden.has(`igdb:${p.igdbId}`))
           .map((p): DiscoverPick => ({
             key: `igdb:${p.igdbId}`,
             igdbId: p.igdbId,
@@ -164,12 +185,16 @@ export class Discover {
             genres: p.genres,
             summary: p.summary,
             why: p.why,
-            comingSoon: p.releaseDate == null || p.releaseDate > nowSec,
+            comingSoon: !isReleased(p, nowSec),
           }))
           .filter((p) => showUnreleased || !p.comingSoon);
         if (picks.length) rows.push({ id, title: rowTitles[id], picks });
       }
-      if (!refreshed && !this.running) this.refreshInBackground();
+      // First visit: work picks out now. After a failure, wait before trying
+      // again (the page polls while refreshing); the hourly check and the
+      // Refresh button still retry.
+      const recentlyTried = this.lastAttemptAt != null && this.now().getTime() - this.lastAttemptAt < RETRY_AFTER_MS;
+      if (!refreshed && !this.running && !recentlyTried) this.refreshInBackground();
     }
 
     return {
@@ -212,13 +237,20 @@ export class Discover {
     return row;
   }
 
-  /** Restores a hidden pick. A restored genre counts again from the next refresh. */
+  /** Restores a hidden pick. Restoring a genre refreshes picks so it counts again at once. */
   async unhide(key: string): Promise<void> {
-    await this.db.delete(discoverHidden).where(eq(discoverHidden.key, key)).run();
+    const row = await this.db.delete(discoverHidden).where(eq(discoverHidden.key, key)).returning({ reason: discoverHidden.reason }).get();
+    if (row?.reason === "genre" && (await this.lookupsAvailable())) this.refreshInBackground();
   }
 
-  /** Hidden picks, newest first. */
+  /** Hidden picks, newest first. Hides of games since removed from the library are dropped. */
   async hidden(): Promise<HiddenPick[]> {
+    await this.db
+      .delete(discoverHidden)
+      .where(
+        sql`${discoverHidden.key} like 'entry:%' and cast(substr(${discoverHidden.key}, 7) as integer) not in (select ${libraryEntries.id} from ${libraryEntries})`,
+      )
+      .run();
     return this.db.select().from(discoverHidden).orderBy(desc(discoverHidden.hiddenAt), desc(discoverHidden.key)).all();
   }
 
@@ -314,10 +346,10 @@ export class Discover {
       const profile = buildProfile(library, genreHides(hiddenRows));
       const taken = new Set<number>(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
       for (const h of hiddenRows) if (h.key.startsWith("igdb:")) taken.add(Number(h.key.slice(5)));
-      const ownedTitles = new Set(library.map((g) => normalizeTitle(g.title)));
-      const ok = (c: ProviderCandidate) => !taken.has(c.id) && !ownedTitles.has(normalizeTitle(c.title));
+      const ownedByHand = handAdded(library);
+      const ok = (c: ProviderCandidate) => !taken.has(c.id) && !ownedByHand(c);
       const nowSec = this.now().getTime() / 1000;
-      const released = (c: ProviderCandidate) => c.releaseDate != null && c.releaseDate <= nowSec;
+      const released = (c: ProviderCandidate) => isReleased(c, nowSec);
 
       // Most specific first, so a game shows in the row with the best reason.
       const claim = (row: DiscoverRowId, list: Scored[]) => {
@@ -329,8 +361,9 @@ export class Discover {
         picks = picks.concat(chosen.map((s) => ({ row, s })));
       };
       claim("series", await this.seriesAndStudios(provider, library, profile, ok, nowSec));
-      claim("loved", (await this.becauseYouLoved(provider, library, profile, ok)).filter((s) => released(s.c)));
-      claim("forYou", (await this.madeForYou(provider, library, profile, ok)).filter((s) => released(s.c)));
+      const okReleased = (c: ProviderCandidate) => ok(c) && released(c);
+      claim("loved", await this.becauseYouLoved(provider, library, profile, okReleased));
+      claim("forYou", await this.madeForYou(provider, profile, okReleased));
     }
 
     const at = this.now().toISOString();
@@ -349,6 +382,7 @@ export class Discover {
             title: s.c.title,
             releaseYear: s.c.releaseYear,
             releaseDate: s.c.releaseDate,
+            ratingCount: s.c.ratingCount,
             coverImageId: s.c.coverImageId,
             genres: s.c.genres.map((g) => g.name),
             summary: s.c.summary,
@@ -425,30 +459,10 @@ export class Discover {
       });
   }
 
-  /** Well-rated games in my top genres and themes, scored by my taste profile. */
-  private async madeForYou(
-    provider: GameProvider,
-    library: LibraryRow[],
-    profile: Profile,
-    ok: (c: ProviderCandidate) => boolean,
-  ): Promise<Scored[]> {
-    const ids = new Map<string, number>();
-    for (const g of library) {
-      for (const x of g.meta?.genres ?? []) ids.set(`genre:${x.name}`, x.id);
-      for (const x of g.meta?.themes ?? []) ids.set(`theme:${x.name}`, x.id);
-    }
-    const top = (prefix: string, n: number) =>
-      [...profile]
-        .filter(([k, v]) => k.startsWith(prefix) && v >= 0.3 && ids.has(k))
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, n)
-        .map(([k]) => ids.get(k)!);
-    const genreIds = top("genre:", 3);
-    const themeIds = top("theme:", 2);
-    if (!genreIds.length && !themeIds.length) return [];
-    const candidates = (await provider.popularIn({ genreIds, themeIds })).filter(ok);
+  /** Well-rated games (a fixed public list) that fit my taste profile, scored here. */
+  private async madeForYou(provider: GameProvider, profile: Profile, ok: (c: ProviderCandidate) => boolean): Promise<Scored[]> {
     const out: Scored[] = [];
-    for (const c of candidates) {
+    for (const c of (await provider.popular()).filter(ok)) {
       const taste = tasteScore(featuresOf(c), profile);
       const likes = topLikes(c, profile);
       if (taste < 0.15 || !likes.length) continue;
@@ -476,7 +490,8 @@ export class Discover {
         if (!cur || w > cur.w) series.set(s.id, { name: s.name, w });
       }
     }
-    const topSeries = [...series].sort((a, b) => b[1].w - a[1].w || a[0] - b[0]).slice(0, 8);
+    // Every such series is asked about, not just favorites, so the query isn't a ranking.
+    const askSeries = [...series.keys()].sort((a, b) => a - b).slice(0, MAX_SERIES);
 
     const studioNames = new Map<number, string>();
     for (const g of library) for (const d of g.meta?.developers ?? []) studioNames.set(d.id, d.name);
@@ -487,11 +502,10 @@ export class Discover {
       .slice(0, 5);
 
     const out: Scored[] = [];
-    const quality_ = (c: ProviderCandidate) => (c.releaseDate == null || c.releaseDate > nowSec ? 0.6 : quality(c));
-    if (topSeries.length) {
-      const wanted = new Map(topSeries);
-      for (const c of (await provider.inSeries([...wanted.keys()])).filter(ok)) {
-        const best = c.series.map((s) => ({ s, info: wanted.get(s.id) })).filter((x) => x.info).sort((a, b) => b.info!.w - a.info!.w)[0];
+    const quality_ = (c: ProviderCandidate) => (isReleased(c, nowSec) ? quality(c) : 0.6);
+    if (askSeries.length) {
+      for (const c of (await provider.inSeries(askSeries)).filter(ok)) {
+        const best = c.series.map((s) => ({ s, info: series.get(s.id) })).filter((x) => x.info).sort((a, b) => b.info!.w - a.info!.w)[0];
         if (!best) continue;
         const score = 0.6 * (best.info!.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
         out.push({ c, score, why: `More in the ${shortName(best.info!.name)} series` });
@@ -500,7 +514,8 @@ export class Discover {
     if (topStudios.length) {
       const since = nowSec - STUDIO_YEARS * 365 * 24 * 60 * 60;
       const strength = new Map(topStudios.map((s) => [s.id, s.v]));
-      for (const c of (await provider.recentFromDevelopers([...strength.keys()], since)).filter(ok)) {
+      // A fixed public list; my favorite studios are matched here, never sent.
+      for (const c of (await provider.recentAndUpcoming(since, nowSec)).filter(ok)) {
         const dev = c.developers.filter((d) => strength.has(d.id)).sort((a, b) => strength.get(b.id)! - strength.get(a.id)!)[0];
         if (!dev || out.some((s) => s.c.id === c.id)) continue;
         const score = 0.5 * strength.get(dev.id)! + 0.3 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
@@ -509,6 +524,30 @@ export class Discover {
     }
     return out;
   }
+}
+
+/**
+ * Out yet: a past release date, or (with no date) ratings from players.
+ * An old game IGDB has no date for isn't "Coming soon".
+ */
+function isReleased(g: { releaseDate: number | null; ratingCount: number }, nowSec: number): boolean {
+  return g.releaseDate != null ? g.releaseDate <= nowSec : g.ratingCount > 0;
+}
+
+/**
+ * Whether a suggestion matches a game I added by hand (no IGDB id to compare).
+ * Title and year must both match, so owning a 2005 game doesn't hide its
+ * 2018 reboot. A missing year on either side matches on title alone.
+ */
+function handAdded(library: { igdbId: number | null; title: string; releaseYear: number | null }[]) {
+  const byTitle = new Map<string, (number | null)[]>();
+  for (const g of library) {
+    if (g.igdbId != null) continue;
+    const key = normalizeTitle(g.title);
+    byTitle.set(key, [...(byTitle.get(key) ?? []), g.releaseYear]);
+  }
+  return (c: { title: string; releaseYear: number | null }) =>
+    (byTitle.get(normalizeTitle(c.title)) ?? []).some((y) => y == null || c.releaseYear == null || y === c.releaseYear);
 }
 
 /** "Not into this genre" hides, counted per genre. */
