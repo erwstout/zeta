@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import type { ImportItem, ImportRow, ImportSource } from "@zeta/shared";
+import { type ImportItem, type ImportRow, type ImportSource, MAX_SESSION_MINUTES } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
-import { libraryEntries } from "../db/schema.ts";
+import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
-import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle } from "../library.ts";
+import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle, today } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
 
 export interface ApplyOptions {
@@ -34,26 +34,26 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       if (target.type === "skip") {
         result = { outcome: "skipped" };
       } else if (target.type === "entry") {
-        result = { outcome: "merged", entryId: target.entryId, ...(await mergeInto(db, target.entryId, row)) };
+        result = { outcome: "merged", entryId: target.entryId, ...(await mergeInto(db, target.entryId, row, source)) };
       } else if (target.type === "manual") {
         const key = normalizeTitle(row.title);
         const existing = manualAdded.get(key);
         if (existing) {
-          result = { outcome: "merged", entryId: existing, ...(await mergeInto(db, existing, row)) };
+          result = { outcome: "merged", entryId: existing, ...(await mergeInto(db, existing, row, source)) };
         } else {
           const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
           manualAdded.set(key, entry.id);
-          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row)) };
+          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row, source)) };
         }
       } else {
         if (!provider) throw new LibraryError("Game lookups are off or no IGDB key is set", 409);
         try {
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
-          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row)) };
+          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row, source)) };
         } catch (err) {
           // Already in the library (an earlier row of this import, or added meanwhile): merge.
           if (!(err instanceof DuplicateError && err.exact)) throw err;
-          result = { outcome: "merged", entryId: err.existing.id, ...(await mergeInto(db, err.existing.id, row)) };
+          result = { outcome: "merged", entryId: err.existing.id, ...(await mergeInto(db, err.existing.id, row, source)) };
         }
       }
     } catch (err) {
@@ -68,15 +68,48 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
 const addInput = (row: ImportRow, source: ImportSource) => ({
   status: row.status ?? "backlog",
   platform: row.platform ?? (source === "steam" ? "PC" : undefined),
-  storefront: source === "steam" ? "Steam" : undefined,
+  storefront: row.storefront ?? (source === "steam" ? "Steam" : undefined),
 });
+
+/**
+ * Playtime from another tracker (Playnite) becomes one play session, dated
+ * the last time played, so it counts toward "Played". Only for a game with
+ * no play log yet: my own sessions are never doubled, and importing again
+ * doesn't add it twice. Capped like any session.
+ */
+async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<boolean> {
+  if (!minutes) return false;
+  const logged = await db.select({ id: playSessions.id }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
+  if (logged) return false;
+  await db
+    .insert(playSessions)
+    .values({ entryId, playedOn: row.lastPlayedOn ?? today(), minutes: Math.min(minutes, MAX_SESSION_MINUTES), note: "Imported playtime" })
+    .run();
+  return true;
+}
+
+/**
+ * Links Steam, then adds the file's playtime. When the Steam link is refused,
+ * a file's Steam playtime becomes an imported session instead of being lost
+ * (a Steam import keeps its playtime apart from the play log, so it only
+ * says so).
+ */
+async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
+  const { note, refused } = await linkSteam(db, entryId, row);
+  await addPlaytime(db, entryId, row);
+  if (!refused || !row.steamMinutes) return note ? { note } : {};
+  if (source !== "steam" && (await addPlaytime(db, entryId, row, row.steamMinutes))) {
+    return { note: `${note}. Its playtime was added to the play log instead` };
+  }
+  return { note: `${note}. Its Steam playtime wasn't added` };
+}
 
 /**
  * A new game from an import takes the file's dates as they are: adding a
  * finished game must not date it today. Dates that don't fit the status
  * (it may have been changed on review) are left out.
  */
-async function fillNew(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
+async function fillNew(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const status = row.status ?? "backlog";
   const ended = status === "completed" || status === "dropped";
   await db
@@ -89,11 +122,11 @@ async function fillNew(db: Db, entryId: number, row: ImportRow): Promise<{ note?
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
-  return linkSteam(db, entryId, row);
+  return linkAndPlaytime(db, entryId, row, source);
 }
 
 /** Fills only what the existing game lacks, and links Steam. Status is never changed. */
-async function mergeInto(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
+async function mergeInto(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const current = await db.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
   if (!current) throw new LibraryError("That game is no longer in your library", 404);
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
@@ -103,36 +136,40 @@ async function mergeInto(db: Db, entryId: number, row: ImportRow): Promise<{ not
   if (!current.startedOn && row.startedOn && (!current.finishedOn || row.startedOn <= current.finishedOn)) set.startedOn = row.startedOn;
   if (!current.finishedOn && row.finishedOn && (!startedOn || row.finishedOn >= startedOn)) set.finishedOn = row.finishedOn;
   if (!current.platforms.length && row.platform) set.platforms = [row.platform];
+  if (!current.storefront && row.storefront) set.storefront = row.storefront;
   if (Object.keys(set).length) await db.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();
-  return linkSteam(db, entryId, row);
+  return linkAndPlaytime(db, entryId, row, source);
 }
 
 /**
  * Adds the Steam link and playtime. An existing link is never replaced: if
  * the game is already linked to another Steam app (an original and a
  * re-release), or this app is linked to another game, nothing changes and
- * the note says why.
+ * the note says why. Playtime only grows: a row without it, or an older
+ * export with less, never lowers what is saved.
  */
-async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
-  if (row.steamAppId == null) return {};
+async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string; refused: boolean }> {
+  if (row.steamAppId == null) return { refused: false };
   const other = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.steamAppId, row.steamAppId)).get();
-  if (other && other.id !== entryId) return { note: "This Steam app is already linked to another game, so it wasn't linked here" };
+  if (other && other.id !== entryId) return { refused: true, note: "This Steam app is already linked to another game, so it wasn't linked here" };
   const current = await db
-    .select({ storefront: libraryEntries.storefront, steamAppId: libraryEntries.steamAppId })
+    .select({ storefront: libraryEntries.storefront, steamAppId: libraryEntries.steamAppId, steamMinutes: libraryEntries.steamMinutes })
     .from(libraryEntries)
     .where(eq(libraryEntries.id, entryId))
     .get();
   if (current?.steamAppId != null && current.steamAppId !== row.steamAppId) {
-    return { note: "Already linked to another Steam app, so the link and playtime were kept as they were" };
+    return { refused: true, note: "Already linked to another Steam app, so the link wasn't changed" };
   }
+  const saved = current?.steamMinutes ?? null;
+  const steamMinutes = row.steamMinutes == null ? saved : Math.max(row.steamMinutes, saved ?? 0);
   await db
     .update(libraryEntries)
     .set({
       steamAppId: row.steamAppId,
-      steamMinutes: row.steamMinutes ?? null,
+      steamMinutes,
       ...(current && !current.storefront ? { storefront: "Steam" } : {}),
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
-  return {};
+  return { refused: false };
 }

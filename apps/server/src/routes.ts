@@ -21,6 +21,7 @@ import { IMAGE_ID } from "./providers/igdb.ts";
 import { ProviderError } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
 import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
+import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
@@ -272,16 +273,19 @@ export function importRoutes({ imports }: RouteDeps) {
         const file = body.file;
         const source = fileImportSourceSchema.safeParse(body.source);
         if (!(file instanceof File)) return c.json({ error: "Send the file as the form field “file”" }, 400);
-        if (!source.success) return c.json({ error: "Pick Backloggd or CSV" }, 400);
+        if (!source.success) return c.json({ error: "Pick Backloggd, Playnite or CSV" }, 400);
         if (file.size > MAX_IMPORT_BYTES) return c.json({ error: "The file is larger than 5 MB" }, 413);
         let text: string;
         try {
           text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
         } catch {
-          return c.json({ error: "Save the file as UTF-8 CSV, then try again" }, 400);
+          const kind = source.data === "playnite" ? "file" : "CSV";
+          return c.json({ error: `Save the ${kind} as UTF-8, then try again` }, 400);
         }
-        const { rows, notice } = rowsFromCsv(text);
-        return c.json(await imports.startFile(source.data, file.name || "import.csv", notice, rows), 202);
+        // Playnite exports come as JSON (playnite-json) or CSV (Library Exporter Advanced).
+        const isJson = source.data === "playnite" && /^\uFEFF?\s*[[{]/.test(text);
+        const { rows, notice } = isJson ? rowsFromPlayniteJson(text) : rowsFromCsv(text, source.data);
+        return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
       },
     )
     .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))

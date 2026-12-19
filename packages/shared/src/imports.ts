@@ -36,9 +36,14 @@ export interface ImportRow {
   notes?: string;
   startedOn?: string;
   finishedOn?: string;
+  /** Store or launcher it came from (Steam, Epic, GOG…). */
+  storefront?: string;
   steamAppId?: number;
   /** Steam playtime, in minutes. */
   steamMinutes?: number;
+  /** Playtime from another tracker (e.g. Playnite), in minutes. Not for Steam games. */
+  minutesPlayed?: number;
+  lastPlayedOn?: string;
 }
 
 /** What to do with an imported game. */
@@ -126,9 +131,10 @@ export const importChoicesSchema = z.object({
 });
 export type ImportChange = z.output<typeof importChoicesSchema>["changes"][number];
 
-/** File imports: a Backloggd-style CSV, or any CSV with a title column. */
-export const fileImportSources = ["backloggd", "csv"] as const;
+/** File imports: a Backloggd-style CSV, a Playnite export (JSON or CSV), or any CSV with a title column. */
+export const fileImportSources = ["backloggd", "playnite", "csv"] as const;
 export const fileImportSourceSchema = z.enum(fileImportSources);
+export type FileImportSource = (typeof fileImportSources)[number];
 
 /** Biggest file an import accepts. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -142,6 +148,8 @@ const statusWords: Record<string, GameStatus> = {
   wanttoplay: "wishlist",
   backlog: "backlog",
   backlogged: "backlog",
+  plantoplay: "backlog",
+  notplayed: "backlog",
   unplayed: "backlog",
   notstarted: "backlog",
   owned: "backlog",
@@ -165,8 +173,14 @@ const statusWords: Record<string, GameStatus> = {
   quit: "dropped",
 };
 
-/** "Completed", "on hold", "Want to play"… → a status, or undefined when unknown. */
-export function parseImportStatus(value: string): GameStatus | undefined {
+/**
+ * "Completed", "on hold", "Want to play"… → a status, or undefined when
+ * unknown. `source` "playnite": Playnite's "Played" only means started at
+ * some point (it has its own "Abandoned"), so it imports as Backlog
+ * (decided by the user); the review screen can bulk-change it.
+ */
+export function parseImportStatus(value: string, source?: ImportSource): GameStatus | undefined {
   const key = value.toLowerCase().replace(/[^a-z]/g, "");
+  if (source === "playnite" && key === "played") return "backlog";
   return gameStatusSchema.safeParse(key).data ?? statusWords[key];
 }

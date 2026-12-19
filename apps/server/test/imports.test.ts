@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { ImportItem, ImportJob, ImportJobSummary, LibraryEntry, SteamStatus } from "@zeta/shared";
 import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
+import { rowsFromPlayniteJson } from "../src/imports/playnite.ts";
 import { cleanUpImports, removeOldImports } from "../src/imports/index.ts";
 import { importJobs } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
@@ -152,6 +154,12 @@ describe("CSV parsing", () => {
     expect(parseDate("Season 2 2021")).toBeUndefined();
   });
 
+  it("reads a Last Played column as the start or finish date outside Playnite", () => {
+    const { rows } = rowsFromCsv("Title,Status,Last Played\nHades,Completed,2024-03-05\nCeleste,Playing,2024-04-01\n");
+    expect(rows[0]).toMatchObject({ finishedOn: "2024-03-05" });
+    expect(rows[1]).toMatchObject({ startedOn: "2024-04-01" });
+  });
+
   it("caps years, reads yes/no completed columns and says how it read the file", () => {
     const { rows, notice } = rowsFromCsv("Title,Year,Completed,Rating\nA,2999,yes,3\nB,2020,no,\n,2001,,\n");
     expect(rows).toEqual([{ title: "A", status: "completed", rating: 6 }, { title: "B", releaseYear: 2020 }]);
@@ -257,7 +265,7 @@ describe("Steam import", () => {
     expect(job.items.map((i) => i.target)).toEqual([{ type: "entry", entryId: hades.id }, { type: "entry", entryId: hades.id }]);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     const done = await settled(app, job.id);
-    expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/kept as they were/) });
+    expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/link wasn't changed. Its Steam playtime wasn't added/) });
     expect((await library(app))[0]!.steam).toEqual({ appId: 1145360, minutes: 100 });
   });
 
@@ -462,4 +470,145 @@ it("spaces IGDB calls to stay under its rate limit", async () => {
   await Promise.all([provider.search("a"), provider.search("b"), provider.search("c")]);
   expect(times).toHaveLength(3);
   expect(times[2]! - times[0]!).toBeGreaterThanOrEqual(75);
+});
+
+describe("Playnite import", () => {
+  // Shaped like real exports: column names and value formats from the add-ons' code.
+  const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+  const csv = fixture("playnite-lea-en-us.csv");
+
+  it("reads Library Exporter Advanced CSVs: seconds, stores, Steam ids, local dates and 0–100 scores", () => {
+    const { rows, notice } = rowsFromCsv(csv, "playnite");
+    expect(rows).toEqual([
+      {
+        title: "Hades",
+        platform: "PC",
+        storefront: "Steam",
+        status: "completed",
+        steamAppId: 1145360,
+        steamMinutes: 1500,
+        lastPlayedOn: "2024-12-05",
+        releaseYear: 2020,
+        rating: 9,
+      },
+      {
+        title: "Celeste",
+        platform: "PC",
+        storefront: "Epic",
+        status: "paused",
+        notes: "Summit, finally",
+        minutesPlayed: 120,
+        lastPlayedOn: "2024-01-03",
+        releaseYear: 2018,
+      },
+      { title: "Quake", platform: "PC", storefront: "GOG", status: "backlog", releaseYear: 1996 },
+      // Playnite's "Played" only means started: Backlog. A score of 8 is out of 100.
+      { title: "Hollow Knight", platform: "PC", status: "backlog", releaseYear: 2017, rating: 1 },
+    ]);
+    expect(notice).toBe("Ratings read as out of 100.");
+  });
+
+  it("reads day/month dates for the whole file, and dotted dates as day.month", () => {
+    expect(rowsFromCsv(fixture("playnite-lea-en-gb.csv"), "playnite").rows.map((r) => r.lastPlayedOn)).toEqual(["2024-04-03", "2024-01-25"]);
+    expect(rowsFromCsv(fixture("playnite-lea-de-de.csv"), "playnite").rows[0]!.lastPlayedOn).toBe("2024-12-05");
+    // Release dates count too: here only they show the file is day/month.
+    const uk = "Name,Release Date,Last Played\nHades,17/09/2020,03/04/2024 15:12:00\nCeleste,25/01/2018,\n";
+    expect(rowsFromCsv(uk, "playnite").rows[0]!.lastPlayedOn).toBe("2024-04-03");
+  });
+
+  it("reads Source and Library columns as the store only for Playnite", () => {
+    expect(rowsFromCsv("Title,Source\nHades,Physical\n").rows[0]!.storefront).toBeUndefined();
+    expect(rowsFromCsv("Title,Store\nHades,GOG\n").rows[0]!.storefront).toBe("GOG");
+  });
+
+  it("reads playnite-json exports", () => {
+    const { rows, notice } = rowsFromPlayniteJson(fixture("playnite-json.json"));
+    expect(rows).toEqual([
+      { title: "Hades", platform: "PC", storefront: "Steam", steamAppId: 1145360, steamMinutes: 60, lastPlayedOn: "2024-12-05", releaseYear: 2020, rating: 9 },
+      { title: "Outer Wilds", storefront: "Epic", minutesPlayed: 10 },
+    ]);
+    expect(notice).toBe("1 game had no name and was skipped.");
+    // Only plain numbers are Steam app ids.
+    for (const SteamId of [true, [123], " 12 ", "12a"]) {
+      expect(rowsFromPlayniteJson(JSON.stringify([{ Name: "X", SteamId }])).rows[0]!.steamAppId).toBeUndefined();
+    }
+    expect(() => rowsFromPlayniteJson("{nope")).toThrow(/valid JSON/);
+    expect(() => rowsFromPlayniteJson('{"a":1}')).toThrow(/list of games/);
+  });
+
+  it("imports with the same merge rules, keeps stores, and logs other playtime once", async () => {
+    const { app } = await setup({ igdb: false });
+    const celeste = await addGame(app, { source: "manual", title: "Celeste", platform: "PC" });
+    const up = async () => {
+      const form = new FormData();
+      form.set("file", new File([csv], "playnite.csv", { type: "text/csv" }));
+      form.set("source", "playnite");
+      const res = await app.request("/api/imports/file", { method: "POST", body: form });
+      expect(res.status).toBe(202);
+      const job = await settled(app, ((await res.json()) as ImportJobSummary).id);
+      await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+      return settled(app, job.id);
+    };
+    const done = await up();
+    expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "merged", "added", "added"]);
+    const games = await library(app);
+    expect(games.find((g) => g.game.title === "Hades")).toMatchObject({ storefront: "Steam", steam: { appId: 1145360, minutes: 1500 }, minutesPlayed: 0 });
+    // Merged: status kept, store filled, playtime logged once.
+    expect(games.find((g) => g.id === celeste.id)).toMatchObject({ status: "backlog", storefront: "Epic", minutesPlayed: 120 });
+    const sessions = (await (await app.request(`/api/library/${celeste.id}/sessions`)).json()) as { playedOn: string; note: string }[];
+    expect(sessions).toMatchObject([{ playedOn: "2024-01-03", note: "Imported playtime" }]);
+
+    // Importing again doesn't add the playtime twice, and matches everything.
+    await up();
+    expect((await library(app)).find((g) => g.id === celeste.id)!.minutesPlayed).toBe(120);
+    expect(await library(app)).toHaveLength(4);
+  });
+
+  const uploadPlaynite = async (app: App, text: string, changes: object[] = []) => {
+    const form = new FormData();
+    form.set("file", new File([text], "playnite.csv", { type: "text/csv" }));
+    form.set("source", "playnite");
+    const job = await settled(app, ((await (await app.request("/api/imports/file", { method: "POST", body: form })).json()) as ImportJobSummary).id);
+    if (changes.length) expect((await app.request(`/api/imports/${job.id}`, json("PATCH", { changes }))).status).toBe(200);
+    await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+    return settled(app, job.id);
+  };
+
+  it("never wipes or lowers Steam playtime from a Steam import", async () => {
+    const { app } = await setup({ igdb: false });
+    const hades = await addGame(app, { source: "manual", title: "Hades", platform: "PC" });
+    await uploadPlaynite(app, "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,90000\n");
+    // No playtime column, then an older export with less: both keep 1,500 minutes.
+    await uploadPlaynite(app, "Name,Platforms,Sources,Game Id\nHades,PC (Windows),Steam,1145360\n");
+    await uploadPlaynite(app, "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,600\n");
+    expect((await library(app)).find((g) => g.id === hades.id)).toMatchObject({ steam: { appId: 1145360, minutes: 1500 } });
+  });
+
+  it("logs Steam playtime as a session when the Steam link is refused, capped like any session", async () => {
+    const { app } = await setup({ igdb: false });
+    const hades = await addGame(app, { source: "manual", title: "Hades", platform: "PC" });
+    // Linked to one Steam app; the file has another (a re-release) for the same game.
+    await uploadPlaynite(app, "Name,Platforms,Sources,Game Id\nHades,PC (Windows),Steam,999\n");
+    // Picked by hand on review: matching alone never pairs a game with a second Steam app.
+    const done = await uploadPlaynite(
+      app,
+      "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,99999999\n",
+      [{ index: 0, target: { type: "entry", entryId: hades.id } }],
+    );
+    expect(done.items[0]!.result).toMatchObject({
+      outcome: "merged",
+      note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added to the play log instead",
+    });
+    const sessions = (await (await app.request(`/api/library/${hades.id}/sessions`)).json()) as { minutes: number }[];
+    expect(sessions).toMatchObject([{ minutes: 600_000 }]);
+  });
+
+  it("reads a JSON upload when Playnite is picked", async () => {
+    const { app } = await setup({ igdb: false });
+    const form = new FormData();
+    form.set("file", new File([JSON.stringify([{ Name: "Hades" }])], "games_export.json"));
+    form.set("source", "playnite");
+    const job = await settled(app, ((await (await app.request("/api/imports/file", { method: "POST", body: form })).json()) as ImportJobSummary).id);
+    expect(job).toMatchObject({ source: "playnite", items: [{ row: { title: "Hades" } }] });
+  });
 });

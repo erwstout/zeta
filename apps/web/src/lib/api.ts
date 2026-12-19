@@ -2,7 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import type {
   AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportJob, ImportJobSummary, LibraryEntry, LookupStatus,
-  PlaySession, SteamStatus,
+  PlaySession, SteamStatus, FileImportSource,
 } from "@zeta/shared";
 import { hc } from "hono/client";
 
@@ -174,7 +174,7 @@ export const importJobQuery = (id: number) =>
   });
 
 /** Starts a file import (multipart: the typed client can't send a File). */
-export async function uploadImport(file: File, source: "backloggd" | "csv"): Promise<ImportJobSummary> {
+export async function uploadImport(file: File, source: FileImportSource): Promise<ImportJobSummary> {
   const form = new FormData();
   form.set("file", file);
   form.set("source", source);

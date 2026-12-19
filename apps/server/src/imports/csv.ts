@@ -1,4 +1,4 @@
-import { type ImportRow, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus } from "@zeta/shared";
+import { type ImportRow, type ImportSource, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus } from "@zeta/shared";
 
 /** A file the import can't read, with a message for the person. */
 export class ImportFileError extends Error {}
@@ -56,18 +56,28 @@ export function parseCsv(text: string): string[][] {
 
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
+const playniteOnlyStoreNames = ["source", "sources", "library"];
+
 /** Header names each field is read from (lowercase, letters and digits only). */
 const columns = {
   title: ["title", "game", "name", "gametitle", "gamename"],
   releaseYear: ["year", "yearreleased", "releaseyear", "released", "releasedate"],
   platform: ["platform", "platforms", "system", "console", "playedon"],
-  status: ["status", "state", "list", "playstatus"],
-  rating: ["rating", "score", "stars", "myrating", "userrating"],
+  status: ["status", "state", "list", "playstatus", "completionstatus"],
+  rating: ["rating", "score", "stars", "myrating", "userrating", "userscore"],
+  storefront: ["store", "storefront", "source", "sources", "library"],
   notes: ["notes", "note", "review", "comment", "comments"],
   startedOn: ["started", "startdate", "datestarted", "startedon"],
   finishedOn: ["finished", "finishdate", "datefinished", "finishedon", "completed", "completedon", "datecompleted", "datebeaten"],
-  datePlayed: ["dateplayed", "lastplayed"],
+  datePlayed: ["dateplayed"],
+  lastPlayed: ["lastplayed", "lastactivity"],
   steamAppId: ["steamappid", "appid"],
+  /** Playnite's store id: the Steam app id for Steam games. */
+  gameId: ["gameid"],
+  /** Playtime: "Time Played" is seconds in Playnite exports, else hours. */
+  playtime: ["timeplayed", "playtime"],
+  minutesPlayed: ["minutesplayed", "playtimeminutes"],
+  hoursPlayed: ["hoursplayed", "playtimehours", "hours"],
 } as const;
 
 type Field = keyof typeof columns;
@@ -100,6 +110,49 @@ const isRealDate = (iso: string) => {
 };
 
 /**
+ * A date as Playnite's CSV writes it: in the Windows date format, e.g.
+ * "12/5/2024 3:12:00 PM" (US) or "05.12.2024 15:12" (Germany). Dotted dates
+ * are always day.month. For slashes and dashes the order is picked once per
+ * file by `dayFirst` (see `slashDatesDayFirst`). Only used for "last played".
+ */
+export function parseLocalDate(value: string, dayFirst = false): string | undefined {
+  const m = value.trim().match(/^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b/);
+  if (!m) return undefined;
+  const [a, b] = [Number(m[1]), Number(m[3])];
+  const [month, day] = dayFirst || m[2] === "." ? [b, a] : [a, b];
+  const iso = `${m[4]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return isRealDate(iso) ? iso : undefined;
+}
+
+/** A file is day/month when any of its slash or dash dates (Last Played, Release Date) starts with a number over 12. */
+export function slashDatesDayFirst(values: string[]): boolean {
+  return values.some((v) => {
+    const m = v.trim().match(/^(\d{1,2})[/-]\d{1,2}[/-]\d{4}\b/);
+    return !!m && Number(m[1]) > 12;
+  });
+}
+
+/**
+ * Playtime in minutes. Numbers are in `unit` ("seconds", "minutes" or
+ * "hours"); "12:30" or "12:30:00" is hours:minutes(:seconds); "12h 30m" works too.
+ */
+export function parsePlaytime(value: string, unit: "seconds" | "minutes" | "hours"): number | undefined {
+  const v = value.trim().toLowerCase();
+  if (!v) return undefined;
+  let minutes: number | undefined;
+  const clock = v.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
+  const words = v.match(/^(?:(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*m(?:in(?:utes?|s)?)?)?$/);
+  if (clock) minutes = Number(clock[1]) * 60 + Number(clock[2]) + Number(clock[3] ?? 0) / 60;
+  else if (/^\d+(\.\d+)?$/.test(v)) {
+    const n = Number(v);
+    minutes = unit === "seconds" ? n / 60 : unit === "hours" ? n * 60 : n;
+  } else if (words && (words[1] || words[2])) minutes = Number(words[1] ?? 0) * 60 + Number(words[2] ?? 0);
+  if (minutes === undefined || !Number.isFinite(minutes)) return undefined;
+  const rounded = Math.round(minutes);
+  return rounded > 0 && rounded < 10_000_000 ? rounded : undefined;
+}
+
+/**
  * Ratings in a file are on one scale: 0–5 stars (halves allowed), 0–10 or
  * 0–100, picked from the biggest value in the file. Out: half stars 1–10.
  */
@@ -110,23 +163,34 @@ function ratingScale(values: number[]): number {
 
 /**
  * Reads games from a CSV with a header row. Only a title column is needed;
- * status, rating, platform, dates, notes and a Steam app id are read when
- * present. Works with Backloggd-style exports ("Game", "Rating", "Status").
+ * status, rating, platform, store, playtime, dates, notes and a Steam app id
+ * are read when present. Works with Backloggd-style exports ("Game",
+ * "Rating", "Status") and Playnite's Library Exporter Advanced ("Name",
+ * "Completion Status", "Time Played" in seconds, "Source", "Game ID").
  */
-export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number; notice: string | null } {
+export function rowsFromCsv(
+  text: string,
+  source: ImportSource = "csv",
+): { rows: ImportRow[]; skipped: number; notice: string | null } {
   const [header, ...lines] = parseCsv(text);
   if (!header) throw new ImportFileError("The file is empty");
   const keys = header.map(headerKey);
   const index = {} as Record<Field, number>;
   for (const field of Object.keys(columns) as Field[]) {
-    index[field] = keys.findIndex((k) => (columns[field] as readonly string[]).includes(k));
+    let names: readonly string[] = columns[field];
+    // Elsewhere "Source" or "Library" often means something else ("Physical", "Game Pass").
+    if (field === "storefront" && source !== "playnite") names = names.filter((n) => !playniteOnlyStoreNames.includes(n));
+    index[field] = keys.findIndex((k) => names.includes(k));
   }
   if (index.title < 0) throw new ImportFileError("No title column found. Name one column “Title” or “Game”.");
   if (lines.length > MAX_IMPORT_ROWS) throw new ImportFileError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`);
 
   const get = (line: string[], field: Field) => (index[field] >= 0 ? (line[index[field]] ?? "").trim() : "");
   const ratings = lines.map((l) => Number.parseFloat(get(l, "rating"))).filter((n) => Number.isFinite(n));
-  const scale = ratingScale(ratings);
+  // Playnite scores are always 0–100.
+  const scale = source === "playnite" ? 10 : ratingScale(ratings);
+  // Release Date uses the same Windows format and is filled for most games: more samples.
+  const dayFirst = source === "playnite" && slashDatesDayFirst(lines.flatMap((l) => [get(l, "lastPlayed"), get(l, "releaseYear")]));
   // Announced games can be a few years out; later is a typo.
   const maxYear = new Date().getFullYear() + 5;
 
@@ -143,7 +207,7 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number;
     if (year && year <= maxYear) row.releaseYear = year;
     const platform = get(line, "platform").split(/[,;|]/)[0]?.trim();
     if (platform) row.platform = normalizePlatform(platform).slice(0, 60);
-    const status = parseImportStatus(get(line, "status"));
+    const status = parseImportStatus(get(line, "status"), source);
     if (status) row.status = status;
     const rating = Number.parseFloat(get(line, "rating"));
     if (Number.isFinite(rating) && rating > 0) {
@@ -159,15 +223,28 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number;
     if (finished) row.finishedOn = finished;
     // Some trackers have a yes/no "Completed" column.
     else if (!row.status && /^(yes|y|true|x|1)$/i.test(finishedCell)) row.status = "completed";
-    // Backloggd's "Date Played": the finish date for finished games, else the start.
-    const played = parseDate(get(line, "datePlayed"));
+    // Backloggd's "Date Played" (other trackers: "Last Played"): the finish
+    // date for finished games, else the start. Playnite keeps Last Played
+    // for its playtime session instead.
+    const played = parseDate(get(line, "datePlayed")) ?? (source === "playnite" ? undefined : parseDate(get(line, "lastPlayed")));
     if (played) {
       if (row.status === "completed" || row.status === "dropped") row.finishedOn ??= played;
       else row.startedOn ??= played;
     }
     if (row.startedOn && row.finishedOn && row.finishedOn < row.startedOn) delete row.startedOn;
-    const appId = Number(get(line, "steamAppId"));
+    const store = get(line, "storefront").split(/[,;|]/)[0]?.trim();
+    if (store) row.storefront = store.slice(0, 60);
+    const lastPlayedCell = get(line, "lastPlayed");
+    const lastPlayed = parseDate(lastPlayedCell) ?? (source === "playnite" ? parseLocalDate(lastPlayedCell, dayFirst) : undefined);
+    if (lastPlayed) row.lastPlayedOn = lastPlayed;
+    const steamId = get(line, "steamAppId") || (/^steam$/i.test(row.storefront ?? "") ? get(line, "gameId") : "");
+    const appId = /^\d+$/.test(steamId) ? Number(steamId) : Number.NaN;
     if (Number.isSafeInteger(appId) && appId > 0) row.steamAppId = appId;
+    const playtime =
+      parsePlaytime(get(line, "playtime"), source === "playnite" ? "seconds" : "hours") ??
+      parsePlaytime(get(line, "minutesPlayed"), "minutes") ??
+      parsePlaytime(get(line, "hoursPlayed"), "hours");
+    if (playtime) setPlaytime(row, playtime);
     rows.push(row);
   }
   if (!rows.length) throw new ImportFileError("No games found in the file");
@@ -175,4 +252,10 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number;
   if (ratings.length) notes.push(`Ratings read as ${scale === 2 ? "0–5 stars" : scale === 1 ? "out of 10" : "out of 100"}.`);
   if (skipped) notes.push(`${skipped} row${skipped === 1 ? "" : "s"} had no title and ${skipped === 1 ? "was" : "were"} skipped.`);
   return { rows, skipped, notice: notes.join(" ") || null };
+}
+
+/** Steam games keep playtime as Steam playtime (as a Steam import would); others as tracked playtime. */
+export function setPlaytime(row: ImportRow, minutes: number) {
+  if (row.steamAppId != null) row.steamMinutes = minutes;
+  else row.minutesPlayed = minutes;
 }
