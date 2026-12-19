@@ -12,28 +12,12 @@
 
 A privacy-focused, self-hosted video game backlog tracker.
 
-Monorepo (pnpm 12 workspaces, Node 26 LTS, TypeScript 7, React 19).
+- [Install and use](#install-and-use): run ZETA on your server with Docker.
+- [Local development](#local-development): work on the code.
 
-| Package | What |
-| --- | --- |
-| [`apps/web`](apps/web) | `@zeta/web`: the web app (Vite + React, TanStack Router + Query, typed Hono client) |
-| [`apps/server`](apps/server) | `@zeta/server`: Hono API, serves the web app, SQLite via `node:sqlite` + Drizzle |
-| [`packages/shared`](packages/shared) | `@zeta/shared`: Zod schemas and types for server and web |
-| [`packages/ui`](packages/ui) | `@zeta/ui`: design tokens, theming and the component library |
+## Install and use
 
-```sh
-pnpm install
-pnpm dev        # server on :8080, data in apps/server/data
-pnpm dev:web    # builds @zeta/ui, then the web app on :5173 with hot reload, /api proxied to :8080
-                # editing @zeta/ui too? also run: pnpm --filter @zeta/ui dev
-pnpm lint       # Biome
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm storybook
-```
-
-## Install
+### Install
 
 ZETA is one Docker container with one volume. Images are published to GitHub Container Registry for amd64 and arm64 (Raspberry Pi 4/5, 64-bit OS).
 
@@ -61,7 +45,7 @@ While the image is private (the repo is private), log in first with a GitHub tok
 
 **Build from source** instead: `docker compose up -d --build` with the `build: .` line in `docker-compose.yml`, or `docker build -t zeta .`.
 
-### Settings
+### Settings and use
 
 | Env var | Default | What |
 | --- | --- | --- |
@@ -91,12 +75,37 @@ Health check: `GET /api/health`.
 
 **Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
-## Database
+## Local development
+
+You only need this to work on ZETA itself. To run it, see [Install and use](#install-and-use).
+
+Needs Node 26 LTS (see `.nvmrc`) and pnpm 12. It's a pnpm workspaces monorepo (TypeScript 7, React 19).
+
+| Package | What |
+| --- | --- |
+| [`apps/web`](apps/web) | `@zeta/web`: the web app (Vite + React, TanStack Router + Query, typed Hono client) |
+| [`apps/server`](apps/server) | `@zeta/server`: Hono API, serves the web app, SQLite via `node:sqlite` + Drizzle |
+| [`packages/shared`](packages/shared) | `@zeta/shared`: Zod schemas and types for server and web |
+| [`packages/ui`](packages/ui) | `@zeta/ui`: design tokens, theming and the component library |
+
+```sh
+pnpm install
+pnpm dev        # server on :8080, data in apps/server/data
+pnpm dev:web    # builds @zeta/ui, then the web app on :5173 with hot reload, /api proxied to :8080
+                # editing @zeta/ui too? also run: pnpm --filter @zeta/ui dev
+pnpm lint       # Biome
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm storybook
+```
+
+### Database
 
 SQLite file at `$ZETA_DATA_DIR/zeta.db`. Migrations run on startup.
 After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server db:generate` and commit the new file in `apps/server/drizzle`.
 
-## Releasing
+### Releasing
 
 Push a version tag on a commit that is on `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, and only then tags it (`0.1.0`, `0.1`, and `latest` when it is the highest version, so a backport never moves `latest` back). Only tag the newest patch of a line: `0.1` follows the last `0.1.x` tag pushed. Then it creates a GitHub release with notes. The version shows in `GET /api/health`.
 
