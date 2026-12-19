@@ -18,6 +18,7 @@ import {
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
 import { version } from "./version.ts";
+import { log } from "./log.ts";
 
 export interface AppOptions extends NetworkOptions {
   database: Database;
@@ -102,6 +103,13 @@ export function createApp(options: AppOptions) {
   if (discoverSchedule) discover.start();
   const app = new Hono();
   app.onError(handleError);
+  // Debug: one line per API call (path only: query strings can hold searches).
+  app.use("/api/*", async (c, next) => {
+    if (!log.debugOn) return next();
+    const start = performance.now();
+    await next();
+    log.debug(`${c.req.method} ${c.req.path} ${c.res.status} ${Math.round(performance.now() - start)}ms`);
+  });
   app.use(
     secureHeaders({
       // No third-party scripts, fonts or images: everything is served from here.

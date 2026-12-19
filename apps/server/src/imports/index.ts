@@ -12,6 +12,7 @@ import { steamOwnedGames } from "../providers/steam.ts";
 import { deleteSetting, getSetting, setSetting } from "../settings.ts";
 import { applyItems } from "./apply.ts";
 import { LibraryIndex, matchRows } from "./match.ts";
+import { log } from "../log.ts";
 
 /** Write progress to the database at most this often (rows). */
 const PROGRESS_EVERY = 10;
@@ -295,7 +296,7 @@ export class Imports {
         await step();
       } catch (err) {
         // The message only: rows and keys never go to the log.
-        console.error(`Import ${id} (${source}) failed:`, (err as Error).message);
+        log.error(`Import ${id} (${source}) failed:`, (err as Error).message);
         await this.failed(id, (err as Error).message).catch(() => {});
       } finally {
         this.working = null;

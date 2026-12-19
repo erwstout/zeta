@@ -11,6 +11,7 @@ import { getSetting, setSetting } from "../settings.ts";
 import {
   buildProfile, featuresOf, type LibraryGame, type Profile, quality, shortName, starsLabel, tasteScore, topLikes, ttbLabel, weightOf,
 } from "./score.ts";
+import { log } from "../log.ts";
 
 /** Picks per row. */
 const ROW_SIZE = 12;
@@ -103,7 +104,7 @@ export class Discover {
   /** Checks once soon after startup, then every hour, and refreshes picks older than a day. */
   start(firstCheckMs = 60_000): void {
     const check = () => {
-      this.refreshIfStale().catch((err: Error) => console.error(`Discover refresh failed: ${err.message}`));
+      this.refreshIfStale().catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`));
     };
     const first = setTimeout(check, firstCheckMs);
     const hourly = setInterval(check, 60 * 60 * 1000);
@@ -157,7 +158,7 @@ export class Discover {
 
   /** Starts a refresh without waiting. Errors show in the state. */
   refreshInBackground(): void {
-    this.refresh().catch((err: Error) => console.error(`Discover refresh failed: ${err.message}`));
+    this.refresh().catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`));
   }
 
   /** The Discover screen. Starts the first refresh when there are no picks yet. */

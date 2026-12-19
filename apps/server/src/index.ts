@@ -9,32 +9,33 @@ import { openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
+import { log } from "./log.ts";
 
 const config = loadConfig();
 try {
   ensureWritableDataDir(config.dataDir);
 } catch (err) {
-  console.error((err as Error).message);
+  log.error((err as Error).message);
   process.exit(1);
 }
 const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
-if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
+if (renamed) log.info(`Standardized platform names on ${renamed} game(s)`);
 const imports = await cleanUpImports(database.db);
-if (imports.interrupted) console.warn(`${imports.interrupted} import(s) were stopped by the restart; start them again`);
-if (imports.removed) console.log(`Removed ${imports.removed} import(s) older than 30 days`);
+if (imports.interrupted) log.warn(`${imports.interrupted} import(s) were stopped by the restart; start them again`);
+if (imports.removed) log.info(`Removed ${imports.removed} import(s) older than 30 days`);
 
 const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
-if (reset === "reset") console.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");
-if (reset === "no-password") console.warn("ZETA_RESET_LOGIN: no password was set. Remove ZETA_RESET_LOGIN.");
-if (reset === "already-done") console.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
+if (reset === "reset") log.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");
+if (reset === "no-password") log.warn("ZETA_RESET_LOGIN: no password was set. Remove ZETA_RESET_LOGIN.");
+if (reset === "already-done") log.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
 
 const backups = new Backups(config.dbFile, config.backupsDir);
 // Nightly, with the backup: remove imports past their 30 days.
 backups.start(3, () =>
   removeOldImports(database.db).then((n) => {
-    if (n) console.log(`Removed ${n} import(s) older than 30 days`);
+    if (n) log.info(`Removed ${n} import(s) older than 30 days`);
   }),
 );
 
@@ -48,11 +49,11 @@ const app = createApp({
   allowedHosts: config.allowedHosts,
 });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  console.log(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
+  log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
 });
 
 function shutdown(signal: string) {
-  console.log(`${signal} received, shutting down`);
+  log.info(`${signal} received, shutting down`);
   backups.stop();
   server.close(() => {
     database.close();

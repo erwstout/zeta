@@ -56,6 +56,7 @@ While the image is private (the repo is private), log in first with a GitHub tok
 | `ZETA_TRUST_PROXY` | off | Set to `1` behind a reverse proxy: trust its `X-Forwarded-For` and `X-Forwarded-Host` |
 | `ZETA_ALLOWED_HOSTS` | none | Extra host names (comma separated) ZETA answers to while login is off, e.g. `zeta.example.com` |
 | `ZETA_RESET_LOGIN` | off | Set to `1` to forget a lost password (login turns off). Runs once until the variable is removed |
+| `ZETA_LOG_LEVEL` | `info` | `debug` logs every API request, IGDB call and what art a game has (`pnpm dev` uses it); also `warn`, `error` |
 
 Health check: `GET /api/health`.
 
