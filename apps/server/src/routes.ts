@@ -287,7 +287,7 @@ export function importRoutes({ imports }: RouteDeps) {
     .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))
     .get("/:id/status", async (c) => c.json(await imports.summary(entryId(c.req.param("id"), "Import not found"))))
     .patch("/:id", jsonBody(importChoicesSchema), async (c) =>
-      c.json(await imports.choose(entryId(c.req.param("id"), "Import not found"), c.req.valid("json").targets)),
+      c.json(await imports.choose(entryId(c.req.param("id"), "Import not found"), c.req.valid("json").changes)),
     )
     .post("/:id/apply", async (c) => c.json(await imports.apply(entryId(c.req.param("id"), "Import not found")), 202))
     .delete("/:id", async (c) => {

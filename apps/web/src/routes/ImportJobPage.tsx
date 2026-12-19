@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { ImportItem, ImportJob, ImportJobSummary, MatchState } from "@zeta/shared";
-import { Art, Banner, Button, ProgressBar, SectionHeader, Select } from "@zeta/ui";
-import { memo, useEffect } from "react";
+import type { GameStatus, ImportChange, ImportItem, ImportJob, ImportJobSummary, MatchState } from "@zeta/shared";
+import {
+  Art, Banner, BulkBar, Button, Checkbox, gameStatuses, ProgressBar, SectionHeader, Select, statusLabels, useToast,
+} from "@zeta/ui";
+import { memo, useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { StatusSheet } from "../components/StatusSheet.tsx";
 import { api, importBusy, importJobQuery, importStatusQuery, keys, read } from "../lib/api.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 
@@ -111,18 +114,23 @@ export function ImportJobPage({ id }: { id: number }) {
   );
 }
 
+/** Apply changes to the cached job right away; the server's copy replaces them. */
+const applyChanges = (items: ImportItem[], changes: ImportChange[]) =>
+  items.map((it) => {
+    const c = changes.find((x) => x.index === it.index);
+    return c ? { ...it, ...(c.target && { target: c.target }), ...(c.status && { row: { ...it.row, status: c.status } }) } : it;
+  });
+
 function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean; onApply: () => void }) {
   const qc = useQueryClient();
+  const toast = useToast();
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [statusOpen, setStatusOpen] = useState(false);
   const choose = useMutation({
-    mutationFn: ({ index, value }: { index: number; value: string }) =>
-      read<{ items: ImportItem[] }>(
-        api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { targets: [{ index, target: parseTargetValue(value) }] } }),
-      ),
-    // Show the choice right away; the server's copy replaces it.
-    onMutate: ({ index, value }) =>
-      qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) =>
-        j ? { ...j, items: j.items.map((it) => (it.index === index ? { ...it, target: parseTargetValue(value) } : it)) } : j,
-      ),
+    mutationFn: (changes: ImportChange[]) =>
+      read<{ items: ImportItem[] }>(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
+    onMutate: (changes) => qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j)),
     // Only the changed items come back: put them in place.
     onSuccess: ({ items }) =>
       qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) =>
@@ -131,6 +139,23 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
     onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
   });
   const p = plan(job.items);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const toggle = useCallback(
+    (index: number) =>
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(index)) next.delete(index);
+        else next.add(index);
+        return next;
+      }),
+    [],
+  );
+  const onChange = useCallback((change: ImportChange) => choose.mutate([change]), [choose.mutate]);
+  const chosen = [...selected];
+  const merging = job.items.filter((it) => selected.has(it.index) && it.target.type === "entry").length;
 
   return (
     <>
@@ -139,10 +164,15 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
           <strong>{p.add}</strong> to add, <strong>{p.merge}</strong> to merge into games you have, <strong>{p.skip}</strong> to skip.
           Merging keeps your status, notes, rating and play log.
         </p>
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button variant="primary" icon="check" disabled={applying || choose.isPending || p.add + p.merge === 0} onClick={onApply}>
             {applying ? "Starting…" : "Import"}
           </Button>
+          {selecting ? (
+            <Button onClick={() => setSelected(new Set(job.items.map((it) => it.index)))}>Select all</Button>
+          ) : (
+            <Button icon="check" onClick={() => setSelecting(true)}>Select</Button>
+          )}
         </div>
         {choose.isError && <Banner tone="warn">{choose.error.message}</Banner>}
       </div>
@@ -151,40 +181,103 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
         if (!items.length) return null;
         return (
           <section key={g.state} className="flex flex-col gap-3">
-            <SectionHeader title={`${g.title} (${items.length})`} />
+            <SectionHeader
+              title={`${g.title} (${items.length})`}
+              action={
+                selecting
+                  ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) }
+                  : undefined
+              }
+            />
             <p className="text-small text-muted">{g.hint}</p>
-            <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+            <ul className={selecting ? "flex flex-col divide-y divide-line rounded-xl bg-surface px-4 pb-1" : "flex flex-col divide-y divide-line rounded-xl bg-surface px-4"}>
               {items.map((it) => (
-                <ItemRow key={it.index} item={it} onChoose={(value) => choose.mutate({ index: it.index, value })} />
+                <ItemRow
+                  key={it.index}
+                  item={it}
+                  selecting={selecting}
+                  selected={selected.has(it.index)}
+                  onToggle={toggle}
+                  onChange={onChange}
+                />
               ))}
             </ul>
           </section>
         );
       })}
+      {selecting && <div className="h-20" aria-hidden />}
+      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />}
+      <StatusSheet
+        open={statusOpen}
+        onOpenChange={setStatusOpen}
+        title={`Status for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`}
+        onPick={(status) =>
+          choose.mutate(
+            chosen.map((index) => ({ index, status })),
+            {
+              onSuccess: () => {
+                toast({
+                  text: merging
+                    ? `Set for ${chosen.length - merging}. ${merging} merged ${merging === 1 ? "game keeps its" : "games keep their"} own status.`
+                    : `Set for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`,
+                });
+                stopSelecting();
+              },
+            },
+          )
+        }
+      />
     </>
   );
 }
 
+const statusOptions = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
+
 /** Memoized: a Steam import can list hundreds of rows. */
-const ItemRow = memo(function ItemRow({ item, onChoose }: { item: ImportItem; onChoose: (value: string) => void }) {
+const ItemRow = memo(function ItemRow({
+  item,
+  selecting,
+  selected,
+  onToggle,
+  onChange,
+}: {
+  item: ImportItem;
+  selecting: boolean;
+  selected: boolean;
+  onToggle: (index: number) => void;
+  onChange: (change: ImportChange) => void;
+}) {
   const chosen = chosenCandidate(item);
   const details = rowDetails(item);
+  const adding = item.target.type === "igdb" || item.target.type === "manual";
   return (
     <li className={item.target.type === "skip" ? "flex flex-wrap items-center gap-3 py-3 opacity-60" : "flex flex-wrap items-center gap-3 py-3"}>
+      {selecting && <Checkbox aria-label={`Select ${item.row.title}`} checked={selected} onCheckedChange={() => onToggle(item.index)} />}
       <Art src={chosen?.coverUrl} title={item.row.title} shape="square" width={40} />
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{item.row.title}</div>
         {details && <div className="truncate text-small text-muted">{details}</div>}
         {item.reason && <div className="text-small text-status-paused">{item.reason}</div>}
       </div>
-      <Select
-        size="sm"
-        aria-label={`What to do with ${item.row.title}`}
-        value={targetValue(item.target)}
-        onValueChange={onChoose}
-        options={targetOptions(item)}
-        className="max-w-full sm:max-w-80"
-      />
+      <div className="flex flex-wrap gap-2">
+        <Select
+          size="sm"
+          aria-label={`What to do with ${item.row.title}`}
+          value={targetValue(item.target)}
+          onValueChange={(value) => onChange({ index: item.index, target: parseTargetValue(value) })}
+          options={targetOptions(item)}
+          className="max-w-full sm:max-w-80"
+        />
+        {adding && (
+          <Select
+            size="sm"
+            aria-label={`Status for ${item.row.title}`}
+            value={item.row.status ?? "backlog"}
+            onValueChange={(value) => onChange({ index: item.index, status: value as GameStatus })}
+            options={statusOptions}
+          />
+        )}
+      </div>
     </li>
   );
 });

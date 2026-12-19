@@ -101,8 +101,24 @@ describe("import", () => {
     // Skip the unknown game.
     await userEvent.click(screen.getByRole("combobox", { name: "What to do with Mystery" }));
     await userEvent.click(await screen.findByRole("option", { name: "Skip" }));
-    expect(sent(state, "PATCH", "/api/imports/500")).toEqual([{ targets: [{ index: 2, target: { type: "skip" } }] }]);
+    expect(sent(state, "PATCH", "/api/imports/500")).toEqual([{ changes: [{ index: 2, target: { type: "skip" } }] }]);
     expect(await screen.findByText(para(/1 to add, 1 to merge into games you have, 1 to skip/))).toBeInTheDocument();
+
+    // Merged games keep their own status, so only added ones offer one.
+    expect(screen.queryByRole("combobox", { name: "Status for Hades" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Status for Doom" })).toHaveTextContent("Backlog");
+
+    // Select all, then set a status for every game at once.
+    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(within(screen.getByRole("toolbar", { name: "Selected games" })).getByText("3 selected")).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("toolbar", { name: "Selected games" })).getByRole("button", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Wishlist/ }));
+    expect(sent(state, "PATCH", "/api/imports/500").at(-1)).toEqual({
+      changes: [0, 1, 2].map((index) => ({ index, status: "wishlist" })),
+    });
+    expect(await screen.findByText("Set for 2. 1 merged game keeps its own status.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Status for Doom" })).toHaveTextContent("Wishlist");
 
     await userEvent.click(screen.getByRole("button", { name: "Import" }));
     expect(await screen.findByText(para(/^Added 1, merged 1, skipped 1\.$/), {}, slow)).toBeInTheDocument();

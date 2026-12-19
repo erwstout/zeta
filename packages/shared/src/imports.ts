@@ -109,11 +109,22 @@ export const IMPORT_KEEP_DAYS = 30;
 
 /** Change what happens to some items before applying. The answer holds only the changed items. */
 export const importChoicesSchema = z.object({
-  targets: z
-    .array(z.object({ index: z.number().int().min(0), target: importTargetSchema }))
+  changes: z
+    .array(
+      z
+        .object({
+          index: z.number().int().min(0),
+          /** What to do with it. */
+          target: importTargetSchema.optional(),
+          /** The status it gets when added. Games merged into the library keep their own. */
+          status: gameStatusSchema.optional(),
+        })
+        .refine((c) => c.target || c.status, "Give a target or a status"),
+    )
     .min(1)
     .max(5000),
 });
+export type ImportChange = z.output<typeof importChoicesSchema>["changes"][number];
 
 /** File imports: a Backloggd-style CSV, or any CSV with a title column. */
 export const fileImportSources = ["backloggd", "csv"] as const;

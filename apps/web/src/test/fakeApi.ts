@@ -207,9 +207,13 @@ export function fakeApi({
         return new Response(null, { status: 204 });
       }
       if (method === "PATCH") {
-        const targets = (body as { targets: { index: number; target: ImportItem["target"] }[] }).targets;
-        for (const { index, target } of targets) job.items[index]!.target = target;
-        return Response.json({ items: targets.map((t) => job.items[t.index]) });
+        const changes = (body as { changes: { index: number; target?: ImportItem["target"]; status?: LibraryEntry["status"] }[] }).changes;
+        for (const { index, target, status } of changes) {
+          const item = job.items[index]!;
+          if (target) item.target = target;
+          if (status) item.row = { ...item.row, status };
+        }
+        return Response.json({ items: changes.map((c) => job.items[c.index]) });
       }
       return Response.json(job);
     }

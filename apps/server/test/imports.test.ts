@@ -277,7 +277,7 @@ describe("Steam import", () => {
     expect(job.items[0]!.candidates.map((c) => c.type)).toEqual(["igdb", "entry"]);
 
     // I say it's the same game: merge.
-    const res = await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "entry", entryId: sw.id } }] }));
+    const res = await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "entry", entryId: sw.id } }] }));
     expect(res.status).toBe(200);
     // Only the changed item comes back.
     expect(((await res.json()) as { items: ImportItem[] }).items.map((i) => i.index)).toEqual([0]);
@@ -312,11 +312,15 @@ describe("file import", () => {
     expect(doom.reason).toMatch(/Several IGDB games/);
     expect(doom.candidates.map((c) => c.type === "igdb" && c.igdbId)).toEqual([3, 4]);
 
-    // Pick the 2016 Doom, skip the unknown one.
-    await app.request(
+    // Pick the 2016 Doom and set it to Playing, skip the unknown one.
+    const res2 = await app.request(
       `/api/imports/${job.id}`,
-      json("PATCH", { targets: [{ index: 1, target: { type: "igdb", igdbId: 4 } }, { index: 2, target: { type: "skip" } }] }),
+      json("PATCH", {
+        changes: [{ index: 1, target: { type: "igdb", igdbId: 4 }, status: "playing" }, { index: 2, target: { type: "skip" } }],
+      }),
     );
+    expect(res2.status).toBe(200);
+    expect((await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0 }] }))).status).toBe(400);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     const done = await settled(app, job.id);
     expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "added", "skipped"]);
@@ -324,7 +328,7 @@ describe("file import", () => {
     expect(games).toHaveLength(2);
     // Finished games keep their own finish date, not today.
     expect(games.find((g) => g.game.title === "Hades")).toMatchObject({ status: "completed", rating: 9, finishedOn: "2024-03-05" });
-    expect(games.find((g) => g.game.title === "Doom")).toMatchObject({ status: "dropped", rating: 4, game: { releaseYear: 2016 } });
+    expect(games.find((g) => g.game.title === "Doom")).toMatchObject({ status: "playing", rating: 4, game: { releaseYear: 2016 } });
   });
 
   it("works fully offline: everything not in the library is added by hand", async () => {
@@ -357,23 +361,23 @@ describe("file import", () => {
     const job = await settled(app, ((await (await uploadCsv(app, "Title,Notes\nA,secret\nB,\n")).json()) as ImportJobSummary).id);
     // Two quick choices: neither is lost.
     await Promise.all([
-      app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "skip" } }] })),
-      app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 1, target: { type: "skip" } }] })),
+      app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "skip" } }] })),
+      app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 1, target: { type: "skip" } }] })),
     ]);
     expect((await settled(app, job.id)).items.map((i) => i.target.type)).toEqual(["skip", "skip"]);
-    await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "manual" } }] }));
-    const bad = await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 5, target: { type: "skip" } }] }));
+    await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "manual" } }] }));
+    const bad = await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 5, target: { type: "skip" } }] }));
     expect(bad.status).toBe(400);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     const done = await settled(app, job.id);
     // Once done, only titles and outcomes are kept.
     expect(JSON.stringify(done.items)).not.toContain("secret");
     expect(done.items.map((i) => [i.row.title, i.result?.outcome])).toEqual([["A", "added"], ["B", "skipped"]]);
-    const status = (await (await app.request(`/api/imports/${job.id}/status`)).json()) as ImportJobSummary;
-    expect(status).toMatchObject({ status: "done", counts: { auto: 0, review: 0, notFound: 2 } });
-    expect(status).not.toHaveProperty("items");
+    const summary = (await (await app.request(`/api/imports/${job.id}/status`)).json()) as ImportJobSummary;
+    expect(summary).toMatchObject({ status: "done", counts: { auto: 0, review: 0, notFound: 2 } });
+    expect(summary).not.toHaveProperty("items");
     expect((await app.request(`/api/imports/${job.id}/apply`, { method: "POST" })).status).toBe(409);
-    expect((await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "skip" } }] }))).status).toBe(409);
+    expect((await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "skip" } }] }))).status).toBe(409);
     const list = (await (await app.request("/api/imports")).json()) as ImportJobSummary[];
     expect(list.map((j) => j.id)).toEqual([job.id]);
     expect((await app.request(`/api/imports/${job.id}`, { method: "DELETE" })).status).toBe(204);

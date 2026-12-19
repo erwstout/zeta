@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
   IMPORT_KEEP_DAYS, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow, type ImportSource,
-  type ImportTarget, MAX_IMPORT_ROWS, type MatchState, type SteamKey, type SteamStatus,
+  type ImportChange, MAX_IMPORT_ROWS, type MatchState, type SteamKey, type SteamStatus,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
@@ -192,17 +192,17 @@ export class Imports {
    * can't overwrite each other, and none can land after apply has started.
    * Returns only the changed items.
    */
-  async choose(id: number, targets: { index: number; target: ImportTarget }[]): Promise<{ items: ImportItem[] }> {
+  async choose(id: number, changes: ImportChange[]): Promise<{ items: ImportItem[] }> {
     return this.db.transaction(async (tx) => {
       const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
       if (!row) throw new LibraryError("Import not found", 404);
       if (row.status !== "review") throw new LibraryError("This import can't be changed now", 409);
       const items = [...(row.results as ImportItem[])];
       const changed = new Map<number, ImportItem>();
-      for (const { index, target } of targets) {
+      for (const { index, target, status } of changes) {
         const item = items[index];
         if (!item) throw new LibraryError(`No game at position ${index}`, 400);
-        items[index] = { ...item, target };
+        items[index] = { ...item, ...(target && { target }), ...(status && { row: { ...item.row, status } }) };
         changed.set(index, items[index]);
       }
       await tx.update(importJobs).set({ results: items }).where(eq(importJobs.id, id)).run();
