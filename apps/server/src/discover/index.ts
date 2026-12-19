@@ -237,10 +237,15 @@ export class Discover {
     return row;
   }
 
-  /** Restores a hidden pick. Restoring a genre refreshes picks so it counts again at once. */
+  /**
+   * Restores a hidden pick. A new game's pick was left out of the stored
+   * picks, and a genre hide lowered the profile, so both refresh at once.
+   * Backlog picks are built per request and need no refresh.
+   */
   async unhide(key: string): Promise<void> {
     const row = await this.db.delete(discoverHidden).where(eq(discoverHidden.key, key)).returning({ reason: discoverHidden.reason }).get();
-    if (row?.reason === "genre" && (await this.lookupsAvailable())) this.refreshInBackground();
+    if (!row || !(row.reason === "genre" || key.startsWith("igdb:"))) return;
+    if (await this.lookupsAvailable()) this.refreshInBackground();
   }
 
   /** Hidden picks, newest first. Hides of games since removed from the library are dropped. */

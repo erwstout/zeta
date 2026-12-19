@@ -330,12 +330,22 @@ describe("discover refresh rules", () => {
     expect(fake.calls.filter((c) => c === "popular").length).toBe(before + 2);
   });
 
-  it("refreshes after restoring a genre hide, but not other hides", async () => {
+  it("refreshes after restoring a new game's pick or a genre hide, not a backlog pick", async () => {
     const { db, discover, fake } = await setup();
     await ratedLibrary(db);
+    const backlog = await addGame(db, "Short One", { ttbNormal: 300 });
     await discover.refresh();
+    await discover.hide({ key: `entry:${backlog}` });
+    const beforeBacklog = fake.calls.length;
+    await discover.unhide(`entry:${backlog}`);
+    expect(fake.calls.length).toBe(beforeBacklog);
+
     await discover.hide({ key: "igdb:201" });
+    await discover.refresh();
+    expect(titles(await discover.state(), "loved")).not.toContain("Similar Rogue");
     await discover.unhide("igdb:201");
+    await discover.refresh();
+    expect(titles(await discover.state(), "loved")).toContain("Similar Rogue");
     const n = fake.calls.length;
     await discover.hide({ key: "igdb:204", reason: "genre", genre: "Roguelike" });
     await discover.refresh();
