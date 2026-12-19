@@ -179,7 +179,7 @@ const statusWords: Record<string, GameStatus> = {
  * some point (it has its own "Abandoned"), so it imports as Backlog
  * (decided by the user); the review screen can bulk-change it.
  */
-export function parseImportStatus(value: string, source?: string): GameStatus | undefined {
+export function parseImportStatus(value: string, source?: ImportSource): GameStatus | undefined {
   const key = value.toLowerCase().replace(/[^a-z]/g, "");
   if (source === "playnite" && key === "played") return "backlog";
   return gameStatusSchema.safeParse(key).data ?? statusWords[key];

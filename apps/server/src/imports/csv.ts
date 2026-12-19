@@ -124,7 +124,7 @@ export function parseLocalDate(value: string, dayFirst = false): string | undefi
   return isRealDate(iso) ? iso : undefined;
 }
 
-/** A file is day/month when any of its slash or dash dates starts with a number over 12. */
+/** A file is day/month when any of its slash or dash dates (Last Played, Release Date) starts with a number over 12. */
 export function slashDatesDayFirst(values: string[]): boolean {
   return values.some((v) => {
     const m = v.trim().match(/^(\d{1,2})[/-]\d{1,2}[/-]\d{4}\b/);
@@ -189,7 +189,8 @@ export function rowsFromCsv(
   const ratings = lines.map((l) => Number.parseFloat(get(l, "rating"))).filter((n) => Number.isFinite(n));
   // Playnite scores are always 0–100.
   const scale = source === "playnite" ? 10 : ratingScale(ratings);
-  const dayFirst = source === "playnite" && slashDatesDayFirst(lines.map((l) => get(l, "lastPlayed")));
+  // Release Date uses the same Windows format and is filled for most games: more samples.
+  const dayFirst = source === "playnite" && slashDatesDayFirst(lines.flatMap((l) => [get(l, "lastPlayed"), get(l, "releaseYear")]));
   // Announced games can be a few years out; later is a typo.
   const maxYear = new Date().getFullYear() + 5;
 

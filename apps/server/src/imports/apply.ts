@@ -95,9 +95,9 @@ async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = ro
  * says so).
  */
 async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
-  const { note, linked } = await linkSteam(db, entryId, row);
+  const { note, refused } = await linkSteam(db, entryId, row);
   await addPlaytime(db, entryId, row);
-  if (linked || !row.steamMinutes) return note ? { note } : {};
+  if (!refused || !row.steamMinutes) return note ? { note } : {};
   if (source !== "steam" && (await addPlaytime(db, entryId, row, row.steamMinutes))) {
     return { note: `${note}. Its playtime was added to the play log instead` };
   }
@@ -148,17 +148,17 @@ async function mergeInto(db: Db, entryId: number, row: ImportRow, source: Import
  * the note says why. Playtime only grows: a row without it, or an older
  * export with less, never lowers what is saved.
  */
-async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string; linked: boolean }> {
-  if (row.steamAppId == null) return { linked: true };
+async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string; refused: boolean }> {
+  if (row.steamAppId == null) return { refused: false };
   const other = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.steamAppId, row.steamAppId)).get();
-  if (other && other.id !== entryId) return { linked: false, note: "This Steam app is already linked to another game, so it wasn't linked here" };
+  if (other && other.id !== entryId) return { refused: true, note: "This Steam app is already linked to another game, so it wasn't linked here" };
   const current = await db
     .select({ storefront: libraryEntries.storefront, steamAppId: libraryEntries.steamAppId, steamMinutes: libraryEntries.steamMinutes })
     .from(libraryEntries)
     .where(eq(libraryEntries.id, entryId))
     .get();
   if (current?.steamAppId != null && current.steamAppId !== row.steamAppId) {
-    return { linked: false, note: "Already linked to another Steam app, so the link wasn't changed" };
+    return { refused: true, note: "Already linked to another Steam app, so the link wasn't changed" };
   }
   const saved = current?.steamMinutes ?? null;
   const steamMinutes = row.steamMinutes == null ? saved : Math.max(row.steamMinutes, saved ?? 0);
@@ -171,5 +171,5 @@ async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ not
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
-  return { linked: true };
+  return { refused: false };
 }

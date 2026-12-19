@@ -511,6 +511,9 @@ describe("Playnite import", () => {
   it("reads day/month dates for the whole file, and dotted dates as day.month", () => {
     expect(rowsFromCsv(fixture("playnite-lea-en-gb.csv"), "playnite").rows.map((r) => r.lastPlayedOn)).toEqual(["2024-04-03", "2024-01-25"]);
     expect(rowsFromCsv(fixture("playnite-lea-de-de.csv"), "playnite").rows[0]!.lastPlayedOn).toBe("2024-12-05");
+    // Release dates count too: here only they show the file is day/month.
+    const uk = "Name,Release Date,Last Played\nHades,17/09/2020,03/04/2024 15:12:00\nCeleste,25/01/2018,\n";
+    expect(rowsFromCsv(uk, "playnite").rows[0]!.lastPlayedOn).toBe("2024-04-03");
   });
 
   it("reads Source and Library columns as the store only for Playnite", () => {
