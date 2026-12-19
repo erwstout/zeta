@@ -1,0 +1,151 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ImportItem } from "@zeta/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.tsx";
+import { createAppRouter, createQueryClient } from "../router.tsx";
+import { fakeApi } from "../test/fakeApi.ts";
+
+function renderAt(path: string) {
+  const queryClient = createQueryClient({ retry: false });
+  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(<App router={router} queryClient={queryClient} />);
+  return router;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const sent = (state: ReturnType<typeof fakeApi>, method: string, path: string) =>
+  state.requests.filter((r) => r.method === method && r.path === path).map((r) => r.body);
+
+/** A paragraph whose whole text matches (text split by <strong>). */
+const para = (re: RegExp) => (_: string, el: Element | null) => el?.tagName === "P" && re.test(el.textContent ?? "");
+
+/** Polling waits up to a second between checks. */
+const slow = { timeout: 4000 };
+
+const items: ImportItem[] = [
+  {
+    index: 0,
+    row: { title: "Hades", status: "completed", rating: 9 },
+    state: "auto",
+    reason: null,
+    target: { type: "entry", entryId: 7 },
+    candidates: [{ type: "entry", entryId: 7, title: "Hades", releaseYear: 2020, platforms: ["PC"], coverUrl: null }],
+  },
+  {
+    index: 1,
+    row: { title: "Doom" },
+    state: "review",
+    reason: "Several IGDB games have this title",
+    target: { type: "igdb", igdbId: 3 },
+    candidates: [
+      { type: "igdb", igdbId: 3, title: "Doom", releaseYear: 1993, platforms: [], coverUrl: null },
+      { type: "igdb", igdbId: 4, title: "Doom", releaseYear: 2016, platforms: [], coverUrl: null },
+    ],
+  },
+  { index: 2, row: { title: "Mystery" }, state: "notFound", reason: "Not found on IGDB", target: { type: "manual" }, candidates: [] },
+];
+
+describe("Steam settings", () => {
+  it("is off by default and warns about privacy before turning on", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Steam import" });
+    expect(toggle).not.toBeChecked();
+
+    await userEvent.click(toggle);
+    expect(await screen.findByText("Privacy is slightly reduced")).toBeInTheDocument();
+    expect(sent(state, "PUT", "/api/steam/enabled")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("switch", { name: "Steam import" })).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole("switch", { name: "Steam import" }));
+    await userEvent.click(within(await screen.findByRole("alert")).getByRole("button", { name: "Turn on" }));
+    expect(sent(state, "PUT", "/api/steam/enabled")).toEqual([{ enabled: true }]);
+
+    await userEvent.type(await screen.findByLabelText("Steam Web API key"), "0123456789ABCDEF0123456789ABCDEF");
+    await userEvent.type(screen.getByLabelText("SteamID64"), "76561197960287930");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved for SteamID 76561197960287930.")).toBeInTheDocument();
+  });
+});
+
+describe("import", () => {
+  it("uploads a CSV, reviews the matches and imports", async () => {
+    const state = fakeApi({ importItems: items });
+    const router = renderAt("/settings");
+    await userEvent.click(await screen.findByRole("link", { name: "Import games" }));
+    expect(await screen.findByRole("heading", { name: "Import", level: 1 })).toBeInTheDocument();
+    // Steam is off, so it points to Settings.
+    expect(screen.getByText("Steam import is off. Turn it on in Settings.")).toBeInTheDocument();
+
+    const upload = screen.getByRole("button", { name: "Upload and match" });
+    expect(upload).toBeDisabled();
+    await userEvent.upload(screen.getByLabelText("CSV file"), new File(["Game,Rating\nHades,4.5\n"], "mine.csv", { type: "text/csv" }));
+    await userEvent.click(upload);
+
+    expect(await screen.findByRole("heading", { name: "Backloggd import · mine.csv" })).toBeInTheDocument();
+    expect(sent(state, "POST", "/api/imports/file")).toEqual([{ source: "backloggd", name: "mine.csv", text: "Game,Rating\nHades,4.5\n" }]);
+    expect(router.state.location.pathname).toBe("/import/500");
+
+    // Review: grouped, the unsure one first.
+    expect(await screen.findByRole("heading", { name: "Needs a look (1)" }, slow)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Not found (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Matched (1)" })).toBeInTheDocument();
+    expect(screen.getByText("Several IGDB games have this title")).toBeInTheDocument();
+    expect(screen.getByText("Ratings read as 0–5 stars.")).toBeInTheDocument();
+    expect(screen.getByText(para(/2 to add, 1 to merge/))).toBeInTheDocument();
+
+    // Skip the unknown game.
+    await userEvent.click(screen.getByRole("combobox", { name: "What to do with Mystery" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Skip" }));
+    expect(sent(state, "PATCH", "/api/imports/500")).toEqual([{ changes: [{ index: 2, target: { type: "skip" } }] }]);
+    expect(await screen.findByText(para(/1 to add, 1 to merge into games you have, 1 to skip/))).toBeInTheDocument();
+
+    // Merged games keep their own status, so only added ones offer one.
+    expect(screen.queryByRole("combobox", { name: "Status for Hades" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Status for Doom" })).toHaveTextContent("Backlog");
+
+    // Select all, then set a status for every game at once.
+    await userEvent.click(screen.getByRole("button", { name: "Select" }));
+    await userEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(within(screen.getByRole("toolbar", { name: "Selected games" })).getByText("3 selected")).toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole("toolbar", { name: "Selected games" })).getByRole("button", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Wishlist/ }));
+    expect(sent(state, "PATCH", "/api/imports/500").at(-1)).toEqual({
+      changes: [0, 1, 2].map((index) => ({ index, status: "wishlist" })),
+    });
+    expect(await screen.findByText("Set for 1 game. 1 merged game keeps its own status.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Status for Doom" })).toHaveTextContent("Wishlist");
+
+    await userEvent.click(screen.getByRole("button", { name: "Import" }));
+    expect(await screen.findByText(para(/^Added 1, merged 1, skipped 1\.$/), {}, slow)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to my library" })).toBeInTheDocument();
+  });
+
+  it("imports from Steam once it is set up", async () => {
+    const state = fakeApi({ importItems: items, steam: { enabled: true, configured: true, steamId: "76561197960287930" } });
+    renderAt("/import");
+    await userEvent.click(await screen.findByRole("button", { name: "Import from Steam" }));
+    expect(await screen.findByRole("heading", { name: "Steam import" })).toBeInTheDocument();
+    expect(sent(state, "POST", "/api/imports/steam")).toHaveLength(1);
+    expect(await screen.findByRole("heading", { name: "Matched (1)" }, slow)).toBeInTheDocument();
+  });
+
+  it("can be chosen during first-run setup", async () => {
+    fakeApi({ auth: { enabled: false, authenticated: true, onboarded: false } });
+    const router = renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /No login/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Fully offline/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Import my games/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Import my games" }));
+    expect(await screen.findByRole("heading", { name: "Import", level: 1 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/import");
+  });
+});

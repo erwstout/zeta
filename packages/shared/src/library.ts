@@ -41,6 +41,8 @@ export interface LibraryEntry {
   minutesPlayed: number;
   /** Place in the Up next queue (1 = next), or null when not queued. */
   upNextPosition: number | null;
+  /** Linked Steam game, from a Steam import. Playtime is Steam's, kept apart from the play log. */
+  steam: { appId: number; minutes: number | null } | null;
   createdAt: string;
   updatedAt: string;
   game: {

@@ -56,10 +56,18 @@ export const libraryEntries = sqliteTable(
     finishedOn: text("finished_on"),
     /** My own time to beat, in minutes. Only allowed when the game has none from the database. */
     customTtbMinutes: integer("custom_ttb_minutes"),
+    /** Linked Steam app, from a Steam import. One entry per app. */
+    steamAppId: integer("steam_app_id"),
+    /** Steam's playtime in minutes, as of the last Steam import. Kept apart from the play log. */
+    steamMinutes: integer("steam_minutes"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("library_entries_game_uq").on(t.gameId), index("library_entries_status_idx").on(t.status)],
+  (t) => [
+    uniqueIndex("library_entries_game_uq").on(t.gameId),
+    index("library_entries_status_idx").on(t.status),
+    uniqueIndex("library_entries_steam_uq").on(t.steamAppId),
+  ],
 );
 
 /** The ordered "Up next" queue. */
@@ -107,7 +115,19 @@ export const importJobs = sqliteTable("import_jobs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   source: text("source", { enum: importSources }).notNull(),
   status: text("status", { enum: importJobStatuses }).notNull().default("pending"),
-  /** Match results for the review screen. */
+  /** File name, for file imports. */
+  label: text("label"),
+  /** Games matched or applied so far, of the total. */
+  progressDone: integer("progress_done").notNull().default(0),
+  progressTotal: integer("progress_total").notNull().default(0),
+  /** How many matched with confidence, need a look, or weren't found. Kept apart so lists don't parse results. */
+  counts: text("counts", { mode: "json" })
+    .$type<{ auto: number; review: number; notFound: number }>()
+    .notNull()
+    .default(sql`'{"auto":0,"review":0,"notFound":0}'`),
+  /** A note about how the file was read (rating scale, skipped rows). */
+  notice: text("notice"),
+  /** Match results for the review screen. Trimmed to titles and outcomes once done. */
   results: text("results", { mode: "json" }).$type<unknown[]>().notNull().default(sql`'[]'`),
   error: text("error"),
   createdAt: createdAt(),

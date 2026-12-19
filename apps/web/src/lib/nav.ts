@@ -12,6 +12,8 @@ export const navPaths = {
 /** Which destination a URL belongs to (deepest match wins), or null. */
 export function destinationFor(pathname: string): NavDestination | null {
   if (pathname === "/") return "home";
+  // Imports are reached from Settings.
+  if (pathname === "/import" || pathname.startsWith("/import/")) return "settings";
   for (const [id, path] of Object.entries(navPaths)) {
     if (path !== "/" && (pathname === path || pathname.startsWith(`${path}/`))) return id as NavDestination;
   }

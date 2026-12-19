@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, LibraryViewSetting, SettingsPatch, ThemeSetting } from "@zeta/shared";
+import type { AppSettings, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { settings } from "./db/schema.ts";
@@ -14,6 +14,10 @@ export interface SettingsMap {
   login: { hash: string };
   /** First-run setup finished. */
   onboarded: { at: string };
+  /** Steam Web API key and SteamID64. */
+  steam: SteamKey;
+  /** Steam import switched on (after the privacy warning). Missing = off. */
+  steamEnabled: { enabled: boolean };
   theme: ThemeSetting;
   libraryView: LibraryViewSetting;
   platforms: string[];

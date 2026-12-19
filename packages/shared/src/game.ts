@@ -25,6 +25,10 @@ export const importSources = ["steam", "backloggd", "csv"] as const;
 export const importSourceSchema = z.enum(importSources);
 export type ImportSource = z.infer<typeof importSourceSchema>;
 
-export const importJobStatuses = ["pending", "running", "review", "done", "failed"] as const;
+/**
+ * An import's life: matching ("running"), waiting for me ("review"), adding
+ * games ("applying"), then "done". "failed" when it stopped on an error.
+ */
+export const importJobStatuses = ["pending", "running", "review", "applying", "done", "failed"] as const;
 export const importJobStatusSchema = z.enum(importJobStatuses);
 export type ImportJobStatus = z.infer<typeof importJobStatusSchema>;

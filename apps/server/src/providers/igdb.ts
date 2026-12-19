@@ -7,6 +7,14 @@ const API_URL = "https://api.igdb.com/v4";
 const IMAGE_URL = "https://images.igdb.com/igdb/image/upload";
 const TIMEOUT_MS = 15_000;
 
+/** IGDB allows 4 requests a second: space API calls a little more than that. */
+export const IGDB_MIN_INTERVAL_MS = 260;
+
+/** IGDB's external game source id for Steam. */
+const STEAM_SOURCE = 1;
+/** Most ids in one external_games query (IGDB's row limit). */
+const STEAM_BATCH = 500;
+
 const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "t_cover_big", hero: "t_1080p" };
 
 /**
@@ -66,10 +74,14 @@ const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(sec
  */
 export class IgdbProvider implements GameProvider {
   private token: { value: string; expiresAt: number } | null = null;
+  /** Earliest time the next API call may start. */
+  private nextSlot = 0;
 
   constructor(
     private readonly creds: IgdbCredentials,
     private readonly fetchImpl: typeof fetch = fetch,
+    /** Gap between API calls (rate limit). Tests pass 0. */
+    private readonly minIntervalMs = IGDB_MIN_INTERVAL_MS,
   ) {}
 
   /** Gets a fresh token: checks the credentials work. */
@@ -138,6 +150,24 @@ export class IgdbProvider implements GameProvider {
     };
   }
 
+  async steamGames(appIds: number[]): Promise<Map<number, number>> {
+    const out = new Map<number, number>();
+    const ids = [...new Set(appIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+    for (let i = 0; i < ids.length; i += STEAM_BATCH) {
+      const batch = ids.slice(i, i + STEAM_BATCH);
+      const rows = await this.query<{ game?: number; uid?: string }>(
+        "external_games",
+        `fields game,uid; where external_game_source = ${STEAM_SOURCE} & uid = (${batch.map((id) => `"${id}"`).join(",")}); limit ${STEAM_BATCH};`,
+      );
+      for (const r of rows) {
+        const appId = Number(r.uid);
+        // One app can be listed for several IGDB games (editions): keep the first.
+        if (r.game && batch.includes(appId) && !out.has(appId)) out.set(appId, r.game);
+      }
+    }
+    return out;
+  }
+
   async image(imageId: string, size: ImageSize): Promise<Uint8Array> {
     if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
     const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
@@ -148,24 +178,39 @@ export class IgdbProvider implements GameProvider {
     return bytes;
   }
 
-  private async query<T>(endpoint: string, body: string, retried = false): Promise<T[]> {
+  private async query<T>(endpoint: string, body: string, retried = { auth: false, rate: false }): Promise<T[]> {
+    const token = await this.accessToken();
+    await this.waitTurn();
     const res = await this.request(`${API_URL}/${endpoint}`, {
       method: "POST",
       headers: {
         "Client-ID": this.creds.clientId,
-        Authorization: `Bearer ${await this.accessToken()}`,
+        Authorization: `Bearer ${token}`,
         Accept: "application/json",
         "Content-Type": "text/plain",
       },
       body,
     });
-    if (res.status === 401 && !retried) {
+    if (res.status === 401 && !retried.auth) {
       this.token = null;
-      return this.query(endpoint, body, true);
+      return this.query(endpoint, body, { ...retried, auth: true });
     }
     if (res.status === 401 || res.status === 403) throw new ProviderError("IGDB refused the key", true);
+    if (res.status === 429 && !retried.rate) {
+      await new Promise((r) => setTimeout(r, 1000));
+      return this.query(endpoint, body, { ...retried, rate: true });
+    }
     if (!res.ok) throw new ProviderError(`IGDB request failed (${res.status})`);
     return (await res.json()) as T[];
+  }
+
+  /** Waits for this call's slot, so calls stay under IGDB's rate limit. */
+  private async waitTurn(): Promise<void> {
+    if (this.minIntervalMs <= 0) return;
+    const now = Date.now();
+    const start = Math.max(now, this.nextSlot);
+    this.nextSlot = start + this.minIntervalMs;
+    if (start > now) await new Promise((r) => setTimeout(r, start - now));
   }
 
   private async accessToken(): Promise<string> {

@@ -14,6 +14,8 @@ export class Lookups {
   constructor(
     private readonly db: Db,
     private readonly fetchImpl: typeof fetch = fetch,
+    /** Gap between IGDB calls. Default: IGDB's rate limit. */
+    private readonly minIntervalMs?: number,
   ) {}
 
   async status(): Promise<LookupStatus> {
@@ -31,7 +33,7 @@ export class Lookups {
 
   /** Checks the key with Twitch, then saves it. Throws ProviderError if refused. */
   async saveCredentials(creds: IgdbCredentials): Promise<void> {
-    const provider = new IgdbProvider(creds, this.fetchImpl);
+    const provider = new IgdbProvider(creds, this.fetchImpl, this.minIntervalMs);
     await provider.verify();
     await setSetting(this.db, "igdb", creds);
     this.cached = { key: keyOf(creds), provider };
@@ -48,7 +50,7 @@ export class Lookups {
 
   private providerFor(creds: IgdbCredentials): IgdbProvider {
     const key = keyOf(creds);
-    if (this.cached?.key !== key) this.cached = { key, provider: new IgdbProvider(creds, this.fetchImpl) };
+    if (this.cached?.key !== key) this.cached = { key, provider: new IgdbProvider(creds, this.fetchImpl, this.minIntervalMs) };
     return this.cached.provider;
   }
 }

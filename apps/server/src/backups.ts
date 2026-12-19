@@ -85,9 +85,10 @@ export class Backups {
 
   /**
    * Runs a backup now if the newest is over a day old (or there is none),
-   * then every night at 3:00 server time.
+   * then every night at 3:00 server time. `nightly` runs after each night's
+   * backup is started; its errors are logged.
    */
-  start(hour = 3): void {
+  start(hour = 3, nightly?: () => Promise<unknown>): void {
     if (!this.dbFile) return;
     const newest = this.list()[0];
     if (!newest || Date.now() - Date.parse(newest.createdAt) > DAY) this.safeRun();
@@ -97,6 +98,7 @@ export class Backups {
       if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
       this.timer = setTimeout(() => {
         this.safeRun();
+        nightly?.().catch((err: Error) => console.error(`Nightly cleanup failed: ${err.message}`));
         schedule();
       }, next.getTime() - Date.now());
       this.timer.unref();

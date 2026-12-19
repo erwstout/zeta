@@ -43,6 +43,8 @@ export interface GameProvider {
   game(id: number): Promise<ProviderGame | null>;
   /** Expansions and DLC whose parent is this game. */
   addons(id: number): Promise<ProviderAddon[]>;
+  /** IGDB game ids for Steam app ids. Apps IGDB doesn't know are left out. */
+  steamGames(appIds: number[]): Promise<Map<number, number>>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array>;
 }

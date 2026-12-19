@@ -6,6 +6,7 @@ import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
+import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 
@@ -20,6 +21,9 @@ const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
+const imports = await cleanUpImports(database.db);
+if (imports.interrupted) console.warn(`${imports.interrupted} import(s) were stopped by the restart; start them again`);
+if (imports.removed) console.log(`Removed ${imports.removed} import(s) older than 30 days`);
 
 const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
 if (reset === "reset") console.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");
@@ -27,7 +31,12 @@ if (reset === "no-password") console.warn("ZETA_RESET_LOGIN: no password was set
 if (reset === "already-done") console.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
 
 const backups = new Backups(config.dbFile, config.backupsDir);
-backups.start();
+// Nightly, with the backup: remove imports past their 30 days.
+backups.start(3, () =>
+  removeOldImports(database.db).then((n) => {
+    if (n) console.log(`Removed ${n} import(s) older than 30 days`);
+  }),
+);
 
 const app = createApp({
   database,

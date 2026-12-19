@@ -47,7 +47,7 @@ function Gate({ router }: { router: AppRouter }) {
   if (auth.isPending) return null;
   const s = auth.data;
   if (s?.enabled === true && s.authenticated === false) return <LoginScreen />;
-  if (s?.onboarded === false) return <Onboarding loginEnabled={s.enabled} onDone={() => void router.navigate({ to: "/library" })} />;
+  if (s?.onboarded === false) return <Onboarding loginEnabled={s.enabled} onDone={(to) => void router.navigate({ to })} />;
   return <RouterProvider router={router} />;
 }
 
