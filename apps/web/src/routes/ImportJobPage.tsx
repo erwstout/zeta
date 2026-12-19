@@ -155,7 +155,11 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   );
   const onChange = useCallback((change: ImportChange) => choose.mutate([change]), [choose.mutate]);
   const chosen = [...selected];
-  const merging = job.items.filter((it) => selected.has(it.index) && it.target.type === "entry").length;
+  // Only games that will be added take the new status: merged games keep
+  // their own, skipped ones aren't imported.
+  const picked = job.items.filter((it) => selected.has(it.index));
+  const adding = picked.filter((it) => it.target.type === "igdb" || it.target.type === "manual").length;
+  const merging = picked.filter((it) => it.target.type === "entry").length;
 
   return (
     <>
@@ -217,9 +221,12 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             {
               onSuccess: () => {
                 toast({
-                  text: merging
-                    ? `Set for ${chosen.length - merging}. ${merging} merged ${merging === 1 ? "game keeps its" : "games keep their"} own status.`
-                    : `Set for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`,
+                  text: [
+                    `Set for ${adding} ${adding === 1 ? "game" : "games"}.`,
+                    merging ? `${merging} merged ${merging === 1 ? "game keeps its" : "games keep their"} own status.` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" "),
                 });
                 stopSelecting();
               },

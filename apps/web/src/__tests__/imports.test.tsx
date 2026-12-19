@@ -117,7 +117,7 @@ describe("import", () => {
     expect(sent(state, "PATCH", "/api/imports/500").at(-1)).toEqual({
       changes: [0, 1, 2].map((index) => ({ index, status: "wishlist" })),
     });
-    expect(await screen.findByText("Set for 2. 1 merged game keeps its own status.")).toBeInTheDocument();
+    expect(await screen.findByText("Set for 1 game. 1 merged game keeps its own status.")).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Status for Doom" })).toHaveTextContent("Wishlist");
 
     await userEvent.click(screen.getByRole("button", { name: "Import" }));

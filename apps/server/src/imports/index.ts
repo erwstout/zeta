@@ -63,13 +63,12 @@ const trimmed = (items: ImportItem[]): ImportItem[] =>
 
 /**
  * At startup: an import cut off by a restart can't resume, so it is marked
- * failed. Imports older than IMPORT_KEEP_DAYS are deleted.
+ * failed. Then old imports are removed.
  */
 export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interrupted: number; removed: number }> {
-  const finishedAt = now.toISOString();
   const interrupted = await db
     .update(importJobs)
-    .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", finishedAt })
+    .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", finishedAt: now.toISOString() })
     .where(inArray(importJobs.status, ["pending", "running", "applying"]))
     .returning({ id: importJobs.id, results: importJobs.results })
     .all();
@@ -77,13 +76,18 @@ export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interr
   for (const job of interrupted) {
     await db.update(importJobs).set({ results: trimmed(job.results as ImportItem[]) }).where(eq(importJobs.id, job.id)).run();
   }
+  return { interrupted: interrupted.length, removed: await removeOldImports(db, now) };
+}
+
+/** Deletes imports older than IMPORT_KEEP_DAYS, except ones still working. At startup and nightly. */
+export async function removeOldImports(db: Db, now = new Date()): Promise<number> {
   const cutoff = new Date(now.getTime() - IMPORT_KEEP_DAYS * 86_400_000).toISOString();
   const removed = await db
     .delete(importJobs)
-    .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, ["running", "applying"])))
+    .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, ["pending", "running", "applying"])))
     .returning({ id: importJobs.id })
     .all();
-  return { interrupted: interrupted.length, removed: removed.length };
+  return removed.length;
 }
 
 /**
@@ -168,9 +172,14 @@ export class Imports {
     try {
       const owned = await steamOwnedGames(key, this.fetchImpl);
       if (!owned.length) throw new LibraryError("Your Steam library is empty", 400);
-      if (owned.length > MAX_IMPORT_ROWS) throw new LibraryError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`, 400);
-      const rows: ImportRow[] = owned.map((g) => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes }));
-      return await this.start("steam", null, null, rows);
+      // Very large libraries: take the most played games and say so.
+      const kept = owned.length > MAX_IMPORT_ROWS ? [...owned].sort((a, b) => b.minutes - a.minutes).slice(0, MAX_IMPORT_ROWS) : owned;
+      const notice =
+        kept.length < owned.length
+          ? `Your Steam library has ${owned.length.toLocaleString("en-US")} games. This import has the ${MAX_IMPORT_ROWS.toLocaleString("en-US")} you played most.`
+          : null;
+      const rows: ImportRow[] = kept.map((g) => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes }));
+      return await this.start("steam", null, notice, rows);
     } finally {
       release();
     }
@@ -214,18 +223,21 @@ export class Imports {
   async apply(id: number): Promise<ImportJobSummary> {
     const release = this.claim();
     try {
+      // Read before the switch: if this throws, the import stays in review.
+      const provider = await this.lookups.provider();
       // Status check and switch to "applying" in one transaction: after it,
-      // no choice can change the items being applied.
-      const items = await this.db.transaction(async (tx) => {
-        const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
+      // no choice can change the items being applied. Nothing that can
+      // throw runs between the switch and the background step.
+      const { job, items } = await this.db.transaction(async (tx) => {
+        const row = await tx.select({ ...summaryColumns, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
         if (!row) throw new LibraryError("Import not found", 404);
         if (row.status !== "review") throw new LibraryError("This import isn't waiting for review", 409);
-        const list = row.results as ImportItem[];
-        await tx.update(importJobs).set({ status: "applying", progressDone: 0, progressTotal: list.length }).where(eq(importJobs.id, id)).run();
-        return list;
+        const { results, ...rest } = row;
+        const list = results as ImportItem[];
+        const set = { status: "applying" as const, progressDone: 0, progressTotal: list.length };
+        await tx.update(importJobs).set(set).where(eq(importJobs.id, id)).run();
+        return { job: toSummary({ ...rest, ...set }), items: list };
       });
-      const job = await this.summary(id);
-      const provider = await this.lookups.provider();
       this.run(id, job.source, async () => {
         const applied = await applyItems(this.db, items, {
           source: job.source,

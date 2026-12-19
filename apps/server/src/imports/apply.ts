@@ -73,14 +73,17 @@ const addInput = (row: ImportRow, source: ImportSource) => ({
 
 /**
  * A new game from an import takes the file's dates as they are: adding a
- * finished game must not date it today.
+ * finished game must not date it today. Dates that don't fit the status
+ * (it may have been changed on review) are left out.
  */
 async function fillNew(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
+  const status = row.status ?? "backlog";
+  const ended = status === "completed" || status === "dropped";
   await db
     .update(libraryEntries)
     .set({
-      startedOn: row.startedOn ?? null,
-      finishedOn: row.finishedOn ?? null,
+      startedOn: status === "wishlist" ? null : (row.startedOn ?? null),
+      finishedOn: ended ? (row.finishedOn ?? null) : null,
       rating: row.rating ?? null,
       notes: row.notes ?? null,
     })

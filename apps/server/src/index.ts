@@ -6,7 +6,7 @@ import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
-import { cleanUpImports } from "./imports/index.ts";
+import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 
@@ -31,7 +31,12 @@ if (reset === "no-password") console.warn("ZETA_RESET_LOGIN: no password was set
 if (reset === "already-done") console.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
 
 const backups = new Backups(config.dbFile, config.backupsDir);
-backups.start();
+// Nightly, with the backup: remove imports past their 30 days.
+backups.start(3, () =>
+  removeOldImports(database.db).then((n) => {
+    if (n) console.log(`Removed ${n} import(s) older than 30 days`);
+  }),
+);
 
 const app = createApp({
   database,

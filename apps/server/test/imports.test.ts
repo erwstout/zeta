@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ImportItem, ImportJob, ImportJobSummary, LibraryEntry, SteamStatus } from "@zeta/shared";
 import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
-import { cleanUpImports } from "../src/imports/index.ts";
+import { cleanUpImports, removeOldImports } from "../src/imports/index.ts";
 import { importJobs } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
 
@@ -268,6 +268,18 @@ describe("Steam import", () => {
     expect(off).toEqual({ enabled: false, configured: false, steamId: null });
   });
 
+  it("takes the 5,000 most played games of a bigger library, and says so", async () => {
+    const big = Array.from({ length: 5001 }, (_, i) => ({ appid: 10_000 + i, name: `Game ${i}`, playtime_forever: i }));
+    const { app } = await setup({ igdb: false, owned: big });
+    await enableSteam(app);
+    const start = await app.request("/api/imports/steam", { method: "POST" });
+    expect(start.status).toBe(202);
+    const job = await settled(app, ((await start.json()) as ImportJobSummary).id);
+    expect(job.notice).toBe("Your Steam library has 5,001 games. This import has the 5,000 you played most.");
+    expect(job.items).toHaveLength(5000);
+    expect(job.items.some((i) => i.row.title === "Game 0")).toBe(false);
+  });
+
   it("sends a same-title game on another platform to review", async () => {
     const { app } = await setup({ owned: [{ appid: 504230, name: "Celeste", playtime_forever: 0 }] });
     const sw = await addGame(app, { source: "manual", title: "Celeste", platform: "Nintendo Switch" });
@@ -329,6 +341,15 @@ describe("file import", () => {
     // Finished games keep their own finish date, not today.
     expect(games.find((g) => g.game.title === "Hades")).toMatchObject({ status: "completed", rating: 9, finishedOn: "2024-03-05" });
     expect(games.find((g) => g.game.title === "Doom")).toMatchObject({ status: "playing", rating: 4, game: { releaseYear: 2016 } });
+  });
+
+  it("leaves out a finish date that no longer fits a status changed on review", async () => {
+    const { app } = await setup({ igdb: false });
+    const job = await settled(app, ((await (await uploadCsv(app, "Title,Status,Started,Finished\nHades,Completed,2024-01-02,2024-03-05\n")).json()) as ImportJobSummary).id);
+    await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, status: "paused" }] }));
+    await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+    await settled(app, job.id);
+    expect((await library(app))[0]).toMatchObject({ status: "paused", startedOn: "2024-01-02", finishedOn: null });
   });
 
   it("works fully offline: everything not in the library is added by hand", async () => {
@@ -412,6 +433,21 @@ it("at startup, fails imports cut off by a restart and deletes ones older than 3
   const rows = await database.db.select().from(importJobs).all();
   expect(rows.map((r) => r.status)).toEqual(["failed", "review"]);
   expect(JSON.stringify(rows[0]!.results)).not.toContain("private");
+});
+
+it("nightly, deletes old imports but never one still working", async () => {
+  const { database } = await testApp();
+  const old = "2026-10-01T00:00:00.000Z";
+  await database.db
+    .insert(importJobs)
+    .values([
+      { source: "csv", status: "running", createdAt: old },
+      { source: "csv", status: "done", createdAt: old },
+      { source: "csv", status: "done" },
+    ])
+    .run();
+  expect(await removeOldImports(database.db, new Date("2026-12-19T00:00:00Z"))).toBe(1);
+  expect((await database.db.select().from(importJobs).all()).map((r) => r.status)).toEqual(["running", "done"]);
 });
 
 it("spaces IGDB calls to stay under its rate limit", async () => {
