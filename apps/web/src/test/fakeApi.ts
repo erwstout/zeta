@@ -96,6 +96,8 @@ export function fakeApi({
     if (p === "/api/up-next" && method === "GET") return Response.json({ ids: queueIds() });
     if (p === "/api/up-next" && method === "POST") {
       const b = body as { entryId: number; top?: boolean };
+      const queued = find(String(b.entryId));
+      if (queued && ["playing", "completed", "dropped"].includes(queued.status)) return Response.json({ error: "Can't queue this game" }, { status: 400 });
       const ids = queueIds().filter((id) => id !== b.entryId);
       return setQueue(b.top ? [b.entryId, ...ids] : [...ids, b.entryId]);
     }

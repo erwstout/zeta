@@ -132,6 +132,15 @@ describe("up next", () => {
     expect(screen.queryByRole("button", { name: "Add to Up next" })).not.toBeInTheDocument();
   });
 
+  it("says so when adding from the game page fails", async () => {
+    const api = fakeApi({ entries: [inside] });
+    renderAt("/library/4");
+    const button = await screen.findByRole("button", { name: "Add to Up next" });
+    api.entries[0]!.status = "completed"; // changed in another tab
+    await userEvent.click(button);
+    expect(await screen.findByText("Couldn't update Up next: Can't queue this game")).toBeInTheDocument();
+  });
+
   it("adds to and leaves Up next from the game page", async () => {
     const api = fakeApi({ entries: [inside, tunic] });
     renderAt("/library/4");

@@ -145,19 +145,21 @@ function Notes({ entry }: { entry: LibraryEntry }) {
 
 /** Add to Up next, or show its place there with a way to take it off. Not for games being played. */
 function UpNextButton({ entry }: { entry: LibraryEntry }) {
+  const toast = useToast();
+  const onError = (err: Error) => toast({ text: `Couldn't update Up next: ${err.message}` });
   const add = useAddToUpNext();
   const remove = useRemoveFromUpNext();
   // Same rule as the server: playing, completed and dropped games don't go in the queue.
   if (entry.upNextPosition == null && (entry.status === "playing" || entry.status === "completed" || entry.status === "dropped")) return null;
   if (entry.upNextPosition != null) {
     return (
-      <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id)}>
+      <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id, { onError })}>
         #{entry.upNextPosition} in Up next · Remove
       </Button>
     );
   }
   return (
-    <Button icon="queue" disabled={add.isPending} onClick={() => add.mutate({ entryId: entry.id })}>
+    <Button icon="queue" disabled={add.isPending} onClick={() => add.mutate({ entryId: entry.id }, { onError })}>
       Add to Up next
     </Button>
   );

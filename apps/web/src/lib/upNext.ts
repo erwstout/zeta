@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LibraryEntry } from "@zeta/shared";
+import { useRef } from "react";
 import { api, keys, libraryQuery, read } from "./api.ts";
 
 type Ids = { ids: number[] };
@@ -45,26 +46,26 @@ export function useRemoveFromUpNext() {
   });
 }
 
-const reorderKey = ["up-next", "reorder"] as const;
-
 /**
  * Saves a new order. Shows it right away; on failure, reloads the real one.
  * A library fetch already in flight is cancelled so it can't snap the old
- * order back, and with quick taps only the last answer is applied.
+ * order back, and with quick taps only the answer to the last order sent is
+ * applied, whatever order the answers arrive in.
  */
 export function useReorderUpNext() {
   const qc = useQueryClient();
   const apply = useApplyOrder();
+  const lastSent = useRef(0);
   return useMutation({
-    mutationKey: reorderKey,
     mutationFn: (ids: number[]) => read<Ids>(api["up-next"].$put({ json: { ids } })),
     onMutate: async (ids) => {
+      const seq = ++lastSent.current;
       apply(ids);
       await qc.cancelQueries({ queryKey: keys.library });
+      return { seq };
     },
-    onSuccess: ({ ids }) => {
-      // This one still counts as running here: more than one means a newer order is on its way.
-      if (qc.isMutating({ mutationKey: reorderKey }) <= 1) apply(ids);
+    onSuccess: ({ ids }, _vars, context) => {
+      if (context?.seq === lastSent.current) apply(ids);
     },
     onError: () => qc.invalidateQueries({ queryKey: keys.library }),
   });
