@@ -6,18 +6,19 @@ import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
 import { useNewPassword } from "../components/NewPassword.tsx";
 import { api, keys, lookupsQuery, read } from "../lib/api.ts";
 
-const TOTAL = 4;
+const TOTAL = 5;
 
-/** First run: welcome, login choice, game lookups choice, done. */
-export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; onDone: () => void }) {
+/** First run: welcome, login choice, game lookups choice, bring my games, done. */
+export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; onDone: (to: "/library" | "/import") => void }) {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
+  const [importNext, setImportNext] = useState(false);
   const next = () => setStep((s) => Math.min(s + 1, TOTAL - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
   const finish = useMutation({
     mutationFn: () => read<AuthStatus>(api.auth.onboarded.$post()),
     onSuccess: (s) => {
-      onDone();
+      onDone(importNext ? "/import" : "/library");
       qc.setQueryData(keys.auth, s);
     },
   });
@@ -39,13 +40,42 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
   }
   if (step === 1) return <LoginStep loginEnabled={loginEnabled} onNext={next} onBack={back} />;
   if (step === 2) return <LookupsStep onNext={next} onBack={back} />;
+  if (step === 3) {
+    return (
+      <SetupStep
+        step={3}
+        total={TOTAL}
+        title="Bring your games"
+        description="Already track games somewhere? Import them. You review every match before anything is added."
+        onNext={next}
+        onBack={back}
+      >
+        <div role="radiogroup" aria-label="Bring your games" className="flex flex-col gap-3">
+          <OptionCard
+            icon="plus"
+            title="Start fresh"
+            description="Add games one by one."
+            selected={!importNext}
+            onSelect={() => setImportNext(false)}
+          />
+          <OptionCard
+            icon="import"
+            title="Import my games"
+            description="From a Backloggd-style CSV or any CSV. Steam import can be turned on in Settings."
+            selected={importNext}
+            onSelect={() => setImportNext(true)}
+          />
+        </div>
+      </SetupStep>
+    );
+  }
   return (
     <SetupStep
-      step={3}
+      step={4}
       total={TOTAL}
       title="You're set"
       description="Add a few games, then pick what to play next in Up next. You can change any of this in Settings."
-      nextLabel={finish.isPending ? "Saving…" : "Go to my library"}
+      nextLabel={finish.isPending ? "Saving…" : importNext ? "Import my games" : "Go to my library"}
       nextDisabled={finish.isPending}
       onNext={() => finish.mutate()}
       onBack={back}

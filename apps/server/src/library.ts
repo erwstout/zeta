@@ -55,6 +55,7 @@ function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: nu
     customTtbMinutes: entry.customTtbMinutes,
     minutesPlayed,
     upNextPosition,
+    steam: entry.steamAppId != null ? { appId: entry.steamAppId, minutes: entry.steamMinutes } : null,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
     game: {

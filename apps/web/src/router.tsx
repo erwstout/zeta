@@ -59,6 +59,19 @@ const logRoute = createRoute({
   },
 });
 
+// Lazy: imports are rare, so their screens load only when opened.
+const importRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/import",
+  component: lazyRouteComponent(() => import("./routes/ImportPage.tsx"), "ImportPage"),
+});
+
+const importJobRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/import/$jobId",
+  component: lazyRouteComponent(() => import("./routes/ImportJobPage.tsx"), "ImportJobRoute"),
+});
+
 const routeTree = rootRoute.addChildren([
   page("/", HomePage),
   libraryRoute,
@@ -67,6 +80,8 @@ const routeTree = rootRoute.addChildren([
   logRoute,
   page("/stats", StatsPage),
   page("/settings", SettingsPage),
+  importRoute,
+  importJobRoute,
 ]);
 
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */

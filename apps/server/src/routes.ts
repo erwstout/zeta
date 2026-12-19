@@ -5,7 +5,8 @@ import { HTTPException } from "hono/http-exception";
 import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
-  upNextAddSchema, upNextOrderSchema,
+  upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
+  steamKeySchema,
 } from "@zeta/shared";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
@@ -19,6 +20,8 @@ import type { Lookups } from "./lookups.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { ProviderError } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
+import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
+import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
@@ -30,6 +33,7 @@ export interface RouteDeps {
   lookups: Lookups;
   auth: Auth;
   backups: Backups;
+  imports: Imports;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -41,7 +45,7 @@ export function handleError(err: Error, c: Context) {
   if (err instanceof TooManyAttemptsError) {
     return c.json({ error: err.message }, 429, { "Retry-After": String(err.retryAfter) });
   }
-  if (err instanceof ImageError) return c.json({ error: err.message }, 400);
+  if (err instanceof ImageError || err instanceof ImportFileError) return c.json({ error: err.message }, 400);
   if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
   if (err instanceof HTTPException) return err.getResponse();
   console.error(err);
@@ -243,5 +247,50 @@ export function dataRoutes({ database: { db }, backups }: RouteDeps) {
     .post("/backups", async (c) => {
       await backups.run();
       return c.json(backups.status());
+    });
+}
+
+/** Steam import settings: off by default, my own key + SteamID. */
+export function steamRoutes({ imports }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await imports.steamStatus()))
+    .put("/enabled", jsonBody(steamEnabledSchema), async (c) => c.json(await imports.setSteamEnabled(c.req.valid("json").enabled)))
+    .put("/key", jsonBody(steamKeySchema), async (c) => c.json(await imports.saveSteamKey(c.req.valid("json"))))
+    .delete("/key", async (c) => c.json(await imports.clearSteamKey()));
+}
+
+/** Imports: start (Steam or a file), review, change choices, apply, discard. */
+export function importRoutes({ imports }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await imports.list()))
+    .post("/steam", async (c) => c.json(await imports.startSteam(), 202))
+    .post(
+      "/file",
+      bodyLimit({ maxSize: MAX_IMPORT_BYTES + 64 * 1024, onError: (c) => c.json({ error: "The file is larger than 5 MB" }, 413) }),
+      async (c) => {
+        const body = await c.req.parseBody();
+        const file = body.file;
+        const source = fileImportSourceSchema.safeParse(body.source);
+        if (!(file instanceof File)) return c.json({ error: "Send the file as the form field “file”" }, 400);
+        if (!source.success) return c.json({ error: "Pick Backloggd or CSV" }, 400);
+        if (file.size > MAX_IMPORT_BYTES) return c.json({ error: "The file is larger than 5 MB" }, 413);
+        let text: string;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+        } catch {
+          return c.json({ error: "Save the file as UTF-8 CSV, then try again" }, 400);
+        }
+        const { rows } = rowsFromCsv(text);
+        return c.json(await imports.startFile(source.data, file.name || "import.csv", rows), 202);
+      },
+    )
+    .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))
+    .patch("/:id", jsonBody(importChoicesSchema), async (c) =>
+      c.json(await imports.choose(entryId(c.req.param("id"), "Import not found"), c.req.valid("json").targets)),
+    )
+    .post("/:id/apply", async (c) => c.json(await imports.apply(entryId(c.req.param("id"), "Import not found")), 202))
+    .delete("/:id", async (c) => {
+      await imports.remove(entryId(c.req.param("id"), "Import not found"));
+      return c.body(null, 204);
     });
 }

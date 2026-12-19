@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BackupStatus } from "@zeta/shared";
 import { Banner, Button, SectionHeader, SettingRow } from "@zeta/ui";
+import { Link } from "@tanstack/react-router";
 import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -18,8 +19,17 @@ export function DataSettings() {
 
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeader title="Export and backup" />
+      <SectionHeader title="Import, export and backup" />
       <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+        <SettingRow
+          title="Import"
+          hint="Bring games in from Steam, a Backloggd-style CSV, or any CSV with a title column. You review every match first."
+          trailing={
+            <Button size="sm" icon="import" asChild>
+              <Link to="/import">Import games</Link>
+            </Button>
+          }
+        />
         <SettingRow
           title="Export"
           hint="Your whole library, play log and settings as one JSON file. No passwords or keys."

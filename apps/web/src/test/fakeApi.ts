@@ -1,5 +1,6 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession,
+  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
+  PlaySession, SteamStatus,
 } from "@zeta/shared";
 import { vi } from "vitest";
 
@@ -21,6 +22,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
     customTtbMinutes: null,
     minutesPlayed: 0,
     upNextPosition: null,
+    steam: null,
     createdAt: "2026-12-01T10:00:00.000Z",
     updatedAt: "2026-12-01T10:00:00.000Z",
     ...rest,
@@ -56,6 +58,10 @@ export function fakeApi({
   settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [] } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
+  steam = { enabled: false, configured: false, steamId: null } as SteamStatus,
+  /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
+  importItems = [] as ImportItem[],
+  jobs = [] as ImportJob[],
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = {
@@ -66,6 +72,8 @@ export function fakeApi({
     settings: structuredClone(settings),
     password,
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
+    steam: { ...steam },
+    jobs: jobs.map((j) => structuredClone(j)),
     requests: [] as { method: string; path: string; body?: unknown }[],
   };
   const queueIds = () =>
@@ -75,12 +83,46 @@ export function fakeApi({
     return Response.json({ ids });
   };
   let nextSession = 1000;
+  let nextJob = 500;
+  const newJob = (source: ImportJob["source"], label: string | null): ImportJob => {
+    const items = importItems.map((it) => structuredClone(it));
+    const counts = { auto: 0, review: 0, notFound: 0 };
+    for (const it of items) counts[it.state]++;
+    const job: ImportJob = {
+      id: nextJob++,
+      source,
+      status: "running",
+      label,
+      error: null,
+      progress: { done: 0, total: items.length },
+      counts,
+      createdAt: "2026-12-19T08:00:00.000Z",
+      finishedAt: null,
+      items,
+    };
+    state.jobs.unshift(job);
+    return job;
+  };
+  /** Moves a busy job on one step, as if the server had finished it. */
+  const advance = (job: ImportJob) => {
+    if (job.status === "running") Object.assign(job, { status: "review", progress: { done: job.items.length, total: job.items.length } });
+    else if (job.status === "applying") {
+      job.status = "done";
+      job.items = job.items.map((it) => ({
+        ...it,
+        result: { outcome: it.target.type === "skip" ? "skipped" : it.target.type === "entry" ? "merged" : "added" },
+      }));
+    }
+  };
+  const summary = ({ items: _items, ...rest }: ImportJob) => rest;
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const req = input instanceof Request ? input : new Request(new URL(String(input), "http://zeta.test"), init);
+    // jsdom's FormData and File can't go through Node's Request: read the form as sent.
+    const form = init?.body instanceof FormData ? init.body : null;
+    const req = input instanceof Request ? input : new Request(new URL(String(input), "http://zeta.test"), form ? { method: init?.method } : init);
     const url = new URL(req.url);
     const method = req.method;
     const body = req.headers.get("content-type")?.includes("json") ? await req.json() : undefined;
-    state.requests.push({ method, path: url.pathname, body });
+    if (!form) state.requests.push({ method, path: url.pathname, body });
     const find = (id: string) => state.entries.find((e) => e.id === Number(id));
     const p = url.pathname;
 
@@ -125,6 +167,49 @@ export function fakeApi({
       return Response.json(state.lookups);
     }
     if (p === "/api/lookups") return Response.json(state.lookups);
+    if (p === "/api/steam") return Response.json(state.steam);
+    if (p === "/api/steam/enabled") {
+      state.steam.enabled = (body as { enabled: boolean }).enabled;
+      return Response.json(state.steam);
+    }
+    if (p === "/api/steam/key" && method === "PUT") {
+      state.steam = { ...state.steam, configured: true, steamId: (body as { steamId: string }).steamId };
+      return Response.json(state.steam);
+    }
+    if (p === "/api/imports" && method === "GET") return Response.json(state.jobs.map(summary));
+    if (p === "/api/imports/steam") return Response.json(summary(newJob("steam", null)), { status: 202 });
+    if (p === "/api/imports/file") {
+      const file = form!.get("file") as File;
+      const text = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(file);
+      });
+      state.requests.push({ method, path: p, body: { source: form!.get("source"), name: file.name, text } });
+      return Response.json(summary(newJob(form!.get("source") as "csv", file.name)), { status: 202 });
+    }
+    const im = p.match(/^\/api\/imports\/(\d+)(\/apply)?$/);
+    if (im) {
+      const job = state.jobs.find((j) => j.id === Number(im[1]));
+      if (!job) return Response.json({ error: "Import not found" }, { status: 404 });
+      if (im[2]) {
+        job.status = "applying";
+        return Response.json(summary(job), { status: 202 });
+      }
+      if (method === "DELETE") {
+        state.jobs = state.jobs.filter((j) => j !== job);
+        return new Response(null, { status: 204 });
+      }
+      if (method === "PATCH") {
+        for (const { index, target } of (body as { targets: { index: number; target: ImportItem["target"] }[] }).targets) {
+          job.items[index]!.target = target;
+        }
+        return Response.json(job);
+      }
+      const out = structuredClone(job);
+      advance(job);
+      return Response.json(out);
+    }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);

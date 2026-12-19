@@ -73,6 +73,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
             { label: "Platform", value: entry.platforms.join(", ") || "—" },
             { label: "Store", value: entry.storefront ?? "—" },
             { label: "Played", value: entry.minutesPlayed ? formatMinutes(entry.minutesPlayed) : "—" },
+            ...(entry.steam ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
             { label: "Added", value: formatDate(entry.createdAt) },
             { label: "Started", value: formatDate(entry.startedOn) },
             { label: "Finished", value: formatDate(entry.finishedOn) },

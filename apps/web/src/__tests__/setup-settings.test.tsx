@@ -74,6 +74,10 @@ describe("first-run setup", () => {
     await userEvent.click(screen.getByRole("radio", { name: /Fully offline/ }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
+    // Bring your games: start fresh.
+    expect(await screen.findByRole("heading", { name: "Bring your games" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
     expect(await screen.findByRole("heading", { name: "You're set" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Go to my library" }));
     expect(await screen.findByRole("heading", { name: "Library", level: 1 })).toBeInTheDocument();

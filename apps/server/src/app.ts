@@ -12,9 +12,10 @@ import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network
 import { Auth } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import {
-  authRoutes, dataRoutes, handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
-  settingsRoutes, upNextRoutes,
+  authRoutes, dataRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
+  settingsRoutes, steamRoutes, upNextRoutes,
 } from "./routes.ts";
+import { Imports } from "./imports/index.ts";
 import { version } from "./version.ts";
 
 export interface AppOptions extends NetworkOptions {
@@ -29,6 +30,8 @@ export interface AppOptions extends NetworkOptions {
   backups?: Backups;
   /** Login. Tests pass one to tune the throttle. */
   auth?: Auth;
+  /** Gap between IGDB calls. Default: IGDB's rate limit. Tests pass 0. */
+  igdbMinIntervalMs?: number;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -49,6 +52,8 @@ export function createApi(deps: RouteDeps) {
     .route("/sessions", sessionRoutes(deps))
     .route("/up-next", upNextRoutes(deps))
     .route("/lookups", lookupRoutes(deps))
+    .route("/steam", steamRoutes(deps))
+    .route("/imports", importRoutes(deps))
     .route("/images", imageRoutes(deps))
     .get("/health", async (c) => {
       let db: Health["db"] = "ok";
@@ -78,8 +83,13 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
-export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, ...network }: AppOptions) {
+export function createApp(options: AppOptions) {
+  const { database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, igdbMinIntervalMs, ...network } =
+    options;
   const auth = authOption ?? new Auth(database.db, undefined, network.trustProxy);
+  const images = new ImageStore(imagesDir);
+  const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
+  const imports = new Imports(database.db, lookups, images, fetchImpl);
   const app = new Hono();
   app.onError(handleError);
   app.use(
@@ -101,8 +111,9 @@ export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backu
     "/api",
     createApi({
       database,
-      images: new ImageStore(imagesDir),
-      lookups: new Lookups(database.db, fetchImpl),
+      images,
+      lookups,
+      imports,
       auth,
       backups: backups ?? new Backups(null, ""),
     }),

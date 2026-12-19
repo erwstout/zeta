@@ -1,7 +1,8 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import type {
-  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession,
+  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportJob, ImportJobSummary, LibraryEntry, LookupStatus,
+  PlaySession, SteamStatus,
 } from "@zeta/shared";
 import { hc } from "hono/client";
 
@@ -58,6 +59,9 @@ export const keys = {
   lookups: ["lookups"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
+  steam: ["steam"] as const,
+  imports: ["imports"] as const,
+  importJob: (id: number) => ["imports", id] as const,
 };
 
 /** Login and first-run state. Loaded before anything else is shown. */
@@ -135,4 +139,32 @@ export async function uploadCover(id: number, file: File): Promise<LibraryEntry>
   const form = new FormData();
   form.set("file", file);
   return read<LibraryEntry>(fetch(`${API_BASE}/library/${id}/cover`, { method: "PUT", body: form }));
+}
+
+export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read<SteamStatus>(api.steam.$get()) });
+
+/** An import is busy while it matches or applies: poll it until it settles. */
+export const importBusy = (status: ImportJobSummary["status"] | undefined) => status === "running" || status === "applying" || status === "pending";
+
+export const importsQuery = () =>
+  queryOptions({
+    queryKey: keys.imports,
+    queryFn: () => read<ImportJobSummary[]>(api.imports.$get()),
+    refetchInterval: (q) => (q.state.data?.some((j) => importBusy(j.status)) ? 2000 : false),
+  });
+
+export const importJobQuery = (id: number) =>
+  queryOptions({
+    queryKey: keys.importJob(id),
+    queryFn: () => read<ImportJob>(api.imports[":id"].$get({ param: { id: String(id) } })),
+    refetchInterval: (q) => (importBusy(q.state.data?.status) ? 1000 : false),
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
+  });
+
+/** Starts a file import (multipart: the typed client can't send a File). */
+export async function uploadImport(file: File, source: "backloggd" | "csv"): Promise<ImportJobSummary> {
+  const form = new FormData();
+  form.set("file", file);
+  form.set("source", source);
+  return read<ImportJobSummary>(fetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
 }

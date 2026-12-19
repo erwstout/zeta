@@ -6,6 +6,7 @@ import { DataSettings } from "../components/settings/DataSettings.tsx";
 import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
 import { LoginSettings } from "../components/settings/LoginSettings.tsx";
 import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
+import { SteamSettings } from "../components/settings/SteamSettings.tsx";
 import { healthQuery } from "../lib/api.ts";
 
 export function SettingsPage() {
@@ -23,6 +24,7 @@ export function SettingsPage() {
     <Page title="Settings">
       <LoginSettings />
       <GameDatabaseSettings />
+      <SteamSettings />
       <DisplaySettings />
       <OwnedSettings />
       <DataSettings />
@@ -36,7 +38,8 @@ export function SettingsPage() {
           <dt className="text-muted">Privacy</dt>
           <dd>
             No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are
-            IGDB game lookups, and only while they are on.
+            IGDB game lookups while they are on, and Steam only when you
+            turn on Steam import and run it.
           </dd>
         </dl>
       </section>
