@@ -206,8 +206,10 @@ export function rowsFromCsv(
     if (finished) row.finishedOn = finished;
     // Some trackers have a yes/no "Completed" column.
     else if (!row.status && /^(yes|y|true|x|1)$/i.test(finishedCell)) row.status = "completed";
-    // Backloggd's "Date Played": the finish date for finished games, else the start.
-    const played = parseDate(get(line, "datePlayed"));
+    // Backloggd's "Date Played" (other trackers: "Last Played"): the finish
+    // date for finished games, else the start. Playnite keeps Last Played
+    // for its playtime session instead.
+    const played = parseDate(get(line, "datePlayed")) ?? (source === "playnite" ? undefined : parseDate(get(line, "lastPlayed")));
     if (played) {
       if (row.status === "completed" || row.status === "dropped") row.finishedOn ??= played;
       else row.startedOn ??= played;

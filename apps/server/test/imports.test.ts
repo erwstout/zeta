@@ -153,6 +153,12 @@ describe("CSV parsing", () => {
     expect(parseDate("Season 2 2021")).toBeUndefined();
   });
 
+  it("reads a Last Played column as the start or finish date outside Playnite", () => {
+    const { rows } = rowsFromCsv("Title,Status,Last Played\nHades,Completed,2024-03-05\nCeleste,Playing,2024-04-01\n");
+    expect(rows[0]).toMatchObject({ finishedOn: "2024-03-05" });
+    expect(rows[1]).toMatchObject({ startedOn: "2024-04-01" });
+  });
+
   it("caps years, reads yes/no completed columns and says how it read the file", () => {
     const { rows, notice } = rowsFromCsv("Title,Year,Completed,Rating\nA,2999,yes,3\nB,2020,no,\n,2001,,\n");
     expect(rows).toEqual([{ title: "A", status: "completed", rating: 6 }, { title: "B", releaseYear: 2020 }]);
