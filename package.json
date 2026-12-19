@@ -8,8 +8,13 @@
   },
   "scripts": {
     "build": "pnpm -r build",
+    "dev": "pnpm --filter @zeta/server dev",
+    "lint": "biome lint .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "storybook": "pnpm --filter @zeta/ui storybook"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
   }
 }

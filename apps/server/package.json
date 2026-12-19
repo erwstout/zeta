@@ -1,0 +1,29 @@
+{
+  "name": "@zeta/server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ZETA server: Hono API + static web app, SQLite via node:sqlite and Drizzle.",
+  "type": "module",
+  "scripts": {
+    "dev": "ZETA_DATA_DIR=./data node --watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsup",
+    "db:generate": "drizzle-kit generate",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "@zeta/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "drizzle-kit": "^0.31.11",
+    "tsup": "^9.0.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

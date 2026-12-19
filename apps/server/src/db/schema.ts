@@ -1,0 +1,109 @@
+import { sql } from "drizzle-orm";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { gameSources, gameStatuses, importJobStatuses, importSources } from "@zeta/shared";
+
+const createdAt = () =>
+  text("created_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
+
+const updatedAt = () =>
+  text("updated_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`)
+    .$onUpdate(() => new Date().toISOString());
+
+/** Cached metadata for a game, from IGDB or entered by hand. */
+export const games = sqliteTable(
+  "games",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    source: text("source", { enum: gameSources }).notNull().default("manual"),
+    /** The game's id in its source database. Null for manual games. */
+    sourceId: text("source_id"),
+    title: text("title").notNull(),
+    releaseYear: integer("release_year"),
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    summary: text("summary"),
+    /** Paths under the data dir's images folder. */
+    coverPath: text("cover_path"),
+    heroPath: text("hero_path"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("games_source_uq").on(t.source, t.sourceId), index("games_title_idx").on(t.title)],
+);
+
+/** My copy of a game. */
+export const libraryEntries = sqliteTable(
+  "library_entries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    gameId: integer("game_id")
+      .notNull()
+      .references(() => games.id, { onDelete: "cascade" }),
+    status: text("status", { enum: gameStatuses }).notNull().default("backlog"),
+    platforms: text("platforms", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    storefront: text("storefront"),
+    /** Half stars, 1 to 10. */
+    rating: integer("rating"),
+    notes: text("notes"),
+    startedOn: text("started_on"),
+    finishedOn: text("finished_on"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("library_entries_game_uq").on(t.gameId), index("library_entries_status_idx").on(t.status)],
+);
+
+/** The ordered "Up next" queue. */
+export const upNext = sqliteTable(
+  "up_next",
+  {
+    entryId: integer("entry_id")
+      .primaryKey()
+      .references(() => libraryEntries.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+  },
+  (t) => [index("up_next_position_idx").on(t.position)],
+);
+
+/** Play log: one row per logged session. */
+export const playSessions = sqliteTable(
+  "play_sessions",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => libraryEntries.id, { onDelete: "cascade" }),
+    playedOn: text("played_on").notNull(),
+    minutes: integer("minutes"),
+    note: text("note"),
+    finished: integer("finished", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("play_sessions_entry_idx").on(t.entryId, t.playedOn)],
+);
+
+/** Key/value app settings (login, lookups, theme, owned platforms...). Values are JSON. */
+export const settings = sqliteTable(
+  "settings",
+  {
+    key: text("key").notNull(),
+    value: text("value", { mode: "json" }).$type<unknown>().notNull(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.key] })],
+);
+
+/** Import runs and their match results. */
+export const importJobs = sqliteTable("import_jobs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  source: text("source", { enum: importSources }).notNull(),
+  status: text("status", { enum: importJobStatuses }).notNull().default("pending"),
+  /** Match results for the review screen. */
+  results: text("results", { mode: "json" }).$type<unknown[]>().notNull().default(sql`'[]'`),
+  error: text("error"),
+  createdAt: createdAt(),
+  finishedAt: text("finished_at"),
+});

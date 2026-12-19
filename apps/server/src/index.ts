@@ -1,0 +1,32 @@
+import { serve } from "@hono/node-server";
+import { createApp } from "./app.ts";
+import { loadConfig } from "./config.ts";
+import { ensureWritableDataDir } from "./data-dir.ts";
+import { openDatabase, runMigrations } from "./db/client.ts";
+import { version } from "./version.ts";
+
+const config = loadConfig();
+try {
+  ensureWritableDataDir(config.dataDir);
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
+const database = openDatabase(config.dbFile);
+await runMigrations(database, config.migrationsDir);
+
+const app = createApp({ database, webDir: config.webDir });
+const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+  console.log(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
+});
+
+function shutdown(signal: string) {
+  console.log(`${signal} received, shutting down`);
+  server.close(() => {
+    database.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10_000).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

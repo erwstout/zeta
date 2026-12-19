@@ -1,0 +1,71 @@
+import { existsSync } from "node:fs";
+import { extname, relative } from "node:path";
+import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { sql } from "drizzle-orm";
+import type { Health } from "@zeta/shared";
+import type { Database } from "./db/client.ts";
+import { version } from "./version.ts";
+
+export interface AppOptions {
+  database: Database;
+  /** Built web app folder. Skipped when missing. */
+  webDir?: string;
+}
+
+/** File types the web build serves. A missing one is a 404, not the app. */
+const STATIC_EXTENSIONS = new Set([
+  ".js", ".mjs", ".css", ".map", ".json", ".webmanifest", ".wasm", ".txt", ".xml",
+  ".html", ".ico", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif",
+  ".woff", ".woff2", ".ttf", ".otf",
+]);
+
+export function createApp({ database, webDir }: AppOptions) {
+  const api = new Hono()
+    .get("/health", async (c) => {
+      let db: Health["db"] = "ok";
+      try {
+        await database.db.get(sql`select 1`);
+      } catch {
+        db = "error";
+      }
+      const body: Health = { status: db === "ok" ? "ok" : "error", version, db };
+      return c.json(body, db === "ok" ? 200 : 503);
+    })
+    // Catch-all so unknown API paths get a JSON 404, never the web app.
+    .all("*", (c) => c.json({ error: "Not found" }, 404));
+
+  const app = new Hono();
+  app.use(
+    secureHeaders({
+      // No third-party scripts, fonts or images: everything is served from here.
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", "data:", "blob:"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'self'"],
+      },
+    }),
+  );
+  app.route("/api", api);
+
+  if (webDir && existsSync(webDir)) {
+    // serveStatic resolves root from the working directory.
+    const root = relative(process.cwd(), webDir) || ".";
+    app.use("*", serveStatic({ root }));
+    // SPA fallback: app routes get index.html so client routing works. Paths
+    // ending in a static file extension are missing files (e.g. an old hashed
+    // bundle after an upgrade) and get a real 404, never HTML served as JS.
+    // Other dots (e.g. a slug like /game/foo.2) still reach the app.
+    const indexHtml = serveStatic({ root, path: "index.html" });
+    app.use("*", async (c, next) =>
+      STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()) ? c.notFound() : indexHtml(c, next),
+    );
+  }
+
+  return app;
+}
+
+export type ApiType = ReturnType<typeof createApp>;
