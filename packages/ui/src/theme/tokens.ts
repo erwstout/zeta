@@ -68,7 +68,7 @@ export const defaultTheme: ZetaTheme = {
     wishlist: "#D7A8FF",
   },
   scrim: {
-    hero: "linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.78) 100%)",
+    hero: "linear-gradient(0deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.68) 25%, rgba(0,0,0,0.4) 50%, rgba(0,0,0,0.12) 72%, rgba(0,0,0,0) 88%)",
   },
 };
 
