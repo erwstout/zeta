@@ -17,16 +17,28 @@ fi
 docker run "${run_args[@]}" "$image" >/dev/null
 trap 'docker logs zeta-smoke; docker rm -f zeta-smoke >/dev/null' EXIT
 
+# Native: wait for Docker's own health check. Emulated (QEMU): node can take
+# longer than the HEALTHCHECK's 5s timeout to start, so poll /api/health
+# from here instead of trusting Docker's status.
+ready() {
+  if [ -n "$platform" ]; then
+    curl -fsS -o /dev/null http://localhost:8080/api/health 2>/dev/null
+  else
+    [ "$(docker inspect --format '{{.State.Health.Status}}' zeta-smoke)" = healthy ]
+  fi
+}
 for _ in $(seq 1 "$tries"); do
-  [ "$(docker inspect --format '{{.State.Health.Status}}' zeta-smoke)" = healthy ] && break
+  ready && break
   sleep 2
 done
+ready
 
+# Read whole responses before grep: `curl | grep -q` can fail on SIGPIPE under pipefail.
 health=$(curl -fsS http://localhost:8080/api/health)
 echo "$health"
-curl -fsS http://localhost:8080/library | grep -q '<div id="root">'
-[ "$(docker inspect --format '{{.State.Health.Status}}' zeta-smoke)" = healthy ]
+page=$(curl -fsS http://localhost:8080/library)
+grep -q '<div id="root">' <<< "$page" || { echo "web app not served"; exit 1; }
 if [ -n "$expected" ]; then
-  echo "$health" | grep -q "\"version\":\"$expected\"" || { echo "expected version $expected"; exit 1; }
+  grep -q "\"version\":\"$expected\"" <<< "$health" || { echo "expected version $expected"; exit 1; }
 fi
 echo "Smoke test passed: $image ${platform}"
