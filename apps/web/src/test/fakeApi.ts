@@ -129,11 +129,11 @@ export function fakeApi({
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
-      const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; force?: boolean };
+      const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean };
       const title = b.title ?? [...searchResults, ...addons].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
-      const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], game: { title, source: b.source as "manual" } });
+      const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], storefront: b.storefront ?? null, game: { title, source: b.source as "manual" } });
       state.entries.unshift(entry);
       return Response.json(entry, { status: 201 });
     }

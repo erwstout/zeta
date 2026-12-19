@@ -254,9 +254,13 @@ describe("cross-site writes", () => {
     expect((await send({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
     expect((await send({ "Sec-Fetch-Site": "same-site" })).status).toBe(403);
     expect((await send({ Origin: "http://evil.example" })).status).toBe(403);
+    // Same host, other scheme or port: a different origin.
+    expect((await send({ Origin: "https://zeta.local" })).status).toBe(403);
+    expect((await send({ Origin: "http://zeta.local:9999" })).status).toBe(403);
     // Not refused (409: these tests have no database file to back up).
     expect((await send({ "Sec-Fetch-Site": "same-origin" })).status).toBe(409);
     expect((await send({ Origin: "http://zeta.local" })).status).toBe(409);
+    expect((await send({ Origin: "http://zeta.local:80" })).status).toBe(409);
     expect((await send({})).status).toBe(409);
     // Reads are never refused.
     expect((await app.request("/api/library", { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(200);

@@ -44,6 +44,16 @@ export function requestHost(c: Context, trustProxy = false): string {
   return host.toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
 }
 
+/** This server's origin as the browser sees it (scheme, host and port). */
+export function requestOrigin(c: Context, trustProxy = false): string | null {
+  const url = new URL(c.req.url);
+  const proto = (trustProxy && c.req.header("x-forwarded-proto")?.split(",")[0]?.trim()) || url.protocol.replace(":", "");
+  const host = (trustProxy && c.req.header("x-forwarded-host")?.split(",")[0]?.trim()) || c.req.header("host") || url.host;
+  const candidate = `${proto}://${host}`;
+  // new URL() drops default ports, the same way a browser's Origin does.
+  return URL.canParse(candidate) ? new URL(candidate).origin : null;
+}
+
 /** Names a DNS-rebinding page can't use: local names, IP addresses, and anything listed. */
 export function isLocalHost(host: string, allowed: string[] = []): boolean {
   if (allowed.includes("*") || allowed.includes(host)) return true;
@@ -81,7 +91,7 @@ export function sameOriginWrites({ trustProxy }: NetworkOptions): MiddlewareHand
     const origin = c.req.header("origin");
     let ok = true;
     if (site) ok = site === "same-origin" || site === "none";
-    else if (origin) ok = URL.canParse(origin) && new URL(origin).hostname.toLowerCase().replace(/^\[(.*)\]$/, "$1") === requestHost(c, trustProxy);
+    else if (origin) ok = URL.canParse(origin) && new URL(origin).origin === requestOrigin(c, trustProxy);
     return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
   };
 }

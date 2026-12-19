@@ -219,8 +219,13 @@ describe("add game", () => {
     const dialog = await openAdd();
     await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
     await userEvent.click(await within(dialog).findByRole("button", { name: /Outer Wilds/ }));
+    await userEvent.type(within(dialog).getByLabelText("Store or format (optional)"), "Steam");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
-    await waitFor(() => expect(api.requests).toContainEqual(expect.objectContaining({ method: "POST", path: "/api/library", body: expect.objectContaining({ platform: "PlayStation 4" }) })));
+    await waitFor(() =>
+      expect(api.requests).toContainEqual(
+        expect.objectContaining({ method: "POST", path: "/api/library", body: expect.objectContaining({ platform: "PlayStation 4", storefront: "Steam" }) }),
+      ),
+    );
   });
 });
 
