@@ -1,7 +1,9 @@
+import type { ReactNode, Ref } from "react";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
 import { Art } from "../atoms/Art";
 import { Button } from "../atoms/Button";
+import { Icon } from "../atoms/Icon";
 import { IconButton } from "../atoms/IconButton";
 import { NumberBadge } from "../atoms/NumberBadge";
 
@@ -11,26 +13,50 @@ export interface QueueCardProps {
   position: number;
   total: number;
   onMove: (game: GameSummary, direction: "up" | "down") => void;
+  /** Shown on the first card only: the next game to play. */
   onStart?: (game: GameSummary) => void;
   onOpen?: (game: GameSummary) => void;
+  onRemove?: (game: GameSummary) => void;
+  /** Second line, e.g. time to beat. Defaults to platform · ownership. */
+  meta?: ReactNode;
+  /**
+   * Pass to show a drag grip (pointer and touch). The arrows stay the
+   * keyboard and screen reader way to reorder, so the grip is not focusable.
+   */
+  handleRef?: Ref<HTMLSpanElement>;
+  /** Being dragged: lifts the card. */
+  dragging?: boolean;
   className?: string;
 }
 
-/** One row of the Up next screen. Reorder with arrows (drag can be layered on later). */
-export function QueueCard({ game, position, total, onMove, onStart, onOpen, className }: QueueCardProps) {
+/** One row of the Up next screen. Reorder by dragging the grip, or with the arrows. */
+export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRemove, meta, handleRef, dragging, className }: QueueCardProps) {
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl bg-surface p-3", className)}>
-      <NumberBadge size="lg" value={position} className="w-8 text-center" />
-      <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-        <Art src={game.coverUrl} title={game.title} shape="cover" width={52} className="rounded-sm" />
-        <span className="min-w-0">
-          <span className="block truncate font-display text-[18px] font-extrabold uppercase leading-tight">{game.title}</span>
-          <span className="block truncate text-small text-muted">{[game.platform, game.ownership].filter(Boolean).join(" · ")}</span>
+    <div className={cn("flex items-center gap-3 rounded-xl bg-surface p-3", dragging && "shadow-float ring-2 ring-accent", className)}>
+      {handleRef && (
+        <span ref={handleRef} aria-hidden className="-mr-1 flex h-11 w-6 cursor-grab touch-none items-center justify-center text-muted active:cursor-grabbing">
+          <Icon name="drag" size={20} />
         </span>
-      </button>
-      {position === 1 && onStart && (
-        <Button size="sm" variant="primary" onClick={() => onStart(game)}>Start</Button>
       )}
+      <NumberBadge size="lg" value={position} className="w-8 text-center" />
+      <Art src={game.coverUrl} title={game.title} shape="cover" width={52} className="shrink-0 rounded-sm" />
+      {/* Title and actions stack so long titles keep their room on a phone. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="min-w-0 text-left">
+          <span className="block truncate font-display text-[18px] font-extrabold uppercase leading-tight">{game.title}</span>
+          <span className="block truncate text-small text-muted">{meta ?? [game.platform, game.ownership].filter(Boolean).join(" · ")}</span>
+        </button>
+        {((position === 1 && onStart) || onRemove) && (
+          <div className="flex items-center gap-2">
+            {position === 1 && onStart && (
+              <Button size="sm" variant="primary" icon="play" onClick={() => onStart(game)}>Start</Button>
+            )}
+            {onRemove && (
+              <IconButton icon="close" label={`Remove ${game.title} from Up next`} className="size-9" onClick={() => onRemove(game)} />
+            )}
+          </div>
+        )}
+      </div>
       <div className="flex flex-col">
         <IconButton icon="arrow-up" label={`Move ${game.title} up`} className="size-11 bg-transparent" disabled={position <= 1} onClick={() => onMove(game, "up")} />
         <IconButton icon="arrow-down" label={`Move ${game.title} down`} className="size-11 bg-transparent" disabled={position >= total} onClick={() => onMove(game, "down")} />

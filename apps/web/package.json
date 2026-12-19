@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dnd-kit/react": "^0.5.4",
     "@tanstack/react-query": "^5.108.0",
     "@tanstack/react-router": "^1.171.0",
     "@zeta/shared": "workspace:*",

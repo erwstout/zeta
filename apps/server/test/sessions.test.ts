@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import type { LibraryEntry, PlaySession } from "@zeta/shared";
+import { testApp } from "./helpers.ts";
+
+type App = Awaited<ReturnType<typeof testApp>>["app"];
+
+const send = (app: App, method: string, path: string, body?: unknown) =>
+  app.request(path, body === undefined ? { method } : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+async function add(app: App, title: string, status = "backlog") {
+  const res = await send(app, "POST", "/api/library", { source: "manual", title, status });
+  return ((await res.json()) as LibraryEntry).id;
+}
+const entry = async (app: App, id: number) => (await (await app.request(`/api/library/${id}`)).json()) as LibraryEntry;
+async function log(app: App, id: number, body: Record<string, unknown>) {
+  const res = await send(app, "POST", `/api/library/${id}/sessions`, body);
+  return { res, body: (await res.json()) as PlaySession };
+}
+
+describe("play log", () => {
+  let app: App;
+  let game: number;
+  beforeEach(async () => {
+    app = (await testApp()).app;
+    game = await add(app, "Outer Wilds");
+  });
+
+  it("logs a session, adds up the time and starts the game", async () => {
+    await send(app, "POST", "/api/up-next", { entryId: game });
+    const { res, body } = await log(app, game, { playedOn: "2026-12-10", minutes: 90, note: "  Found the ship  " });
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({ entryId: game, playedOn: "2026-12-10", minutes: 90, note: "Found the ship", finished: false, game: { title: "Outer Wilds" } });
+    await log(app, game, { playedOn: "2026-12-08", minutes: 30 });
+    await log(app, game, { playedOn: "2026-12-11" });
+    expect(await entry(app, game)).toMatchObject({ status: "playing", startedOn: "2026-12-08", minutesPlayed: 120, upNextPosition: null });
+  });
+
+  it("marks the game completed when finished", async () => {
+    await log(app, game, { playedOn: "2026-12-01", minutes: 60 });
+    await log(app, game, { playedOn: "2026-12-12", minutes: 45, finished: true });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", startedOn: "2026-12-01", finishedOn: "2026-12-12" });
+  });
+
+  it("dates a replay's finish by its session", async () => {
+    await log(app, game, { playedOn: "2026-01-05", finished: true });
+    await log(app, game, { playedOn: "2026-12-12", finished: true });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-12");
+  });
+
+  it("moves the finish date when the finishing session's date is edited", async () => {
+    const { body: s } = await log(app, game, { playedOn: "2026-12-12", finished: true });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-11" });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2026-12-11" });
+    // A finish date set by hand since is left alone.
+    await send(app, "PATCH", `/api/library/${game}`, { finishedOn: "2026-12-14" });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-10" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-14");
+  });
+
+  it("keeps the latest finish when a game has two finished sessions", async () => {
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-10");
+    // Moving the later one before the earlier: the earlier is now the latest finish.
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { playedOn: "2026-12-01" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-05");
+    // Moving it back after the earlier one: it is the latest finish again.
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { playedOn: "2026-12-08" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-08");
+  });
+
+  it("falls back to the other finished session when one is unticked", async () => {
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });
+    await send(app, "PATCH", `/api/sessions/${later.id}`, { finished: false });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2026-12-05" });
+  });
+
+  it("doesn't restart a dropped game", async () => {
+    const dropped = await add(app, "Anthem", "dropped");
+    await log(app, dropped, { playedOn: "2026-12-12", minutes: 20 });
+    expect((await entry(app, dropped)).status).toBe("dropped");
+  });
+
+  it("rejects bad input", async () => {
+    expect((await log(app, game, { playedOn: "2026-13-01" })).res.status).toBe(400);
+    expect((await log(app, game, { playedOn: "2026-12-01", minutes: 0 })).res.status).toBe(400);
+    expect((await log(app, game, { playedOn: "2026-12-01", minutes: 24 * 60 + 1 })).res.status).toBe(400);
+    expect((await log(app, game, { playedOn: "2999-01-01" })).res.status).toBe(400);
+    expect((await log(app, 9999, { playedOn: "2026-12-01" })).res.status).toBe(404);
+  });
+
+  it("lists a timeline across games, filtered by game and date, newest first", async () => {
+    const other = await add(app, "Tunic");
+    await log(app, game, { playedOn: "2026-12-01", minutes: 10 });
+    await log(app, other, { playedOn: "2026-12-05", minutes: 20 });
+    await log(app, game, { playedOn: "2026-12-09", minutes: 30 });
+    const all = (await (await app.request("/api/sessions")).json()) as PlaySession[];
+    expect(all.map((s) => [s.game.title, s.playedOn])).toEqual([
+      ["Outer Wilds", "2026-12-09"],
+      ["Tunic", "2026-12-05"],
+      ["Outer Wilds", "2026-12-01"],
+    ]);
+    const mine = (await (await app.request(`/api/sessions?entryId=${game}&from=2026-12-02`)).json()) as PlaySession[];
+    expect(mine.map((s) => s.minutes)).toEqual([30]);
+    const paged = (await (await app.request("/api/sessions?limit=1&offset=1")).json()) as PlaySession[];
+    expect(paged.map((s) => s.minutes)).toEqual([20]);
+    expect((await app.request("/api/sessions?limit=nope")).status).toBe(400);
+  });
+
+  it("edits and deletes sessions", async () => {
+    const { body: s } = await log(app, game, { playedOn: "2026-12-10", minutes: 60 });
+    const res = await send(app, "PATCH", `/api/sessions/${s.id}`, { minutes: 75, note: "" });
+    expect(await res.json()).toMatchObject({ minutes: 75, note: null });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { finished: true });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2026-12-10", minutesPlayed: 75 });
+    expect((await send(app, "DELETE", `/api/sessions/${s.id}`)).status).toBe(204);
+    expect((await send(app, "DELETE", `/api/sessions/${s.id}`)).status).toBe(404);
+    expect(await entry(app, game)).toMatchObject({ status: "completed", minutesPlayed: 0 });
+  });
+});

@@ -8,7 +8,7 @@ import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
 import { Lookups } from "./lookups.ts";
-import { handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps } from "./routes.ts";
+import { handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes, upNextRoutes } from "./routes.ts";
 import { version } from "./version.ts";
 
 export interface AppOptions {
@@ -33,6 +33,8 @@ export function createApi(deps: RouteDeps) {
   const { database } = deps;
   return new Hono()
     .route("/library", libraryRoutes(deps))
+    .route("/sessions", sessionRoutes(deps))
+    .route("/up-next", upNextRoutes(deps))
     .route("/lookups", lookupRoutes(deps))
     .route("/images", imageRoutes(deps))
     .get("/health", async (c) => {
