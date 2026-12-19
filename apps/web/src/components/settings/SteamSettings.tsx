@@ -33,7 +33,11 @@ export function SteamSettings() {
       <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
         <SettingRow
           title="Steam import"
-          hint="Off by default. Imports your owned games and playtime from Steam."
+          hint={
+            s?.enabled
+              ? "Imports your owned games and playtime from Steam. Turning it off also removes your saved key."
+              : "Off by default. Imports your owned games and playtime from Steam."
+          }
           trailing={({ labelId, hintId }) => (
             <Switch
               aria-labelledby={labelId}

@@ -6,7 +6,7 @@ import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
 import { ensureWritableDataDir } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
-import { failInterruptedImports } from "./imports/index.ts";
+import { cleanUpImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 
@@ -21,8 +21,9 @@ const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) console.log(`Standardized platform names on ${renamed} game(s)`);
-const interrupted = await failInterruptedImports(database.db);
-if (interrupted) console.warn(`${interrupted} import(s) were stopped by the restart; start them again`);
+const imports = await cleanUpImports(database.db);
+if (imports.interrupted) console.warn(`${imports.interrupted} import(s) were stopped by the restart; start them again`);
+if (imports.removed) console.log(`Removed ${imports.removed} import(s) older than 30 days`);
 
 const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
 if (reset === "reset") console.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");

@@ -95,6 +95,7 @@ describe("import", () => {
     expect(screen.getByRole("heading", { name: "Not found (1)" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Matched (1)" })).toBeInTheDocument();
     expect(screen.getByText("Several IGDB games have this title")).toBeInTheDocument();
+    expect(screen.getByText("Ratings read as 0–5 stars.")).toBeInTheDocument();
     expect(screen.getByText(para(/2 to add, 1 to merge/))).toBeInTheDocument();
 
     // Skip the unknown game.

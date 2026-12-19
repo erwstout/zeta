@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ImportJob, ImportJobSummary, LibraryEntry, SteamStatus } from "@zeta/shared";
+import type { ImportItem, ImportJob, ImportJobSummary, LibraryEntry, SteamStatus } from "@zeta/shared";
 import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
-import { failInterruptedImports } from "../src/imports/index.ts";
+import { cleanUpImports } from "../src/imports/index.ts";
 import { importJobs } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
 
@@ -22,7 +22,7 @@ const IGDB: Record<number, { id: number; name: string; first_release_date?: numb
   5: { id: 5, name: "Outer Wilds", first_release_date: 1559001600 },
 };
 /** Steam app id → IGDB id. */
-const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5 };
+const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5, 1145361: 1 };
 
 /** Fake Twitch, IGDB and Steam. `owned` is what Steam says I own. */
 function fakeServices({
@@ -111,6 +111,8 @@ describe("CSV parsing", () => {
     ]);
     expect(parseCsv("\uFEFFTitle;Rating\nHades;4.5")).toEqual([["Title", "Rating"], ["Hades", "4.5"]]);
     expect(() => parseCsv('Title\n"open')).toThrow(/never closes/);
+    // Spaces before a quote (Excel style), and a stray quote after an empty quoted field.
+    expect(parseCsv('a, "b,c" ,d\n"" x",e')).toEqual([["a", "b,c", "d"], ['x"', "e"]]);
   });
 
   it("maps Backloggd-style columns, statuses, star ratings and dates", () => {
@@ -142,6 +144,15 @@ describe("CSV parsing", () => {
     expect(parseDate("03/04/2024")).toBeUndefined();
     expect(parseDate("2024-03-04T10:00:00Z")).toBe("2024-03-04");
     expect(parseDate("Dec 5, 2024")).toBe("2024-12-05");
+    expect(parseDate("5 December 2024")).toBe("2024-12-05");
+    expect(parseDate("Q1 2024")).toBeUndefined();
+    expect(parseDate("Season 2 2021")).toBeUndefined();
+  });
+
+  it("caps years, reads yes/no completed columns and says how it read the file", () => {
+    const { rows, notice } = rowsFromCsv("Title,Year,Completed,Rating\nA,2999,yes,3\nB,2020,no,\n,2001,,\n");
+    expect(rows).toEqual([{ title: "A", status: "completed", rating: 6 }, { title: "B", releaseYear: 2020 }]);
+    expect(notice).toBe("Ratings read as 0–5 stars. 1 row had no title and was skipped.");
   });
 });
 
@@ -230,6 +241,30 @@ describe("Steam import", () => {
     owned[0]!.playtime_forever = 1500;
   });
 
+  it("never replaces an existing Steam link, and says so", async () => {
+    const { app } = await setup({
+      owned: [
+        { appid: 1145360, name: "Hades", playtime_forever: 100 },
+        { appid: 1145361, name: "Hades (Re-release)", playtime_forever: 5 },
+      ],
+    });
+    const hades = await addGame(app, { source: "igdb", igdbId: 1 });
+    await enableSteam(app);
+    const job = await settled(app, ((await (await app.request("/api/imports/steam", { method: "POST" })).json()) as ImportJobSummary).id);
+    expect(job.items.map((i) => i.target)).toEqual([{ type: "entry", entryId: hades.id }, { type: "entry", entryId: hades.id }]);
+    await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+    const done = await settled(app, job.id);
+    expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/kept as they were/) });
+    expect((await library(app))[0]!.steam).toEqual({ appId: 1145360, minutes: 100 });
+  });
+
+  it("turning Steam import off removes the saved key", async () => {
+    const { app } = await setup();
+    await enableSteam(app);
+    const off = (await (await app.request("/api/steam/enabled", json("PUT", { enabled: false }))).json()) as SteamStatus;
+    expect(off).toEqual({ enabled: false, configured: false, steamId: null });
+  });
+
   it("sends a same-title game on another platform to review", async () => {
     const { app } = await setup({ owned: [{ appid: 504230, name: "Celeste", playtime_forever: 0 }] });
     const sw = await addGame(app, { source: "manual", title: "Celeste", platform: "Nintendo Switch" });
@@ -241,6 +276,8 @@ describe("Steam import", () => {
     // I say it's the same game: merge.
     const res = await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "entry", entryId: sw.id } }] }));
     expect(res.status).toBe(200);
+    // Only the changed item comes back.
+    expect(((await res.json()) as { items: ImportItem[] }).items.map((i) => i.index)).toEqual([0]);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     await settled(app, job.id);
     const games = await library(app);
@@ -250,6 +287,14 @@ describe("Steam import", () => {
 });
 
 describe("file import", () => {
+  it("doesn't merge a same-title game from another year (a remake) on its own", async () => {
+    const { app } = await setup({ igdb: false });
+    const remake = await addGame(app, { source: "manual", title: "Doom", releaseYear: 2016 });
+    const job = await settled(app, ((await (await uploadCsv(app, "Title,Year\nDoom,1993\nDoom,2016\n")).json()) as ImportJobSummary).id);
+    expect(job.items[0]).toMatchObject({ state: "review", reason: "Same title, different year (1993 vs 2016)" });
+    expect(job.items[1]).toMatchObject({ state: "auto", target: { type: "entry", entryId: remake.id } });
+  });
+
   it("matches titles on IGDB, asks about unsure ones, and keeps the file's details", async () => {
     const { app } = await setup();
     const res = await uploadCsv(
@@ -306,11 +351,24 @@ describe("file import", () => {
 
   it("only changes an import while it waits for review, and can discard it", async () => {
     const { app } = await setup({ igdb: false });
-    const job = await settled(app, ((await (await uploadCsv(app, "Title\nA\n")).json()) as ImportJobSummary).id);
+    const job = await settled(app, ((await (await uploadCsv(app, "Title,Notes\nA,secret\nB,\n")).json()) as ImportJobSummary).id);
+    // Two quick choices: neither is lost.
+    await Promise.all([
+      app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "skip" } }] })),
+      app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 1, target: { type: "skip" } }] })),
+    ]);
+    expect((await settled(app, job.id)).items.map((i) => i.target.type)).toEqual(["skip", "skip"]);
+    await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "manual" } }] }));
     const bad = await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 5, target: { type: "skip" } }] }));
     expect(bad.status).toBe(400);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
-    await settled(app, job.id);
+    const done = await settled(app, job.id);
+    // Once done, only titles and outcomes are kept.
+    expect(JSON.stringify(done.items)).not.toContain("secret");
+    expect(done.items.map((i) => [i.row.title, i.result?.outcome])).toEqual([["A", "added"], ["B", "skipped"]]);
+    const status = (await (await app.request(`/api/imports/${job.id}/status`)).json()) as ImportJobSummary;
+    expect(status).toMatchObject({ status: "done", counts: { auto: 0, review: 0, notFound: 2 } });
+    expect(status).not.toHaveProperty("items");
     expect((await app.request(`/api/imports/${job.id}/apply`, { method: "POST" })).status).toBe(409);
     expect((await app.request(`/api/imports/${job.id}`, json("PATCH", { targets: [{ index: 0, target: { type: "skip" } }] }))).status).toBe(409);
     const list = (await (await app.request("/api/imports")).json()) as ImportJobSummary[];
@@ -332,12 +390,21 @@ describe("file import", () => {
   });
 });
 
-it("marks imports cut off by a restart as failed", async () => {
+it("at startup, fails imports cut off by a restart and deletes ones older than 30 days", async () => {
   const { database } = await testApp();
-  await database.db.insert(importJobs).values([{ source: "csv", status: "running" }, { source: "csv", status: "review" }]).run();
-  expect(await failInterruptedImports(database.db)).toBe(1);
+  const full = [{ index: 0, row: { title: "Hades", notes: "private" }, state: "auto", reason: null, target: { type: "manual" }, candidates: [] }];
+  await database.db
+    .insert(importJobs)
+    .values([
+      { source: "csv", status: "applying", results: full },
+      { source: "csv", status: "review" },
+      { source: "csv", status: "done", createdAt: "2026-10-01T00:00:00.000Z" },
+    ])
+    .run();
+  expect(await cleanUpImports(database.db, new Date("2026-12-19T00:00:00Z"))).toEqual({ interrupted: 1, removed: 1 });
   const rows = await database.db.select().from(importJobs).all();
   expect(rows.map((r) => r.status)).toEqual(["failed", "review"]);
+  expect(JSON.stringify(rows[0]!.results)).not.toContain("private");
 });
 
 it("spaces IGDB calls to stay under its rate limit", async () => {

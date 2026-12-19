@@ -120,7 +120,14 @@ export const importJobs = sqliteTable("import_jobs", {
   /** Games matched or applied so far, of the total. */
   progressDone: integer("progress_done").notNull().default(0),
   progressTotal: integer("progress_total").notNull().default(0),
-  /** Match results for the review screen. */
+  /** How many matched with confidence, need a look, or weren't found. Kept apart so lists don't parse results. */
+  counts: text("counts", { mode: "json" })
+    .$type<{ auto: number; review: number; notFound: number }>()
+    .notNull()
+    .default(sql`'{"auto":0,"review":0,"notFound":0}'`),
+  /** A note about how the file was read (rating scale, skipped rows). */
+  notice: text("notice"),
+  /** Match results for the review screen. Trimmed to titles and outcomes once done. */
   results: text("results", { mode: "json" }).$type<unknown[]>().notNull().default(sql`'[]'`),
   error: text("error"),
   createdAt: createdAt(),

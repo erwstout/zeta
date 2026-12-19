@@ -1,6 +1,7 @@
-import { desc, eq, inArray } from "drizzle-orm";
-import type {
-  ImportItem, ImportJob, ImportJobSummary, ImportRow, ImportSource, ImportTarget, MatchState, SteamKey, SteamStatus,
+import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
+import {
+  IMPORT_KEEP_DAYS, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow, type ImportSource,
+  type ImportTarget, MAX_IMPORT_ROWS, type MatchState, type SteamKey, type SteamStatus,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
@@ -17,35 +18,72 @@ const PROGRESS_EVERY = 10;
 
 type JobRow = typeof importJobs.$inferSelect;
 
-const counts = (items: ImportItem[]) => {
+/** Every column but the (possibly large) results. */
+const summaryColumns = {
+  id: importJobs.id,
+  source: importJobs.source,
+  status: importJobs.status,
+  label: importJobs.label,
+  error: importJobs.error,
+  notice: importJobs.notice,
+  progressDone: importJobs.progressDone,
+  progressTotal: importJobs.progressTotal,
+  counts: importJobs.counts,
+  createdAt: importJobs.createdAt,
+  finishedAt: importJobs.finishedAt,
+};
+
+const countStates = (items: ImportItem[]) => {
   const out: Record<MatchState, number> = { auto: 0, review: 0, notFound: 0 };
   for (const it of items) out[it.state]++;
   return out;
 };
 
-function toSummary(row: JobRow): ImportJobSummary {
+function toSummary(row: Omit<JobRow, "results">): ImportJobSummary {
   return {
     id: row.id,
     source: row.source,
     status: row.status,
     label: row.label,
     error: row.error,
+    notice: row.notice,
     progress: { done: row.progressDone, total: row.progressTotal },
-    counts: counts(row.results as ImportItem[]),
+    counts: row.counts,
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
   };
 }
 
-/** At startup: an import cut off by a restart can't resume, so it is marked failed. */
-export async function failInterruptedImports(db: Db): Promise<number> {
-  const rows = await db
+/**
+ * Once applied, an import keeps only what its results screen shows: titles
+ * and outcomes. Notes, ratings, dates and playtime stay in the library only.
+ */
+const trimmed = (items: ImportItem[]): ImportItem[] =>
+  items.map((it) => ({ index: it.index, row: { title: it.row.title }, state: it.state, reason: null, target: it.target, candidates: [], result: it.result }));
+
+/**
+ * At startup: an import cut off by a restart can't resume, so it is marked
+ * failed. Imports older than IMPORT_KEEP_DAYS are deleted.
+ */
+export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interrupted: number; removed: number }> {
+  const finishedAt = now.toISOString();
+  const interrupted = await db
     .update(importJobs)
-    .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", finishedAt: new Date().toISOString() })
+    .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", finishedAt })
     .where(inArray(importJobs.status, ["pending", "running", "applying"]))
+    .returning({ id: importJobs.id, results: importJobs.results })
+    .all();
+  // A cut-off apply may hold full rows: keep only titles.
+  for (const job of interrupted) {
+    await db.update(importJobs).set({ results: trimmed(job.results as ImportItem[]) }).where(eq(importJobs.id, job.id)).run();
+  }
+  const cutoff = new Date(now.getTime() - IMPORT_KEEP_DAYS * 86_400_000).toISOString();
+  const removed = await db
+    .delete(importJobs)
+    .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, ["running", "applying"])))
     .returning({ id: importJobs.id })
     .all();
-  return rows.length;
+  return { interrupted: interrupted.length, removed: removed.length };
 }
 
 /**
@@ -67,8 +105,15 @@ export class Imports {
   ) {}
 
   async list(): Promise<ImportJobSummary[]> {
-    const rows = await this.db.select().from(importJobs).orderBy(desc(importJobs.id)).limit(50).all();
+    const rows = await this.db.select(summaryColumns).from(importJobs).orderBy(desc(importJobs.id)).limit(50).all();
     return rows.map(toSummary);
+  }
+
+  /** Status and progress only: cheap enough to poll. */
+  async summary(id: number): Promise<ImportJobSummary> {
+    const row = await this.db.select(summaryColumns).from(importJobs).where(eq(importJobs.id, id)).get();
+    if (!row) throw new LibraryError("Import not found", 404);
+    return toSummary(row);
   }
 
   async get(id: number): Promise<ImportJob> {
@@ -78,7 +123,7 @@ export class Imports {
   }
 
   async remove(id: number): Promise<void> {
-    const job = await this.get(id);
+    const job = await this.summary(id);
     if (job.status === "running" || job.status === "applying") throw new LibraryError("Wait for this import to finish", 409);
     await this.db.delete(importJobs).where(eq(importJobs.id, id)).run();
   }
@@ -90,8 +135,12 @@ export class Imports {
     return { enabled: enabled?.enabled ?? false, configured: !!key, steamId: key?.steamId ?? null };
   }
 
+  /** Off also removes the saved key: off means nothing of Steam's is kept. */
   async setSteamEnabled(enabled: boolean): Promise<SteamStatus> {
-    await setSetting(this.db, "steamEnabled", { enabled });
+    await this.db.transaction(async (tx) => {
+      await setSetting(tx, "steamEnabled", { enabled });
+      if (!enabled) await deleteSetting(tx, "steam");
+    });
     return this.steamStatus();
   }
 
@@ -119,72 +168,86 @@ export class Imports {
     try {
       const owned = await steamOwnedGames(key, this.fetchImpl);
       if (!owned.length) throw new LibraryError("Your Steam library is empty", 400);
+      if (owned.length > MAX_IMPORT_ROWS) throw new LibraryError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`, 400);
       const rows: ImportRow[] = owned.map((g) => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes }));
-      return await this.start("steam", null, rows);
+      return await this.start("steam", null, null, rows);
     } finally {
       release();
     }
   }
 
   /** Matches rows read from a file, in the background. */
-  async startFile(source: Exclude<ImportSource, "steam">, label: string, rows: ImportRow[]): Promise<ImportJobSummary> {
+  async startFile(source: Exclude<ImportSource, "steam">, label: string, notice: string | null, rows: ImportRow[]): Promise<ImportJobSummary> {
     const release = this.claim();
     try {
-      return await this.start(source, label.slice(0, 200), rows);
+      return await this.start(source, label.slice(0, 200), notice, rows);
     } finally {
       release();
     }
   }
 
-  /** Changes what happens to some items. Only while the import waits for review. */
-  async choose(id: number, targets: { index: number; target: ImportTarget }[]): Promise<ImportJob> {
-    const job = await this.get(id);
-    if (job.status !== "review") throw new LibraryError("This import can't be changed now", 409);
-    const items = [...job.items];
-    for (const { index, target } of targets) {
-      const item = items[index];
-      if (!item) throw new LibraryError(`No game at position ${index}`, 400);
-      items[index] = { ...item, target };
-    }
-    await this.db.update(importJobs).set({ results: items }).where(eq(importJobs.id, id)).run();
-    return { ...job, items };
+  /**
+   * Changes what happens to some items. Only while the import waits for
+   * review. Read and write happen in one transaction, so two quick choices
+   * can't overwrite each other, and none can land after apply has started.
+   * Returns only the changed items.
+   */
+  async choose(id: number, targets: { index: number; target: ImportTarget }[]): Promise<{ items: ImportItem[] }> {
+    return this.db.transaction(async (tx) => {
+      const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
+      if (!row) throw new LibraryError("Import not found", 404);
+      if (row.status !== "review") throw new LibraryError("This import can't be changed now", 409);
+      const items = [...(row.results as ImportItem[])];
+      const changed = new Map<number, ImportItem>();
+      for (const { index, target } of targets) {
+        const item = items[index];
+        if (!item) throw new LibraryError(`No game at position ${index}`, 400);
+        items[index] = { ...item, target };
+        changed.set(index, items[index]);
+      }
+      await tx.update(importJobs).set({ results: items }).where(eq(importJobs.id, id)).run();
+      return { items: [...changed.values()] };
+    });
   }
 
   /** Adds and merges the games as chosen, in the background. */
   async apply(id: number): Promise<ImportJobSummary> {
     const release = this.claim();
     try {
-      return await this.startApply(id);
+      // Status check and switch to "applying" in one transaction: after it,
+      // no choice can change the items being applied.
+      const items = await this.db.transaction(async (tx) => {
+        const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
+        if (!row) throw new LibraryError("Import not found", 404);
+        if (row.status !== "review") throw new LibraryError("This import isn't waiting for review", 409);
+        const list = row.results as ImportItem[];
+        await tx.update(importJobs).set({ status: "applying", progressDone: 0, progressTotal: list.length }).where(eq(importJobs.id, id)).run();
+        return list;
+      });
+      const job = await this.summary(id);
+      const provider = await this.lookups.provider();
+      this.run(id, job.source, async () => {
+        const applied = await applyItems(this.db, items, {
+          source: job.source,
+          provider,
+          images: this.images,
+          onProgress: (done) => this.progress(id, done, items.length),
+        });
+        await this.update(id, { status: "done", results: trimmed(applied), progressDone: applied.length, finishedAt: new Date().toISOString() });
+      });
+      return job;
     } finally {
       release();
     }
   }
 
-  private async startApply(id: number): Promise<ImportJobSummary> {
-    const job = await this.get(id);
-    if (job.status !== "review") throw new LibraryError("This import isn't waiting for review", 409);
-    // Checked once: the targets must point at games that exist and at IGDB only while lookups are on.
-    const provider = await this.lookups.provider();
-    await this.update(id, { status: "applying", progressDone: 0, progressTotal: job.items.length });
-    this.run(id, async () => {
-      const items = await applyItems(this.db, job.items, {
-        source: job.source,
-        provider,
-        images: this.images,
-        onProgress: (done) => this.progress(id, done, job.items.length),
-      });
-      await this.update(id, { status: "done", results: items, progressDone: items.length, finishedAt: new Date().toISOString() });
-    });
-    return toSummary((await this.db.select().from(importJobs).where(eq(importJobs.id, id)).get())!);
-  }
-
-  private async start(source: ImportSource, label: string | null, rows: ImportRow[]): Promise<ImportJobSummary> {
+  private async start(source: ImportSource, label: string | null, notice: string | null, rows: ImportRow[]): Promise<ImportJobSummary> {
     const row = await this.db
       .insert(importJobs)
-      .values({ source, label, status: "running", progressTotal: rows.length })
-      .returning()
+      .values({ source, label, notice, status: "running", progressTotal: rows.length })
+      .returning(summaryColumns)
       .get();
-    this.run(row.id, async () => {
+    this.run(row.id, source, async () => {
       const provider = await this.lookups.provider();
       const appIds = rows.flatMap((r) => (r.steamAppId != null ? [r.steamAppId] : []));
       const steamToIgdb = provider && appIds.length ? await provider.steamGames(appIds) : new Map<number, number>();
@@ -194,7 +257,7 @@ export class Imports {
         steamToIgdb,
         onProgress: (done) => this.progress(row.id, done, rows.length),
       });
-      await this.update(row.id, { status: "review", results: items, progressDone: rows.length });
+      await this.update(row.id, { status: "review", results: items, counts: countStates(items), progressDone: rows.length });
     });
     return toSummary(row);
   }
@@ -209,17 +272,24 @@ export class Imports {
   }
 
   /** Runs a job step in the background; an error fails the job with its message. */
-  private run(id: number, step: () => Promise<void>) {
+  private run(id: number, source: ImportSource, step: () => Promise<void>) {
     this.working = (async () => {
       try {
         await step();
       } catch (err) {
-        console.error(`Import ${id} failed:`, (err as Error).message);
-        await this.update(id, { status: "failed", error: (err as Error).message, finishedAt: new Date().toISOString() }).catch(() => {});
+        // The message only: rows and keys never go to the log.
+        console.error(`Import ${id} (${source}) failed:`, (err as Error).message);
+        await this.failed(id, (err as Error).message).catch(() => {});
       } finally {
         this.working = null;
       }
     })();
+  }
+
+  /** Marks the job failed, keeping only titles and outcomes. */
+  private async failed(id: number, error: string) {
+    const row = await this.db.select({ results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
+    await this.update(id, { status: "failed", error, results: trimmed((row?.results ?? []) as ImportItem[]), finishedAt: new Date().toISOString() });
   }
 
   private async progress(id: number, done: number, total: number) {

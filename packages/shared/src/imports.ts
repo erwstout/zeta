@@ -76,7 +76,13 @@ export interface ImportItem {
   target: ImportTarget;
   candidates: ImportCandidate[];
   /** Filled in once applied. */
-  result?: { outcome: "added" | "merged" | "skipped" | "failed"; entryId?: number; error?: string };
+  result?: {
+    outcome: "added" | "merged" | "skipped" | "failed";
+    entryId?: number;
+    error?: string;
+    /** Something worth knowing that didn't stop it (e.g. a Steam link kept as it was). */
+    note?: string;
+  };
 }
 
 export interface ImportJobSummary {
@@ -86,6 +92,8 @@ export interface ImportJobSummary {
   /** File name for file imports. */
   label: string | null;
   error: string | null;
+  /** How the file was read: rating scale, rows skipped. */
+  notice: string | null;
   progress: { done: number; total: number };
   counts: Record<MatchState, number>;
   createdAt: string;
@@ -96,7 +104,10 @@ export interface ImportJob extends ImportJobSummary {
   items: ImportItem[];
 }
 
-/** Change what happens to some items before applying. */
+/** Days a finished or abandoned import is kept before it is deleted. */
+export const IMPORT_KEEP_DAYS = 30;
+
+/** Change what happens to some items before applying. The answer holds only the changed items. */
 export const importChoicesSchema = z.object({
   targets: z
     .array(z.object({ index: z.number().int().min(0), target: importTargetSchema }))

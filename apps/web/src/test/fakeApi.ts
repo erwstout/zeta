@@ -94,6 +94,7 @@ export function fakeApi({
       status: "running",
       label,
       error: null,
+      notice: source === "steam" ? null : "Ratings read as 0–5 stars.",
       progress: { done: 0, total: items.length },
       counts,
       createdAt: "2026-12-19T08:00:00.000Z",
@@ -188,10 +189,15 @@ export function fakeApi({
       state.requests.push({ method, path: p, body: { source: form!.get("source"), name: file.name, text } });
       return Response.json(summary(newJob(form!.get("source") as "csv", file.name)), { status: 202 });
     }
-    const im = p.match(/^\/api\/imports\/(\d+)(\/apply)?$/);
+    const im = p.match(/^\/api\/imports\/(\d+)(\/apply|\/status)?$/);
     if (im) {
       const job = state.jobs.find((j) => j.id === Number(im[1]));
       if (!job) return Response.json({ error: "Import not found" }, { status: 404 });
+      if (im[2] === "/status") {
+        const out = summary(job);
+        advance(job);
+        return Response.json(out);
+      }
       if (im[2]) {
         job.status = "applying";
         return Response.json(summary(job), { status: 202 });
@@ -201,14 +207,11 @@ export function fakeApi({
         return new Response(null, { status: 204 });
       }
       if (method === "PATCH") {
-        for (const { index, target } of (body as { targets: { index: number; target: ImportItem["target"] }[] }).targets) {
-          job.items[index]!.target = target;
-        }
-        return Response.json(job);
+        const targets = (body as { targets: { index: number; target: ImportItem["target"] }[] }).targets;
+        for (const { index, target } of targets) job.items[index]!.target = target;
+        return Response.json({ items: targets.map((t) => job.items[t.index]) });
       }
-      const out = structuredClone(job);
-      advance(job);
-      return Response.json(out);
+      return Response.json(job);
     }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);

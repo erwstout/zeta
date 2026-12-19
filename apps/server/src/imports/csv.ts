@@ -16,7 +16,15 @@ export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
+  /** Inside quotes now. */
   let quoted = false;
+  /** This cell was quoted: later quotes are text, never a new quoted section. */
+  let wasQuoted = false;
+  const endCell = () => {
+    row.push(cell);
+    cell = "";
+    wasQuoted = false;
+  };
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (quoted) {
@@ -25,21 +33,22 @@ export function parseCsv(text: string): string[][] {
         i++;
       } else if (ch === '"') quoted = false;
       else cell += ch;
-    } else if (ch === '"' && cell === "") quoted = true;
-    else if (ch === delimiter) {
-      row.push(cell);
+    } else if (ch === '"' && !wasQuoted && cell.trim() === "") {
+      // A quote opens a field, also after spaces (`a, "b,c"`), which are dropped.
+      quoted = true;
+      wasQuoted = true;
       cell = "";
-    } else if (ch === "\n" || ch === "\r") {
+    } else if (ch === delimiter) endCell();
+    else if (ch === "\n" || ch === "\r") {
       if (ch === "\r" && src[i + 1] === "\n") i++;
-      row.push(cell);
+      endCell();
       rows.push(row);
       row = [];
-      cell = "";
-    } else cell += ch;
+    } else if (!(wasQuoted && (ch === " " || ch === "\t"))) cell += ch;
   }
   if (quoted) throw new ImportFileError("The file has a quote that never closes");
   if (cell !== "" || row.length) {
-    row.push(cell);
+    endCell();
     rows.push(row);
   }
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
@@ -74,9 +83,12 @@ export function parseDate(value: string): string | undefined {
     const out = `${y}-${m!.padStart(2, "0")}-${d!.padStart(2, "0")}`;
     return isRealDate(out) ? out : undefined;
   }
-  // Only written dates: 03/04/2024 could be March or April, so it is skipped.
-  if (!/[a-z]/i.test(v)) return undefined;
-  const t = Date.parse(v);
+  // Only dates with a month name ("Dec 5, 2024", "5 December 2024"):
+  // 03/04/2024 could be March or April, so it is skipped.
+  if (!/^(\d{1,2}\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}$|^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}$/i.test(v)) {
+    return undefined;
+  }
+  const t = Date.parse(v.replace(/(\d)(st|nd|rd|th)\b/i, "$1"));
   if (Number.isNaN(t)) return undefined;
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -101,7 +113,7 @@ function ratingScale(values: number[]): number {
  * status, rating, platform, dates, notes and a Steam app id are read when
  * present. Works with Backloggd-style exports ("Game", "Rating", "Status").
  */
-export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number } {
+export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number; notice: string | null } {
   const [header, ...lines] = parseCsv(text);
   if (!header) throw new ImportFileError("The file is empty");
   const keys = header.map(headerKey);
@@ -115,6 +127,8 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number 
   const get = (line: string[], field: Field) => (index[field] >= 0 ? (line[index[field]] ?? "").trim() : "");
   const ratings = lines.map((l) => Number.parseFloat(get(l, "rating"))).filter((n) => Number.isFinite(n));
   const scale = ratingScale(ratings);
+  // Announced games can be a few years out; later is a typo.
+  const maxYear = new Date().getFullYear() + 5;
 
   const rows: ImportRow[] = [];
   let skipped = 0;
@@ -125,8 +139,8 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number 
       continue;
     }
     const row: ImportRow = { title };
-    const year = get(line, "releaseYear").match(/\b(19[5-9]\d|2\d{3})\b/);
-    if (year) row.releaseYear = Number(year[1]);
+    const year = Number(get(line, "releaseYear").match(/\b(19[5-9]\d|20\d{2})\b/)?.[1]);
+    if (year && year <= maxYear) row.releaseYear = year;
     const platform = get(line, "platform").split(/[,;|]/)[0]?.trim();
     if (platform) row.platform = normalizePlatform(platform).slice(0, 60);
     const status = parseImportStatus(get(line, "status"));
@@ -140,8 +154,11 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number 
     if (notes) row.notes = notes.slice(0, 10_000);
     const started = parseDate(get(line, "startedOn"));
     if (started) row.startedOn = started;
-    const finished = parseDate(get(line, "finishedOn"));
+    const finishedCell = get(line, "finishedOn");
+    const finished = parseDate(finishedCell);
     if (finished) row.finishedOn = finished;
+    // Some trackers have a yes/no "Completed" column.
+    else if (!row.status && /^(yes|y|true|x|1)$/i.test(finishedCell)) row.status = "completed";
     // Backloggd's "Date Played": the finish date for finished games, else the start.
     const played = parseDate(get(line, "datePlayed"));
     if (played) {
@@ -154,5 +171,8 @@ export function rowsFromCsv(text: string): { rows: ImportRow[]; skipped: number 
     rows.push(row);
   }
   if (!rows.length) throw new ImportFileError("No games found in the file");
-  return { rows, skipped };
+  const notes: string[] = [];
+  if (ratings.length) notes.push(`Ratings read as ${scale === 2 ? "0–5 stars" : scale === 1 ? "out of 10" : "out of 100"}.`);
+  if (skipped) notes.push(`${skipped} row${skipped === 1 ? "" : "s"} had no title and ${skipped === 1 ? "was" : "were"} skipped.`);
+  return { rows, skipped, notice: notes.join(" ") || null };
 }

@@ -4,7 +4,7 @@ import type { ImportItem, ImportJob, ImportJobSummary, MatchState } from "@zeta/
 import { Art, Banner, Button, ProgressBar, SectionHeader, Select } from "@zeta/ui";
 import { memo, useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
-import { api, importJobQuery, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, keys, read } from "../lib/api.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 
 const groups: { state: MatchState; title: string; hint: string }[] = [
@@ -23,22 +23,27 @@ export function ImportJobRoute() {
 export function ImportJobPage({ id }: { id: number }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const job = useQuery(importJobQuery(id));
+  // Small status polled while busy; the full job (all items) only once it settles.
+  const summary = useQuery(importStatusQuery(id));
+  const status = summary.data?.status;
+  const settled = !!status && !importBusy(status);
+  const job = useQuery({ ...importJobQuery(id), enabled: settled });
   useEffect(() => {
     document.title = "Import · ZETA";
   }, []);
-  const status = job.data?.status;
-  // When an import finishes adding games, the library and the list change.
+  // A new step finished: reload the items, and after adding games the library and the list.
   useEffect(() => {
+    if (!status || importBusy(status)) return;
+    void qc.invalidateQueries({ queryKey: keys.importJob(id), exact: true });
     if (status === "done") {
       void qc.invalidateQueries({ queryKey: keys.library });
-      void qc.invalidateQueries({ queryKey: keys.imports });
+      void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
     }
-  }, [status, qc]);
+  }, [status, id, qc]);
 
   const apply = useMutation({
     mutationFn: () => read<ImportJobSummary>(api.imports[":id"].apply.$post({ param: { id: String(id) } })),
-    onSuccess: (s) => qc.setQueryData<ImportJob>(keys.importJob(id), (j) => (j ? { ...j, ...s } : j)),
+    onSuccess: (s) => qc.setQueryData(keys.importStatus(id), s),
   });
   const discard = useMutation({
     mutationFn: () => read<void>(api.imports[":id"].$delete({ param: { id: String(id) } })),
@@ -49,15 +54,17 @@ export function ImportJobPage({ id }: { id: number }) {
     },
   });
 
-  if (job.isPending) return <p className="text-muted">Loading…</p>;
-  if (job.isError) {
+  if (summary.isError || job.isError) {
     return (
       <EmptyState icon="import" title="Import not found">
         <Link to="/import" className="text-accent">Back to imports</Link>
       </EmptyState>
     );
   }
-  const j = job.data;
+  if (!summary.data || (settled && !job.data)) return <p className="text-muted">Loading…</p>;
+  // Status from the poll; items from the full job once it has settled.
+  const j = summary.data;
+  const items = settled && job.data ? { ...job.data, ...j } : null;
   const title = `${sourceLabels[j.source]} import${j.label ? ` · ${j.label}` : ""}`;
   const pct = j.progress.total ? (j.progress.done / j.progress.total) * 100 : 0;
 
@@ -84,8 +91,9 @@ export function ImportJobPage({ id }: { id: number }) {
         </Banner>
       )}
 
-      {j.status === "review" && <Review job={j} applying={apply.isPending} onApply={() => apply.mutate()} />}
-      {j.status === "done" && <Results job={j} />}
+      {j.notice && j.status === "review" && <Banner title="How the file was read">{j.notice}</Banner>}
+      {items && j.status === "review" && <Review job={items} applying={apply.isPending} onApply={() => apply.mutate()} />}
+      {items && j.status === "done" && <Results job={items} />}
       {apply.isError && <Banner tone="warn">{apply.error.message}</Banner>}
 
       {j.status !== "running" && j.status !== "applying" && (
@@ -93,6 +101,9 @@ export function ImportJobPage({ id }: { id: number }) {
           <Button size="sm" icon="trash" disabled={discard.isPending} onClick={() => discard.mutate()}>
             {j.status === "review" ? "Discard import" : "Remove from list"}
           </Button>
+          <p className="mt-2 text-small text-muted">
+            Finished imports keep only titles and results, and every import is deleted after 30 days.
+          </p>
           {discard.isError && <Banner tone="warn">{discard.error.message}</Banner>}
         </div>
       )}
@@ -104,13 +115,19 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   const qc = useQueryClient();
   const choose = useMutation({
     mutationFn: ({ index, value }: { index: number; value: string }) =>
-      read<ImportJob>(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { targets: [{ index, target: parseTargetValue(value) }] } })),
+      read<{ items: ImportItem[] }>(
+        api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { targets: [{ index, target: parseTargetValue(value) }] } }),
+      ),
     // Show the choice right away; the server's copy replaces it.
     onMutate: ({ index, value }) =>
       qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) =>
         j ? { ...j, items: j.items.map((it) => (it.index === index ? { ...it, target: parseTargetValue(value) } : it)) } : j,
       ),
-    onSuccess: (j) => qc.setQueryData(keys.importJob(job.id), j),
+    // Only the changed items come back: put them in place.
+    onSuccess: ({ items }) =>
+      qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) =>
+        j ? { ...j, items: j.items.map((it) => items.find((c) => c.index === it.index) ?? it) } : j,
+      ),
     onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
   });
   const p = plan(job.items);
@@ -175,6 +192,7 @@ const ItemRow = memo(function ItemRow({ item, onChoose }: { item: ImportItem; on
 function Results({ job }: { job: ImportJob }) {
   const count = (o: string) => job.items.filter((it) => it.result?.outcome === o).length;
   const failed = job.items.filter((it) => it.result?.outcome === "failed");
+  const noted = job.items.filter((it) => it.result?.note);
   return (
     <section className="flex flex-col gap-3">
       <div className="rounded-xl bg-surface p-4">
@@ -193,6 +211,19 @@ function Results({ job }: { job: ImportJob }) {
           </Button>
         </div>
       </div>
+      {!!noted.length && (
+        <>
+          <SectionHeader title="Worth knowing" />
+          <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+            {noted.map((it) => (
+              <li key={it.index} className="py-3">
+                <div className="font-semibold">{it.row.title}</div>
+                <div className="text-small text-muted">{it.result?.note}</div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {!!failed.length && (
         <>
           <SectionHeader title="Not imported" />

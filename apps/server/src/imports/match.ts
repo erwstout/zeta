@@ -87,6 +87,9 @@ const targetOf = (c: ImportCandidate): ImportTarget =>
 /** The platform fits: either side has none, or they share it. */
 const platformFits = (row: ImportRow, o: Owned) => !row.platform || !o.platforms.length || o.platforms.includes(row.platform);
 
+/** The year fits: either side has none, or they match (a remake shares its title). */
+const yearFits = (row: ImportRow, o: Owned) => !row.releaseYear || !o.releaseYear || o.releaseYear === row.releaseYear;
+
 export interface MatchOptions {
   /** Null when lookups are off: only the library is matched. */
   provider: GameProvider | null;
@@ -127,26 +130,34 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
       const sameTitle = (library.byTitle.get(key) ?? []).filter(
         (o) => (igdbId == null || o.igdbId == null) && (row.steamAppId == null || o.steamAppId == null),
       );
-      const fits = sameTitle.filter((o) => platformFits(row, o));
+      const fits = sameTitle.filter((o) => platformFits(row, o) && yearFits(row, o));
       if (fits.length === 1 && sameTitle.length === 1) {
         item("auto", { type: "entry", entryId: fits[0]!.entryId }, [entryCandidate(fits[0]!)]);
       } else if (igdbId != null) {
         // IGDB knows this Steam game and it's not in the library: add it.
         // A same-title game on another platform still gets a look.
-        const candidates: ImportCandidate[] = [
-          { type: "igdb", igdbId, title: row.title, releaseYear: row.releaseYear ?? null, platforms: [], coverUrl: null },
-          ...sameTitle.map(entryCandidate),
-        ];
-        if (sameTitle.length) item("review", { type: "igdb", igdbId }, candidates, "Same title already in your library");
-        else item("auto", { type: "igdb", igdbId }, candidates);
+        const steamGame: ImportCandidate = { type: "igdb", igdbId, title: row.title, releaseYear: row.releaseYear ?? null, platforms: [], coverUrl: null };
+        if (sameTitle.length) {
+          // It needs a look: show IGDB's own title, year and cover, not just Steam's name.
+          const details = provider ? await provider.game(igdbId).catch(() => null) : null;
+          const igdb: ImportCandidate = details
+            ? {
+                ...steamGame,
+                title: details.title,
+                releaseYear: details.releaseYear,
+                platforms: details.platforms,
+                coverUrl: details.coverImageId ? `/api/lookups/thumb/${details.coverImageId}` : null,
+              }
+            : steamGame;
+          item("review", { type: "igdb", igdbId }, [igdb, ...sameTitle.map(entryCandidate)], sameTitleReason(row, sameTitle));
+        } else item("auto", { type: "igdb", igdbId }, [steamGame]);
       } else {
         const hits = provider && key ? await search(provider, searches, row.title) : [];
         const exact = hits.filter((h) => normalizeTitle(h.title) === key && (!row.releaseYear || !h.releaseYear || h.releaseYear === row.releaseYear));
         const ordered = [...exact, ...hits.filter((h) => !exact.includes(h))].map(igdbCandidate);
         const candidates = [...sameTitle.map(entryCandidate), ...ordered];
         if (sameTitle.length) {
-          const reason = sameTitle.length > 1 ? "Several games in your library have this title" : "Same title, different platform";
-          item("review", targetOf(candidates[0]!), candidates, reason);
+          item("review", targetOf(candidates[0]!), candidates, sameTitleReason(row, sameTitle));
         } else if (exact.length === 1) {
           item("auto", targetOf(ordered[0]!), candidates);
         } else if (ordered.length) {
@@ -159,6 +170,15 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
     await onProgress?.(index + 1);
   }
   return items;
+}
+
+/** Why a same-title library game wasn't merged on its own. */
+function sameTitleReason(row: ImportRow, sameTitle: Owned[]): string {
+  if (sameTitle.length > 1) return "Several games in your library have this title";
+  const o = sameTitle[0]!;
+  if (!yearFits(row, o)) return `Same title, different year (${row.releaseYear} vs ${o.releaseYear})`;
+  if (!platformFits(row, o)) return "Same title, different platform";
+  return "Same title already in your library";
 }
 
 async function search(provider: GameProvider, cache: Map<string, Promise<ProviderSearchHit[]>>, title: string) {

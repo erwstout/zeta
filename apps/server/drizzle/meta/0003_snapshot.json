@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e5529887-73ca-4620-afec-abc57285b4e6",
+  "id": "e07be103-9215-4d82-b33c-e192f8b529bd",
   "prevId": "0dc71465-9ed6-4220-b3d7-06477d4363c4",
   "tables": {
     "auth_sessions": {
@@ -219,6 +219,21 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "counts": {
+          "name": "counts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{\"auto\":0,\"review\":0,\"notFound\":0}'"
+        },
+        "notice": {
+          "name": "notice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "results": {
           "name": "results",

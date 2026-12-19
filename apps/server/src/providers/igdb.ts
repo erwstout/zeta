@@ -178,7 +178,7 @@ export class IgdbProvider implements GameProvider {
     return bytes;
   }
 
-  private async query<T>(endpoint: string, body: string, retried = false): Promise<T[]> {
+  private async query<T>(endpoint: string, body: string, retried = { auth: false, rate: false }): Promise<T[]> {
     const token = await this.accessToken();
     await this.waitTurn();
     const res = await this.request(`${API_URL}/${endpoint}`, {
@@ -191,14 +191,14 @@ export class IgdbProvider implements GameProvider {
       },
       body,
     });
-    if (res.status === 401 && !retried) {
+    if (res.status === 401 && !retried.auth) {
       this.token = null;
-      return this.query(endpoint, body, true);
+      return this.query(endpoint, body, { ...retried, auth: true });
     }
     if (res.status === 401 || res.status === 403) throw new ProviderError("IGDB refused the key", true);
-    if (res.status === 429 && !retried) {
+    if (res.status === 429 && !retried.rate) {
       await new Promise((r) => setTimeout(r, 1000));
-      return this.query(endpoint, body, true);
+      return this.query(endpoint, body, { ...retried, rate: true });
     }
     if (!res.ok) throw new ProviderError(`IGDB request failed (${res.status})`);
     return (await res.json()) as T[];

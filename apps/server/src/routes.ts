@@ -280,11 +280,12 @@ export function importRoutes({ imports }: RouteDeps) {
         } catch {
           return c.json({ error: "Save the file as UTF-8 CSV, then try again" }, 400);
         }
-        const { rows } = rowsFromCsv(text);
-        return c.json(await imports.startFile(source.data, file.name || "import.csv", rows), 202);
+        const { rows, notice } = rowsFromCsv(text);
+        return c.json(await imports.startFile(source.data, file.name || "import.csv", notice, rows), 202);
       },
     )
     .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))
+    .get("/:id/status", async (c) => c.json(await imports.summary(entryId(c.req.param("id"), "Import not found"))))
     .patch("/:id", jsonBody(importChoicesSchema), async (c) =>
       c.json(await imports.choose(entryId(c.req.param("id"), "Import not found"), c.req.valid("json").targets)),
     )

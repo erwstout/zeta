@@ -34,31 +34,26 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       if (target.type === "skip") {
         result = { outcome: "skipped" };
       } else if (target.type === "entry") {
-        await mergeInto(db, target.entryId, row);
-        result = { outcome: "merged", entryId: target.entryId };
+        result = { outcome: "merged", entryId: target.entryId, ...(await mergeInto(db, target.entryId, row)) };
       } else if (target.type === "manual") {
         const key = normalizeTitle(row.title);
         const existing = manualAdded.get(key);
         if (existing) {
-          await mergeInto(db, existing, row);
-          result = { outcome: "merged", entryId: existing };
+          result = { outcome: "merged", entryId: existing, ...(await mergeInto(db, existing, row)) };
         } else {
           const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
-          await fillNew(db, entry.id, row);
           manualAdded.set(key, entry.id);
-          result = { outcome: "added", entryId: entry.id };
+          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row)) };
         }
       } else {
         if (!provider) throw new LibraryError("Game lookups are off or no IGDB key is set", 409);
         try {
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
-          await fillNew(db, entry.id, row);
-          result = { outcome: "added", entryId: entry.id };
+          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row)) };
         } catch (err) {
           // Already in the library (an earlier row of this import, or added meanwhile): merge.
           if (!(err instanceof DuplicateError && err.exact)) throw err;
-          await mergeInto(db, err.existing.id, row);
-          result = { outcome: "merged", entryId: err.existing.id };
+          result = { outcome: "merged", entryId: err.existing.id, ...(await mergeInto(db, err.existing.id, row)) };
         }
       }
     } catch (err) {
@@ -80,7 +75,7 @@ const addInput = (row: ImportRow, source: ImportSource) => ({
  * A new game from an import takes the file's dates as they are: adding a
  * finished game must not date it today.
  */
-async function fillNew(db: Db, entryId: number, row: ImportRow) {
+async function fillNew(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
   await db
     .update(libraryEntries)
     .set({
@@ -91,11 +86,11 @@ async function fillNew(db: Db, entryId: number, row: ImportRow) {
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
-  await linkSteam(db, entryId, row);
+  return linkSteam(db, entryId, row);
 }
 
 /** Fills only what the existing game lacks, and links Steam. Status is never changed. */
-async function mergeInto(db: Db, entryId: number, row: ImportRow) {
+async function mergeInto(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
   const current = await db.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
   if (!current) throw new LibraryError("That game is no longer in your library", 404);
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
@@ -106,15 +101,27 @@ async function mergeInto(db: Db, entryId: number, row: ImportRow) {
   if (!current.finishedOn && row.finishedOn && (!startedOn || row.finishedOn >= startedOn)) set.finishedOn = row.finishedOn;
   if (!current.platforms.length && row.platform) set.platforms = [row.platform];
   if (Object.keys(set).length) await db.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();
-  await linkSteam(db, entryId, row);
+  return linkSteam(db, entryId, row);
 }
 
-/** Adds the Steam link and playtime, unless that app is already linked to another game. */
-async function linkSteam(db: Db, entryId: number, row: ImportRow) {
-  if (row.steamAppId == null) return;
+/**
+ * Adds the Steam link and playtime. An existing link is never replaced: if
+ * the game is already linked to another Steam app (an original and a
+ * re-release), or this app is linked to another game, nothing changes and
+ * the note says why.
+ */
+async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string }> {
+  if (row.steamAppId == null) return {};
   const other = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.steamAppId, row.steamAppId)).get();
-  if (other && other.id !== entryId) return;
-  const current = await db.select({ storefront: libraryEntries.storefront }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
+  if (other && other.id !== entryId) return { note: "This Steam app is already linked to another game, so it wasn't linked here" };
+  const current = await db
+    .select({ storefront: libraryEntries.storefront, steamAppId: libraryEntries.steamAppId })
+    .from(libraryEntries)
+    .where(eq(libraryEntries.id, entryId))
+    .get();
+  if (current?.steamAppId != null && current.steamAppId !== row.steamAppId) {
+    return { note: "Already linked to another Steam app, so the link and playtime were kept as they were" };
+  }
   await db
     .update(libraryEntries)
     .set({
@@ -124,4 +131,5 @@ async function linkSteam(db: Db, entryId: number, row: ImportRow) {
     })
     .where(eq(libraryEntries.id, entryId))
     .run();
+  return {};
 }

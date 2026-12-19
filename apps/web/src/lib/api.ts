@@ -62,6 +62,7 @@ export const keys = {
   steam: ["steam"] as const,
   imports: ["imports"] as const,
   importJob: (id: number) => ["imports", id] as const,
+  importStatus: (id: number) => ["imports", id, "status"] as const,
 };
 
 /** Login and first-run state. Loaded before anything else is shown. */
@@ -153,12 +154,23 @@ export const importsQuery = () =>
     refetchInterval: (q) => (q.state.data?.some((j) => importBusy(j.status)) ? 2000 : false),
   });
 
+const notFoundNoRetry = (count: number, err: Error) => !(err instanceof ApiError && err.status === 404) && count < 1;
+
+/** An import's status and progress (small): polled while it is busy. */
+export const importStatusQuery = (id: number) =>
+  queryOptions({
+    queryKey: keys.importStatus(id),
+    queryFn: () => read<ImportJobSummary>(api.imports[":id"].status.$get({ param: { id: String(id) } })),
+    refetchInterval: (q) => (importBusy(q.state.data?.status) ? 1000 : false),
+    retry: notFoundNoRetry,
+  });
+
+/** An import with all its items (can be large): loaded once it settles. */
 export const importJobQuery = (id: number) =>
   queryOptions({
     queryKey: keys.importJob(id),
     queryFn: () => read<ImportJob>(api.imports[":id"].$get({ param: { id: String(id) } })),
-    refetchInterval: (q) => (importBusy(q.state.data?.status) ? 1000 : false),
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
+    retry: notFoundNoRetry,
   });
 
 /** Starts a file import (multipart: the typed client can't send a File). */
