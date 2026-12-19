@@ -73,6 +73,20 @@ describe("library", () => {
     expect(await screen.findByText("Updated 2 games")).toBeInTheDocument();
   });
 
+  it("never changes selected games that a filter hides", async () => {
+    const api = fakeApi({ entries: [hades, celeste, tunic] });
+    renderAt("/library");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+    await userEvent.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Backlog/ }));
+    const bar = screen.getByRole("toolbar", { name: "Selected games" });
+    await waitFor(() => expect(within(bar).getByText("1 selected")).toBeInTheDocument());
+    await userEvent.click(within(bar).getByRole("button", { name: "Status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Paused/ }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [3], status: "paused" } }));
+  });
+
   it("opens a game page", async () => {
     fakeApi({ entries: [hades, celeste] });
     const router = renderAt("/library");

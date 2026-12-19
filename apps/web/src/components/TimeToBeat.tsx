@@ -43,7 +43,7 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
   const [editing, setEditing] = useState(false);
   const [hours, setHours] = useState(entry.customTtbMinutes ? String(+(entry.customTtbMinutes / 60).toFixed(1)) : "");
   const parsed = Number(hours);
-  const valid = hours.trim() !== "" && Number.isFinite(parsed) && parsed > 0 && parsed <= 10_000;
+  const valid = hours.trim() !== "" && Number.isFinite(parsed) && Math.round(parsed * 60) >= 1 && parsed <= 10_000;
 
   if (!editing) {
     return (

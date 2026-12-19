@@ -51,6 +51,8 @@ export function useDeleteEntry(id: number) {
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
+      // Search results mark games "In library": refresh them.
+      void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
     },
   });
 }
@@ -68,9 +70,15 @@ export function useCover(id: number) {
 /** Today as YYYY-MM-DD in the browser's time zone. */
 export const todayIso = () => new Date().toLocaleDateString("en-CA");
 
-/** "2026-12-19" → "Dec 19, 2026". */
+const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+
+/**
+ * "2026-12-19" → "Dec 19, 2026". A full timestamp (e.g. createdAt, in UTC)
+ * is shown in the browser's time zone, so an evening add isn't dated tomorrow.
+ */
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
-  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, dateFormat);
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, dateFormat);
 }

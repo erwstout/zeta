@@ -56,6 +56,8 @@ export const entryQuery = (id: number) =>
   queryOptions({
     queryKey: keys.entry(id),
     queryFn: () => read<LibraryEntry>(api.library[":id"].$get({ param: { id: String(id) } })),
+    // A missing game won't appear on retry: show "not found" right away.
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
   });
 
 export const sessionsQuery = (id: number) =>

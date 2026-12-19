@@ -191,8 +191,18 @@ export async function addFromProvider(
   const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
 
   const ttb = details.timeToBeat;
-  const id = await db.transaction(async (tx) => {
-    // A games row can be left from a deleted entry: reuse it with fresh data.
+  const result = await db.transaction(async (tx): Promise<{ duplicateOf: number } | { id: number }> => {
+    // Check again inside the transaction: another add of the same game may
+    // have finished while we were downloading. Its game row and art stay as they are.
+    const taken = await tx
+      .select({ entryId: libraryEntries.id })
+      .from(games)
+      .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
+      .where(and(eq(games.source, "igdb"), eq(games.sourceId, String(details.id))))
+      .get();
+    if (taken) return { duplicateOf: taken.entryId };
+
+    // A games row without an entry can be reused with fresh data.
     const values = {
       source: "igdb" as const,
       sourceId: String(details.id),
@@ -223,9 +233,13 @@ export async function addFromProvider(
       })
       .returning({ id: libraryEntries.id })
       .get();
-    return entry.id;
+    return { id: entry.id };
   });
-  return requireEntry(db, id);
+  if ("duplicateOf" in result) {
+    await removeUnusedImages(db, images, [coverPath, heroPath]);
+    throw new DuplicateError(await requireEntry(db, result.duplicateOf), true);
+  }
+  return requireEntry(db, result.id);
 }
 
 export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
@@ -260,15 +274,17 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
 export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Promise<number> {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
+    let changed = 0;
     for (const row of rows) {
       if (row.status === status) continue;
+      changed++;
       await tx
         .update(libraryEntries)
         .set({ status, ...datesFor(status, row) })
         .where(eq(libraryEntries.id, row.id))
         .run();
     }
-    return rows.length;
+    return changed;
   });
 }
 

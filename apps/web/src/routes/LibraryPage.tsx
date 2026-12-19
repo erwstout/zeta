@@ -90,6 +90,9 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
     for (const e of entries) out[e.status] = (out[e.status] ?? 0) + 1;
     return out;
   }, [entries]);
+  // Selection follows the filters: a game that's filtered out is never changed.
+  const visible = useMemo(() => new Set(shown.map((e) => String(e.id))), [shown]);
+  const chosen = useMemo(() => [...selected].filter((id) => visible.has(id)), [selected, visible]);
   const platforms = useMemo(() => [...new Set(entries.flatMap((e) => e.platforms))].sort(), [entries]);
 
   const stopSelecting = () => {
@@ -166,18 +169,18 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
       )}
 
       {selecting && (
-        <BulkBar count={selected.size} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />
+        <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />
       )}
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}
-        title={`Status for ${selected.size} ${selected.size === 1 ? "game" : "games"}`}
+        title={`Status for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`}
         onPick={(status) =>
           bulk.mutate(
-            { ids: [...selected].map(Number), status },
+            { ids: chosen.map(Number), status },
             {
               onSuccess: ({ updated }) => {
-                toast({ text: `Updated ${updated} ${updated === 1 ? "game" : "games"}` });
+                toast({ text: updated ? `Updated ${updated} ${updated === 1 ? "game" : "games"}` : "No changes" });
                 stopSelecting();
               },
               onError: (err) => toast({ text: `Couldn't update: ${err.message}` }),

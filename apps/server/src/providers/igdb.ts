@@ -8,6 +8,13 @@ const TIMEOUT_MS = 15_000;
 
 const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "t_cover_big", hero: "t_1080p" };
 
+/**
+ * IGDB game types that are games in their own right: main game, standalone
+ * expansion, remake, remaster, expanded game, port. Leaves out DLC, bundles,
+ * mods, episodes, seasons, packs and updates.
+ */
+const MAIN_GAME_TYPES = [0, 4, 8, 9, 10, 11];
+
 /** IGDB image ids are short lowercase alphanumerics. */
 export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
 
@@ -22,7 +29,7 @@ interface RawGame {
   first_release_date?: number;
   summary?: string;
   genres?: { name: string }[];
-  platforms?: { name: string; abbreviation?: string }[];
+  platforms?: { name: string }[];
   cover?: { image_id: string };
   artworks?: { image_id: string }[];
   screenshots?: { image_id: string }[];
@@ -64,13 +71,13 @@ export class IgdbProvider implements GameProvider {
     if (!q) return [];
     const rows = await this.query<RawGame>(
       "games",
-      `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name,platforms.abbreviation; where version_parent = null; limit 20;`,
+      `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name; where version_parent = null & game_type = (${MAIN_GAME_TYPES.join(",")}); limit 20;`,
     );
     return rows.map((g) => ({
       id: g.id,
       title: g.name,
       releaseYear: year(g.first_release_date),
-      platforms: (g.platforms ?? []).map((p) => p.abbreviation || p.name),
+      platforms: (g.platforms ?? []).map((p) => p.name),
       coverImageId: g.cover?.image_id ?? null,
     }));
   }
@@ -106,6 +113,7 @@ export class IgdbProvider implements GameProvider {
     if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
     const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
     if (!res.ok) throw new ProviderError(`IGDB image failed (${res.status})`);
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     return bytes;

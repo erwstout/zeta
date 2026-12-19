@@ -69,11 +69,13 @@ describe("lookups", () => {
     const res = await app.request("/api/lookups/search?q=hades%22%3B%20fields%20*");
     const results = (await res.json()) as GameSearchResult[];
     expect(results).toEqual([
-      { igdbId: 113112, title: "Hades", releaseYear: 2020, platforms: ["PC", "Switch"], coverUrl: "/api/lookups/thumb/co2i0p", inLibrary: null },
+      { igdbId: 113112, title: "Hades", releaseYear: 2020, platforms: ["PC (Microsoft Windows)", "Nintendo Switch"], coverUrl: "/api/lookups/thumb/co2i0p", inLibrary: null },
     ]);
     const search = fake.calls.find((c) => c.body?.startsWith("search"));
     // Quotes are stripped, so a query can't break out of the search string.
     expect(search?.body).toMatch(/^search "hades ; fields \*"; fields /);
+    // Only real games: no DLC, bundles, mods or episodes.
+    expect(search?.body).toContain("game_type = (0,4,8,9,10,11)");
     expect(search?.auth).toBe("Bearer tok");
 
     const thumb = await app.request(results[0]!.coverUrl!);
@@ -119,6 +121,18 @@ describe("lookups", () => {
     const again = await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112, force: true }));
     expect(again.status).toBe(409);
     expect(await again.json()).toMatchObject({ exact: true, duplicate: { id: entry.id } });
+  });
+
+  it("answers a second add of the same game racing the first with a duplicate, not a 500", async () => {
+    const { app, imagesDir } = await setup();
+    const body = json("POST", { source: "igdb", igdbId: 113112 });
+    const [a, b] = await Promise.all([app.request("/api/library", body), app.request("/api/library", { ...body })]);
+    expect([a.status, b.status].sort()).toEqual([201, 409]);
+    const list = (await (await app.request("/api/library")).json()) as LibraryEntry[];
+    expect(list).toHaveLength(1);
+    // The winner's art is still on disk and still used.
+    expect(readdirSync(imagesDir)).toHaveLength(1);
+    expect((await app.request(list[0]!.game.coverUrl!)).status).toBe(200);
   });
 
   it("refuses a custom time to beat when IGDB has one", async () => {

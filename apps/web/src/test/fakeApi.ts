@@ -48,7 +48,8 @@ export function fakeApi({
   lookups = { configured: false, enabled: true, available: false } as LookupStatus,
   searchResults = [] as GameSearchResult[],
 } = {}) {
-  const state = { entries: [...entries], lookups, requests: [] as { method: string; path: string; body?: unknown }[] };
+  // Copies, so one test's changes never leak into the next.
+  const state = { entries: entries.map((e) => structuredClone(e)), lookups, requests: [] as { method: string; path: string; body?: unknown }[] };
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(new URL(String(input), "http://zeta.test"), init);
     const url = new URL(req.url);

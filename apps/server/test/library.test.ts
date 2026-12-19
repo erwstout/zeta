@@ -85,6 +85,9 @@ describe("library", () => {
     const b = (await add(t.app, { title: "B" })).body;
     const res = await t.app.request("/api/library", json("PATCH", { ids: [a.id, b.id], status: "dropped" }));
     expect(await res.json()).toEqual({ updated: 2 });
+    // Already dropped: nothing changes, and the count says so.
+    const again = await t.app.request("/api/library", json("PATCH", { ids: [a.id, b.id], status: "dropped" }));
+    expect(await again.json()).toEqual({ updated: 0 });
     const list = (await (await t.app.request("/api/library")).json()) as LibraryEntry[];
     expect(list.every((e) => e.status === "dropped")).toBe(true);
   });
@@ -148,6 +151,9 @@ describe("sniffImage", () => {
     expect(sniffImage(PNG)).toBe("png");
     expect(sniffImage(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]))).toBe("jpg");
     expect(sniffImage(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("webp");
+    // AVIF with major brand mif1 and avif as a compatible brand.
+    const avif = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode("ftypmif1\0\0\0\0mif1avif")]);
+    expect(sniffImage(avif)).toBe("avif");
     expect(sniffImage(new TextEncoder().encode("<svg xmlns='x'></svg>"))).toBeNull();
   });
 });

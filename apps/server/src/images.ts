@@ -30,8 +30,16 @@ export function sniffImage(bytes: Uint8Array): Ext | null {
   if (bytes[0] === 0x89 && ascii(bytes, 1, 4) === "PNG") return "png";
   if (ascii(bytes, 0, 4) === "GIF8") return "gif";
   if (ascii(bytes, 0, 4) === "RIFF" && ascii(bytes, 8, 12) === "WEBP") return "webp";
-  if (ascii(bytes, 4, 8) === "ftyp" && ["avif", "avis"].includes(ascii(bytes, 8, 12))) return "avif";
+  if (ascii(bytes, 4, 8) === "ftyp" && ftypBrands(bytes).some((b) => b === "avif" || b === "avis")) return "avif";
   return null;
+}
+
+/** Major and compatible brands of an ISO-BMFF ftyp box (e.g. "mif1" + "avif"). */
+function ftypBrands(bytes: Uint8Array): string[] {
+  const size = Math.min(((bytes[0]! << 24) | (bytes[1]! << 16) | (bytes[2]! << 8) | bytes[3]!) >>> 0, bytes.length, 256);
+  const brands = [ascii(bytes, 8, 12)];
+  for (let i = 16; i + 4 <= size; i += 4) brands.push(ascii(bytes, i, i + 4));
+  return brands;
 }
 
 export class ImageError extends Error {}
