@@ -10,8 +10,19 @@ import { destinationFor, navPaths } from "./lib/nav.ts";
 export function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [adding, setAdding] = useState(false);
-  const [logging, setLogging] = useState<Parameters<AppActions["logSession"]>[0] | null>(null);
-  const actions = useMemo<AppActions>(() => ({ addGame: () => setAdding(true), logSession: (t = {}) => setLogging(t) }), []);
+  // The target outlives `open` so the sheet keeps its contents while it animates closed.
+  const [logOpen, setLogOpen] = useState(false);
+  const [logTarget, setLogTarget] = useState<Parameters<AppActions["logSession"]>[0]>({});
+  const actions = useMemo<AppActions>(
+    () => ({
+      addGame: () => setAdding(true),
+      logSession: (t = {}) => {
+        setLogTarget(t);
+        setLogOpen(true);
+      },
+    }),
+    [],
+  );
   const main = useRef<HTMLElement>(null);
 
   // After client navigation, move focus to the new page so screen readers
@@ -50,10 +61,10 @@ export function AppShell() {
         </main>
         <AddGameSheet open={adding} onOpenChange={setAdding} />
         <LogSessionSheet
-          open={logging !== null}
-          onOpenChange={(o) => !o && setLogging(null)}
-          entryId={logging?.entryId}
-          session={logging?.session}
+          open={logOpen}
+          onOpenChange={setLogOpen}
+          entryId={logTarget?.entryId}
+          session={logTarget?.session}
         />
       </div>
     </AppActionsContext>

@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { PlaySession } from "@zeta/shared";
-import { Button, formatMinutes, GameRow, Select } from "@zeta/ui";
+import { Banner, Button, formatMinutes, GameRow, Select } from "@zeta/ui";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
@@ -52,6 +52,10 @@ export function LogPage({ search }: { search: LogSearch }) {
 
       {sessions.isPending ? (
         <p className="text-muted">Loading…</p>
+      ) : sessions.isError ? (
+        <Banner tone="warn" title="Couldn't load the play log">
+          {sessions.error.message}
+        </Banner>
       ) : list.length === 0 ? (
         <EmptyState icon="clock" title="No sessions yet">
           Log a session after you play to build your history.

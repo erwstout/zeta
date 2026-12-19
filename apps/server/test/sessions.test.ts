@@ -41,6 +41,16 @@ describe("play log", () => {
     expect(await entry(app, game)).toMatchObject({ status: "completed", startedOn: "2026-12-01", finishedOn: "2026-12-12" });
   });
 
+  it("moves the finish date when the finishing session's date is edited", async () => {
+    const { body: s } = await log(app, game, { playedOn: "2026-12-12", finished: true });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-11" });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2026-12-11" });
+    // A finish date set by hand since is left alone.
+    await send(app, "PATCH", `/api/library/${game}`, { finishedOn: "2026-12-14" });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-10" });
+    expect((await entry(app, game)).finishedOn).toBe("2026-12-14");
+  });
+
   it("doesn't restart a dropped game", async () => {
     const dropped = await add(app, "Anthem", "dropped");
     await log(app, dropped, { playedOn: "2026-12-12", minutes: 20 });

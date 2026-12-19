@@ -125,6 +125,13 @@ describe("up next", () => {
     expect(await screen.findByText("8 games in Up next")).toBeInTheDocument();
   });
 
+  it("offers no Up next button for finished games", async () => {
+    fakeApi({ entries: [makeEntry({ id: 9, status: "completed", game: { title: "Done" } })] });
+    renderAt("/library/9");
+    expect(await screen.findByRole("heading", { name: "Done" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to Up next" })).not.toBeInTheDocument();
+  });
+
   it("adds to and leaves Up next from the game page", async () => {
     const api = fakeApi({ entries: [inside, tunic] });
     renderAt("/library/4");
@@ -157,6 +164,13 @@ describe("play log", () => {
     await waitFor(() =>
       expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/sessions/1", body: { playedOn: "2026-12-10", minutes: 45, note: null, finished: false } }),
     );
+  });
+
+  it("shows an error, not an empty log, when loading fails", async () => {
+    fakeApi({ entries: [hades], sessions });
+    renderAt("/log?game=999");
+    expect(await screen.findByText("Couldn't load the play log")).toBeInTheDocument();
+    expect(screen.queryByText("No sessions yet")).not.toBeInTheDocument();
   });
 
   it("deletes a session", async () => {

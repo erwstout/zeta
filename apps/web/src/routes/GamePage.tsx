@@ -11,7 +11,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
-import { entryQuery, sessionsQuery } from "../lib/api.ts";
+import { entryQuery, timelineQuery } from "../lib/api.ts";
 import { formatDate, toSummary, useCover, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
@@ -147,7 +147,8 @@ function Notes({ entry }: { entry: LibraryEntry }) {
 function UpNextButton({ entry }: { entry: LibraryEntry }) {
   const add = useAddToUpNext();
   const remove = useRemoveFromUpNext();
-  if (entry.status === "playing" && entry.upNextPosition == null) return null;
+  // Same rule as the server: playing, completed and dropped games don't go in the queue.
+  if (entry.upNextPosition == null && (entry.status === "playing" || entry.status === "completed" || entry.status === "dropped")) return null;
   if (entry.upNextPosition != null) {
     return (
       <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id)}>
@@ -163,7 +164,7 @@ function UpNextButton({ entry }: { entry: LibraryEntry }) {
 }
 
 function PlayLog({ id }: { id: number }) {
-  const sessions = useQuery(sessionsQuery(id));
+  const sessions = useQuery(timelineQuery({ entryId: id, limit: 10 }));
   const actions = useAppActions();
   const navigate = useNavigate();
   return (
@@ -171,7 +172,7 @@ function PlayLog({ id }: { id: number }) {
       <SectionHeader title="Play log" action={sessions.data?.length ? { label: "See all", onClick: () => navigate({ to: "/log", search: { game: id } }) } : undefined} />
       {sessions.data?.length ? (
         <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
-          {sessions.data.slice(0, 10).map((s) => (
+          {sessions.data.map((s) => (
             <li key={s.id}>
               <button
                 type="button"
@@ -188,6 +189,8 @@ function PlayLog({ id }: { id: number }) {
             </li>
           ))}
         </ul>
+      ) : sessions.isError ? (
+        <Banner tone="warn" title="Couldn't load the play log">{sessions.error.message}</Banner>
       ) : (
         <p className="rounded-xl bg-surface p-4 text-muted">{sessions.isPending ? "Loading…" : "No sessions logged yet."}</p>
       )}

@@ -7,7 +7,10 @@ import { hc } from "hono/client";
  * Typed client for the ZETA API. Request and response types come straight
  * from the server's Hono routes, so there is no codegen step.
  */
-export function createApiClient(baseUrl = "/api", fetchImpl?: typeof fetch) {
+/** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
+export const API_BASE = "/api";
+
+export function createApiClient(baseUrl = API_BASE, fetchImpl?: typeof fetch) {
   return hc<ApiRoutes>(baseUrl, fetchImpl ? { fetch: fetchImpl } : undefined);
 }
 
@@ -44,7 +47,6 @@ export const healthQuery = (client: ApiClient = api) =>
 export const keys = {
   library: ["library"] as const,
   entry: (id: number) => ["library", id] as const,
-  sessions: (id: number) => ["sessions", "entry", id] as const,
   /** Every play log query (timeline, per game, this week). */
   allSessions: ["sessions"] as const,
   timeline: (filter: SessionFilter) => ["sessions", filter] as const,
@@ -64,12 +66,6 @@ export const entryQuery = (id: number) =>
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
   });
 
-export const sessionsQuery = (id: number) =>
-  queryOptions({
-    queryKey: keys.sessions(id),
-    queryFn: () => read<PlaySession[]>(api.library[":id"].sessions.$get({ param: { id: String(id) } })),
-  });
-
 export interface SessionFilter {
   entryId?: number;
   /** YYYY-MM-DD, inclusive. */
@@ -86,7 +82,7 @@ export const timelineQuery = (filter: SessionFilter) =>
       // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
       const query = new URLSearchParams();
       for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
-      return read<PlaySession[]>(fetch(`/api/sessions?${query}`));
+      return read<PlaySession[]>(fetch(`${API_BASE}/sessions?${query}`));
     },
   });
 
@@ -112,5 +108,5 @@ export const addonsQuery = (igdbId: number) =>
 export async function uploadCover(id: number, file: File): Promise<LibraryEntry> {
   const form = new FormData();
   form.set("file", file);
-  return read<LibraryEntry>(fetch(`/api/library/${id}/cover`, { method: "PUT", body: form }));
+  return read<LibraryEntry>(fetch(`${API_BASE}/library/${id}/cover`, { method: "PUT", body: form }));
 }

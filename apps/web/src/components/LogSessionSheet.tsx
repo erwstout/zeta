@@ -25,13 +25,14 @@ const pickOrder: Record<LibraryEntry["status"], number> = { playing: 0, paused: 
 
 /**
  * "Log session": date, time played, a note and "I finished it". Opens from
- * anywhere (Home, game page, play log). The form remounts each time it opens.
+ * anywhere (Home, game page, play log).
  */
 export function LogSessionSheet(props: LogSessionSheetProps) {
   const { open, onOpenChange, session } = props;
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={session ? "Edit session" : "Log session"}>
-      {open && <LogSessionForm key={session?.id ?? props.entryId ?? "pick"} {...props} />}
+      {/* Radix unmounts the content once it has animated closed, so each open starts a fresh form. */}
+      <LogSessionForm key={session?.id ?? props.entryId ?? "pick"} {...props} />
     </Sheet>
   );
 }
@@ -111,7 +112,11 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
         <Checkbox checked={finished} onCheckedChange={(v) => setFinished(v === true)} />
         <span>
           <span className="block font-semibold">I finished it</span>
-          <span className="block text-small text-muted">Marks the game completed{session?.finished ? "" : " on this date"}.</span>
+          <span className="block text-small text-muted">
+            {session?.finished && !finished
+              ? "The game stays completed. Change its status on the game page to undo."
+              : "Marks the game completed on this date."}
+          </span>
         </span>
       </label>
 

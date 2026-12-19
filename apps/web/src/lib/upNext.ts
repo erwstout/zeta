@@ -45,14 +45,27 @@ export function useRemoveFromUpNext() {
   });
 }
 
-/** Saves a new order. Shows it right away; on failure, reloads the real one. */
+const reorderKey = ["up-next", "reorder"] as const;
+
+/**
+ * Saves a new order. Shows it right away; on failure, reloads the real one.
+ * A library fetch already in flight is cancelled so it can't snap the old
+ * order back, and with quick taps only the last answer is applied.
+ */
 export function useReorderUpNext() {
   const qc = useQueryClient();
   const apply = useApplyOrder();
   return useMutation({
+    mutationKey: reorderKey,
     mutationFn: (ids: number[]) => read<Ids>(api["up-next"].$put({ json: { ids } })),
-    onMutate: (ids) => apply(ids),
-    onSuccess: ({ ids }) => apply(ids),
+    onMutate: async (ids) => {
+      apply(ids);
+      await qc.cancelQueries({ queryKey: keys.library });
+    },
+    onSuccess: ({ ids }) => {
+      // This one still counts as running here: more than one means a newer order is on its way.
+      if (qc.isMutating({ mutationKey: reorderKey }) <= 1) apply(ids);
+    },
     onError: () => qc.invalidateQueries({ queryKey: keys.library }),
   });
 }

@@ -103,10 +103,17 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
     if (!current) throw new LibraryError("Session not found", 404);
     const set = { ...patch, ...(patch.note !== undefined && { note: patch.note || null }) };
     if (Object.keys(set).length) await tx.update(playSessions).set(set).where(eq(playSessions.id, id)).run();
-    await applyToEntry(tx, current.entryId, patch.playedOn ?? current.playedOn, {
-      finished: patch.finished === true && !current.finished,
-      start: false,
-    });
+    const playedOn = patch.playedOn ?? current.playedOn;
+    await applyToEntry(tx, current.entryId, playedOn, { finished: patch.finished === true && !current.finished, start: false });
+    // Moving the date of the "I finished it" session moves the finish date with it,
+    // unless the finish date was set some other way since.
+    if (current.finished && patch.finished !== false && playedOn !== current.playedOn) {
+      await tx
+        .update(libraryEntries)
+        .set({ finishedOn: playedOn })
+        .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, current.playedOn)))
+        .run();
+    }
   });
   return requireSession(db, id);
 }

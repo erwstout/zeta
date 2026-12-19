@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
-import { Button, formatMinutes, GameRow, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
+import { Banner, Button, formatMinutes, GameRow, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
@@ -123,6 +123,8 @@ function RecentLog() {
             </li>
           ))}
         </ul>
+      ) : recent.isError ? (
+        <Banner tone="warn" title="Couldn't load recent sessions">{recent.error.message}</Banner>
       ) : (
         <p className="rounded-xl bg-surface p-4 text-muted">
           {recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}

@@ -118,6 +118,7 @@ export function fakeApi({
     }
     if (p === "/api/sessions") {
       const entryId = url.searchParams.get("entryId");
+      if (entryId && !find(entryId)) return Response.json({ error: "Game not found" }, { status: 404 });
       const from = url.searchParams.get("from");
       const limit = Number(url.searchParams.get("limit") ?? 50);
       const list = state.sessions

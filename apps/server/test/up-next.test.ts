@@ -66,9 +66,11 @@ describe("up next", () => {
     expect(await queue(app)).toEqual([]);
   });
 
-  it("won't queue a game you're playing or one that doesn't exist", async () => {
-    const playing = await add(app, "Delta", "playing");
-    expect((await send(app, "POST", "/api/up-next", { entryId: playing })).status).toBe(400);
+  it("won't queue a game you're playing, finished, dropped, or one that doesn't exist", async () => {
+    for (const status of ["playing", "completed", "dropped"]) {
+      const id = await add(app, `Delta ${status}`, status);
+      expect((await send(app, "POST", "/api/up-next", { entryId: id })).status).toBe(400);
+    }
     expect((await send(app, "POST", "/api/up-next", { entryId: 9999 })).status).toBe(404);
   });
 

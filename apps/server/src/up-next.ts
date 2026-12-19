@@ -1,7 +1,7 @@
 import { eq, inArray, max, min } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { libraryEntries, upNext } from "./db/schema.ts";
-import { LibraryError, upNextPositions } from "./library.ts";
+import { LibraryError, leavesUpNext, upNextPositions } from "./library.ts";
 
 /**
  * Up next: the short, ordered list of what to play next. Starting a game
@@ -19,7 +19,9 @@ export async function addToUpNext(db: Db, entryId: number, top = false): Promise
   await db.transaction(async (tx) => {
     const entry = await tx.select({ status: libraryEntries.status }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
     if (!entry) throw new LibraryError("Game not found", 404);
+    // Same rule that takes games off the queue: playing, completed and dropped games don't go on it.
     if (entry.status === "playing") throw new LibraryError("You're already playing this game", 400);
+    if (leavesUpNext(entry.status)) throw new LibraryError("Finished and dropped games can't go in Up next. Change the status first.", 400);
 
     const queued = await tx.select().from(upNext).where(eq(upNext.entryId, entryId)).get();
     if (queued && !top) return;
