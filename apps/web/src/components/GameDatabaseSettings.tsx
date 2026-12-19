@@ -1,32 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookupStatus } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, Switch, TextInput } from "@zeta/ui";
+import { Banner, Button, SectionHeader, SettingRow, Switch } from "@zeta/ui";
 import { useState } from "react";
 import { api, keys, lookupsQuery, read } from "../lib/api.ts";
-import { Field } from "./Field.tsx";
+import { IgdbKeyForm } from "./IgdbKeyForm.tsx";
 
-/**
- * IGDB key (a free Twitch app) and the lookups switch. The secret is sent
- * once and never shown again. Full Settings come in milestone 5.
- */
+/** IGDB key (a free Twitch app) and the lookups switch. */
 export function GameDatabaseSettings() {
   const qc = useQueryClient();
   const status = useQuery(lookupsQuery());
   const [editing, setEditing] = useState(false);
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
   const done = (s: LookupStatus) => {
     qc.setQueryData(keys.lookups, s);
     void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
   };
-  const save = useMutation({
-    mutationFn: () => read<LookupStatus>(api.lookups.igdb.$put({ json: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } })),
-    onSuccess: (s) => {
-      done(s);
-      setEditing(false);
-      setClientSecret("");
-    },
-  });
   const remove = useMutation({ mutationFn: () => read<LookupStatus>(api.lookups.igdb.$delete()), onSuccess: done });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read<LookupStatus>(api.lookups.enabled.$put({ json: { enabled } })),
@@ -65,33 +52,7 @@ export function GameDatabaseSettings() {
             ) : undefined
           }
         />
-        {showForm && (
-          <form
-            className="flex flex-col gap-3 py-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              save.mutate();
-            }}
-          >
-            <p className="text-small text-muted">
-              At dev.twitch.tv, register an application (any name, redirect URL http://localhost), then copy its Client ID
-              and a new Client Secret here. ZETA checks the key with Twitch before saving it.
-            </p>
-            <Field label="Client ID">
-              <TextInput value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} required />
-            </Field>
-            <Field label="Client secret">
-              <TextInput type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" required />
-            </Field>
-            {save.isError && <Banner tone="warn" title="Key not saved">{save.error.message}</Banner>}
-            <div className="flex gap-2">
-              <Button type="submit" variant="primary" size="sm" disabled={!clientId.trim() || !clientSecret.trim() || save.isPending}>
-                {save.isPending ? "Checking…" : "Save key"}
-              </Button>
-              {editing && <Button type="button" size="sm" onClick={() => setEditing(false)}>Cancel</Button>}
-            </div>
-          </form>
-        )}
+        {showForm && <IgdbKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
       </div>
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
     </section>

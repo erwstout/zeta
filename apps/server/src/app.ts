@@ -8,10 +8,16 @@ import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
 import { Lookups } from "./lookups.ts";
-import { handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes, upNextRoutes } from "./routes.ts";
+import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
+import { Auth } from "./auth.ts";
+import { Backups } from "./backups.ts";
+import {
+  authRoutes, dataRoutes, handleError, imageRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
+  settingsRoutes, upNextRoutes,
+} from "./routes.ts";
 import { version } from "./version.ts";
 
-export interface AppOptions {
+export interface AppOptions extends NetworkOptions {
   database: Database;
   /** Where game art is stored. */
   imagesDir: string;
@@ -19,6 +25,10 @@ export interface AppOptions {
   webDir?: string;
   /** For outside calls (IGDB). Tests pass a fake. */
   fetch?: typeof fetch;
+  /** Nightly backups. Default: none (API reports them unavailable). */
+  backups?: Backups;
+  /** Login. Tests pass one to tune the throttle. */
+  auth?: Auth;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -32,6 +42,9 @@ const STATIC_EXTENSIONS = new Set([
 export function createApi(deps: RouteDeps) {
   const { database } = deps;
   return new Hono()
+    .route("/auth", authRoutes(deps))
+    .route("/settings", settingsRoutes(deps))
+    .route("/data", dataRoutes(deps))
     .route("/library", libraryRoutes(deps))
     .route("/sessions", sessionRoutes(deps))
     .route("/up-next", upNextRoutes(deps))
@@ -65,7 +78,8 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
-export function createApp({ database, imagesDir, webDir, fetch: fetchImpl }: AppOptions) {
+export function createApp({ database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, ...network }: AppOptions) {
+  const auth = authOption ?? new Auth(database.db, undefined, network.trustProxy);
   const app = new Hono();
   app.onError(handleError);
   app.use(
@@ -80,7 +94,19 @@ export function createApp({ database, imagesDir, webDir, fetch: fetchImpl }: App
       },
     }),
   );
-  app.route("/api", createApi({ database, images: new ImageStore(imagesDir), lookups: new Lookups(database.db, fetchImpl) }));
+  app.use("/api/*", localHostsOnly(() => auth.enabled(), network));
+  app.use("/api/*", sameOriginWrites(network));
+  app.use("/api/*", auth.guard());
+  app.route(
+    "/api",
+    createApi({
+      database,
+      images: new ImageStore(imagesDir),
+      lookups: new Lookups(database.db, fetchImpl),
+      auth,
+      backups: backups ?? new Backups(null, ""),
+    }),
+  );
 
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.

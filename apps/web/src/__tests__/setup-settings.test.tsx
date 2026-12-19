@@ -1,0 +1,182 @@
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../App.tsx";
+import { createAppRouter, createQueryClient } from "../router.tsx";
+import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+
+function renderAt(path: string) {
+  const queryClient = createQueryClient({ retry: false });
+  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
+  render(<App router={router} queryClient={queryClient} />);
+  return router;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+const sent = (state: ReturnType<typeof fakeApi>, method: string, path: string) =>
+  state.requests.filter((r) => r.method === method && r.path === path).map((r) => r.body);
+
+describe("login", () => {
+  it("asks for the password, then shows the app", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: false, onboarded: true } });
+    renderAt("/");
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText("Password"), "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByText("Wrong password")).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Password"));
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
+  });
+
+  it("goes back to the login screen when the session ends", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+  });
+
+  it("shows the login screen when any call gets a 401", async () => {
+    const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
+    renderAt("/");
+    await screen.findByRole("heading", { name: "Home", level: 1 });
+    state.auth.authenticated = false; // expired on the server
+    await userEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Settings" }));
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+  });
+});
+
+describe("first-run setup", () => {
+  it("walks through login and lookups, then opens the library", async () => {
+    const state = fakeApi({ auth: { enabled: false, authenticated: true, onboarded: false } });
+    const router = renderAt("/");
+    expect(await screen.findByRole("heading", { name: "Your games, your server" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Get started" }));
+
+    // Login: a password, typed twice.
+    expect(await screen.findByRole("heading", { name: "Login" })).toBeInTheDocument();
+    const setPw = screen.getByRole("button", { name: "Set password" });
+    expect(setPw).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "correct horsf");
+    expect(screen.getByText("Passwords don't match")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Confirm password"), "{Backspace}e");
+    await userEvent.click(setPw);
+
+    // Lookups: stay offline.
+    expect(await screen.findByRole("heading", { name: "Game info" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: /Fully offline/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByRole("heading", { name: "You're set" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Go to my library" }));
+    expect(await screen.findByRole("heading", { name: "Library", level: 1 })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/library");
+
+    expect(sent(state, "PUT", "/api/auth/password")).toEqual([{ password: "correct horse" }]);
+    expect(sent(state, "PUT", "/api/lookups/enabled")).toEqual([{ enabled: false }]);
+    expect(state.auth).toMatchObject({ enabled: true, onboarded: true });
+  });
+
+  it("can leave login off, with a warning", async () => {
+    const state = fakeApi({ auth: { enabled: false, authenticated: true, onboarded: false } });
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /No login/ }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Anyone who can reach this server");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Game info" })).toBeInTheDocument();
+    expect(sent(state, "PUT", "/api/auth/password")).toEqual([]);
+  });
+});
+
+describe("settings", () => {
+  it("turns login on and changes the password", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    await userEvent.type(screen.getByLabelText("New password"), "correct horse");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Turn on login" }));
+    expect(await screen.findByText("Password is on")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Change" }));
+    await userEvent.type(screen.getByLabelText("Current password"), "wrong one");
+    await userEvent.type(screen.getByLabelText("New password"), "battery staple");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "battery staple");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Wrong password")).toBeInTheDocument();
+    // A wrong current password must not log me out.
+    expect(screen.getByRole("heading", { name: "Settings", level: 1 })).toBeInTheDocument();
+
+    await userEvent.clear(screen.getByLabelText("Current password"));
+    await userEvent.type(screen.getByLabelText("Current password"), "correct horse");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    await waitFor(() => expect(state.password).toBe("battery staple"));
+  });
+
+  it("saves the library view and opens the library in it", async () => {
+    const state = fakeApi({ entries: [makeEntry({ game: { title: "Tunic" } })] });
+    const router = renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "List" }));
+    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ libraryView: "list" }]));
+    await router.navigate({ to: "/library" });
+    await screen.findByText("Tunic");
+    expect(screen.getByRole("button", { name: "Show as grid" })).toBeInTheDocument();
+  });
+
+  it("applies a custom theme and resets it", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Customize" }));
+    const box = screen.getByLabelText("Theme JSON");
+    await userEvent.clear(box);
+    await userEvent.type(box, "not json");
+    await userEvent.click(screen.getByRole("button", { name: "Apply theme" }));
+    expect(screen.getByText("That isn't valid JSON")).toBeInTheDocument();
+
+    await userEvent.clear(box);
+    // Braces are special characters for userEvent.type, so paste instead.
+    box.focus();
+    await userEvent.paste('{"name":"Mine","color":{"accent":"#ff0066","bg":"url(http://evil)"}}');
+    await userEvent.click(screen.getByRole("button", { name: "Apply theme" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Mine"));
+    const saved = sent(state, "PATCH", "/api/settings")[0] as { theme: { color: Record<string, string> } };
+    expect(saved.theme.color.accent).toBe("#ff0066");
+    expect(saved.theme.color.bg).toBe("#0D0E12"); // the unsafe value was dropped
+
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default"));
+  });
+
+  it("saves the platforms and storefronts I own", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const platforms = await screen.findByRole("group", { name: "Platforms" });
+    await userEvent.click(within(platforms).getByRole("button", { name: "PC" }));
+    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ platforms: ["PC"] }]));
+    await userEvent.type(screen.getByLabelText("Add to storefronts and formats"), "Humble{Enter}");
+    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toContainEqual({ storefronts: ["Humble"] }));
+  });
+
+  it("offers the export and backs up on demand", async () => {
+    fakeApi();
+    renderAt("/settings");
+    expect(await screen.findByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/data/export");
+    expect(await screen.findByText(/No backup yet/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    expect(await screen.findByText(/Last backup/)).toBeInTheDocument();
+  });
+
+  it("says there is no telemetry", async () => {
+    fakeApi();
+    renderAt("/settings");
+    expect(await screen.findByText(/No telemetry/)).toBeInTheDocument();
+  });
+});

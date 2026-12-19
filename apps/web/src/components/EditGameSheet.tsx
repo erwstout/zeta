@@ -1,7 +1,8 @@
 import type { EntryPatch, LibraryEntry } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Field } from "./Field.tsx";
+import { OwnedChips, OwnedList, useOwned } from "./Owned.tsx";
 import { usePatchEntry } from "../lib/games.ts";
 
 /** Edit my details. Title and year only for games added by hand. */
@@ -23,6 +24,11 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const [startedOn, setStartedOn] = useState(entry.startedOn ?? "");
   const [finishedOn, setFinishedOn] = useState(entry.finishedOn ?? "");
   const patch = usePatchEntry(entry.id);
+  const owned = useOwned();
+  const storeList = useId();
+  const platformList = platforms.split(",").map((p) => p.trim()).filter(Boolean);
+  const togglePlatform = (p: string) =>
+    setPlatforms((platformList.includes(p) ? platformList.filter((x) => x !== p) : [...platformList, p]).join(", "));
 
   const yearNum = Number(year);
   const yearValid = year === "" || (Number.isInteger(yearNum) && yearNum >= 1950 && yearNum <= 2100);
@@ -36,7 +42,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
         e.preventDefault();
         if (!valid) return;
         const body: EntryPatch = {
-          platforms: [...new Set(platforms.split(",").map((p) => p.trim()).filter(Boolean))],
+          platforms: [...new Set(platformList)],
           storefront: storefront.trim() || null,
           startedOn: startedOn || null,
           finishedOn: finishedOn || null,
@@ -58,8 +64,10 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       <Field label="Platforms (comma separated)">
         <TextInput value={platforms} onChange={(e) => setPlatforms(e.target.value)} placeholder="PC, Switch" />
       </Field>
+      <OwnedChips label="My platforms" values={owned.platforms} selected={platformList} onToggle={togglePlatform} />
       <Field label="Store or format">
-        <TextInput value={storefront} onChange={(e) => setStorefront(e.target.value)} maxLength={60} placeholder="Steam, Physical…" />
+        <TextInput value={storefront} onChange={(e) => setStorefront(e.target.value)} maxLength={60} placeholder="Steam, Physical…" list={storeList} />
+        <OwnedList id={storeList} values={owned.storefronts} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Started">

@@ -114,6 +114,8 @@ export const UP_NEXT_NUDGE = 7;
 const entryFields = {
   status: gameStatusSchema.default("backlog"),
   platform: platform.optional(),
+  /** Store or format (Steam, Physical…). */
+  storefront: z.string().trim().min(1).max(60).optional(),
   /** Add even if a game with this title is already in the library. */
   force: z.boolean().optional(),
 };

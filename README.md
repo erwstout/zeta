@@ -49,6 +49,9 @@ docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `ZETA_DATA_DIR` | `/data` | Database (`zeta.db`), images and backups |
 | `TZ` | `Etc/UTC` | Time zone for dates and nightly backups |
+| `ZETA_TRUST_PROXY` | off | Set to `1` behind a reverse proxy: trust its `X-Forwarded-For` and `X-Forwarded-Host` |
+| `ZETA_ALLOWED_HOSTS` | none | Extra host names (comma separated) ZETA answers to while login is off, e.g. `zeta.example.com` |
+| `ZETA_RESET_LOGIN` | off | Set to `1` to forget a lost password (login turns off). Runs once until the variable is removed |
 
 Health check: `GET /api/health`.
 
@@ -56,7 +59,15 @@ Health check: `GET /api/health`.
 
 **Bind mounts:** ZETA runs as uid 1000. For a host folder (`./zeta-data:/data`), run `sudo chown -R 1000:1000 ./zeta-data` first, or set `user: "<uid>:<gid>"` to the folder's owner. If the folder isn't writable, ZETA stops at startup and says how to fix it.
 
-**No login yet:** login comes in a later milestone. Until then, only run ZETA on a trusted home network.
+**First run:** ZETA walks you through setup: an optional password, then game lookups or fully offline.
+
+**Login (optional):** one password (scrypt-hashed), with an httpOnly session cookie that lasts 30 days. The cookie is marked Secure when ZETA is reached over HTTPS (directly or via a proxy that sets `X-Forwarded-Proto`). With login off, anyone on your network can open ZETA, so only do that on a network you trust. Wrong passwords are limited to 5 per 15 minutes per address. Forgot the password? Start ZETA with `ZETA_RESET_LOGIN=1`, set a new password in Settings, then remove the variable. It only resets once: restarts with the variable still set leave the new password alone.
+
+**Host names:** while login is off, the API only answers to local names (`localhost`, IP addresses, single-word names like `nas`, and `.local`, `.lan`, `.home.arpa`, `.internal`). That stops a web page from reaching ZETA by pointing its own domain at your server (DNS rebinding). To use another name, add it to `ZETA_ALLOWED_HOSTS` or turn login on.
+
+**Reverse proxy:** set `ZETA_TRUST_PROXY=1` so the login limit counts each visitor separately (instead of everyone sharing the proxy's address) and the proxy's `X-Forwarded-Host` is used. ZETA reads the last value of each `X-Forwarded-*` header (the one your proxy added), so the proxy must set them: Caddy and Traefik do by default; for nginx add `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, `proxy_set_header X-Forwarded-Host $host;` and `proxy_set_header X-Forwarded-Proto $scheme;`. This assumes one proxy in front of ZETA. Only set it when ZETA is reachable through the proxy alone: anyone talking to ZETA directly could fake those headers.
+
+**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Backups are full copies, so unlike the export they include the password hash and your IGDB key: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
 ## Database
 

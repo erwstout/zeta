@@ -41,6 +41,11 @@ describe("library", () => {
     expect(list.map((e) => e.game.title)).toEqual(["Outer Wilds"]);
   });
 
+  it("saves the storefront given when adding", async () => {
+    const { body } = await add(t.app, { title: "Tunic", storefront: "Steam" });
+    expect(body.storefront).toBe("Steam");
+  });
+
   it("rejects a bad body with a 400 and the issues", async () => {
     const res = await t.app.request("/api/library", json("POST", { source: "manual", title: "  " }));
     expect(res.status).toBe(400);

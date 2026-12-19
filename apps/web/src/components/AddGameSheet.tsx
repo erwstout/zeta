@@ -4,8 +4,9 @@ import type { GameSearchResult, GameStatus, LibraryEntry, NewGame } from "@zeta/
 import {
   Banner, Button, ChipGroup, GameRow, gameStatuses, SearchField, Select, Sheet, statusLabels, TextInput, useToast,
 } from "@zeta/ui";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
+import { OwnedList, useOwned } from "./Owned.tsx";
 import { api, ApiError, keys, lookupsQuery, read, searchQuery, uploadCover } from "../lib/api.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
@@ -166,10 +167,17 @@ function DuplicateWarning({ error, onForce, onDone }: { error: unknown; onForce:
 
 function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: () => void; onDone: () => void }) {
   const [status, setStatus] = useState<GameStatus>("backlog");
-  const [platform, setPlatform] = useState(hit.platforms.length === 1 ? hit.platforms[0]! : "");
+  const ownedAll = useOwned();
+  const owned = ownedAll.platforms;
+  const [storefront, setStorefront] = useState("");
+  const storeList = useId();
+  // Platforms I own first; preselect when only one fits.
+  const platforms = [...hit.platforms.filter((p) => owned.includes(p)), ...hit.platforms.filter((p) => !owned.includes(p))];
+  const mine = hit.platforms.filter((p) => owned.includes(p));
+  const [platform, setPlatform] = useState(hit.platforms.length === 1 ? hit.platforms[0]! : mine.length === 1 ? mine[0]! : "");
   const add = useAddGame(onDone);
   const submit = (force = false) =>
-    add.mutate({ game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, force } });
+    add.mutate({ game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, storefront: storefront.trim() || undefined, force } });
 
   return (
     <form
@@ -187,9 +195,10 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
       <StatusChips value={status} onChange={setStatus} />
       {hit.platforms.length > 0 && (
         <Field label="Platform" group>
-          <Select aria-label="Platform" placeholder="Pick a platform" value={platform || undefined} onValueChange={setPlatform} options={hit.platforms.map((p) => ({ value: p, label: p }))} />
+          <Select aria-label="Platform" placeholder="Pick a platform" value={platform || undefined} onValueChange={setPlatform} options={platforms.map((p) => ({ value: p, label: p }))} />
         </Field>
       )}
+      <StoreField value={storefront} onChange={setStorefront} listId={storeList} options={ownedAll.storefronts} />
       <DuplicateWarning error={add.error} onForce={() => submit(true)} onDone={onDone} />
       <div className="flex gap-2">
         <Button type="button" onClick={onBack}>Back</Button>
@@ -206,6 +215,11 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
   const [year, setYear] = useState("");
   const [platform, setPlatform] = useState("");
   const [status, setStatus] = useState<GameStatus>("backlog");
+  const ownedAll = useOwned();
+  const owned = ownedAll.platforms;
+  const platformList = useId();
+  const [storefront, setStorefront] = useState("");
+  const storeList = useId();
   const [cover, setCover] = useState<File | null>(null);
   const add = useAddGame(onDone);
 
@@ -215,7 +229,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
     e?.preventDefault();
     if (!title.trim() || !yearValid) return;
     add.mutate({
-      game: { source: "manual", title: title.trim(), releaseYear: year ? yearNum : undefined, platform: platform.trim() || undefined, status, force },
+      game: { source: "manual", title: title.trim(), releaseYear: year ? yearNum : undefined, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
       cover,
     });
   };
@@ -231,9 +245,11 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
           <TextInput inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} aria-invalid={!yearValid} placeholder="2024" />
         </Field>
         <Field label="Platform">
-          <TextInput value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={60} placeholder="Switch" />
+          <TextInput value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={60} placeholder="Switch" list={platformList} />
+          <OwnedList id={platformList} values={owned} />
         </Field>
       </div>
+      <StoreField value={storefront} onChange={setStorefront} listId={storeList} options={ownedAll.storefronts} />
       <StatusChips value={status} onChange={setStatus} />
       <Field label="Cover (optional)">
         <input
@@ -251,5 +267,15 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Store or format, with my storefronts (Settings) as suggestions. */
+function StoreField({ value, onChange, listId, options }: { value: string; onChange: (v: string) => void; listId: string; options: string[] }) {
+  return (
+    <Field label="Store or format (optional)">
+      <TextInput value={value} onChange={(e) => onChange(e.target.value)} maxLength={60} placeholder="Steam, Physical…" list={listId} />
+      <OwnedList id={listId} values={options} />
+    </Field>
   );
 }

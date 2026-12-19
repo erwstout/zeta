@@ -140,6 +140,7 @@ export class DuplicateError extends LibraryError {
 interface EntryInput {
   status: GameStatus;
   platform?: string;
+  storefront?: string;
   force?: boolean;
 }
 
@@ -164,6 +165,7 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
         gameId: game.id,
         status: input.status,
         platforms: input.platform ? [input.platform] : [],
+        storefront: input.storefront ?? null,
         ...datesFor(input.status, { startedOn: null, finishedOn: null }),
       })
       .returning({ id: libraryEntries.id })
@@ -245,6 +247,7 @@ export async function addFromProvider(
         gameId: game.id,
         status: input.status,
         platforms: platform ? [platform] : [],
+        storefront: input.storefront ?? null,
         ...datesFor(input.status, { startedOn: null, finishedOn: null }),
       })
       .returning({ id: libraryEntries.id })

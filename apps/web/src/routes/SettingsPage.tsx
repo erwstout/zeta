@@ -2,6 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { SectionHeader } from "@zeta/ui";
 import { GameDatabaseSettings } from "../components/GameDatabaseSettings.tsx";
 import { Page } from "../components/Page.tsx";
+import { DataSettings } from "../components/settings/DataSettings.tsx";
+import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
+import { LoginSettings } from "../components/settings/LoginSettings.tsx";
+import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
 import { healthQuery } from "../lib/api.ts";
 
 export function SettingsPage() {
@@ -17,7 +21,11 @@ export function SettingsPage() {
 
   return (
     <Page title="Settings">
+      <LoginSettings />
       <GameDatabaseSettings />
+      <DisplaySettings />
+      <OwnedSettings />
+      <DataSettings />
       <section className="flex flex-col gap-3">
         <SectionHeader title="About" />
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl bg-surface p-4">
@@ -25,6 +33,11 @@ export function SettingsPage() {
           <dd data-testid="server-status">{status}</dd>
           <dt className="text-muted">Version</dt>
           <dd>{health.data?.version ?? "—"}</dd>
+          <dt className="text-muted">Privacy</dt>
+          <dd>
+            No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are
+            IGDB game lookups, and only while they are on.
+          </dd>
         </dl>
       </section>
     </Page>

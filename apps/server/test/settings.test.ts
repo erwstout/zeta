@@ -1,0 +1,141 @@
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { sql } from "drizzle-orm";
+import { afterEach, describe, expect, it } from "vitest";
+import type { AppSettings, BackupStatus } from "@zeta/shared";
+import { Backups } from "../src/backups.ts";
+import { openDatabase, runMigrations } from "../src/db/client.ts";
+import { migrationsDir, testApp } from "./helpers.ts";
+
+const json = (method: string, body?: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: body === undefined ? undefined : JSON.stringify(body),
+});
+
+describe("settings", () => {
+  it("has defaults and saves only what is sent", async () => {
+    const { app } = await testApp();
+    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [] });
+
+    const res = await app.request("/api/settings", json("PATCH", { libraryView: "list", platforms: ["ps5", "PC", "PlayStation 5"], storefronts: ["Steam", "Steam", "Physical"] }));
+    expect(res.status).toBe(200);
+    const saved = (await res.json()) as AppSettings;
+    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"] });
+
+    const theme = { name: "Mine", color: { accent: "#ff0066" } };
+    const withTheme = (await (await app.request("/api/settings", json("PATCH", { theme }))).json()) as AppSettings;
+    expect(withTheme).toMatchObject({ theme, libraryView: "list" });
+
+    const cleared = (await (await app.request("/api/settings", json("PATCH", { theme: null }))).json()) as AppSettings;
+    expect(cleared.theme).toBeNull();
+  });
+
+  it("rejects bad values", async () => {
+    const { app } = await testApp();
+    expect((await app.request("/api/settings", json("PATCH", { libraryView: "table" }))).status).toBe(400);
+    expect((await app.request("/api/settings", json("PATCH", { theme: { scheme: "blue" } }))).status).toBe(400);
+  });
+});
+
+describe("export", () => {
+  it("downloads everything as JSON, without secrets", async () => {
+    const { app } = await testApp();
+    const add = await app.request("/api/library", json("POST", { source: "manual", title: "Tunic" }));
+    const { id } = (await add.json()) as { id: number };
+    await app.request("/api/up-next", json("POST", { entryId: id }));
+    await app.request("/api/library", json("POST", { source: "manual", title: "Hades" }));
+    const second = ((await (await app.request("/api/library")).json()) as { id: number; game: { title: string } }[]).find((e) => e.game.title === "Hades")!;
+    await app.request(`/api/library/${second.id}/sessions`, json("POST", { playedOn: "2026-12-01", minutes: 30 }));
+    await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const cookie = (await app.request("/api/auth/login", json("POST", { password: "correct horse" }))).headers.get("set-cookie")!.split(";")[0]!;
+
+    const res = await app.request("/api/data/export", { headers: { Cookie: cookie } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="zeta-export-\d{4}-\d{2}-\d{2}\.json"$/);
+    const text = await res.text();
+    expect(text).not.toContain("scrypt");
+    const data = JSON.parse(text);
+    expect(data).toMatchObject({ app: "zeta", format: 1, upNext: [id], settings: { libraryView: "grid" } });
+    expect(data.games).toHaveLength(2);
+    expect(data.library).toContainEqual(expect.objectContaining({ id: second.id, status: "playing" }));
+    expect(data.sessions[0]).toMatchObject({ entryId: second.id, minutes: 30 });
+  });
+});
+
+describe("backups", () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+
+  async function fileDatabase() {
+    const dir = mkdtempSync(join(tmpdir(), "zeta-backup-"));
+    dirs.push(dir);
+    const database = openDatabase(join(dir, "zeta.db"));
+    await runMigrations(database, migrationsDir);
+    return { dir, database, backups: new Backups(join(dir, "zeta.db"), join(dir, "backups"), 3) };
+  }
+
+  it("writes a complete copy, one per day, and keeps the newest few", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    database.sqlite.exec("INSERT INTO settings (key, value) VALUES ('platforms', '[\"PC\"]')");
+    for (const day of ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]) await backups.run(new Date(`${day}T12:00:00`));
+    await backups.run(new Date("2026-12-04T18:00:00")); // same day: replaces
+    const names = readdirSync(join(dir, "backups")).sort();
+    expect(names).toEqual(["zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db"]);
+
+    const copy = new DatabaseSync(join(dir, "backups", "zeta-2026-12-04.db"), { readOnly: true });
+    expect(copy.prepare("SELECT value FROM settings WHERE key = 'platforms'").get()).toEqual({ value: '["PC"]' });
+    copy.close();
+    database.close();
+  });
+
+  it("backs up while a write is in progress, without blocking the server", async () => {
+    const { database, backups } = await fileDatabase();
+    await database.db.transaction(async (tx) => {
+      await tx.run(sql`INSERT INTO settings (key, value) VALUES ('platforms', '["PC"]')`);
+      let ticked = false;
+      setImmediate(() => {
+        ticked = true;
+      });
+      await backups.run();
+      // The event loop kept turning while the copy ran.
+      expect(ticked).toBe(true);
+    });
+    database.close();
+  });
+
+  it("runs one backup at a time", async () => {
+    const { database, backups } = await fileDatabase();
+    const [a, b] = await Promise.all([backups.run(), backups.run()]);
+    expect(a).toBe(b);
+    database.close();
+  });
+
+  it("ignores other files in the folder", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    await backups.run();
+    writeFileSync(join(dir, "backups", "notes.txt"), "hi");
+    expect(backups.list().map((b) => b.name)).toEqual([expect.stringMatching(/^zeta-\d{4}-\d{2}-\d{2}\.db$/)]);
+    database.close();
+  });
+
+  it("runs from the API and lists backups", async () => {
+    const { database, backups } = await fileDatabase();
+    const { app } = await testApp({ database, backups });
+    expect(await (await app.request("/api/data/backups")).json()).toEqual({ available: true, backups: [], keep: 3 });
+    const res = await app.request("/api/data/backups", { method: "POST" });
+    const status = (await res.json()) as BackupStatus;
+    expect(status.backups).toHaveLength(1);
+    expect(status.backups[0]!.bytes).toBeGreaterThan(0);
+    database.close();
+  });
+
+  it("is unavailable without a database file", async () => {
+    const { app } = await testApp();
+    expect(await (await app.request("/api/data/backups")).json()).toMatchObject({ available: false });
+  });
+});

@@ -208,6 +208,25 @@ describe("add game", () => {
     );
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
   });
+
+  it("picks the one platform I own", async () => {
+    const api = fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
+      settings: { theme: null, libraryView: "grid", platforms: ["PlayStation 4"], storefronts: [] },
+      searchResults: [{ igdbId: 7, title: "Outer Wilds", releaseYear: 2019, platforms: ["PC", "PlayStation 4"], coverUrl: null, inLibrary: null }],
+    });
+    renderAt("/");
+    const dialog = await openAdd();
+    await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Outer Wilds/ }));
+    await userEvent.type(within(dialog).getByLabelText("Store or format (optional)"), "Steam");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+    await waitFor(() =>
+      expect(api.requests).toContainEqual(
+        expect.objectContaining({ method: "POST", path: "/api/library", body: expect.objectContaining({ platform: "PlayStation 4", storefront: "Steam" }) }),
+      ),
+    );
+  });
 });
 
 describe("library filters", () => {

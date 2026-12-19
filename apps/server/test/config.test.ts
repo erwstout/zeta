@@ -12,6 +12,12 @@ describe("config", () => {
     expect(c).toMatchObject({ port: 3000, dbFile: "/srv/zeta/zeta.db", webDir: "/srv/web" });
   });
 
+  it("reads proxy, host and reset switches", () => {
+    expect(loadConfig({}, "/app/dist")).toMatchObject({ trustProxy: false, allowedHosts: [], resetLogin: false });
+    const c = loadConfig({ ZETA_TRUST_PROXY: "1", ZETA_ALLOWED_HOSTS: " Zeta.Example.com:443, games.example ", ZETA_RESET_LOGIN: "true" }, "/app/dist");
+    expect(c).toMatchObject({ trustProxy: true, allowedHosts: ["zeta.example.com", "games.example"], resetLogin: true });
+  });
+
   it("rejects a bad port", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
   });

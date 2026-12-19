@@ -57,7 +57,9 @@ describe("app shell", () => {
   });
 
   it("shows server status and version from the typed API client", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ status: "ok", version: "1.2.3", db: "ok" }));
+    const fetchMock = vi.fn(async (url: string | URL | Request) =>
+      String(url).endsWith("/api/health") ? Response.json({ status: "ok", version: "1.2.3", db: "ok" }) : Response.json({ error: "Not found" }, { status: 404 }),
+    );
     vi.stubGlobal("fetch", fetchMock);
     renderAt("/settings");
     expect(await screen.findByText("1.2.3")).toBeInTheDocument();

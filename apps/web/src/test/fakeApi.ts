@@ -1,4 +1,6 @@
-import type { GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
+import type {
+  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession,
+} from "@zeta/shared";
 import { vi } from "vitest";
 
 let nextId = 100;
@@ -50,12 +52,20 @@ export function fakeApi({
   searchResults = [] as GameSearchResult[],
   addons = [] as GameAddon[],
   sessions = [] as PlaySession[],
+  auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
+  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [] } as AppSettings,
+  /** The password the fake accepts once login is on. */
+  password = "correct horse",
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = {
     entries: entries.map((e) => structuredClone(e)),
     sessions: sessions.map((s) => structuredClone(s)),
     lookups,
+    auth: { ...auth },
+    settings: structuredClone(settings),
+    password,
+    backups: { available: true, backups: [], keep: 7 } as BackupStatus,
     requests: [] as { method: string; path: string; body?: unknown }[],
   };
   const queueIds = () =>
@@ -75,16 +85,55 @@ export function fakeApi({
     const p = url.pathname;
 
     if (p === "/api/health") return Response.json({ status: "ok", version: "1.2.3", db: "ok" });
+    if (p === "/api/auth") return Response.json(state.auth);
+    if (p === "/api/auth/login") {
+      if ((body as { password: string }).password !== state.password) return Response.json({ error: "Wrong password" }, { status: 401 });
+      state.auth.authenticated = true;
+      return Response.json(state.auth);
+    }
+    if (p === "/api/auth/logout") {
+      state.auth.authenticated = !state.auth.enabled;
+      return Response.json(state.auth);
+    }
+    if (p === "/api/auth/password" && method === "PUT") {
+      const b = body as { password: string; currentPassword?: string };
+      if (state.auth.enabled && b.currentPassword !== state.password) return Response.json({ error: "Wrong password" }, { status: 403 });
+      state.password = b.password;
+      state.auth = { ...state.auth, enabled: true, authenticated: true };
+      return Response.json(state.auth);
+    }
+    if (p === "/api/auth/password" && method === "DELETE") {
+      if ((body as { password: string }).password !== state.password) return Response.json({ error: "Wrong password" }, { status: 403 });
+      state.auth = { ...state.auth, enabled: false, authenticated: true };
+      return Response.json(state.auth);
+    }
+    if (p === "/api/auth/onboarded") {
+      state.auth.onboarded = true;
+      return Response.json(state.auth);
+    }
+    // Everything else needs a session when login is on.
+    if (state.auth.enabled && !state.auth.authenticated) return Response.json({ error: "Log in first" }, { status: 401 });
+    if (p === "/api/settings" && method === "PATCH") Object.assign(state.settings, body);
+    if (p === "/api/settings") return Response.json(state.settings);
+    if (p === "/api/data/backups" && method === "POST") {
+      state.backups.backups.unshift({ name: "zeta-2026-12-19.db", bytes: 4096, createdAt: "2026-12-19T03:00:00.000Z" });
+    }
+    if (p === "/api/data/backups") return Response.json(state.backups);
+    if (p === "/api/lookups/enabled") {
+      state.lookups = { ...state.lookups, enabled: (body as { enabled: boolean }).enabled };
+      state.lookups.available = state.lookups.configured && state.lookups.enabled;
+      return Response.json(state.lookups);
+    }
     if (p === "/api/lookups") return Response.json(state.lookups);
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
-      const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; force?: boolean };
+      const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean };
       const title = b.title ?? [...searchResults, ...addons].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
-      const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], game: { title, source: b.source as "manual" } });
+      const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], storefront: b.storefront ?? null, game: { title, source: b.source as "manual" } });
       state.entries.unshift(entry);
       return Response.json(entry, { status: 201 });
     }

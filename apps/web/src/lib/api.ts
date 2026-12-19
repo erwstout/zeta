@@ -1,6 +1,8 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
-import type { GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession } from "@zeta/shared";
+import type {
+  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, LibraryEntry, LookupStatus, PlaySession,
+} from "@zeta/shared";
 import { hc } from "hono/client";
 
 /**
@@ -45,6 +47,9 @@ export const healthQuery = (client: ApiClient = api) =>
   });
 
 export const keys = {
+  auth: ["auth"] as const,
+  settings: ["settings"] as const,
+  backups: ["backups"] as const,
   library: ["library"] as const,
   entry: (id: number) => ["library", id] as const,
   /** Every play log query (timeline, per game, this week). */
@@ -54,6 +59,19 @@ export const keys = {
   search: (q: string) => ["lookups", "search", q] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
 };
+
+/** Login and first-run state. Loaded before anything else is shown. */
+export const authQuery = () =>
+  queryOptions({ queryKey: keys.auth, queryFn: () => read<AuthStatus>(api.auth.$get()), staleTime: 5 * 60_000 });
+
+export const settingsQuery = () =>
+  queryOptions({ queryKey: keys.settings, queryFn: () => read<AppSettings>(api.settings.$get()), staleTime: 5 * 60_000 });
+
+export const backupsQuery = () =>
+  queryOptions({ queryKey: keys.backups, queryFn: () => read<BackupStatus>(api.data.backups.$get()) });
+
+/** Where the full JSON export downloads from. */
+export const EXPORT_URL = `${API_BASE}/data/export`;
 
 export const libraryQuery = () =>
   queryOptions({ queryKey: keys.library, queryFn: () => read<LibraryEntry[]>(api.library.$get()) });

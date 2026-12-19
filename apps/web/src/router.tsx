@@ -1,4 +1,5 @@
-import { type DefaultOptions, QueryClient } from "@tanstack/react-query";
+import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
+import { ApiError, keys } from "./lib/api.ts";
 import {
   createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, type RouterHistory,
 } from "@tanstack/react-router";
@@ -70,9 +71,24 @@ const routeTree = rootRoute.addChildren([
 
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
 export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
-  return new QueryClient({
-    defaultOptions: { queries: { staleTime: 30_000, retry: 1, ...queries } },
+  // A 401 means the session ended (expired, or signed out elsewhere):
+  // re-check login so the app shows the login screen.
+  const onError = (err: Error) => {
+    if (err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
+  };
+  const client: QueryClient = new QueryClient({
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        // Never retry a refused session; it won't change on its own.
+        retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 1,
+        ...queries,
+      },
+    },
   });
+  return client;
 }
 
 export function createAppRouter({ queryClient, history }: RouterContext & { history?: RouterHistory }) {
