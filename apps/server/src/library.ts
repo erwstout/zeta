@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
-import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
+import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 
@@ -315,6 +315,8 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
   const entry = await requireEntry(db, id);
   const game = await db.select().from(games).where(eq(games.id, entry.game.id)).get();
   await db.delete(games).where(eq(games.id, entry.game.id)).run();
+  // A Discover hide of this game would be left pointing at nothing.
+  await db.delete(discoverHidden).where(eq(discoverHidden.key, `entry:${id}`)).run();
   await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath]);
 }
 

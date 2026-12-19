@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
@@ -375,12 +374,13 @@ describe("discover refresh rules", () => {
     expect(series.find((p) => p.title === "Hades Next")?.comingSoon).toBe(true);
   });
 
-  it("drops hides of games removed from the library", async () => {
-    const { db, discover } = await setup();
-    const id = await addGame(db, "Short One", { ttbNormal: 300 });
-    await discover.hide({ key: `entry:${id}` });
-    await db.delete(libraryEntries).where(eq(libraryEntries.id, id)).run();
-    expect(await discover.hidden()).toEqual([]);
+  it("asks IGDB about every played game's similar games and series, not just favorites", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    // Doom (disliked) is a similar game of Hades; Dead Cells' 203 is asked too. Sorted, no ranking.
+    expect(fake.calls).toContain("meta:true:104,201,202,203");
+    expect(fake.calls).toContain("series:700");
   });
 });
 
@@ -410,6 +410,14 @@ describe("discover API", () => {
     expect((await app.request(`/api/discover/hidden/entry:${id}`, { method: "DELETE" })).status).toBe(204);
     expect((await app.request("/api/discover/hidden/nope", { method: "DELETE" })).status).toBe(404);
     expect(((await (await app.request("/api/discover")).json()) as DiscoverState).rows).toHaveLength(1);
+  });
+
+  it("removes a game's hide when the game is deleted", async () => {
+    const { app, database } = await testApp();
+    const id = await addGame(database.db, "Short One", { ttbNormal: 300 });
+    await app.request("/api/discover/hidden", json("POST", { key: `entry:${id}` }));
+    expect((await app.request(`/api/library/${id}`, { method: "DELETE" })).status).toBe(204);
+    expect(await (await app.request("/api/discover/hidden")).json()).toEqual([]);
   });
 
   it("saves the unreleased setting and exports hidden picks", async () => {

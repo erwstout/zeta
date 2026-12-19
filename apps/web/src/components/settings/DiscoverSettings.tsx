@@ -19,8 +19,8 @@ export function DiscoverSettings() {
     <section className="flex flex-col gap-3">
       <SectionHeader title="Discover" />
       <p className="text-small text-muted">
-        Picks are scored on your server. IGDB only sees the ids of games and series in your library, their similar games, and
-        lists that are the same for everyone. Your ratings and taste never leave.
+        Picks are chosen and scored on your server. IGDB only sees the games in your library, the similar games and series
+        of every game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
       </p>
       <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
         <SettingRow

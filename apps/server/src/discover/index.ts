@@ -30,6 +30,8 @@ const STUDIO_YEARS = 3;
 const RETRY_AFTER_MS = 15 * 60 * 1000;
 /** Most series asked about in one refresh. */
 const MAX_SERIES = 200;
+/** Most similar games asked about in one refresh. */
+const MAX_SIMILAR = 2500;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -67,11 +69,11 @@ interface LibraryRow extends LibraryGame {
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
  * demand), then stored.
  *
- * What IGDB sees: ids of games in my library, IGDB's similar games of my
- * favorites, the series of games I played (sorted, unranked), and two fixed
- * lists that are the same for everyone (popular games; recent and upcoming
- * games). My ratings, taste profile, top genres and favorite studios never
- * go out: those picks are scored here.
+ * What IGDB sees: ids of games in my library, the similar games and series
+ * of every game I played (sorted, unranked), and two fixed lists that are the
+ * same for everyone (popular games; recent and upcoming games). My ratings,
+ * favorites, taste profile, top genres and favorite studios never go out:
+ * every pick is chosen and scored here.
  */
 export class Discover {
   private running: Promise<void> | null = null;
@@ -131,6 +133,7 @@ export class Discover {
           this.lastAttemptAt = this.now().getTime();
           await this.doRefresh();
         } while (this.again);
+        // If a run fails, a rerun asked for meanwhile is dropped: the next retry covers it.
         this.lastError = null;
       } catch (err) {
         this.lastError = (err as Error).message;
@@ -244,18 +247,17 @@ export class Discover {
    */
   async unhide(key: string): Promise<void> {
     const row = await this.db.delete(discoverHidden).where(eq(discoverHidden.key, key)).returning({ reason: discoverHidden.reason }).get();
-    if (!row || !(row.reason === "genre" || key.startsWith("igdb:"))) return;
-    if (await this.lookupsAvailable()) this.refreshInBackground();
+    if (!row) return;
+    // A pick hidden since the last refresh is still stored: it simply shows again.
+    const stored =
+      key.startsWith("igdb:") &&
+      (await this.db.select({ id: discoverPicks.igdbId }).from(discoverPicks).where(eq(discoverPicks.igdbId, Number(key.slice(5)))).get());
+    const needsRefresh = row.reason === "genre" || (key.startsWith("igdb:") && !stored);
+    if (needsRefresh && (await this.lookupsAvailable())) this.refreshInBackground();
   }
 
-  /** Hidden picks, newest first. Hides of games since removed from the library are dropped. */
+  /** Hidden picks, newest first. */
   async hidden(): Promise<HiddenPick[]> {
-    await this.db
-      .delete(discoverHidden)
-      .where(
-        sql`${discoverHidden.key} like 'entry:%' and cast(substr(${discoverHidden.key}, 7) as integer) not in (select ${libraryEntries.id} from ${libraryEntries})`,
-      )
-      .run();
     return this.db.select().from(discoverHidden).orderBy(desc(discoverHidden.hiddenAt), desc(discoverHidden.key)).all();
   }
 
@@ -446,7 +448,16 @@ export class Discover {
       }
     }
     if (!seedFor.size) return [];
-    const candidates = (await provider.discoverMeta([...seedFor.keys()], true)).filter(ok);
+    // Ask about the similar games of every game I played, not just favorites,
+    // so the query doesn't reveal which ones I love. Favorites are picked here.
+    const ask = new Set<number>();
+    for (const g of library) {
+      if (g.status === "backlog" || g.status === "wishlist") continue;
+      for (const id of g.meta?.similar.slice(0, 10) ?? []) ask.add(id);
+    }
+    for (const id of seedFor.keys()) ask.add(id);
+    const askIds = [...ask].sort((a, b) => a - b).slice(0, MAX_SIMILAR);
+    const candidates = (await provider.discoverMeta(askIds, true)).filter((c) => seedFor.has(c.id) && ok(c));
     const scored = candidates.map((c): Scored & { seed: LibraryRow } => {
       const seed = seedFor.get(c.id)!;
       const score = 0.45 * (weightOf(seed) / 1.3) + 0.35 * tasteScore(featuresOf(c), profile) + 0.2 * quality(c);
@@ -489,13 +500,14 @@ export class Discover {
     for (const g of library) {
       const played = g.status !== "backlog" && g.status !== "wishlist";
       const w = weightOf(g);
-      if (!played || w <= 0) continue;
+      if (!played) continue;
       for (const s of g.meta?.series ?? []) {
         const cur = series.get(s.id);
         if (!cur || w > cur.w) series.set(s.id, { name: s.name, w });
       }
     }
-    // Every such series is asked about, not just favorites, so the query isn't a ranking.
+    // Every played series is asked about, disliked ones too, so the query isn't
+    // a ranking. Series I didn't enjoy are dropped when scoring.
     const askSeries = [...series.keys()].sort((a, b) => a - b).slice(0, MAX_SERIES);
 
     const studioNames = new Map<number, string>();
@@ -510,7 +522,10 @@ export class Discover {
     const quality_ = (c: ProviderCandidate) => (isReleased(c, nowSec) ? quality(c) : 0.6);
     if (askSeries.length) {
       for (const c of (await provider.inSeries(askSeries)).filter(ok)) {
-        const best = c.series.map((s) => ({ s, info: series.get(s.id) })).filter((x) => x.info).sort((a, b) => b.info!.w - a.info!.w)[0];
+        const best = c.series
+          .map((s) => ({ s, info: series.get(s.id) }))
+          .filter((x) => x.info && x.info.w > 0)
+          .sort((a, b) => b.info!.w - a.info!.w)[0];
         if (!best) continue;
         const score = 0.6 * (best.info!.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
         out.push({ c, score, why: `More in the ${shortName(best.info!.name)} series` });
