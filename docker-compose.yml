@@ -14,6 +14,10 @@ services:
       TZ: Etc/UTC # e.g. America/New_York, used for dates and nightly backups
     volumes:
       - zeta-data:/data # database, images and backups
+      # Or a folder on the host. ZETA runs as uid 1000, so give it the folder
+      # first (sudo chown -R 1000:1000 ./zeta-data) or set `user:` below.
+      # - ./zeta-data:/data
+    # user: "1000:1000"
 
 volumes:
   zeta-data:

@@ -69,8 +69,8 @@ export const upNext = sqliteTable(
 );
 
 /** Play log: one row per logged session. */
-export const sessions = sqliteTable(
-  "sessions",
+export const playSessions = sqliteTable(
+  "play_sessions",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     entryId: integer("entry_id")
@@ -82,7 +82,7 @@ export const sessions = sqliteTable(
     finished: integer("finished", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("sessions_entry_idx").on(t.entryId, t.playedOn)],
+  (t) => [index("play_sessions_entry_idx").on(t.entryId, t.playedOn)],
 );
 
 /** Key/value app settings (login, lookups, theme, owned platforms...). Values are JSON. */

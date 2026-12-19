@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
-import { games, libraryEntries, sessions, settings, upNext } from "../src/db/schema.ts";
+import { games, libraryEntries, playSessions, settings, upNext } from "../src/db/schema.ts";
 import { migrationsDir, testDatabase } from "./helpers.ts";
 
 /** Drizzle wraps driver errors; the SQLite message is on `cause`. */
@@ -30,7 +30,7 @@ describe("database", () => {
       .prepare("select name from sqlite_master where type = 'table' and name not like '\\_\\_%' escape '\\' and name != 'sqlite_sequence' order by name")
       .all()
       .map((r) => r.name);
-    expect(tables).toEqual(["games", "import_jobs", "library_entries", "sessions", "settings", "up_next"]);
+    expect(tables).toEqual(["games", "import_jobs", "library_entries", "play_sessions", "settings", "up_next"]);
   });
 
   it("is safe to migrate twice and keeps data on disk", async () => {
@@ -61,8 +61,8 @@ describe("database", () => {
       .returning();
     expect(entry).toMatchObject({ status: "backlog", platforms: ["Switch", "PC"], rating: 9 });
 
-    await db.insert(sessions).values({ entryId: entry!.id, playedOn: "2026-12-18", minutes: 90, finished: true });
-    const [s] = await db.select().from(sessions).where(eq(sessions.entryId, entry!.id));
+    await db.insert(playSessions).values({ entryId: entry!.id, playedOn: "2026-12-18", minutes: 90, finished: true });
+    const [s] = await db.select().from(playSessions).where(eq(playSessions.entryId, entry!.id));
     expect(s).toMatchObject({ minutes: 90, finished: true });
 
     await db.insert(settings).values({ key: "theme", value: { accent: "violet" } });
@@ -102,5 +102,141 @@ describe("database", () => {
     const [game] = await db.select().from(games).where(eq(games.title, "A"));
     await db.insert(libraryEntries).values({ gameId: game!.id });
     expect(await sqliteError(db.insert(libraryEntries).values({ gameId: game!.id }))).toMatch(/UNIQUE/);
+  });
+});
+
+/** Copies the real migrations and appends one more, as drizzle-kit would. */
+function migrationsWith(dir: string, tag: string, statements: string[]): string {
+  const out = join(dir, "migrations");
+  cpSync(migrationsDir, out, { recursive: true });
+  writeFileSync(join(out, `${tag}.sql`), statements.join("\n--> statement-breakpoint\n"));
+  const journalFile = join(out, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { when: number; idx: number }[] };
+  const last = journal.entries.at(-1)!;
+  journal.entries.push({ ...last, idx: last.idx + 1, when: last.when + 1000, tag } as never);
+  writeFileSync(journalFile, JSON.stringify(journal));
+  return out;
+}
+
+/** The CREATE TABLE statement drizzle-kit wrote for a table, under a new name. */
+function createTableSql(table: string, as: string): string {
+  const init = readFileSync(join(migrationsDir, "0000_init.sql"), "utf8");
+  const stmt = init.split("--> statement-breakpoint").find((s) => s.includes(`CREATE TABLE \`${table}\``));
+  return stmt!.trim().replace(`\`${table}\``, `\`${as}\``);
+}
+
+describe("migrations", () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  async function seeded() {
+    dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
+    const database = openDatabase(join(dir, "zeta.db"));
+    await runMigrations(database, migrationsDir);
+    const [game] = await database.db.insert(games).values({ title: "Outer Wilds" }).returning();
+    const [entry] = await database.db.insert(libraryEntries).values({ gameId: game!.id }).returning();
+    await database.db.insert(playSessions).values({ entryId: entry!.id, playedOn: "2026-12-18", minutes: 60 });
+    await database.db.insert(upNext).values({ entryId: entry!.id, position: 0 });
+    return database;
+  }
+
+  it("keeps child rows when a migration rebuilds a parent table", async () => {
+    const database = await seeded();
+    // drizzle-kit's SQLite table rebuild: new table, copy, drop old, rename.
+    const folder = migrationsWith(dir, "0001_rebuild", [
+      "PRAGMA foreign_keys=OFF;",
+      createTableSql("library_entries", "__new_library_entries"),
+      "INSERT INTO `__new_library_entries` SELECT * FROM `library_entries`;",
+      "DROP TABLE `library_entries`;",
+      "ALTER TABLE `__new_library_entries` RENAME TO `library_entries`;",
+      "PRAGMA foreign_keys=ON;",
+      "CREATE UNIQUE INDEX `library_entries_game_uq` ON `library_entries` (`game_id`);",
+      "CREATE INDEX `library_entries_status_idx` ON `library_entries` (`status`);",
+    ]);
+    await runMigrations(database, folder);
+
+    const { db, sqlite } = database;
+    expect(await db.select().from(libraryEntries)).toHaveLength(1);
+    expect(await db.select().from(playSessions)).toHaveLength(1);
+    expect(await db.select().from(upNext)).toHaveLength(1);
+    // Foreign keys are back on afterwards.
+    expect(sqlite.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    database.close();
+  });
+
+  it("rolls back a migration that breaks foreign keys", async () => {
+    const database = await seeded();
+    const folder = migrationsWith(dir, "0001_broken", [
+      "INSERT INTO `library_entries` (`game_id`) VALUES (999);",
+    ]);
+    await expect(runMigrations(database, folder)).rejects.toThrow(/broken foreign key/);
+
+    const { db, sqlite } = database;
+    expect(await db.select().from(libraryEntries)).toHaveLength(1);
+    expect(sqlite.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    database.close();
+  });
+});
+
+describe("transactions and batches", () => {
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+
+  it("keeps outside queries out of an open transaction", async () => {
+    const { db } = await testDatabase();
+    const tx = db.transaction(async (t) => {
+      await t.insert(games).values({ title: "inside" });
+      await tick();
+      throw new Error("abort");
+    });
+    // Starts while the transaction is open; must not be rolled back with it.
+    const outside = (async () => {
+      await tick();
+      await db.insert(games).values({ title: "outside" });
+    })();
+
+    await expect(tx).rejects.toThrow("abort");
+    await outside;
+    expect((await db.select().from(games)).map((g) => g.title)).toEqual(["outside"]);
+  });
+
+  it("runs concurrent transactions one after another", async () => {
+    const { db } = await testDatabase();
+    const write = (title: string) =>
+      db.transaction(async (t) => {
+        await t.insert(games).values({ title });
+        await tick();
+        await t.insert(games).values({ title: `${title} 2` });
+      });
+    await Promise.all([write("a"), write("b"), write("c")]);
+    expect(await db.select().from(games)).toHaveLength(6);
+  });
+
+  it("supports nested transactions", async () => {
+    const { db } = await testDatabase();
+    await db.transaction(async (t) => {
+      await t.insert(games).values({ title: "outer" });
+      await t
+        .transaction(async (inner) => {
+          await inner.insert(games).values({ title: "inner" });
+          throw new Error("undo inner");
+        })
+        .catch(() => {});
+    });
+    expect((await db.select().from(games)).map((g) => g.title)).toEqual(["outer"]);
+  });
+
+  it("makes a batch all or nothing", async () => {
+    const { db } = await testDatabase();
+    await db.insert(games).values({ title: "Tunic", source: "igdb", sourceId: "1" });
+    await expect(
+      db.batch([
+        db.insert(games).values({ title: "Hades" }),
+        db.insert(games).values({ title: "Tunic again", source: "igdb", sourceId: "1" }),
+      ]),
+    ).rejects.toThrow();
+    expect((await db.select().from(games)).map((g) => g.title)).toEqual(["Tunic"]);
+
+    await db.batch([db.insert(games).values({ title: "Hades" }), db.insert(games).values({ title: "Celeste" })]);
+    expect(await db.select().from(games)).toHaveLength(3);
   });
 });

@@ -41,7 +41,7 @@ CREATE TABLE `library_entries` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `library_entries_game_uq` ON `library_entries` (`game_id`);--> statement-breakpoint
 CREATE INDEX `library_entries_status_idx` ON `library_entries` (`status`);--> statement-breakpoint
-CREATE TABLE `sessions` (
+CREATE TABLE `play_sessions` (
 	`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL,
 	`entry_id` integer NOT NULL,
 	`played_on` text NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE `sessions` (
 	FOREIGN KEY (`entry_id`) REFERENCES `library_entries`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `sessions_entry_idx` ON `sessions` (`entry_id`,`played_on`);--> statement-breakpoint
+CREATE INDEX `play_sessions_entry_idx` ON `play_sessions` (`entry_id`,`played_on`);--> statement-breakpoint
 CREATE TABLE `settings` (
 	`key` text PRIMARY KEY NOT NULL,
 	`value` text NOT NULL,

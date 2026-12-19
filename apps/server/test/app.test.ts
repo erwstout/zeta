@@ -59,6 +59,13 @@ describe("web app", () => {
     }
   });
 
+  it("404s missing files instead of serving index.html", async () => {
+    const app = createApp({ database: await testDatabase(), webDir });
+    for (const path of ["/assets/old-hash.js", "/favicon.ico"]) {
+      expect((await app.request(path)).status).toBe(404);
+    }
+  });
+
   it("does not shadow API 404s with index.html", async () => {
     const app = createApp({ database: await testDatabase(), webDir });
     const res = await app.request("/api/missing");

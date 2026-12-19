@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { relative } from "node:path";
+import { extname, relative } from "node:path";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -48,8 +48,11 @@ export function createApp({ database, webDir }: AppOptions) {
     // serveStatic resolves root from the working directory.
     const root = relative(process.cwd(), webDir) || ".";
     app.use("*", serveStatic({ root }));
-    // SPA fallback: unknown non-API paths get index.html so client routing works.
-    app.get("*", serveStatic({ root, path: "index.html" }));
+    // SPA fallback: app routes get index.html so client routing works. Paths
+    // with a file extension are missing files (e.g. an old hashed bundle after
+    // an upgrade) and get a real 404, never HTML served as JS.
+    const indexHtml = serveStatic({ root, path: "index.html" });
+    app.use("*", async (c, next) => (extname(c.req.path) ? c.notFound() : indexHtml(c, next)));
   }
 
   return app;

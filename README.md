@@ -33,10 +33,15 @@ docker build -t zeta . && docker run -p 8080:8080 -v zeta-data:/data zeta
 | Env var | Default | What |
 | --- | --- | --- |
 | `PORT` | `8080` | HTTP port |
+| `HOST` | `0.0.0.0` | Interface to listen on |
 | `ZETA_DATA_DIR` | `/data` | Database (`zeta.db`), images and backups |
 | `TZ` | `Etc/UTC` | Time zone for dates and nightly backups |
 
 Health check: `GET /api/health`.
+
+**Bind mounts:** ZETA runs as uid 1000. For a host folder (`./zeta-data:/data`), run `sudo chown -R 1000:1000 ./zeta-data` first, or set `user: "<uid>:<gid>"` to the folder's owner. If the folder isn't writable, ZETA stops at startup and says how to fix it.
+
+**No login yet:** login comes in a later milestone. Until then, only run ZETA on a trusted home network.
 
 ## Database
 

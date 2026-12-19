@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "63f77f64-f1b3-4b56-8522-ac81e6cd2c54",
+  "id": "0135c792-0b67-487d-83ea-d0b1754e63de",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "games": {
@@ -293,8 +293,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "sessions": {
-      "name": "sessions",
+    "play_sessions": {
+      "name": "play_sessions",
       "columns": {
         "id": {
           "name": "id",
@@ -349,8 +349,8 @@
         }
       },
       "indexes": {
-        "sessions_entry_idx": {
-          "name": "sessions_entry_idx",
+        "play_sessions_entry_idx": {
+          "name": "play_sessions_entry_idx",
           "columns": [
             "entry_id",
             "played_on"
@@ -359,9 +359,9 @@
         }
       },
       "foreignKeys": {
-        "sessions_entry_id_library_entries_id_fk": {
-          "name": "sessions_entry_id_library_entries_id_fk",
-          "tableFrom": "sessions",
+        "play_sessions_entry_id_library_entries_id_fk": {
+          "name": "play_sessions_entry_id_library_entries_id_fk",
+          "tableFrom": "play_sessions",
           "tableTo": "library_entries",
           "columnsFrom": [
             "entry_id"

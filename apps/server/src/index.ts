@@ -1,10 +1,17 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
+import { ensureWritableDataDir } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
 import { version } from "./version.ts";
 
 const config = loadConfig();
+try {
+  ensureWritableDataDir(config.dataDir);
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
 const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
 
