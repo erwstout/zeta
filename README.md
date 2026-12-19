@@ -1,6 +1,7 @@
 # ZETA
 
 [![CI](https://github.com/erwstout/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erwstout/zeta/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 ![Node](https://img.shields.io/badge/node-26_LTS-5FA04E?logo=nodedotjs&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
