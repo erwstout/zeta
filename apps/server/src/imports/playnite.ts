@@ -50,7 +50,9 @@ export function rowsFromPlayniteJson(text: string): { rows: ImportRow[]; skipped
       if (parsed) row.status = parsed;
     }
     const released = dateOf(g.ReleaseDate) ?? (typeof g.ReleaseYear === "number" ? `${g.ReleaseYear}-01-01` : undefined);
-    if (released) row.releaseYear = Number(released.slice(0, 4));
+    // Same range as file imports: 1950 to a few years ahead.
+    const year = released ? Number(released.slice(0, 4)) : 0;
+    if (year >= 1950 && year <= new Date().getFullYear() + 5) row.releaseYear = year;
     const lastPlayed = dateOf(g.LastPlayed) ?? dateOf(g.LastActivity);
     if (lastPlayed) row.lastPlayedOn = lastPlayed;
     if (typeof g.UserScore === "number" && g.UserScore > 0) row.rating = Math.min(10, Math.max(1, Math.round(g.UserScore / 10)));
