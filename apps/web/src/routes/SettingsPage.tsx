@@ -1,18 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { ScreenHeader, SectionHeader } from "@zeta/ui";
+import { SectionHeader } from "@zeta/ui";
+import { Page } from "../components/Page.tsx";
 import { healthQuery } from "../lib/api.ts";
 
 export function SettingsPage() {
   const health = useQuery(healthQuery());
+  // A 503 still has a body: the server answered but its database failed.
   const status = health.isPending
     ? "Checking…"
-    : health.isError || health.data.status !== "ok"
+    : health.isError
       ? "Can't reach the server"
-      : "Running";
+      : health.data.status === "ok"
+        ? "Running"
+        : "Database error";
 
   return (
-    <div className="flex flex-col gap-6">
-      <ScreenHeader title="Settings" />
+    <Page title="Settings">
       <section className="flex flex-col gap-3">
         <SectionHeader title="About" />
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl bg-surface p-4">
@@ -22,6 +25,6 @@ export function SettingsPage() {
           <dd>{health.data?.version ?? "—"}</dd>
         </dl>
       </section>
-    </div>
+    </Page>
   );
 }

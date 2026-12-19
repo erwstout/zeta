@@ -19,8 +19,8 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm fetch
 COPY . .
 ARG ZETA_VERSION
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
-    pnpm install --offline --frozen-lockfile --filter "@zeta/web..." \
- && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/web..." build \
+    pnpm install --offline --frozen-lockfile --filter "@zeta/server..." --filter "@zeta/web..." \
+ && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/server..." --filter "@zeta/web..." build \
  && mkdir -p /out/data
 
 FROM node:${NODE_VERSION}-slim AS runtime

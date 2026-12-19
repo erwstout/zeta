@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { extname, relative } from "node:path";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
@@ -41,6 +41,15 @@ export function createApi(database: Database) {
 /** API routes, for the web app's typed client (`hc<ApiRoutes>("/api")`). */
 export type ApiRoutes = ReturnType<typeof createApi>;
 
+/**
+ * Vite puts hashed, never-changing bundles in assets/: cache those for a year.
+ * Everything else (index.html, favicon) must revalidate, so after an upgrade
+ * the browser picks up the new index and never asks for deleted bundles.
+ */
+function setCacheHeaders(path: string, c: Context) {
+  c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
+}
+
 export function createApp({ database, webDir }: AppOptions) {
   const app = new Hono();
   app.use(
@@ -60,12 +69,12 @@ export function createApp({ database, webDir }: AppOptions) {
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.
     const root = relative(process.cwd(), webDir) || ".";
-    app.use("*", serveStatic({ root }));
+    app.use("*", serveStatic({ root, onFound: setCacheHeaders }));
     // SPA fallback: app routes get index.html so client routing works. Paths
     // ending in a static file extension are missing files (e.g. an old hashed
     // bundle after an upgrade) and get a real 404, never HTML served as JS.
     // Other dots (e.g. a slug like /game/foo.2) still reach the app.
-    const indexHtml = serveStatic({ root, path: "index.html" });
+    const indexHtml = serveStatic({ root, path: "index.html", onFound: setCacheHeaders });
     app.use("*", async (c, next) =>
       STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()) ? c.notFound() : indexHtml(c, next),
     );

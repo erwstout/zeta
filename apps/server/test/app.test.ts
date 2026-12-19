@@ -59,6 +59,14 @@ describe("web app", () => {
     }
   });
 
+  it("caches hashed assets forever and makes the app shell revalidate", async () => {
+    const app = createApp({ database: await testDatabase(), webDir });
+    expect((await app.request("/assets/app.js")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    for (const path of ["/", "/index.html", "/library/42"]) {
+      expect((await app.request(path)).headers.get("cache-control")).toBe("no-cache");
+    }
+  });
+
   it("404s missing files instead of serving index.html", async () => {
     const app = createApp({ database: await testDatabase(), webDir });
     for (const path of ["/assets/old-hash.js", "/favicon.ico"]) {

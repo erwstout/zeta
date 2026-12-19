@@ -1,13 +1,14 @@
+import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
 import { destinationFor } from "../lib/nav.ts";
-import { createAppRouter, createQueryClient } from "../router.tsx";
+import { createAppRouter } from "../router.tsx";
 
 function renderAt(path: string) {
-  const queryClient = createQueryClient();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
   render(<App router={router} queryClient={queryClient} />);
   return router;
@@ -22,21 +23,31 @@ describe("app shell", () => {
   it("renders home with the nav", async () => {
     renderAt("/");
     expect(await screen.findByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
-    expect(within(bottomNav()).getByRole("button", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(within(bottomNav()).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(document.title).toBe("Home · ZETA");
+  });
+
+  it("renders nav items as real links", async () => {
+    renderAt("/");
+    await screen.findByRole("heading", { name: "Home", level: 1 });
+    expect(within(bottomNav()).getByRole("link", { name: "Up next" })).toHaveAttribute("href", "/up-next");
   });
 
   it("navigates between destinations", async () => {
     const router = renderAt("/");
     await screen.findByRole("heading", { name: "Home", level: 1 });
-    await userEvent.click(within(bottomNav()).getByRole("button", { name: "Up next" }));
+    await userEvent.click(within(bottomNav()).getByRole("link", { name: "Up next" }));
     expect(await screen.findByRole("heading", { name: "Up next", level: 1 })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/up-next");
-    expect(within(bottomNav()).getByRole("button", { name: "Up next" })).toHaveAttribute("aria-current", "page");
+    expect(within(bottomNav()).getByRole("link", { name: "Up next" })).toHaveAttribute("aria-current", "page");
+    expect(document.title).toBe("Up next · ZETA");
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   it("shows a not found page for unknown paths", async () => {
     renderAt("/nope");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(within(bottomNav()).getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toHaveLength(0);
   });
 
   it("opens the add game sheet", async () => {
@@ -55,10 +66,16 @@ describe("app shell", () => {
     expect(String((fetchMock.mock.calls[0] as unknown[])[0])).toMatch(/\/api\/health$/);
   });
 
+  it("says when the database is down", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ status: "error", version: "1.2.3", db: "error" }, { status: 503 })));
+    renderAt("/settings");
+    expect(await screen.findByText("Database error")).toBeInTheDocument();
+  });
+
   it("says when the server is unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
     renderAt("/settings");
-    expect(await screen.findByText("Can't reach the server", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText("Can't reach the server")).toBeInTheDocument();
   });
 });
 

@@ -1,14 +1,23 @@
-import { Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { AppNav } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AddGameSheet } from "./components/AddGameSheet.tsx";
 import { destinationFor, navPaths } from "./lib/nav.ts";
 
 /** Nav (bottom bar on phone, sidebar on desktop) around the current page. */
 export function AppShell() {
-  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [adding, setAdding] = useState(false);
+  const main = useRef<HTMLElement>(null);
+
+  // After client navigation, move focus to the new page so screen readers
+  // start there. Not on first load, where focus starts at the top.
+  const shownPath = useRef(pathname);
+  useEffect(() => {
+    if (pathname === shownPath.current) return;
+    shownPath.current = pathname;
+    main.current?.focus({ preventScroll: true });
+  }, [pathname]);
 
   return (
     <div className="flex min-h-dvh">
@@ -19,12 +28,17 @@ export function AppShell() {
         Skip to content
       </a>
       <AppNav
-        active={destinationFor(pathname) ?? "home"}
-        onNavigate={(id) => navigate({ to: navPaths[id] })}
+        active={destinationFor(pathname)}
+        renderLink={({ id, ...props }) => <Link to={navPaths[id]} {...props} />}
         onAdd={() => setAdding(true)}
       />
       {/* Bottom padding clears the phone nav bar and floating Add button. */}
-      <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10">
+      <main
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
+      >
         <div className="mx-auto w-full max-w-5xl">
           <Outlet />
         </div>

@@ -1,14 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { Button, ScreenHeader } from "@zeta/ui";
+import { Button } from "@zeta/ui";
+import { Page } from "../components/Page.tsx";
 
 export function NotFoundPage() {
   return (
-    <div className="flex flex-col items-start gap-6">
-      <ScreenHeader title="Page not found" />
+    <Page title="Page not found">
       <p className="text-muted">That page doesn't exist.</p>
-      <Button asChild>
-        <Link to="/">Go home</Link>
-      </Button>
-    </div>
+      <div>
+        <Button asChild>
+          <Link to="/">Go home</Link>
+        </Button>
+      </div>
+    </Page>
   );
 }

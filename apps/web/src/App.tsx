@@ -1,6 +1,7 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { ThemeProvider, ToastProvider } from "@zeta/ui";
+import { ThemeProvider, ToastProvider, useTheme } from "@zeta/ui";
+import { useEffect } from "react";
 import type { AppRouter } from "./router.tsx";
 
 export interface AppProps {
@@ -17,9 +18,19 @@ export function App({ router, queryClient }: AppProps) {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider className="min-h-dvh">
         <ToastProvider>
+          <ThemeColorMeta />
           <RouterProvider router={router} />
         </ToastProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );
+}
+
+/** Keeps the browser's theme-color (phone status bar) in step with the theme. */
+function ThemeColorMeta() {
+  const bg = useTheme().theme.color.bg;
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
+  }, [bg]);
+  return null;
 }
