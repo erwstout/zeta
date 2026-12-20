@@ -14,6 +14,7 @@ export const DEFAULT_IMAGE = "ghcr.io/erwstout/zeta";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+const RETRY_AFTER_ERROR = 4 * HOUR;
 /** Release notes longer than this are cut (the full notes are on GitHub). */
 const MAX_NOTES = 20_000;
 /** Pulling an image on a Pi can be slow. */
@@ -150,12 +151,18 @@ export class Updates {
   /** Backs up, then hands the update to Watchtower. Returns at once; poll status() and /api/health. */
   async start(): Promise<UpdateStatus> {
     if (!this.watchtower) throw new LibraryError("Updating from here needs Watchtower. See the update guide.", 409);
-    if (this.job.state === "backing-up" || this.job.state === "updating") return this.status();
+    if (this.busy()) return this.status();
     const status = await this.status();
+    // Checked again: another request may have started one while status() ran.
+    if (this.busy()) return this.status();
     if (!status.latest || !status.available) throw new LibraryError("ZETA is already up to date", 409);
     this.job = { state: "backing-up", error: null, target: status.latest.version };
     void this.run(this.watchtower);
     return this.status();
+  }
+
+  private busy(): boolean {
+    return this.job.state === "backing-up" || this.job.state === "updating";
   }
 
   /** Checks once an hour whether the daily check is due (when it's on). */
@@ -174,7 +181,8 @@ export class Updates {
   private async checkIfStale(): Promise<void> {
     if (!(await getSetting(this.db, "updateAutoCheck"))?.enabled) return;
     const last = await getSetting(this.db, "updateCheck");
-    if (last && Date.now() - Date.parse(last.at) < DAY) return;
+    // A failed check is tried again sooner, still at most every few hours.
+    if (last && Date.now() - Date.parse(last.at) < (last.error ? RETRY_AFTER_ERROR : DAY)) return;
     await this.check();
   }
 

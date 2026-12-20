@@ -44,6 +44,8 @@ export interface RouteDeps {
   /** Discover's IGDB covers and heroes, kept on disk. */
   art: ArtCache;
   updates: Updates;
+  /** The running version (health and update checks). */
+  version: string;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */

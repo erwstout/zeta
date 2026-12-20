@@ -19,7 +19,7 @@ import {
 import { Updates, type WatchtowerConfig } from "./updates.ts";
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
-import { version } from "./version.ts";
+import { version as buildVersion } from "./version.ts";
 import { pinoLogger } from "hono-pino";
 import { log } from "./log.ts";
 
@@ -39,12 +39,12 @@ export interface AppOptions extends NetworkOptions {
   igdbMinIntervalMs?: number;
   /** Refresh Discover's picks daily in the background. Off in tests. */
   discoverSchedule?: boolean;
-  /** Updates from Settings through Watchtower. Default: none (manual updates). */
+  /** Updates from Settings through Watchtower. Default: none (manual updates). Ignored when `updates` is given. */
   watchtower?: WatchtowerConfig | null;
+  /** Update checks; the server passes one so it can stop its schedule. Default: one with no schedule. */
+  updates?: Updates;
   /** The running version. Default: this build's. Tests pass one. */
   version?: string;
-  /** Check for updates daily when that's turned on. Off in tests. */
-  updateSchedule?: boolean;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -56,7 +56,7 @@ const STATIC_EXTENSIONS = new Set([
 
 /** The JSON API, mounted at /api. Chained so its routes stay in the type. */
 export function createApi(deps: RouteDeps) {
-  const { database } = deps;
+  const { database, version } = deps;
   return new Hono()
     .route("/auth", authRoutes(deps))
     .route("/settings", settingsRoutes(deps))
@@ -101,7 +101,7 @@ function setCacheHeaders(path: string, c: Context) {
 export function createApp(options: AppOptions) {
   const {
     database, imagesDir, webDir, fetch: fetchImpl, backups: backupsOption, auth: authOption, igdbMinIntervalMs, discoverSchedule,
-    watchtower, version: versionOption, updateSchedule, ...network
+    watchtower, updates: updatesOption, version = buildVersion, ...network
   } = options;
   const backups = backupsOption ?? new Backups(null, "");
   const auth = authOption ?? new Auth(database.db, undefined, network);
@@ -118,8 +118,7 @@ export function createApp(options: AppOptions) {
     art,
   );
   if (discoverSchedule) discover.start();
-  const updates = new Updates({ db: database.db, backups, version: versionOption ?? version, fetch: fetchImpl, watchtower });
-  if (updateSchedule) updates.startSchedule();
+  const updates = updatesOption ?? new Updates({ db: database.db, backups, version, fetch: fetchImpl, watchtower });
   const app = new Hono();
   app.onError(handleError);
   // One line per API call, at debug (errors at error). Method and path only:
@@ -164,6 +163,7 @@ export function createApp(options: AppOptions) {
       auth,
       backups,
       updates,
+      version,
     }),
   );
 

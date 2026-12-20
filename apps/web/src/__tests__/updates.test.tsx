@@ -100,6 +100,20 @@ describe("updates in Settings", () => {
     expect(screen.getByRole("button", { name: "Update to 1.3.0" })).toBeInTheDocument();
   });
 
+  it("says so when ZETA comes back on the same version", async () => {
+    const state = fakeApi({ updates: { method: "watchtower", latest: release, available: true } });
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Update to 1.3.0" }));
+    await userEvent.click(screen.getByRole("button", { name: "Update now" }));
+    await screen.findByText(/Downloading 1.3.0/);
+    state.down = true;
+    await screen.findByText("Restarting ZETA…");
+    state.updates.job = { state: "idle", error: null, target: null };
+    state.down = false;
+    expect(await screen.findByText(/ZETA restarted but is still on 1.2.3/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update to 1.3.0" })).toBeInTheDocument();
+  });
+
   it("serves the update guide", async () => {
     fakeApi();
     renderAt("/guides/updating");

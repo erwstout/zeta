@@ -131,6 +131,23 @@ describe("update checks", () => {
     expect(s.checkError).toMatch(/404/);
   });
 
+  it("retries a failed daily check after a few hours, not a day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { fetch, calls } = fakeFetch({ github: () => new Response("", { status: 500 }) });
+      const { app } = await testApp({ fetch, version: "0.6.2" });
+      await app.request("/api/updates/auto-check", put({ enabled: true }));
+      vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000);
+      await app.request("/api/updates/auto-check", put({ enabled: true }));
+      expect(calls).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 2 * 60 * 60 * 1000);
+      await app.request("/api/updates/auto-check", put({ enabled: true }));
+      expect(calls).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("checks right away when auto-check is turned on, and not again within a day", async () => {
     const { fetch, calls } = fakeFetch();
     const { app } = await testApp({ fetch, version: "0.6.2" });
@@ -176,6 +193,21 @@ describe("updating", () => {
     // A second press while it runs starts nothing new.
     expect(((await read(app.request("/api/updates/apply", post))).job.state)).toBe("updating");
     expect(calls).toHaveLength(2);
+  });
+
+  it("starts one update when asked twice at once", async () => {
+    const { fetch, calls } = fakeFetch({ watchtower: () => new Promise<Response>(() => {}) });
+    const { app } = await testApp({ fetch, version: "0.6.2", watchtower: WATCHTOWER });
+    await app.request("/api/updates/check", post);
+    await Promise.all([app.request("/api/updates/apply", post), app.request("/api/updates/apply", post)]);
+    await waitFor(app, (s) => s.job.state === "updating");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(calls.filter((c) => c.url.includes("watchtower"))).toHaveLength(1);
+  });
+
+  it("reports the same version in health and updates", async () => {
+    const { app } = await testApp({ fetch: fakeFetch().fetch, version: "0.6.2" });
+    expect(((await (await app.request("/api/health")).json()) as { version: string }).version).toBe("0.6.2");
   });
 
   it("fails clearly when Watchtower answers but ZETA keeps running", async () => {

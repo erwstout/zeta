@@ -4,9 +4,8 @@ import type { UpdateStatus } from "@zeta/shared";
 import { Banner, Button, SectionHeader, SettingRow, Switch, useToast } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { api, healthQuery, keys, read, updatesQuery } from "../../lib/api.ts";
+import { dateOnly as day, dateTime as when } from "../../lib/format.ts";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
 
 const PRIVACY =
   "Asks GitHub for the newest ZETA release once a day, so GitHub sees your server's IP address. Nothing about your library is sent.";
@@ -35,6 +34,10 @@ export function UpdateSettings() {
   const [from, setFrom] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
+  /** The server went away while updating (Watchtower stopped it). */
+  const [sawRestart, setSawRestart] = useState(false);
+  /** Why the last update didn't take, when the server couldn't say (it restarted). */
+  const [stuck, setStuck] = useState<string | null>(null);
   const waiting = from !== null;
 
   // While updating, ask often and don't retry: a failed call means the server is restarting.
@@ -54,18 +57,29 @@ export function UpdateSettings() {
       save(s);
       setConfirming(false);
       setTimedOut(false);
+      setStuck(null);
       setFrom(s.current);
     },
   });
 
   const s = updates.data;
+  const down = waiting && (updates.isError || health.isError || (!!health.data && health.data.status !== "ok"));
+  useEffect(() => {
+    if (down) setSawRestart(true);
+  }, [down]);
   const newVersion = health.data?.status === "ok" && waiting && health.data.version !== from ? health.data.version : null;
+  // A new server process has no job: back on the same version means nothing was installed.
+  const cameBackOld = waiting && !newVersion && s?.job.state === "idle" && s.current === from && sawRestart;
   // Kept by the server until the next try, so it shows after a reload too.
-  const failed = s?.job.state === "failed" ? s.job.error : null;
+  const failed = s?.job.state === "failed" ? s.job.error : stuck;
 
   useEffect(() => {
-    if (waiting && failed) setFrom(null);
-  }, [waiting, failed]);
+    if (cameBackOld) setStuck(`ZETA restarted but is still on ${from}. Check that Watchtower can pull the new image (see the update guide).`);
+    if (cameBackOld || (waiting && failed)) {
+      setFrom(null);
+      setSawRestart(false);
+    }
+  }, [cameBackOld, from, waiting, failed]);
 
   // Back on a new version: load its web app.
   useEffect(() => {
@@ -85,7 +99,7 @@ export function UpdateSettings() {
     ? null
     : newVersion
       ? `Updated to ${newVersion}. Reloading…`
-      : updates.isError || health.isError || health.data?.status !== "ok"
+      : down
         ? "Restarting ZETA…"
         : s?.job.state === "backing-up"
           ? "Backing up your data…"
