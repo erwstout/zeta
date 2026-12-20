@@ -9,6 +9,8 @@ export interface PickSummary {
   id: string;
   title: string;
   coverUrl?: string | null;
+  /** Picks the placeholder scene when there is no art (see GameSummary.artSeed). */
+  artSeed?: string;
   /** One line: why this pick. */
   why: string;
   releaseYear?: number | null;
@@ -44,7 +46,7 @@ export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onO
     >
       <button type="button" onClick={() => onOpen(pick)} className="flex flex-col gap-2 rounded-lg text-left transition-transform active:scale-[0.98]">
         <span className="relative block">
-          <Art src={pick.coverUrl} title={pick.title} shape="cover" className="w-full" />
+          <Art src={pick.coverUrl} title={pick.title} seed={pick.artSeed} shape="cover" className="w-full" />
           {pick.comingSoon && (
             <span className="absolute left-2 top-2 rounded-full bg-shade/75 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-on-art backdrop-blur-sm">
               Coming soon

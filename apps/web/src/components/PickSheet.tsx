@@ -1,5 +1,6 @@
 import type { DiscoverPick } from "@zeta/shared";
 import { Art, Button, Sheet } from "@zeta/ui";
+import { igdbArtSeed } from "../lib/games.ts";
 
 export interface PickSheetProps {
   pick: DiscoverPick | null;
@@ -37,7 +38,7 @@ export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: P
       }
     >
       <div className="flex gap-4">
-        <Art src={pick.coverUrl} title={pick.title} shape="cover" width={112} className="shrink-0 rounded-lg" />
+        <Art src={pick.coverUrl} title={pick.title} seed={igdbArtSeed(pick.igdbId)} shape="cover" width={112} className="shrink-0 rounded-lg" />
         <div className="flex min-w-0 flex-col gap-2">
           <p className="font-semibold text-accent">{pick.why}</p>
           {pick.comingSoon && <p className="text-small text-muted">Not out yet.</p>}

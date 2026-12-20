@@ -34,7 +34,7 @@ export function GameRow({ game, variant = "status", minutes, subtitle, trailing,
     ) : null);
   const content = (
     <>
-      <Art src={game.coverUrl} title={game.title} shape="square" width={46} />
+      <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={46} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold text-fg">{game.title}</span>
         {sub && <span className="block truncate text-small text-muted">{sub}</span>}

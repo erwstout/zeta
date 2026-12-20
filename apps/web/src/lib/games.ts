@@ -4,6 +4,9 @@ import type { ArtKind, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared
 import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, keys, read, uploadArt } from "./api.ts";
 
+/** Seed for a game's placeholder scene: its IGDB id, so remakes that share a title still differ. */
+export const igdbArtSeed = (igdbId: number | null | undefined) => (igdbId == null ? undefined : `igdb:${igdbId}`);
+
 /** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
 export function toSummary(entry: LibraryEntry): GameSummary {
   return {
@@ -11,6 +14,7 @@ export function toSummary(entry: LibraryEntry): GameSummary {
     title: entry.game.title,
     status: entry.status,
     coverUrl: entry.game.coverUrl,
+    artSeed: entry.game.source === "igdb" && entry.game.sourceId ? `igdb:${entry.game.sourceId}` : undefined,
     heroUrl: entry.game.heroUrl,
     platform: entry.platforms.join(", ") || undefined,
     ownership: entry.storefront ?? undefined,

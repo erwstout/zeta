@@ -18,8 +18,10 @@ const art = cva("relative block shrink-0 overflow-hidden bg-raised", {
 export interface ArtProps {
   /** Stored image URL. When missing, a placeholder scene is picked from the title. */
   src?: string | null;
-  /** Game title: used for alt text and the placeholder. */
+  /** Game title: used for alt text, and to pick the placeholder when there is no seed. */
   title: string;
+  /** Picks the placeholder scene: `igdb:<id>` when known, so remakes with the same title differ. */
+  seed?: string;
   shape?: "cover" | "square" | "avatar" | "hero";
   /** Width in px; height follows the shape. Leave out to fill the parent. */
   width?: number;
@@ -30,14 +32,19 @@ export interface ArtProps {
 }
 
 /** Game art in every shape it appears. */
-export function Art({ src, title, shape = "cover", width, showTitle, className, style }: ArtProps) {
+export function Art({ src, title, seed, shape = "cover", width, showTitle, className, style }: ArtProps) {
   return (
     <span className={cn(art({ shape }), className)} style={{ width, ...style }}>
       {src ? (
         <img src={src} alt={title} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
       ) : (
         <>
-          <span role="img" aria-label={title} className="absolute inset-0" style={{ background: placeholderArt(title) }} />
+          <span
+            role="img"
+            aria-label={title}
+            className="absolute inset-0"
+            style={{ background: placeholderArt(seed ?? title), "--art-tile": artTile(shape, width) } as CSSProperties}
+          />
           {showTitle && shape === "cover" && (
             <>
               <span className="scrim-hero absolute inset-0" />
@@ -50,4 +57,11 @@ export function Art({ src, title, shape = "cover", width, showTitle, className, 
       )}
     </span>
   );
+}
+
+/** Scale for the scenes' pixel tiles: larger on heroes, smaller on thumbs (a 160px cover is 1). */
+function artTile(shape: ArtProps["shape"], width: number | undefined) {
+  if (shape === "hero") return 2;
+  if (width === undefined) return 1;
+  return Math.min(1, Math.max(0.25, width / 160));
 }

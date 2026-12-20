@@ -7,6 +7,8 @@ import { IconButton } from "../atoms/IconButton";
 export interface FeaturedPickProps {
   title: string;
   coverUrl?: string | null;
+  /** Picks the placeholder scene when there is no art (see GameSummary.artSeed). */
+  artSeed?: string;
   /** Wide art. Without it the cover, blurred and enlarged, fills the back. */
   heroUrl?: string | null;
   /** Tag over the title, e.g. "Best match". */
@@ -27,7 +29,7 @@ export interface FeaturedPickProps {
 
 /** The top pick of a filtered Discover: big art, big title, why, and its actions. */
 export function FeaturedPick({
-  title, coverUrl, heroUrl, tag = "Best match", meta, why, summary, actionLabel, actionIcon = "plus", onAction, onOpen, onHide, busy, className,
+  title, coverUrl, artSeed, heroUrl, tag = "Best match", meta, why, summary, actionLabel, actionIcon = "plus", onAction, onOpen, onHide, busy, className,
 }: FeaturedPickProps) {
   return (
     <article
@@ -35,16 +37,16 @@ export function FeaturedPick({
       className={cn("relative isolate flex min-h-[420px] items-end overflow-hidden rounded-2xl bg-raised md:min-h-[440px]", className)}
     >
       {heroUrl ? (
-        <Art src={heroUrl} title={title} shape="hero" className="absolute inset-0 -z-20 size-full" />
+        <Art src={heroUrl} title={title} seed={artSeed} shape="hero" className="absolute inset-0 -z-20 size-full" />
       ) : (
-        <Art src={coverUrl} title={title} shape="hero" className="absolute inset-0 -z-20 size-full scale-125 blur-2xl" />
+        <Art src={coverUrl} title={title} seed={artSeed} shape="hero" className="absolute inset-0 -z-20 size-full scale-125 blur-2xl" />
       )}
       {/* Readable text on any art: dark from the bottom, and from the left on wide screens. */}
       <div aria-hidden className="scrim-hero absolute inset-0 -z-10" />
       <div aria-hidden className="absolute inset-0 -z-10 hidden bg-linear-to-r from-shade/85 via-shade/45 to-transparent md:block" />
 
       <span aria-hidden className="absolute right-10 bottom-10 hidden w-44 overflow-hidden rounded-lg shadow-float lg:block">
-        <Art src={coverUrl} title={title} shape="cover" showTitle className="w-full" />
+        <Art src={coverUrl} title={title} seed={artSeed} shape="cover" showTitle className="w-full" />
       </span>
 
       <div className="flex w-full flex-col gap-3 p-5 text-on-art md:p-10 lg:pr-72 [&>*]:max-w-2xl">

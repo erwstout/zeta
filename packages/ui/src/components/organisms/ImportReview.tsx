@@ -40,7 +40,7 @@ function ImportRow({ item, onToggle, onStatusChange }: { item: ImportItem } & Pi
     <li className={cn("flex items-center gap-3 py-2", !item.include && "opacity-50")}>
       <Checkbox id={id} checked={item.include} onCheckedChange={(c) => onToggle(g.id, c === true)} />
       <label htmlFor={id} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-        <Art src={g.coverUrl} title={g.title} shape="square" width={40} />
+        <Art src={g.coverUrl} title={g.title} seed={g.artSeed} shape="square" width={40} />
         <span className="min-w-0">
           <span className="block truncate font-semibold">{g.title}</span>
           {g.platform && <span className="block truncate text-small text-muted">{g.platform}</span>}
