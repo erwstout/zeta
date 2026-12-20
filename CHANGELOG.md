@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0](https://github.com/erwstout/zeta/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+### Features
+
+* **library:** upload progress, removable custom covers, and custom heroes ([#23](https://github.com/erwstout/zeta/issues/23)) ([df3cfd0](https://github.com/erwstout/zeta/commit/df3cfd00d1147132fc9385d366081f0a60f9111c))
+
 ## [0.1.0](https://github.com/erwstout/zeta/compare/v0.0.0...v0.1.0) (2026-12-20)
 
 ### Features
