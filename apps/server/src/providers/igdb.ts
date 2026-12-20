@@ -105,7 +105,7 @@ const POPULAR_PAGES = 3;
 /** Series per query: big series have dozens of games, and an answer holds 500. */
 const SERIES_BATCH = 20;
 
-const idsAndNames = (list?: z.infer<typeof idNamed>[]) => (list ?? []).filter((x) => x.id && x.name).map(({ id, name }) => ({ id, name }));
+const idsAndNames = (items?: z.infer<typeof idNamed>[]) => (items ?? []).filter((x) => x.id && x.name).map(({ id, name }) => ({ id, name }));
 
 function toCandidate(g: RawCandidate): ProviderCandidate {
   const developers = new Map<number, string>();

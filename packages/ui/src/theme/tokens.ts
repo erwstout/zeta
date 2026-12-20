@@ -6,6 +6,8 @@
  * Components never use raw hex; they read the CSS variables below.
  */
 
+import type { SelectOption } from "../components/atoms/Select";
+
 export const colorTokens = [
   "bg",
   "surface",
@@ -82,7 +84,7 @@ export const statusLabels: Record<GameStatus, string> = {
 };
 
 /** Every status as a Select option, in display order. */
-export const statusOptions: readonly { readonly value: GameStatus; readonly label: string }[] = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
+export const statusOptions: readonly SelectOption<GameStatus>[] = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
 
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 

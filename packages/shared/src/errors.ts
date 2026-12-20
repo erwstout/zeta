@@ -12,7 +12,11 @@ export const errorMessage = (err: unknown): string => (err instanceof Error ? er
 export const apiErrorBodySchema = z
   .object({
     error: z.string().optional().catch(undefined),
-    /** 409 on add: the entry already in the library. */
+    /**
+     * 409 on add: the entry already in the library. Only its shape is checked
+     * (an object with id and game), so this guards against a proxy's JSON, not
+     * a wrong server: the full type comes from ZETA's own server.
+     */
     duplicate: z
       .custom<LibraryEntry>((v) => typeof v === "object" && v !== null && "id" in v && "game" in v)
       .optional()

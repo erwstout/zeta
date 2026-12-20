@@ -13,10 +13,10 @@ export interface NetworkOptions {
   allowedHosts?: string[];
 }
 
-/** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
 type NodeEnv = { Bindings: Partial<HttpBindings> };
 
+/** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
 export function clientAddress(c: Context<NodeEnv>, trustProxy = false): string {
   if (trustProxy) {
     // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
