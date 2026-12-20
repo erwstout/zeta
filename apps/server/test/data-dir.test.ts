@@ -43,14 +43,17 @@ describe("restrictSecretFiles", () => {
     expect(statSync(backups).mode & 0o777).toBe(0o700);
     rmSync(dir, { recursive: true, force: true });
   });
-});
 
-// root can read any folder, so this check only means something as non-root.
-it.skipIf(process.getuid?.() === 0)("reports an unreadable backups folder instead of failing", () => {
-  const dir = mkdtempSync(join(tmpdir(), "zeta-data-"));
-  const backups = join(dir, "backups");
-  mkdirSync(backups, { mode: 0o300 });
-  expect(restrictSecretFiles(join(dir, "zeta.db"), backups)).toContain(backups);
-  chmodSync(backups, 0o700);
-  rmSync(dir, { recursive: true, force: true });
+  // root can read any folder, so this check only means something as non-root.
+  it.skipIf(process.getuid?.() === 0)("reports an unreadable backups folder instead of failing", () => {
+    const dir = mkdtempSync(join(tmpdir(), "zeta-data-"));
+    const backups = join(dir, "backups");
+    mkdirSync(backups, { mode: 0o300 });
+    try {
+      expect(restrictSecretFiles(join(dir, "zeta.db"), backups)).toContain(backups);
+    } finally {
+      chmodSync(backups, 0o700);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
