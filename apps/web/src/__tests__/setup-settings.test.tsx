@@ -133,6 +133,25 @@ describe("password strength", () => {
   });
 });
 
+describe("password strength while typing", () => {
+  it("keeps the meter on screen between keystrokes", async () => {
+    fakeApi();
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    await userEvent.type(screen.getByLabelText("New password"), "violin");
+    const meter = await screen.findByRole("meter", { name: "Password strength" });
+    let unmounts = 0;
+    const watch = new MutationObserver(() => {
+      if (!meter.isConnected) unmounts++;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await userEvent.type(screen.getByLabelText("New password"), " ember dusk");
+    watch.disconnect();
+    expect(unmounts).toBe(0);
+    await waitFor(() => expect(meter).toHaveAttribute("aria-valuetext", "Strong"));
+  });
+});
+
 describe("settings", () => {
   it("turns login on and changes the password", async () => {
     const state = fakeApi();

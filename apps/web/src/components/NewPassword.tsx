@@ -25,14 +25,15 @@ export function useNewPassword(label = "New password") {
   const [suggested, setSuggested] = useState(false);
   const [suggestFailed, setSuggestFailed] = useState(false);
   const check = usePasswordStrength(password);
-  const strength = check.state === "done" ? check.strength : null;
+  // Shown even while the next keystroke is being scored, so the meter doesn't blink; only "done" is trusted.
+  const strength = check.state === "unavailable" ? null : check.strength;
   const mismatch = password !== confirm;
   const problem =
     password.length < MIN_PASSWORD_LENGTH
       ? `Use at least ${MIN_PASSWORD_LENGTH} characters`
       : check.state === "checking"
         ? "Checking password…"
-        : strength && !strength.ok
+        : check.state === "done" && !check.strength.ok
           ? "Pick a stronger password"
           : mismatch
             ? "Passwords don't match"
@@ -76,7 +77,7 @@ export function useNewPassword(label = "New password") {
       {password && strength && (
         <PasswordStrengthMeter score={strength.score} label={passwordScoreLabels[strength.score]} hint={strengthHint(strength)} />
       )}
-      {(check.state === "unavailable" || suggestFailed) && (
+      {check.state === "unavailable" && (
         <p className="text-small text-muted">Couldn't load the strength check. Reload the page to try again; the server still checks on save.</p>
       )}
       <Field label="Confirm password">
@@ -98,6 +99,7 @@ export function useNewPassword(label = "New password") {
           Suggest a passphrase
         </Button>
         {suggested && <span className="text-small text-muted">Save it in your password manager before you go on.</span>}
+        {suggestFailed && <span className="text-small text-muted">Couldn't load the word list. Try again, or reload the page.</span>}
       </div>
     </>
   );

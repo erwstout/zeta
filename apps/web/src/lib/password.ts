@@ -17,8 +17,11 @@ export function loadPasswordModule(): Promise<PasswordModule> {
 }
 
 export type PasswordCheck =
-  /** Still loading, or not scored yet for the latest typing. */
-  | { state: "checking" }
+  /**
+   * Still loading, or not scored yet for the latest typing. `strength` is the
+   * last score (for slightly older text): fine to keep showing, not to trust.
+   */
+  | { state: "checking"; strength: PasswordStrength | null }
   /** The checker didn't load: the server still checks on save. */
   | { state: "unavailable" }
   | { state: "done"; strength: PasswordStrength };
@@ -41,7 +44,7 @@ export function usePasswordStrength(password: string): PasswordCheck {
   const scored = useMemo(() => (mod && deferred ? { for: deferred, strength: mod.checkPassword(deferred) } : null), [mod, deferred]);
   if (failed) return { state: "unavailable" };
   // The deferred value can trail the input by a render: never show (or trust) a score for older text.
-  if (!scored || scored.for !== password) return { state: "checking" };
+  if (!scored || scored.for !== password) return { state: "checking", strength: scored?.strength ?? null };
   return { state: "done", strength: scored.strength };
 }
 

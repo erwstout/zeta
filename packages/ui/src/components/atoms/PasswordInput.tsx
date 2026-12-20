@@ -36,7 +36,7 @@ export function PasswordInput({ className, ref, revealed, onRevealedChange, ...p
         // A fixed name plus aria-pressed: read as "Show password, toggle button, pressed".
         aria-label="Show password"
         aria-pressed={shown}
-        title={shown ? "Hide password" : "Show password"}
+        title="Show password"
         disabled={props.disabled}
         className="absolute inset-y-0 right-1 my-auto flex size-10 items-center justify-center rounded-md text-muted transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
       >
