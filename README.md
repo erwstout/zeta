@@ -41,7 +41,7 @@ While the image is private (the repo is private), log in first with a GitHub tok
 
 **Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back.
 
-**Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade. Prerelease tags (`0.2.0-rc.1`) never move `latest`.
+**Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade.
 
 **Build from source** instead: `docker compose up -d --build` with the `build: .` line in `docker-compose.yml`, or `docker build -t zeta .`.
 
@@ -108,6 +108,12 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 ### Releasing
 
-Push a version tag on a commit that is on `main`: `git tag v0.1.0 && git push origin v0.1.0`. The Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, and only then tags it (`0.1.0`, `0.1`, and `latest` when it is the highest version, so a backport never moves `latest` back). Only tag the newest patch of a line: `0.1` follows the last `0.1.x` tag pushed. Then it creates a GitHub release with notes. The version shows in `GET /api/health`.
+Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
+
+On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, tags it (`0.1.0`, `0.1`, `latest`), then creates the `v0.1.0` git tag, updates `CHANGELOG.md` and publishes a GitHub release with the notes. The version shows in `GET /api/health`.
+
+#### Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, e.g. `feat(discover): hide picks by genre` or `fix(server): keep Steam playtime on relink`. PRs are squash-merged, so the PR title is the commit that counts; CI checks the title and every commit. `pnpm install` adds a git hook that checks commits locally.
 
 After the first release, one time: to let anyone pull without logging in, open the package (GitHub → your profile → Packages → zeta → Package settings) and change its visibility to Public.

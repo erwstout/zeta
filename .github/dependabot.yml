@@ -10,3 +10,7 @@ updates:
     - "/"
     schedule:
       interval: "weekly"
+    # Conventional Commits, so semantic-release can read them: "chore(deps): bump ...".
+    commit-message:
+      prefix: "chore"
+      include: "scope"
