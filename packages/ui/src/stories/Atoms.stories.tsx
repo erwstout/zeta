@@ -16,6 +16,7 @@ import { StatusPill } from "../components/atoms/StatusPill";
 import { Switch } from "../components/atoms/Switch";
 import { TextInput, Textarea } from "../components/atoms/TextInput";
 import { Wordmark } from "../components/atoms/Wordmark";
+import { placeholderPatternNames, placeholderPatterns } from "../lib/placeholderArt";
 import { gameStatuses } from "../theme/tokens";
 
 const meta: Meta = { title: "Atoms" };
@@ -93,6 +94,14 @@ export const All: StoryObj = {
           <Art title="Lumen Drift" shape="avatar" width={30} />
           <NumberBadge value={1} />
           <NumberBadge value={2} size="lg" />
+        </Section>
+        <Section title="Placeholder art (no cover)">
+          {placeholderPatternNames.map((n) => (
+            <span key={n} className="flex w-20 flex-col items-center gap-1 text-[11px] text-muted">
+              <span aria-hidden="true" className="block aspect-[3/4] w-full rounded-lg" style={{ background: placeholderPatterns[n] }} />
+              {n}
+            </span>
+          ))}
         </Section>
       </div>
     );

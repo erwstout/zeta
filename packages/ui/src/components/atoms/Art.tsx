@@ -1,5 +1,6 @@
 import { cva } from "class-variance-authority";
 import type { CSSProperties } from "react";
+import { placeholderArt } from "../../lib/placeholderArt";
 import { cn } from "../../lib/utils";
 
 const art = cva("relative block shrink-0 overflow-hidden bg-raised", {
@@ -15,7 +16,7 @@ const art = cva("relative block shrink-0 overflow-hidden bg-raised", {
 });
 
 export interface ArtProps {
-  /** Stored image URL. When missing, a placeholder is drawn from the title. */
+  /** Stored image URL. When missing, a placeholder scene is picked from the title. */
   src?: string | null;
   /** Game title: used for alt text and the placeholder. */
   title: string;
@@ -49,14 +50,4 @@ export function Art({ src, title, shape = "cover", width, showTitle, className, 
       )}
     </span>
   );
-}
-
-/** Deterministic gradient from a title, so a game without art still has a stable look. */
-export function placeholderArt(title: string) {
-  let h = 0;
-  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) >>> 0;
-  const a = h % 360;
-  const b = (a + 40 + (h % 80)) % 360;
-  const sun = 20 + (h % 60);
-  return `radial-gradient(circle at ${sun}% 30%, hsl(${a} 90% 80% / .9) 0 10%, transparent 10.5%), linear-gradient(180deg, hsl(${a} 70% 60%) 0%, hsl(${b} 55% 38%) 55%, hsl(${b} 50% 14%) 100%)`;
 }
