@@ -32,11 +32,16 @@ export function ensureWritableDataDir(dir: string): void {
  * Returns the files it couldn't change (e.g. a read-only mount).
  */
 export function restrictSecretFiles(dbFile: string, backupsDir: string): string[] {
-  const files = [dbFile, `${dbFile}-wal`, `${dbFile}-shm`];
-  if (existsSync(backupsDir)) {
-    files.push(backupsDir, ...readdirSync(backupsDir).map((name) => join(backupsDir, name)));
-  }
+  const files = [dbFile, `${dbFile}-wal`, `${dbFile}-shm`, backupsDir];
   const failed: string[] = [];
+  if (existsSync(backupsDir)) {
+    // An unreadable folder (e.g. left root-owned) is reported, never fatal.
+    try {
+      files.push(...readdirSync(backupsDir).map((name) => join(backupsDir, name)));
+    } catch {
+      failed.push(backupsDir);
+    }
+  }
   for (const file of files) {
     // Never follow a link: it could point at something that isn't ZETA's.
     if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
@@ -46,5 +51,5 @@ export function restrictSecretFiles(dbFile: string, backupsDir: string): string[
       failed.push(file);
     }
   }
-  return failed;
+  return [...new Set(failed)];
 }
