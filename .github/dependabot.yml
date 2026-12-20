@@ -10,7 +10,9 @@ updates:
     - "/"
     schedule:
       interval: "weekly"
-    # Conventional Commits, so semantic-release can read them: "chore(deps): bump ...".
+    # Conventional Commits for semantic-release: runtime bumps are "fix(deps): ..."
+    # (they ship a new image), dev-only bumps "chore(deps-dev): ..." (no release).
     commit-message:
-      prefix: "chore"
+      prefix: "fix"
+      prefix-development: "chore"
       include: "scope"
