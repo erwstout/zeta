@@ -1,6 +1,6 @@
 import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH, type PasswordStrength, passwordScoreLabels } from "@zeta/shared";
 import { Button, PasswordInput, PasswordStrengthMeter } from "@zeta/ui";
-import { type ChangeEvent, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { suggestPassphrase, usePasswordStrength } from "../lib/password.ts";
 import { Field } from "./Field.tsx";
 
@@ -37,13 +37,18 @@ export function useNewPassword(label = "New password") {
           : mismatch
             ? "Passwords don't match"
             : null;
+  // Bumped on every edit: a suggestion that finishes loading after the user typed is dropped.
+  const edits = useRef(0);
   const type = (set: (v: string) => void) => (e: ChangeEvent<HTMLInputElement>) => {
+    edits.current++;
     set(e.target.value);
     setSuggested(false);
   };
   const suggest = async () => {
+    const at = edits.current;
     try {
       const phrase = await suggestPassphrase();
+      if (edits.current !== at) return;
       setPassword(phrase);
       setConfirm(phrase);
       setRevealed(true);
@@ -97,6 +102,7 @@ export function useNewPassword(label = "New password") {
     </>
   );
   const reset = () => {
+    edits.current++;
     setPassword("");
     setConfirm("");
     setRevealed(false);
