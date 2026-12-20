@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
+  AppNav, Button, DurationStepper, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
   formatMinutes, type GameSummary,
 } from "../index";
 
@@ -90,6 +90,12 @@ describe("organisms", () => {
     render(<NowPlayingHero games={[]} onLog={() => {}} onOpenUpNext={onOpenUpNext} />);
     await userEvent.click(screen.getByRole("button", { name: /Open Up next/ }));
     expect(onOpenUpNext).toHaveBeenCalled();
+  });
+
+  it("HeroSheet renders its children and merges className", () => {
+    render(<HeroSheet className="px-5"><p>Details</p></HeroSheet>);
+    const sheet = screen.getByText("Details").parentElement!;
+    expect(sheet).toHaveClass("rounded-t-2xl", "-mt-sheet-overlap", "px-5");
   });
 
   it("QueueCard disables moves past the ends", () => {

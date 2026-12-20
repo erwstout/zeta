@@ -25,12 +25,14 @@ export interface NowPlayingHeroProps {
   metaFor?: (game: GameSummary) => ReactNode;
   /** Right side of the top bar (e.g. a settings IconButton). */
   topRight?: ReactNode;
+  /** Leave room at the bottom for a HeroSheet that slides up over the hero. */
+  overlap?: boolean;
   className?: string;
 }
 
 /** The heart of Home. Big art, big title, one big action. */
 export function NowPlayingHero({
-  games, index: controlled, onIndexChange, onLog, onOpen, onOpenUpNext, progressFor, metaFor, topRight, className,
+  games, index: controlled, onIndexChange, onLog, onOpen, onOpenUpNext, progressFor, metaFor, topRight, overlap, className,
 }: NowPlayingHeroProps) {
   const [own, setOwn] = useState(0);
   const count = games.length;
@@ -55,7 +57,7 @@ export function NowPlayingHero({
       </div>
 
       {game ? (
-        <div className="mt-auto flex flex-col gap-3 px-5 pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))] text-on-art">
+        <div className={cn("mt-auto flex flex-col gap-3 px-5 pb-6 text-on-art", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
           <div className="text-label font-bold uppercase text-on-art/80">Now playing</div>
           <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="text-left">
             <h2 className="font-display text-display-xl font-extrabold uppercase">{game.title}</h2>
@@ -78,7 +80,7 @@ export function NowPlayingHero({
           </div>
         </div>
       ) : (
-        <div className="mt-auto flex flex-col items-start gap-3 px-5 pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]">
+        <div className={cn("mt-auto flex flex-col items-start gap-3 px-5 pb-6", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
           <StatusPill status="playing">Nothing playing</StatusPill>
           <h2 className="font-display text-display-l font-extrabold">Pick your next game</h2>
           <p className="text-muted">Start something from your Up next queue.</p>
@@ -93,11 +95,13 @@ export interface GameHeroProps {
   game: GameSummary;
   onBack?: () => void;
   actions?: ReactNode;
+  /** Leave room at the bottom for a HeroSheet that slides up over the hero. */
+  overlap?: boolean;
   className?: string;
 }
 
 /** Game page variant: cover + title + genres over the art instead of stats. */
-export function GameHero({ game, onBack, actions, className }: GameHeroProps) {
+export function GameHero({ game, onBack, actions, overlap, className }: GameHeroProps) {
   return (
     <section className={cn("relative isolate flex min-h-[360px] flex-col overflow-hidden bg-raised text-on-art", className)}>
       <Art src={game.heroUrl ?? game.coverUrl} title={game.title} shape="hero" className="absolute inset-0 -z-10 size-full" />
@@ -106,7 +110,7 @@ export function GameHero({ game, onBack, actions, className }: GameHeroProps) {
         {onBack ? <IconButton variant="overlay" icon="chevron-left" label="Back" onClick={onBack} /> : <span />}
         <div className="flex gap-2">{actions}</div>
       </div>
-      <div className="mt-auto flex items-end gap-4 px-5 pb-[calc(--spacing(5)+var(--spacing-sheet-overlap))]">
+      <div className={cn("mt-auto flex items-end gap-4 px-5 pb-5", overlap && "pb-[calc(--spacing(5)+var(--spacing-sheet-overlap))]")}>
         <Art src={game.coverUrl} title={game.title} shape="cover" width={92} className="shadow-float" />
         <div className="min-w-0 flex-1">
           <StatusPill status={game.status} onArt className="mb-2" />
@@ -115,22 +119,5 @@ export function GameHero({ game, onBack, actions, className }: GameHeroProps) {
         </div>
       </div>
     </section>
-  );
-}
-
-export interface HeroSheetProps {
-  children: ReactNode;
-  className?: string;
-}
-
-/**
- * The details under a hero, drawn as a sheet: rounded top corners, sliding up over the hero's bottom edge.
- * Put it right after a NowPlayingHero or GameHero; they leave room at the bottom for the overlap.
- */
-export function HeroSheet({ children, className }: HeroSheetProps) {
-  return (
-    <div className={cn("relative z-10 -mt-sheet-overlap rounded-t-2xl bg-bg pt-6", className)}>
-      {children}
-    </div>
   );
 }

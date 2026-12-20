@@ -51,7 +51,8 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         game={game}
         onBack={back}
         actions={<IconButton variant="overlay" icon="edit" label="Edit details" onClick={() => setSheet("edit")} />}
-        className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-2xl"
+        overlap
+        className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-2xl"
       />
 
       <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
