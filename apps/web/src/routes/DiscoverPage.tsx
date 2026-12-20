@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { DISCOVER_BROWSE_MAX, DISCOVER_BROWSE_PAGE, type DiscoverBrowse, type DiscoverPick, type DiscoverRow, type DiscoverState, type HidePick } from "@zeta/shared";
-import { Banner, Button, FeaturedPick, PickGrid, PickRow, type PickSummary, ScreenHeader, useToast } from "@zeta/ui";
+import { Banner, Button, FeaturedPick, PickGrid, PickRow, type PickSummary, PickTile, ScreenHeader, SectionHeader, useToast } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -317,7 +317,7 @@ interface ResultsProps {
 function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: ResultsProps) {
   if (!results) return <p className="text-muted" role="status">Finding picks…</p>;
   const [best, ...rest] = results.picks;
-  const count = results.total + results.backlog.length;
+  const count = results.total + results.backlogTotal;
   const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
   const fromKey = (id: string) => [...results.picks, ...results.backlog].find((p) => p.key === id);
   const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
@@ -365,17 +365,26 @@ function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHid
         />
       )}
       {results.backlog.length > 0 && (
-        <PickRow
-          title="Already in your backlog"
-          hint="You own these. Queue one up."
-          picks={results.backlog.map(toSummary)}
-          busyIds={busy}
-          actionLabel="Up next"
-          actionIcon="queue"
-          onAction={act(onQueue)}
-          onOpen={act(onOpen)}
-          onHide={act(onHide)}
-        />
+        <section aria-label="Already in your backlog" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <SectionHeader title="Already in your backlog" />
+            <p className="text-small text-muted">You own these. Queue one up.</p>
+          </div>
+          <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:thin] md:mx-0 md:px-0">
+            {results.backlog.map((p) => (
+              <li key={p.key}>
+                <PickTile
+                  pick={toSummary(p)}
+                  busy={busy.has(p.key)}
+                  actionLabel="Up next"
+                  onAction={act(onQueue)}
+                  onOpen={act(onOpen)}
+                  onHide={act(onHide)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {rest.length > 0 && (
         <PickGrid

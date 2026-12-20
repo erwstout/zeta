@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { extname, relative } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 import { type Context, Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import type { Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
+import { ArtCache } from "./discover/artCache.ts";
 import { Lookups } from "./lookups.ts";
 import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
 import { Auth } from "./auth.ts";
@@ -96,10 +97,14 @@ export function createApp(options: AppOptions) {
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const imports = new Imports(database.db, lookups, images, fetchImpl);
+  // Next to the images folder, not in it: these are IGDB's, not mine, and are never exported.
+  const art = new ArtCache(join(dirname(imagesDir), "igdb-cache"));
   const discover = new Discover(
     database.db,
     () => lookups.provider(),
     async () => (await lookups.status()).available,
+    undefined,
+    art,
   );
   if (discoverSchedule) discover.start();
   const app = new Hono();
@@ -142,6 +147,7 @@ export function createApp(options: AppOptions) {
       lookups,
       imports,
       discover,
+      art,
       auth,
       backups: backups ?? new Backups(null, ""),
     }),

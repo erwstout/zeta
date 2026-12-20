@@ -1,12 +1,10 @@
-import { type Released, type ReleasedRange, releasedRanges } from "@zeta/shared";
+import { type Released, type ReleasedRange, releasedRanges, releasedYear } from "@zeta/shared";
 
 /** Discover's filters, as they sit in the URL: /discover?released=past-year&genre=Shooter. */
 export interface DiscoverSearch {
   released?: Released;
   genre?: string;
 }
-
-const YEAR = /^(19[5-9][0-9]|2[0-9]{3})$/;
 
 export function validateDiscoverSearch(search: Record<string, unknown>): DiscoverSearch {
   const r = search.released;
@@ -15,7 +13,7 @@ export function validateDiscoverSearch(search: Record<string, unknown>): Discove
   const genre = typeof search.genre === "string" && search.genre.trim() ? search.genre.trim().slice(0, 80) : undefined;
   return {
     released:
-      typeof released === "string" && ((releasedRanges as readonly string[]).includes(released) || YEAR.test(released))
+      typeof released === "string" && ((releasedRanges as readonly string[]).includes(released) || releasedYear.test(released))
         ? (released as Released)
         : undefined,
     genre,

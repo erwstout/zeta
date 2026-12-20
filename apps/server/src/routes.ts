@@ -10,6 +10,7 @@ import {
   steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE, discoverBrowseSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
+import type { ArtCache } from "./discover/artCache.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
@@ -39,6 +40,8 @@ export interface RouteDeps {
   backups: Backups;
   imports: Imports;
   discover: Discover;
+  /** Discover's IGDB covers and heroes, kept on disk. */
+  art: ArtCache;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -150,7 +153,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
-export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
+export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await lookups.status()))
     .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
@@ -198,19 +201,20 @@ export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
       return c.json(out);
     })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
-    // Bigger covers, for Discover's pick cards.
-    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover"))
-    // Wide art, for Discover's "Best match" hero.
-    .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero"));
+    // Bigger covers, for Discover's pick cards. Kept on disk.
+    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
+    // Wide art, for Discover's "Best match" hero. Kept on disk.
+    .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art));
 }
 
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. */
-async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover" | "hero") {
+async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover" | "hero", art?: ArtCache) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-  const provider = await lookups.provider();
-  if (!provider) return c.json(lookupsOff, 409);
-  const bytes = await provider.image(imageId, size);
+  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
+  const provider = cached ? null : await lookups.provider();
+  if (!cached && !provider) return c.json(lookupsOff, 409);
+  const bytes = cached ?? (art && size !== "thumb" ? await art.get(provider!, size, imageId) : await provider!.image(imageId, size));
   return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 

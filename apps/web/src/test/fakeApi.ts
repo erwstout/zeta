@@ -268,6 +268,8 @@ export function fakeApi({
         picks: picks.slice(0, limit),
         total: picks.length,
         backlog: matching.filter((pk) => pk.entryId != null),
+        backlogTotal: matching.filter((pk) => pk.entryId != null).length,
+        anyTime: inGenre.length,
         ranges: (["past-year", "past-2-years", "past-5-years", "coming-soon"] as const).map((r) => ({ value: r, count: inGenre.filter(byRelease(r)).length })),
         years: [...years].sort((a, b) => b[0] - a[0]).map(([y, count]) => ({ value: String(y) as `${number}`, count })),
         genres: [...genres.values()].sort((a, b) => b.count - a.count),

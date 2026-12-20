@@ -36,6 +36,7 @@ export * from "./components/molecules/GenreTile";
 export * from "./components/molecules/MetaGrid";
 export * from "./components/molecules/OptionCard";
 export * from "./components/molecules/PickCard";
+export * from "./components/molecules/PickTile";
 export * from "./components/molecules/SearchField";
 export * from "./components/molecules/SettingRow";
 export * from "./components/molecules/StarRating";

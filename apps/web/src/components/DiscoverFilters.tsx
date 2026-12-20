@@ -1,5 +1,5 @@
 import type { DiscoverBrowse, Released, ReleasedRange } from "@zeta/shared";
-import { Button, Chip, FilterPill, GenreTile, Sheet, YearTile } from "@zeta/ui";
+import { Chip, FilterPill, GenreTile, Sheet, YearTile } from "@zeta/ui";
 import { useState } from "react";
 import { type DiscoverSearch, genreLabel, rangeLabels, releasedLabel } from "../lib/discoverFilter.ts";
 
@@ -25,7 +25,11 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
   const any = filter.released != null || filter.genre != null;
 
   return (
-    <section aria-label="Filters" className="flex flex-col gap-3">
+    // Sticky, so the pills and Clear all stay in reach down long results.
+    <section
+      aria-label="Filters"
+      className="sticky top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10"
+    >
       <div className="flex flex-wrap items-center gap-2">
         <FilterPill
           label="Released"
@@ -50,7 +54,7 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
         )}
       </div>
       <div role="group" aria-label="Released" className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
-        <Chip selected={filter.released == null} onClick={() => setReleased(undefined)}>
+        <Chip selected={filter.released == null} count={browse?.anyTime} onClick={() => setReleased(undefined)}>
           Any time
         </Chip>
         {ranges.map((r) => (
@@ -112,7 +116,7 @@ function ReleasedSheet({ open, onOpenChange, browse, value, onPick }: PickerProp
     >
       <div className="flex flex-col gap-6 pb-3">
         <div className="flex flex-wrap gap-2">
-          <Chip selected={value == null} onClick={() => onPick(undefined)}>
+          <Chip selected={value == null} count={browse?.anyTime} onClick={() => onPick(undefined)}>
             Any time
           </Chip>
           {(browse?.ranges ?? []).map((r) => (
@@ -149,9 +153,9 @@ function GenreSheet({ open, onOpenChange, browse, value, released, onPick }: Pic
       className="md:max-w-2xl"
     >
       <div className="flex flex-col gap-3 pb-3">
-        <Button block onClick={() => onPick(undefined)} className={value == null ? "bg-fg text-bg hover:bg-fg/90" : ""}>
+        <Chip selected={value == null} onClick={() => onPick(undefined)} className="min-h-11 w-full justify-center">
           Any genre
-        </Button>
+        </Chip>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {genres.map((g) => (
             <GenreTile

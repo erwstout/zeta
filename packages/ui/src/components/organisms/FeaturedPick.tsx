@@ -48,14 +48,14 @@ export function FeaturedPick({
       </span>
 
       <div className="flex w-full flex-col gap-3 p-5 text-on-art md:p-10 lg:pr-72 [&>*]:max-w-2xl">
-        <span className="self-start rounded-full bg-accent px-3 py-1 text-[12px] font-extrabold uppercase tracking-wide text-on-accent">{tag}</span>
-        <h2 className="font-display text-display-l font-extrabold md:text-[52px] md:leading-[0.95]">
+        <span className="self-start rounded-full bg-accent px-3 py-1 text-label font-extrabold uppercase text-on-accent">{tag}</span>
+        <h2 className="font-display text-display-l font-extrabold md:text-display-xl">
           <button type="button" onClick={onOpen} className="text-left">
             {title}
           </button>
         </h2>
         {meta && <p className="text-small font-semibold text-on-art/80">{meta}</p>}
-        <p className="text-body font-medium md:text-[17px]">{why}</p>
+        <p className="text-body font-semibold">{why}</p>
         {summary && <p className="line-clamp-2 text-small text-on-art/70 md:line-clamp-3">{summary}</p>}
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button variant="primary" icon={actionIcon} disabled={busy} onClick={onAction}>

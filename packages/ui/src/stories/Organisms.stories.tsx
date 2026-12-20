@@ -19,6 +19,7 @@ import { FeaturedPick } from "../components/organisms/FeaturedPick";
 import { PickGrid } from "../components/organisms/PickGrid";
 import { FilterPill } from "../components/atoms/FilterPill";
 import { GenreTile, YearTile } from "../components/molecules/GenreTile";
+import { PickTile } from "../components/molecules/PickTile";
 import { sampleGames } from "./fixtures";
 
 const meta: Meta = { title: "Organisms" };
@@ -199,6 +200,11 @@ export const DiscoverFiltered: StoryObj = {
           onOpen={() => {}}
           onHide={() => {}}
         />
+        <div className="flex gap-3 overflow-x-auto">
+          {picks.slice(0, 3).map((p) => (
+            <PickTile key={p.id} pick={p} actionLabel="Up next" onAction={() => {}} onOpen={() => {}} onHide={() => {}} />
+          ))}
+        </div>
         <PickGrid title="More matches" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={() => {}} />
         <div className="grid max-w-md grid-cols-2 gap-3">
           {["Role-playing", "Adventure", "Shooter", "Indie"].map((name, i) => (

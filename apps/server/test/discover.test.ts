@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
 import type { Db } from "../src/db/client.ts";
-import { Discover } from "../src/discover/index.ts";
+import { Discover, generalWhy } from "../src/discover/index.ts";
 import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
 import type { GameMeta } from "../src/discover/types.ts";
 import type { GameProvider, ProviderCandidate } from "../src/providers/types.ts";
 import { setSetting } from "../src/settings.ts";
+import { ArtCache } from "../src/discover/artCache.ts";
+import { mkdtempSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { testApp, testDatabase } from "./helpers.ts";
 
 const NOW = new Date("2026-12-19T12:00:00Z");
@@ -19,6 +23,9 @@ const SHOOTER = { id: 3, name: "Shooter" };
 const FANTASY = { id: 10, name: "Fantasy" };
 const SUPERGIANT = { id: 500, name: "Supergiant Games" };
 const HADES_SERIES = { id: 700, name: "Hades" };
+
+/** The smallest bytes that sniff as a JPEG. */
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
 const meta = (over: Partial<GameMeta> = {}): GameMeta => ({ genres: [], themes: [], developers: [], series: [], similar: [], ...over });
 
@@ -58,6 +65,10 @@ function fakeProvider(all: ProviderCandidate[]) {
     async recentAndUpcoming(since) {
       calls.push("recent");
       return all.filter((c) => c.releaseDate == null || c.releaseDate >= since);
+    },
+    async image(imageId, size) {
+      calls.push(`image:${size}:${imageId}`);
+      return JPEG;
     },
   };
   return { provider: provider as GameProvider, calls };
@@ -124,7 +135,7 @@ const pool = [
   candidate(208, "Supergiant Old", { genres: [RPG], developers: [SUPERGIANT], releaseDate: nowSec - 10 * YEAR }),
 ];
 
-async function setup() {
+async function setup(art: ArtCache | null = null) {
   const database = await testDatabase();
   const { db } = database;
   const fake = fakeProvider([...library, ...pool]);
@@ -134,6 +145,7 @@ async function setup() {
     async () => (lookups ? fake.provider : null),
     async () => lookups,
     () => NOW,
+    art,
   );
   return { db, discover, fake, setLookups: (on: boolean) => (lookups = on) };
 }
@@ -600,5 +612,84 @@ describe("discover filters", () => {
     expect((await app.request("/api/discover/browse?released=last-week")).status).toBe(400);
     expect((await app.request("/api/discover/browse?released=12")).status).toBe(400);
     expect((await app.request("/api/discover/browse?limit=9999")).status).toBe(400);
+  });
+});
+
+describe("discover art cache", () => {
+  const cacheDir = () => mkdtempSync(join(tmpdir(), "zeta-art-"));
+
+  it("keeps covers and the best heroes on disk after a refresh, and links only cached art when browsing", async () => {
+    const art = new ArtCache(cacheDir());
+    // Two games with wide art: Hades II scores high; Supergiant Old is the only one from its year.
+    const { db, discover, fake } = await setup(art);
+    await ratedLibrary(db);
+    await discover.refresh();
+    // Before warming: nothing on disk, so nothing is linked.
+    const cold = await discover.browse({});
+    expect(cold.picks.every((p) => p.coverUrl === null && p.heroUrl === null)).toBe(true);
+
+    await discover.warmArt();
+    const files = readdirSync(art.dir);
+    expect(files).toContain("cover-c205.img");
+    expect(files).toContain("cover-c208.img");
+    const warm = await discover.browse({});
+    expect(warm.picks.find((p) => p.title === "Hades II")?.coverUrl).toBe("/api/lookups/cover/c205");
+
+    // Browsing asks IGDB for nothing, images included.
+    const before = fake.calls.length;
+    await discover.browse({ released: "2018" });
+    expect(fake.calls).toHaveLength(before);
+  });
+
+  it("caches the top hero overall and per year and genre, and prunes art no longer shown", async () => {
+    const dir = cacheDir();
+    const art = new ArtCache(dir);
+    const ctx = await setup(art);
+    await ratedLibrary(ctx.db);
+    // Give every pool game wide art.
+    const { provider } = fakeProvider([...library, ...pool.map((c) => ({ ...c, heroImageId: `h${c.id}` }))]);
+    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW, art);
+    await discover.refresh();
+    await discover.warmArt();
+    expect(readdirSync(dir).filter((f) => f.startsWith("hero-")).length).toBeGreaterThan(0);
+    const b = await discover.browse({});
+    expect(b.picks[0]?.heroUrl).toMatch(/^\/api\/lookups\/hero\/h\d+$/);
+
+    await import("node:fs/promises").then((fs) => fs.writeFile(join(dir, "cover-gone.img"), JPEG));
+    await discover.warmArt();
+    expect(readdirSync(dir)).not.toContain("cover-gone.img");
+  });
+
+  it("serves cached art even with lookups off", async () => {
+    const { app, imagesDir } = await testApp();
+    const dir = join(imagesDir, "..", "igdb-cache");
+    await import("node:fs/promises").then((fs) => fs.writeFile(join(dir, "cover-abc.img"), JPEG));
+    const res = await app.request("/api/lookups/cover/abc");
+    expect(res.status).toBe(200);
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
+    expect((await app.request("/api/lookups/hero/abc")).status).toBe(409);
+  });
+});
+
+describe("discover filter counts", () => {
+  it("counts every backlog match, the any-time total, and only askable years", async () => {
+    const { db, discover, setLookups } = await setup();
+    setLookups(false);
+    for (let i = 0; i < 30; i++) await addGame(db, `RPG ${i}`, { releaseYear: 2020, genres: ["Role-playing (RPG)"] });
+    await addGame(db, "Ancient", { releaseYear: 1940, genres: ["Role-playing (RPG)"] });
+    const b = await discover.browse({ genre: "Role-playing (RPG)" });
+    expect(b.backlog).toHaveLength(24);
+    expect(b.backlogTotal).toBe(31);
+    expect(b.anyTime).toBe(31);
+    expect(b.years.map((y) => y.value)).toEqual(["2020"]);
+  });
+
+  it("writes a general why line from taste, then newness, then players", () => {
+    const profile = new Map([["genre:Roguelike", 1]]);
+    expect(generalWhy(candidate(1, "A", { genres: [ROGUE] }), profile, nowSec)).toBe("You like Roguelike");
+    expect(generalWhy(candidate(2, "B", { releaseDate: nowSec - 30 * 24 * 3600 }), profile, nowSec)).toBe("New this year");
+    expect(generalWhy(candidate(3, "C", { releaseDate: nowSec - 3 * YEAR, rating: 90 }), profile, nowSec)).toBe("Loved by players");
+    expect(generalWhy(candidate(4, "D", { releaseDate: nowSec - 3 * YEAR, rating: 75 }), profile, nowSec)).toBe("Popular with players");
+    expect(generalWhy(candidate(5, "E", { releaseDate: nowSec + YEAR }), profile, nowSec)).toMatch(/^Coming /);
   });
 });
