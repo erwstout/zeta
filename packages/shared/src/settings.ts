@@ -52,7 +52,39 @@ export const settingsPatchSchema = z
 export type SettingsPatch = z.output<typeof settingsPatchSchema>;
 
 /** Passwords: long enough to matter, short enough to hash quickly. */
-const password = z.string().min(8, "Use at least 8 characters").max(200);
+export const MIN_PASSWORD_LENGTH = 8;
+export const MAX_PASSWORD_LENGTH = 200;
+/** New passwords need at least this zxcvbn score (0–4): "Good". The server enforces it. */
+export const MIN_PASSWORD_SCORE = 3;
+const password = z
+  .string()
+  .min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters`)
+  .max(MAX_PASSWORD_LENGTH, `Use at most ${MAX_PASSWORD_LENGTH} characters`);
+
+/** zxcvbn's score: 0 is guessable in seconds, 4 is very hard to guess. */
+export type PasswordScore = 0 | 1 | 2 | 3 | 4;
+
+/** How strong a password is, from `checkPassword` in `@zeta/shared/password`. */
+export interface PasswordStrength {
+  score: PasswordScore;
+  /** Long and strong enough to save. */
+  ok: boolean;
+  /** The main thing wrong with it, if anything. */
+  warning: string | null;
+  /** Ways to make it stronger. */
+  suggestions: string[];
+  /** Rough time to crack it offline against ZETA's slow hash, e.g. "3 years". */
+  crackTime: string;
+}
+
+/** A word for each score, for meters. */
+export const passwordScoreLabels: Record<PasswordScore, string> = {
+  0: "Very weak",
+  1: "Weak",
+  2: "Fair",
+  3: "Good",
+  4: "Strong",
+};
 
 /** What the web app needs before showing anything: login and first-run state. */
 export interface AuthStatus {
@@ -64,16 +96,16 @@ export interface AuthStatus {
   onboarded: boolean;
 }
 
-export const loginSchema = z.object({ password: z.string().min(1).max(200) });
+export const loginSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
 /** Turn login on, or change the password. `currentPassword` is required when login is already on. */
 export const setPasswordSchema = z.object({
-  currentPassword: z.string().max(200).optional(),
+  currentPassword: z.string().max(MAX_PASSWORD_LENGTH).optional(),
   password,
 });
 
 /** Turn login off. Needs the current password. */
-export const disableLoginSchema = z.object({ password: z.string().min(1).max(200) });
+export const disableLoginSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
 /** One nightly (or manual) SQLite backup in /data/backups. */
 export interface BackupInfo {

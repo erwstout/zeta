@@ -5,6 +5,7 @@ import { and, count, eq, gt, lte } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
+import { passwordProblem } from "@zeta/shared/password";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { clientAddress, requestOrigin, throttleKey } from "./network.ts";
@@ -107,6 +108,9 @@ export class AuthError extends Error {
   }
 }
 
+/** A new password that's too easy to guess (400). */
+export class WeakPasswordError extends Error {}
+
 export class TooManyAttemptsError extends Error {
   readonly retryAfter: number;
 
@@ -189,9 +193,12 @@ export class Auth {
 
   /**
    * Turns login on, or changes the password. When login is on, the current
-   * password is needed and every other session is signed out.
+   * password is needed and every other session is signed out. Weak passwords
+   * are refused first, so a retry doesn't use up a wrong-password try.
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
+    const weak = passwordProblem(password);
+    if (weak) throw new WeakPasswordError(weak);
     const login = await getSetting(this.db, "login");
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
     const hash = await hashPassword(password);

@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
+  AppNav, Button, DurationStepper, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
+  StarRating, StatusPill, Wordmark,
   formatMinutes, type GameSummary,
 } from "../index";
 
@@ -42,6 +43,35 @@ describe("atoms", () => {
     expect(formatMinutes(1430)).toBe("23h 50m");
     expect(formatMinutes(45)).toBe("45m");
     expect(formatMinutes(120)).toBe("2h");
+  });
+});
+
+describe("passwords", () => {
+  it("PasswordInput toggles between hidden and shown", async () => {
+    render(<PasswordInput aria-label="Password" defaultValue="hunter22" />);
+    const input = screen.getByLabelText("Password");
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("PasswordInput can be controlled", async () => {
+    const onRevealedChange = vi.fn();
+    render(<PasswordInput aria-label="Password" revealed onRevealedChange={onRevealedChange} />);
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(onRevealedChange).toHaveBeenCalledWith(false);
+  });
+
+  it("PasswordStrengthMeter lights a bar per score, at least one", () => {
+    const { rerender } = render(<PasswordStrengthMeter score={0} label="Very weak" hint="Too common" />);
+    const meter = screen.getByRole("meter", { name: "Password strength" });
+    expect(meter).toHaveAttribute("aria-valuetext", "Very weak");
+    expect(meter.querySelectorAll(".bg-status-dropped")).toHaveLength(1);
+    rerender(<PasswordStrengthMeter score={3} label="Good" />);
+    expect(meter.querySelectorAll(".bg-status-completed")).toHaveLength(3);
+    expect(screen.getByText("Good")).toBeInTheDocument();
   });
 });
 

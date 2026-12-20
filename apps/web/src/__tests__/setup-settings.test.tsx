@@ -67,6 +67,7 @@ describe("first-run setup", () => {
     await userEvent.type(screen.getByLabelText("Confirm password"), "correct horsf");
     expect(screen.getByText("Passwords don't match")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Confirm password"), "{Backspace}e");
+    await waitFor(() => expect(setPw).toBeEnabled());
     await userEvent.click(setPw);
 
     // Lookups: stay offline.
@@ -100,6 +101,38 @@ describe("first-run setup", () => {
   });
 });
 
+describe("password strength", () => {
+  it("meters the password, blocks weak ones and suggests a passphrase", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    const save = screen.getByRole("button", { name: "Turn on login" });
+    const input = screen.getByLabelText("New password");
+
+    await userEvent.type(input, "password1");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "password1");
+    const meter = await screen.findByRole("meter", { name: "Password strength" });
+    expect(meter).toHaveAttribute("aria-valuetext", "Very weak");
+    expect(screen.getByText(/heavily used password/)).toBeInTheDocument();
+    expect(save).toBeDisabled();
+
+    // Show/hide flips both fields.
+    expect(input).toHaveAttribute("type", "password");
+    await userEvent.click(screen.getAllByRole("button", { name: "Show password" })[0]!);
+    expect(input).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("Confirm password")).toHaveAttribute("type", "text");
+
+    await userEvent.click(screen.getByRole("button", { name: "Suggest a passphrase" }));
+    await waitFor(() => expect((input as HTMLInputElement).value).toMatch(/^[a-z]+(-[a-z]+){4}$/));
+    const phrase = (input as HTMLInputElement).value;
+    expect(screen.getByLabelText("Confirm password")).toHaveValue(phrase);
+    expect(screen.getByText(/password manager/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("meter", { name: "Password strength" })).toHaveAttribute("aria-valuetext", "Strong"));
+    await userEvent.click(save);
+    await waitFor(() => expect(state.password).toBe(phrase));
+  });
+});
+
 describe("settings", () => {
   it("turns login on and changes the password", async () => {
     const state = fakeApi();
@@ -114,6 +147,7 @@ describe("settings", () => {
     await userEvent.type(screen.getByLabelText("Current password"), "wrong one");
     await userEvent.type(screen.getByLabelText("New password"), "battery staple");
     await userEvent.type(screen.getByLabelText("Confirm password"), "battery staple");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change password" })).toBeEnabled());
     await userEvent.click(screen.getByRole("button", { name: "Change password" }));
     expect(await screen.findByText("Wrong password")).toBeInTheDocument();
     // A wrong current password must not log me out.

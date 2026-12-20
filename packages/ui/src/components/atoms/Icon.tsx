@@ -1,5 +1,5 @@
 import {
-  ArrowDown, ArrowUp, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Ellipsis, EyeOff, RefreshCw,
+  ArrowDown, ArrowUp, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Ellipsis, Eye, EyeOff, RefreshCw,
   Download, Gamepad2, GripVertical, House, Info, LayoutGrid, Library, List, ListOrdered, Lock, Minus, Pencil, Play,
   Plus, Search, Settings, SlidersHorizontal, Star, Tag, Trash2, TriangleAlert, Trophy, Upload, WifiOff, X,
   type LucideIcon,
@@ -43,6 +43,7 @@ export const icons = {
   lock: Lock,
   offline: WifiOff,
   discover: Compass,
+  show: Eye,
   hide: EyeOff,
   refresh: RefreshCw,
   calendar: CalendarDays,

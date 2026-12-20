@@ -14,6 +14,7 @@ import { Select } from "../components/atoms/Select";
 import { Star } from "../components/atoms/Star";
 import { StatusPill } from "../components/atoms/StatusPill";
 import { Switch } from "../components/atoms/Switch";
+import { PasswordInput } from "../components/atoms/PasswordInput";
 import { TextInput, Textarea } from "../components/atoms/TextInput";
 import { Wordmark } from "../components/atoms/Wordmark";
 import { type PlaceholderPattern, placeholderPatternFor, placeholderPatternNames } from "../lib/placeholderArt";
@@ -80,6 +81,7 @@ export const All: StoryObj = {
           <div className="flex w-full flex-col gap-2">
             <Label htmlFor="note" caps>Note</Label>
             <TextInput id="note" placeholder="e.g. Beat chapter 3" />
+            <PasswordInput aria-label="Password" defaultValue="violin ember dusk" />
             <Select aria-label="Platform" placeholder="Platform" options={[{ value: "pc", label: "PC" }, { value: "switch", label: "Switch" }]} />
             <Select size="sm" aria-label="Sort" defaultValue="recent" options={[{ value: "recent", label: "Recently played" }, { value: "az", label: "A–Z" }]} />
             <Textarea placeholder="Notes" />

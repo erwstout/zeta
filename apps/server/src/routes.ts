@@ -11,7 +11,7 @@ import {
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
-import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
+import { type Auth, AuthError, TooManyAttemptsError, WeakPasswordError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore } from "./images.ts";
@@ -47,7 +47,7 @@ export interface RouteDeps {
 /** Turns known errors into JSON answers; anything else is a real 500. */
 export function handleError(err: Error, c: Context) {
   const known = err instanceof DuplicateError || err instanceof LibraryError || err instanceof AuthError ||
-    err instanceof TooManyAttemptsError || err instanceof ImageError || err instanceof ImportFileError;
+    err instanceof TooManyAttemptsError || err instanceof ImageError || err instanceof ImportFileError || err instanceof WeakPasswordError;
   const where = { method: c.req.method, path: c.req.path };
   if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
   else if (known) log.debug(where, err.message);
@@ -58,7 +58,7 @@ export function handleError(err: Error, c: Context) {
   if (err instanceof TooManyAttemptsError) {
     return c.json({ error: err.message }, 429, { "Retry-After": String(err.retryAfter) });
   }
-  if (err instanceof ImageError || err instanceof ImportFileError) return c.json({ error: err.message }, 400);
+  if (err instanceof ImageError || err instanceof ImportFileError || err instanceof WeakPasswordError) return c.json({ error: err.message }, 400);
   if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
   if (err instanceof HTTPException) return err.getResponse();
   log.error({ err, method: c.req.method, path: c.req.path }, "Unhandled error");
