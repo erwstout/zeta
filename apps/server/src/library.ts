@@ -206,13 +206,16 @@ export async function addFromProvider(
     try {
       return await images.save(await provider.image(imageId, size));
     } catch (err) {
-      log.warn(`Skipping ${size} art for IGDB game ${input.igdbId}: ${(err as Error).message}`);
+      log.warn({ igdbId: input.igdbId, size, err }, "Skipping game art");
       return null;
     }
   };
   const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
-  const art = (id: string | null, path: string | null) => (path ? "saved" : id ? "failed" : "IGDB has none");
-  log.debug(`Added "${details.title}" from IGDB: cover ${art(details.coverImageId, coverPath)}, hero ${art(details.heroImageId, heroPath)}`);
+  const art = (id: string | null, path: string | null) => (path ? "saved" : id ? "failed" : "none in IGDB");
+  log.debug(
+    { igdbId: details.id, cover: art(details.coverImageId, coverPath), hero: art(details.heroImageId, heroPath) },
+    `Added "${details.title}" from IGDB`,
+  );
 
   const ttb = details.timeToBeat;
   const result = await db.transaction(async (tx): Promise<{ duplicateOf: number } | { id: number }> => {

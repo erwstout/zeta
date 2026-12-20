@@ -3,7 +3,7 @@ import { MAX_IMAGE_BYTES } from "../images.ts";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
 } from "./types.ts";
-import { kb, log } from "../log.ts";
+import { log } from "../log.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const API_URL = "https://api.igdb.com/v4";
@@ -192,13 +192,13 @@ export class IgdbProvider implements GameProvider {
     ]);
     const g = games[0];
     if (!g) {
-      log.debug(`IGDB game ${id}: not found`);
+      log.debug({ igdbId: id }, "IGDB game not found");
       return null;
     }
     const t = times[0];
     log.debug(
-      `IGDB game ${g.id} "${g.name}": cover ${g.cover ? "yes" : "none"}, ${g.artworks?.length ?? 0} artwork(s), ` +
-        `${g.screenshots?.length ?? 0} screenshot(s), time to beat ${t ? "yes" : "none"}`,
+      { igdbId: g.id, cover: !!g.cover, artworks: g.artworks?.length ?? 0, screenshots: g.screenshots?.length ?? 0, timeToBeat: !!t },
+      `IGDB game "${g.name}"`,
     );
     const timeToBeat = t
       ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) }
@@ -287,13 +287,13 @@ export class IgdbProvider implements GameProvider {
     if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
     const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
     if (!res.ok) {
-      log.debug(`IGDB image ${size} ${imageId}: HTTP ${res.status}`);
+      log.debug({ size, imageId, status: res.status }, "IGDB image failed");
       throw new ProviderError(`IGDB image failed (${res.status})`);
     }
     if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
-    log.debug(`IGDB image ${size} ${imageId}: ${kb(bytes.length)}`);
+    log.debug({ size, imageId, kb: Math.round(bytes.length / 1024) }, "IGDB image");
     return bytes;
   }
 
@@ -321,11 +321,11 @@ export class IgdbProvider implements GameProvider {
       return this.query(endpoint, body, { ...retried, rate: true });
     }
     if (!res.ok) {
-      log.debug(`IGDB ${endpoint}: HTTP ${res.status}`);
+      log.debug({ endpoint, status: res.status }, "IGDB query failed");
       throw new ProviderError(`IGDB request failed (${res.status})`);
     }
     const rows = (await res.json()) as T[];
-    log.debug(`IGDB ${endpoint}: ${rows.length} result(s) in ${Math.round(performance.now() - start)}ms`);
+    log.debug({ endpoint, results: rows.length, ms: Math.round(performance.now() - start) }, "IGDB query");
     return rows;
   }
 

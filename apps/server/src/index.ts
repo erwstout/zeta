@@ -15,7 +15,7 @@ const config = loadConfig();
 try {
   ensureWritableDataDir(config.dataDir);
 } catch (err) {
-  log.error((err as Error).message);
+  log.fatal((err as Error).message);
   process.exit(1);
 }
 const database = openDatabase(config.dbFile);

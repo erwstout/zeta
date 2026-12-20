@@ -44,8 +44,9 @@ export interface RouteDeps {
 export function handleError(err: Error, c: Context) {
   const known = err instanceof DuplicateError || err instanceof LibraryError || err instanceof AuthError ||
     err instanceof TooManyAttemptsError || err instanceof ImageError || err instanceof ImportFileError;
-  if (err instanceof ProviderError) log.warn(`Game database: ${err.message} (${c.req.method} ${c.req.path})`);
-  else if (known) log.debug(`${c.req.method} ${c.req.path}: ${err.message}`);
+  const where = { method: c.req.method, path: c.req.path };
+  if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
+  else if (known) log.debug(where, err.message);
   if (err instanceof DuplicateError) {
     return c.json({ error: err.message, duplicate: err.existing, exact: err.exact }, 409);
   }
@@ -56,7 +57,7 @@ export function handleError(err: Error, c: Context) {
   if (err instanceof ImageError || err instanceof ImportFileError) return c.json({ error: err.message }, 400);
   if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
   if (err instanceof HTTPException) return err.getResponse();
-  log.error(err);
+  log.error({ err, method: c.req.method, path: c.req.path }, "Unhandled error");
   return c.json({ error: "Something went wrong" }, 500);
 }
 

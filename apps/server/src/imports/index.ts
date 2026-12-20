@@ -296,7 +296,7 @@ export class Imports {
         await step();
       } catch (err) {
         // The message only: rows and keys never go to the log.
-        log.error(`Import ${id} (${source}) failed:`, (err as Error).message);
+        log.error({ err, importId: id, source }, "Import failed");
         await this.failed(id, (err as Error).message).catch(() => {});
       } finally {
         this.working = null;
