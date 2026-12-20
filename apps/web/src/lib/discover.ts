@@ -1,5 +1,7 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { DiscoverState, GameStatus, HiddenPick, HidePick, LibraryEntry } from "@zeta/shared";
+import { keepPreviousData } from "@tanstack/react-query";
+import type { DiscoverBrowse, DiscoverState, GameStatus, HiddenPick, HidePick, LibraryEntry } from "@zeta/shared";
+import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, keys, read } from "./api.ts";
 
 /** Discover's rows. Polls while picks are being worked out. */
@@ -10,19 +12,44 @@ export const discoverQuery = () =>
     refetchInterval: (q) => (q.state.data?.refreshing ? 2000 : false),
   });
 
+/** Discover filtered by release date and genre (worked out on my server). Keeps the last answer while a new filter loads. */
+export const discoverBrowseQuery = (filter: DiscoverSearch, limit: number) =>
+  queryOptions({
+    queryKey: [...keys.discoverBrowse, filter.released ?? null, filter.genre ?? null, limit] as const,
+    queryFn: () =>
+      read<DiscoverBrowse>(
+        api.discover.browse.$get({
+          query: {
+            ...(filter.released ? { released: filter.released } : {}),
+            ...(filter.genre ? { genre: filter.genre } : {}),
+            limit: String(limit),
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+    refetchInterval: (q) => (q.state.data?.refreshing ? 2000 : false),
+  });
+
 export const hiddenPicksQuery = () =>
   queryOptions({ queryKey: keys.discoverHidden, queryFn: () => read<HiddenPick[]>(api.discover.hidden.$get()) });
 
-/** Takes picks out of the cached rows right away (dropping rows left empty). */
+/** Takes picks out of the cached rows and filtered results right away (dropping rows left empty). */
 function useDropPicks() {
   const qc = useQueryClient();
-  return (keysToDrop: string[]) =>
+  return (keysToDrop: string[]) => {
+    const keep = (p: { key: string }) => !keysToDrop.includes(p.key);
     qc.setQueryData<DiscoverState>(keys.discover, (s) =>
       s && {
         ...s,
-        rows: s.rows.map((r) => ({ ...r, picks: r.picks.filter((p) => !keysToDrop.includes(p.key)) })).filter((r) => r.picks.length),
+        rows: s.rows.map((r) => ({ ...r, picks: r.picks.filter(keep) })).filter((r) => r.picks.length),
       },
     );
+    qc.setQueriesData<DiscoverBrowse>({ queryKey: keys.discoverBrowse }, (b) => {
+      if (!b) return b;
+      const picks = b.picks.filter(keep);
+      return { ...b, picks, total: b.total - (b.picks.length - picks.length), backlog: b.backlog.filter(keep) };
+    });
+  };
 }
 
 export function useRefreshDiscover() {
@@ -40,6 +67,7 @@ export function useHidePick() {
     mutationFn: (body: HidePick) => read<HiddenPick>(api.discover.hidden.$post({ json: body })),
     onMutate: async (body) => {
       await qc.cancelQueries({ queryKey: keys.discover, exact: true });
+      await qc.cancelQueries({ queryKey: keys.discoverBrowse });
       drop([body.key]);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.discover }),
@@ -65,6 +93,7 @@ export function useAddPick() {
       qc.setQueryData(keys.entry(entry.id), entry);
       drop([key]);
       void qc.invalidateQueries({ queryKey: keys.library });
+      void qc.invalidateQueries({ queryKey: keys.discoverBrowse });
     },
   });
 }

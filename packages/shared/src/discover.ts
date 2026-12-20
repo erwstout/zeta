@@ -27,6 +27,8 @@ export interface DiscoverPick {
   title: string;
   releaseYear: number | null;
   coverUrl: string | null;
+  /** Wide art (IGDB artwork), for the "Best match" hero. Null when there is none. */
+  heroUrl: string | null;
   genres: string[];
   summary: string | null;
   /** One line: why this pick. */
@@ -75,3 +77,62 @@ export const hidePickSchema = z
   })
   .refine((v) => (v.reason === "genre") === !!v.genre, { message: "Pick the genre to lower", path: ["genre"] });
 export type HidePick = z.output<typeof hidePickSchema>;
+
+/** Release-date choices. A year ("2012") is also allowed. */
+export const releasedRanges = ["past-year", "past-2-years", "past-5-years", "coming-soon"] as const;
+export type ReleasedRange = (typeof releasedRanges)[number];
+/** A range, or one year. */
+export type Released = ReleasedRange | `${number}`;
+
+/** A year a filter can ask for: 1950 to 2999. */
+export const releasedYear = /^(19[5-9][0-9]|2[0-9]{3})$/;
+
+/** Most picks one browse returns (Show more asks for more, up to this). */
+export const DISCOVER_BROWSE_MAX = 360;
+/** Picks per page of results. */
+export const DISCOVER_BROWSE_PAGE = 36;
+
+export const discoverBrowseSchema = z.object({
+  released: z.union([z.enum(releasedRanges), z.string().regex(releasedYear, "Unknown year")]).optional(),
+  genre: z.string().trim().min(1).max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(DISCOVER_BROWSE_MAX).default(DISCOVER_BROWSE_PAGE),
+});
+export type DiscoverBrowseQuery = z.input<typeof discoverBrowseSchema>;
+
+export interface DiscoverFacet<V extends string> {
+  value: V;
+  /** Picks (new and backlog) that match this choice and the other filter. */
+  count: number;
+}
+
+export interface DiscoverGenreFacet extends DiscoverFacet<string> {
+  /** Up to three covers of the genre's best picks, for its tile. */
+  covers: { title: string; url: string | null }[];
+}
+
+/** Discover filtered by release date and genre. Worked out on the server: no filter goes to IGDB. */
+export interface DiscoverBrowse {
+  released: Released | null;
+  genre: string | null;
+  /** New games that match, best fit first (up to the asked limit). */
+  picks: DiscoverPick[];
+  /** All new games that match. */
+  total: number;
+  /** Backlog games that match (not queued, not hidden), best fit first. At most 24. */
+  backlog: DiscoverPick[];
+  /** All backlog games that match. */
+  backlogTotal: number;
+  /** Picks (new and backlog) under the chosen genre at any time: the "Any time" count. */
+  anyTime: number;
+  /** Counts per range and per year, under the chosen genre. Years newest first, only those with picks. */
+  ranges: DiscoverFacet<ReleasedRange>[];
+  years: DiscoverFacet<`${number}`>[];
+  /** Counts per genre, under the chosen release filter. Most first. */
+  genres: DiscoverGenreFacet[];
+  /** Same as on the main screen, for empty states. */
+  refreshedAt: string | null;
+  refreshing: boolean;
+  lookups: boolean;
+  rated: number;
+  ratedNeeded: number;
+}

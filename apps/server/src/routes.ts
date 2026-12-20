@@ -7,9 +7,10 @@ import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
   upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE,
+  steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE, discoverBrowseSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
+import type { ArtCache } from "./discover/artCache.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
@@ -39,6 +40,8 @@ export interface RouteDeps {
   backups: Backups;
   imports: Imports;
   discover: Discover;
+  /** Discover's IGDB covers and heroes, kept on disk. */
+  art: ArtCache;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -150,7 +153,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
-export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
+export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await lookups.status()))
     .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
@@ -198,17 +201,21 @@ export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
       return c.json(out);
     })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
-    // Bigger covers, for Discover's pick cards.
-    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover"));
+    // Bigger covers, for Discover's pick cards. Kept on disk.
+    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
+    // Wide art, for Discover's "Best match" hero. Kept on disk.
+    .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art));
 }
 
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. */
-async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover") {
+async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover" | "hero", art?: ArtCache) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-  const provider = await lookups.provider();
-  if (!provider) return c.json(lookupsOff, 409);
-  const bytes = await provider.image(imageId, size);
+  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
+  const provider = cached ? null : await lookups.provider();
+  if (!cached && !provider) return c.json(lookupsOff, 409);
+  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
+  const bytes = cached ?? (await provider!.image(imageId, size));
   return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 
@@ -216,6 +223,7 @@ async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover
 export function discoverRoutes({ discover, lookups }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await discover.state()))
+    .get("/browse", queryParams(discoverBrowseSchema), async (c) => c.json(await discover.browse(c.req.valid("query"))))
     .post("/refresh", async (c) => {
       if (!(await lookups.status()).available) return c.json(lookupsOff, 409);
       discover.refreshInBackground();

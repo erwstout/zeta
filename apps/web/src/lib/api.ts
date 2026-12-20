@@ -68,6 +68,7 @@ export const keys = {
   importStatus: (id: number) => ["imports", id, "status"] as const,
   discover: ["discover"] as const,
   discoverHidden: ["discover", "hidden"] as const,
+  discoverBrowse: ["discover", "browse"] as const,
 };
 
 /** Login and first-run state. Loaded before anything else is shown. */

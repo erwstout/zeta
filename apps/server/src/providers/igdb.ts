@@ -64,6 +64,7 @@ interface RawCandidate {
   first_release_date?: number;
   summary?: string;
   cover?: { image_id: string };
+  artworks?: { image_id: string }[];
   genres?: { id: number; name: string }[];
   themes?: { id: number; name: string }[];
   involved_companies?: { developer?: boolean; company?: { id: number; name: string } }[];
@@ -75,13 +76,15 @@ interface RawCandidate {
 
 /** Fields for Discover: what a pick card shows, and what scoring needs. */
 const CANDIDATE_FIELDS =
-  "fields name,first_release_date,summary,cover.image_id,genres.name,themes.name,involved_companies.developer,involved_companies.company.name,collections.name,similar_games,total_rating,total_rating_count;";
+  "fields name,first_release_date,summary,cover.image_id,artworks.image_id,genres.name,themes.name,involved_companies.developer,involved_companies.company.name,collections.name,similar_games,total_rating,total_rating_count;";
 
 /** A main game, not an edition or port listed under another. */
 const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent = null`;
 
 /** Most ids in one `where id = (…)` query, and most rows per answer. */
 const ID_BATCH = 500;
+/** Pages of the popular list (500 games each). */
+const POPULAR_PAGES = 3;
 /** Series per query: big series have dozens of games, and an answer holds 500. */
 const SERIES_BATCH = 20;
 
@@ -97,6 +100,7 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
     releaseDate: g.first_release_date ?? null,
     summary: g.summary ?? null,
     coverImageId: g.cover?.image_id ?? null,
+    heroImageId: g.artworks?.find((a) => IMAGE_ID.test(a.image_id))?.image_id ?? null,
     genres: named(g.genres),
     themes: named(g.themes),
     developers: [...developers].map(([id, name]) => ({ id, name })),
@@ -247,11 +251,18 @@ export class IgdbProvider implements GameProvider {
   }
 
   async popular(): Promise<ProviderCandidate[]> {
-    const rows = await this.query<RawCandidate>(
-      "games",
-      `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit ${ID_BATCH};`,
-    );
-    return rows.map(toCandidate);
+    // Fixed pages, the same for everyone: enough well-known games that
+    // Discover's filters (a year, a genre) have picks without asking IGDB.
+    const out: ProviderCandidate[] = [];
+    for (let page = 0; page < POPULAR_PAGES; page++) {
+      const rows = await this.query<RawCandidate>(
+        "games",
+        `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit ${ID_BATCH}; offset ${page * ID_BATCH};`,
+      );
+      out.push(...rows.map(toCandidate));
+      if (rows.length < ID_BATCH) break;
+    }
+    return out;
   }
 
   async recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]> {

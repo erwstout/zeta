@@ -1,7 +1,7 @@
 import {
-  ArrowDown, ArrowUp, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Ellipsis, EyeOff, RefreshCw,
+  ArrowDown, ArrowUp, CalendarDays, ChartColumn, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Compass, Ellipsis, EyeOff, RefreshCw,
   Download, Gamepad2, GripVertical, House, Info, LayoutGrid, Library, List, ListOrdered, Lock, Minus, Pencil, Play,
-  Plus, Search, Settings, SlidersHorizontal, Star, Trash2, TriangleAlert, Trophy, Upload, WifiOff, X,
+  Plus, Search, Settings, SlidersHorizontal, Star, Tag, Trash2, TriangleAlert, Trophy, Upload, WifiOff, X,
   type LucideIcon,
 } from "lucide-react";
 import type { SVGProps } from "react";
@@ -45,6 +45,8 @@ export const icons = {
   discover: Compass,
   hide: EyeOff,
   refresh: RefreshCw,
+  calendar: CalendarDays,
+  tag: Tag,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

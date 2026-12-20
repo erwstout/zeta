@@ -16,7 +16,7 @@ export async function testDatabase() {
 /** App on an in-memory database with a temp images folder. */
 export async function testApp(options: Partial<AppOptions> = {}) {
   const database = options.database ?? (await testDatabase());
-  const imagesDir = options.imagesDir ?? mkdtempSync(join(tmpdir(), "zeta-images-"));
+  const imagesDir = options.imagesDir ?? join(mkdtempSync(join(tmpdir(), "zeta-data-")), "images");
   const app = createApp({ igdbMinIntervalMs: 0, ...options, database, imagesDir });
   return { app, database, imagesDir };
 }
