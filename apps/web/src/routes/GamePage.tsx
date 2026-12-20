@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import type { LibraryEntry } from "@zeta/shared";
+import type { ArtKind, LibraryEntry } from "@zeta/shared";
 import {
   Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, ProgressBar, SectionHeader, Sheet, StarRating, Textarea, useToast,
 } from "@zeta/ui";
@@ -11,7 +11,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
-import { type ArtKind, entryQuery, timelineQuery } from "../lib/api.ts";
+import { entryQuery, timelineQuery } from "../lib/api.ts";
 import { formatDate, toSummary, useCustomArt, useDeleteEntry, useRestoreArt, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 

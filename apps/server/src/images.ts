@@ -2,10 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-
 import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
-
-export { MAX_IMAGE_BYTES };
 
 const types = {
   jpg: "image/jpeg",

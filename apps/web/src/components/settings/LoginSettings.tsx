@@ -25,15 +25,15 @@ export function LoginSettings() {
   };
   const setPassword = useMutation({
     mutationFn: () =>
-      read<AuthStatus>(api.auth.password.$put({ json: { password: pw.password, currentPassword: mode === "change" ? current : undefined } })),
+      read(api.auth.password.$put({ json: { password: pw.password, currentPassword: mode === "change" ? current : undefined } })),
     onSuccess: (s) => close(s, mode === "change" ? "Password changed. Other devices are logged out." : "Login is on"),
   });
   const disable = useMutation({
-    mutationFn: () => read<AuthStatus>(api.auth.password.$delete({ json: { password: current } })),
+    mutationFn: () => read(api.auth.password.$delete({ json: { password: current } })),
     onSuccess: (s) => close(s, "Login is off"),
   });
   const logout = useMutation({
-    mutationFn: () => read<AuthStatus>(api.auth.logout.$post()),
+    mutationFn: () => read(api.auth.logout.$post()),
     onSuccess: (s) => {
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
       qc.setQueryData(keys.auth, s);

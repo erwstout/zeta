@@ -1,5 +1,5 @@
-import { normalizePlatforms } from "@zeta/shared";
-import { MAX_IMAGE_BYTES } from "../images.ts";
+import { z } from "zod";
+import { normalizePlatforms, errorMessage, MAX_IMAGE_BYTES } from "@zeta/shared";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
 } from "./types.ts";
@@ -45,34 +45,50 @@ export interface IgdbCredentials {
   clientSecret: string;
 }
 
-interface RawGame {
-  id: number;
-  name: string;
-  first_release_date?: number;
-  game_type?: number;
-  summary?: string;
-  genres?: { name: string }[];
-  platforms?: { name: string }[];
-  cover?: { image_id: string };
-  artworks?: { image_id: string }[];
-  screenshots?: { image_id: string }[];
-}
+/*
+ * IGDB's answers, checked as they arrive: a row that doesn't fit is dropped
+ * (and logged), never passed on as a guess. Fields IGDB leaves out are optional.
+ */
+const image = z.object({ image_id: z.string() });
+const named = z.object({ name: z.string() });
+const idNamed = z.object({ id: z.number(), name: z.string() });
 
-interface RawCandidate {
-  id: number;
-  name: string;
-  first_release_date?: number;
-  summary?: string;
-  cover?: { image_id: string };
-  artworks?: { image_id: string }[];
-  genres?: { id: number; name: string }[];
-  themes?: { id: number; name: string }[];
-  involved_companies?: { developer?: boolean; company?: { id: number; name: string } }[];
-  collections?: { id: number; name: string }[];
-  similar_games?: number[];
-  total_rating?: number;
-  total_rating_count?: number;
-}
+const rawGame = z.object({
+  id: z.number(),
+  name: z.string(),
+  first_release_date: z.number().optional(),
+  game_type: z.number().optional(),
+  summary: z.string().optional(),
+  genres: z.array(named).optional(),
+  platforms: z.array(named).optional(),
+  cover: image.optional(),
+  artworks: z.array(image).optional(),
+  screenshots: z.array(image).optional(),
+});
+
+const rawCandidate = z.object({
+  id: z.number(),
+  name: z.string(),
+  first_release_date: z.number().optional(),
+  summary: z.string().optional(),
+  cover: image.optional(),
+  artworks: z.array(image).optional(),
+  genres: z.array(idNamed).optional(),
+  themes: z.array(idNamed).optional(),
+  involved_companies: z.array(z.object({ developer: z.boolean().optional(), company: idNamed.optional() })).optional(),
+  collections: z.array(idNamed).optional(),
+  similar_games: z.array(z.number()).optional(),
+  total_rating: z.number().optional(),
+  total_rating_count: z.number().optional(),
+});
+type RawCandidate = z.infer<typeof rawCandidate>;
+
+const rawTimeToBeat = z.object({ hastily: z.number().optional(), normally: z.number().optional(), completely: z.number().optional() });
+
+const rawExternalGame = z.object({ game: z.number().optional(), uid: z.string().optional() });
+
+const rawToken = z.object({ access_token: z.string().optional(), expires_in: z.number().optional() });
+type RawToken = z.infer<typeof rawToken>;
 
 /** Fields for Discover: what a pick card shows, and what scoring needs. */
 const CANDIDATE_FIELDS =
@@ -88,7 +104,7 @@ const POPULAR_PAGES = 3;
 /** Series per query: big series have dozens of games, and an answer holds 500. */
 const SERIES_BATCH = 20;
 
-const named = (list?: { id: number; name: string }[]) => (list ?? []).filter((x) => x?.id && x.name).map(({ id, name }) => ({ id, name }));
+const idsAndNames = (list?: z.infer<typeof idNamed>[]) => (list ?? []).filter((x) => x.id && x.name).map(({ id, name }) => ({ id, name }));
 
 function toCandidate(g: RawCandidate): ProviderCandidate {
   const developers = new Map<number, string>();
@@ -101,10 +117,10 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
     summary: g.summary ?? null,
     coverImageId: g.cover?.image_id ?? null,
     heroImageId: g.artworks?.find((a) => IMAGE_ID.test(a.image_id))?.image_id ?? null,
-    genres: named(g.genres),
-    themes: named(g.themes),
+    genres: idsAndNames(g.genres),
+    themes: idsAndNames(g.themes),
     developers: [...developers].map(([id, name]) => ({ id, name })),
-    series: named(g.collections),
+    series: idsAndNames(g.collections),
     similar: (g.similar_games ?? []).filter((id) => Number.isSafeInteger(id) && id > 0),
     rating: g.total_rating ?? null,
     ratingCount: g.total_rating_count ?? 0,
@@ -113,12 +129,6 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
 
 /** Whole positive ids only, no repeats: they go into a query string. */
 const safeIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
-
-interface RawTimeToBeat {
-  hastily?: number;
-  normally?: number;
-  completely?: number;
-}
 
 /** Search text inside an Apicalypse string: no quotes or backslashes. */
 const clean = (q: string) => q.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
@@ -156,8 +166,9 @@ export class IgdbProvider implements GameProvider {
   async search(query: string): Promise<ProviderSearchHit[]> {
     const q = clean(query);
     if (!q) return [];
-    const rows = await this.query<RawGame>(
+    const rows = await this.query(
       "games",
+      rawGame,
       `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name; where version_parent = null & game_type = (${MAIN_GAME_TYPES.join(",")}); limit 20;`,
     );
     return rows.map((g) => ({
@@ -170,8 +181,9 @@ export class IgdbProvider implements GameProvider {
   }
 
   async addons(id: number): Promise<ProviderAddon[]> {
-    const rows = await this.query<RawGame>(
+    const rows = await this.query(
       "games",
+      rawGame,
       `fields name,first_release_date,game_type,cover.image_id; where parent_game = ${id} & game_type = (${ADDON_TYPES.join(",")}); sort first_release_date asc; limit 100;`,
     );
     return rows
@@ -188,11 +200,12 @@ export class IgdbProvider implements GameProvider {
 
   async game(id: number): Promise<ProviderGame | null> {
     const [games, times] = await Promise.all([
-      this.query<RawGame>(
+      this.query(
         "games",
+        rawGame,
         `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id; where id = ${id}; limit 1;`,
       ),
-      this.query<RawTimeToBeat>("game_time_to_beats", `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
+      this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
     ]);
     const g = games[0];
     if (!g) {
@@ -225,8 +238,9 @@ export class IgdbProvider implements GameProvider {
     const ids = [...new Set(appIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
     for (let i = 0; i < ids.length; i += STEAM_BATCH) {
       const batch = ids.slice(i, i + STEAM_BATCH);
-      const rows = await this.query<{ game?: number; uid?: string }>(
+      const rows = await this.query(
         "external_games",
+        rawExternalGame,
         `fields game,uid; where external_game_source = ${STEAM_SOURCE} & uid = (${batch.map((id) => `"${id}"`).join(",")}); limit ${STEAM_BATCH};`,
       );
       for (const r of rows) {
@@ -244,7 +258,7 @@ export class IgdbProvider implements GameProvider {
     for (let i = 0; i < all.length; i += ID_BATCH) {
       const batch = all.slice(i, i + ID_BATCH);
       const where = `id = (${batch.join(",")})${mainOnly ? ` & ${MAIN_ONLY}` : ""}`;
-      const rows = await this.query<RawCandidate>("games", `${CANDIDATE_FIELDS} where ${where}; limit ${ID_BATCH};`);
+      const rows = await this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where}; limit ${ID_BATCH};`);
       out.push(...rows.map(toCandidate));
     }
     return out;
@@ -255,8 +269,9 @@ export class IgdbProvider implements GameProvider {
     // Discover's filters (a year, a genre) have picks without asking IGDB.
     const out: ProviderCandidate[] = [];
     for (let page = 0; page < POPULAR_PAGES; page++) {
-      const rows = await this.query<RawCandidate>(
+      const rows = await this.query(
         "games",
+        rawCandidate,
         `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & total_rating >= 70 & total_rating_count >= 20; sort total_rating_count desc; limit ${ID_BATCH}; offset ${page * ID_BATCH};`,
       );
       out.push(...rows.map(toCandidate));
@@ -267,12 +282,14 @@ export class IgdbProvider implements GameProvider {
 
   async recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]> {
     const [recent, upcoming] = [
-      await this.query<RawCandidate>(
+      await this.query(
         "games",
+        rawCandidate,
         `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & first_release_date >= ${Math.floor(since)} & first_release_date <= ${Math.floor(now)} & total_rating_count >= 3; sort total_rating_count desc; limit ${ID_BATCH};`,
       ),
-      await this.query<RawCandidate>(
+      await this.query(
         "games",
+        rawCandidate,
         `${CANDIDATE_FIELDS} where ${MAIN_ONLY} & (first_release_date > ${Math.floor(now)} | first_release_date = null) & hypes >= 3; sort hypes desc; limit ${ID_BATCH};`,
       ),
     ];
@@ -285,8 +302,9 @@ export class IgdbProvider implements GameProvider {
     const out: ProviderCandidate[] = [];
     for (let i = 0; i < ids.length; i += SERIES_BATCH) {
       const batch = ids.slice(i, i + SERIES_BATCH);
-      const rows = await this.query<RawCandidate>(
+      const rows = await this.query(
         "games",
+        rawCandidate,
         `${CANDIDATE_FIELDS} where collections = (${batch.join(",")}) & ${MAIN_ONLY}; limit ${ID_BATCH};`,
       );
       out.push(...rows.map(toCandidate));
@@ -308,7 +326,7 @@ export class IgdbProvider implements GameProvider {
     return bytes;
   }
 
-  private async query<T>(endpoint: string, body: string, retried = { auth: false, rate: false }): Promise<T[]> {
+  private async query<T>(endpoint: string, row: z.ZodType<T>, body: string, retried = { auth: false, rate: false }): Promise<T[]> {
     const token = await this.accessToken();
     await this.waitTurn();
     const start = performance.now();
@@ -324,19 +342,26 @@ export class IgdbProvider implements GameProvider {
     });
     if (res.status === 401 && !retried.auth) {
       this.token = null;
-      return this.query(endpoint, body, { ...retried, auth: true });
+      return this.query(endpoint, row, body, { ...retried, auth: true });
     }
     if (res.status === 401 || res.status === 403) throw new ProviderError("IGDB refused the key", true);
     if (res.status === 429 && !retried.rate) {
       await new Promise((r) => setTimeout(r, 1000));
-      return this.query(endpoint, body, { ...retried, rate: true });
+      return this.query(endpoint, row, body, { ...retried, rate: true });
     }
     if (!res.ok) {
       log.debug({ endpoint, status: res.status }, "IGDB query failed");
       throw new ProviderError(`IGDB request failed (${res.status})`);
     }
-    const rows = (await res.json()) as T[];
-    log.debug({ endpoint, results: rows.length, ms: Math.round(performance.now() - start) }, "IGDB query");
+    const json: unknown = await res.json().catch(() => null);
+    if (!Array.isArray(json)) throw new ProviderError("IGDB sent an answer ZETA can't read");
+    const rows: T[] = [];
+    for (const item of json) {
+      const parsed = row.safeParse(item);
+      if (parsed.success) rows.push(parsed.data);
+    }
+    const dropped = json.length - rows.length;
+    log.debug({ endpoint, results: rows.length, dropped, ms: Math.round(performance.now() - start) }, "IGDB query");
     return rows;
   }
 
@@ -363,7 +388,8 @@ export class IgdbProvider implements GameProvider {
       throw new ProviderError("Twitch refused the client ID or secret", true);
     }
     if (!res.ok) throw new ProviderError(`Twitch token request failed (${res.status})`);
-    const body = (await res.json()) as { access_token?: string; expires_in?: number };
+    const parsed = rawToken.safeParse(await res.json().catch(() => null));
+    const body: RawToken = parsed.success ? parsed.data : {};
     if (!body.access_token) throw new ProviderError("Twitch sent no token");
     // Renew a minute early so a token never expires mid-request.
     this.token = { value: body.access_token, expiresAt: Date.now() + Math.max(0, (body.expires_in ?? 3600) - 60) * 1000 };
@@ -374,7 +400,7 @@ export class IgdbProvider implements GameProvider {
     try {
       return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (err) {
-      throw new ProviderError(`Can't reach IGDB: ${(err as Error).message}`);
+      throw new ProviderError(`Can't reach IGDB: ${errorMessage(err)}`);
     }
   }
 }

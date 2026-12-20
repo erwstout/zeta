@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
-import { type ImportItem, type ImportRow, type ImportSource, MAX_SESSION_MINUTES } from "@zeta/shared";
+import { type ImportItem, type ImportRow, type ImportSource, MAX_SESSION_MINUTES, errorMessage, localIsoDate } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
-import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle, today } from "../library.ts";
+import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
 
 export interface ApplyOptions {
@@ -57,7 +57,7 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         }
       }
     } catch (err) {
-      result = { outcome: "failed", error: (err as Error).message };
+      result = { outcome: "failed", error: errorMessage(err) };
     }
     out.push({ ...item, result });
     await onProgress?.(i + 1);
@@ -83,7 +83,7 @@ async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = ro
   if (logged) return false;
   await db
     .insert(playSessions)
-    .values({ entryId, playedOn: row.lastPlayedOn ?? today(), minutes: Math.min(minutes, MAX_SESSION_MINUTES), note: "Imported playtime" })
+    .values({ entryId, playedOn: row.lastPlayedOn ?? localIsoDate(), minutes: Math.min(minutes, MAX_SESSION_MINUTES), note: "Imported playtime" })
     .run();
   return true;
 }

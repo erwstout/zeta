@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { GameStatus, ImportChange, ImportItem, ImportJob, ImportJobSummary, MatchState } from "@zeta/shared";
+import type { ImportChange, ImportItem, ImportJob, MatchState } from "@zeta/shared";
 import {
-  Art, Banner, BulkBar, Button, Checkbox, gameStatuses, ProgressBar, SectionHeader, Select, statusLabels, useToast,
+  Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast,
 } from "@zeta/ui";
 import { memo, useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -45,11 +45,11 @@ export function ImportJobPage({ id }: { id: number }) {
   }, [status, id, qc]);
 
   const apply = useMutation({
-    mutationFn: () => read<ImportJobSummary>(api.imports[":id"].apply.$post({ param: { id: String(id) } })),
+    mutationFn: () => read(api.imports[":id"].apply.$post({ param: { id: String(id) } })),
     onSuccess: (s) => qc.setQueryData(keys.importStatus(id), s),
   });
   const discard = useMutation({
-    mutationFn: () => read<void>(api.imports[":id"].$delete({ param: { id: String(id) } })),
+    mutationFn: () => read(api.imports[":id"].$delete({ param: { id: String(id) } })),
     onSuccess: () => {
       qc.removeQueries({ queryKey: keys.importJob(id) });
       void qc.invalidateQueries({ queryKey: keys.imports });
@@ -129,7 +129,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   const [statusOpen, setStatusOpen] = useState(false);
   const choose = useMutation({
     mutationFn: (changes: ImportChange[]) =>
-      read<{ items: ImportItem[] }>(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
+      read(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
     onMutate: (changes) => qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j)),
     // Only the changed items come back: put them in place.
     onSuccess: ({ items }) =>
@@ -238,8 +238,6 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   );
 }
 
-const statusOptions = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
-
 /** Memoized: a Steam import can list hundreds of rows. */
 const ItemRow = memo(function ItemRow({
   item,
@@ -280,7 +278,7 @@ const ItemRow = memo(function ItemRow({
             size="sm"
             aria-label={`Status for ${item.row.title}`}
             value={item.row.status ?? "backlog"}
-            onValueChange={(value) => onChange({ index: item.index, status: value as GameStatus })}
+            onValueChange={(status) => onChange({ index: item.index, status })}
             options={statusOptions}
           />
         )}

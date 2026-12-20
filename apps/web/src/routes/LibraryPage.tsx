@@ -1,47 +1,39 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { GameStatus, LibraryEntry } from "@zeta/shared";
+import { gameStatuses, type LibraryEntry, libraryViews, z } from "@zeta/shared";
 import {
-  Banner, BulkBar, Button, gameStatuses, LibraryGrid, LibraryToolbar, type LibraryView, type StatusFilter, useToast,
+  Banner, BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast,
 } from "@zeta/ui";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { libraryQuery, settingsQuery } from "../lib/api.ts";
 import { toSummary, useBulkStatus } from "../lib/games.ts";
+import { enumParam, textParam } from "../lib/search.ts";
 
-export const sorts = {
+const sortKeys = ["added", "updated", "title", "year", "rating", "played"] as const;
+export type LibrarySort = (typeof sortKeys)[number];
+
+export const sorts: Record<LibrarySort, string> = {
   added: "Recently added",
   updated: "Recently updated",
   title: "Title",
   year: "Release year",
   rating: "Rating",
   played: "Most played",
-} as const;
-export type LibrarySort = keyof typeof sorts;
+};
 
 /** Library filters live in the URL, so Back from a game keeps them. */
-export interface LibrarySearch {
-  status?: GameStatus;
-  q?: string;
-  sort?: LibrarySort;
-  platform?: string;
-  view?: LibraryView;
-}
+const librarySearchSchema = z.object({
+  status: enumParam(gameStatuses),
+  q: textParam(100),
+  sort: enumParam(sortKeys),
+  platform: textParam(100),
+  view: enumParam(libraryViews),
+});
+export type LibrarySearch = z.infer<typeof librarySearchSchema>;
 
-const pick = <T extends string>(value: unknown, allowed: readonly T[]): T | undefined =>
-  allowed.includes(value as T) ? (value as T) : undefined;
-
-export function validateLibrarySearch(search: Record<string, unknown>): LibrarySearch {
-  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.slice(0, 100) : undefined);
-  return {
-    status: pick(search.status, gameStatuses),
-    q: text(search.q),
-    sort: pick(search.sort, Object.keys(sorts) as LibrarySort[]),
-    platform: text(search.platform),
-    view: pick(search.view, ["grid", "list"] as const),
-  };
-}
+export const validateLibrarySearch = (search: Record<string, unknown>): LibrarySearch => librarySearchSchema.parse(search);
 
 const ALL_PLATFORMS = "__all";
 
@@ -123,8 +115,8 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         onStatusChange={(s) => set({ status: s === "all" ? undefined : s })}
         counts={counts}
         sort={search.sort ?? "added"}
-        sortOptions={Object.entries(sorts).map(([value, label]) => ({ value, label }))}
-        onSortChange={(s) => set({ sort: s === "added" ? undefined : (s as LibrarySort) })}
+        sortOptions={sortKeys.map((value) => ({ value, label: sorts[value] }))}
+        onSortChange={(s) => set({ sort: s === "added" ? undefined : s })}
         platform={search.platform ?? ALL_PLATFORMS}
         platformOptions={platforms.length > 1 ? [{ value: ALL_PLATFORMS, label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: p }))] : undefined}
         onPlatformChange={(p) => set({ platform: p === ALL_PLATFORMS ? undefined : p })}

@@ -10,12 +10,13 @@ import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
+import { errorMessage } from "@zeta/shared";
 
 const config = loadConfig();
 try {
   ensureWritableDataDir(config.dataDir);
 } catch (err) {
-  log.fatal((err as Error).message);
+  log.fatal(errorMessage(err));
   process.exit(1);
 }
 const database = openDatabase(config.dbFile);

@@ -1,10 +1,10 @@
 import { and, desc, eq, gte, max } from "drizzle-orm";
-import type { NewSession, PlaySession, SessionPatch } from "@zeta/shared";
+import { localIsoDate, type NewSession, type PlaySession, type SessionPatch } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
-import { type Conn, LibraryError, today } from "./library.ts";
+import { type Conn, LibraryError } from "./library.ts";
 
 /**
  * The play log. Logging a session also moves the game along: a backlog or
@@ -35,7 +35,7 @@ const joined = (db: Conn) =>
 
 /** A browser ahead of the server's clock may log "tomorrow", nothing later. */
 function checkDate(playedOn: string) {
-  const tomorrow = new Date(`${today()}T00:00:00Z`);
+  const tomorrow = new Date(`${localIsoDate()}T00:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   if (playedOn > tomorrow.toISOString().slice(0, 10)) throw new LibraryError("That date is in the future", 400);
 }

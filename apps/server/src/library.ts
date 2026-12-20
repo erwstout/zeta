@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms } from "@zeta/shared";
+import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms, localIsoDate, type ArtKind } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
-import { type ArtKind, shownArt } from "./db/art.ts";
+import { shownArt } from "./db/art.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { log } from "./log.ts";
@@ -24,9 +24,6 @@ export const normalizeTitle = (title: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
-
-/** Today in the server's time zone (TZ), as YYYY-MM-DD. */
-export const today = () => new Date().toLocaleDateString("en-CA");
 
 /** A database handle or an open transaction. */
 export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -154,8 +151,8 @@ interface EntryInput {
 /** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
 export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
-  if (status === "playing" && !current.startedOn) out.startedOn = today();
-  if (status === "completed" && !current.finishedOn) out.finishedOn = today();
+  if (status === "playing" && !current.startedOn) out.startedOn = localIsoDate();
+  if (status === "completed" && !current.finishedOn) out.finishedOn = localIsoDate();
   return out;
 }
 
@@ -340,7 +337,6 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
   await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
 }
 
-export type { ArtKind };
 const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;
 
 /** Shows an uploaded image as the game's cover or hero, in place of any earlier upload. */

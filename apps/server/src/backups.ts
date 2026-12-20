@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
-import type { BackupInfo, BackupStatus } from "@zeta/shared";
+import { type BackupInfo, type BackupStatus, localIsoDate } from "@zeta/shared";
 import { LibraryError } from "./library.ts";
 import { log } from "./log.ts";
 
@@ -9,8 +9,6 @@ import { log } from "./log.ts";
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** Local date (server TZ) as YYYY-MM-DD. */
-const localDate = (d: Date) => d.toLocaleDateString("en-CA");
 
 /**
  * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
@@ -66,7 +64,7 @@ export class Backups {
   private async write(now: Date): Promise<BackupInfo> {
     if (!this.dbFile) throw new LibraryError("Backups need a database file", 409);
     mkdirSync(this.dir, { recursive: true });
-    const name = `zeta-${localDate(now)}.db`;
+    const name = `zeta-${localIsoDate(now)}.db`;
     const file = join(this.dir, name);
     // Write to a temp name first, so a crash never leaves a half-written backup.
     const tmp = `${file}.tmp`;

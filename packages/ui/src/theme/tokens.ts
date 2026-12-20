@@ -81,6 +81,9 @@ export const statusLabels: Record<GameStatus, string> = {
   wishlist: "Wishlist",
 };
 
+/** Every status as a Select option, in display order. */
+export const statusOptions = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
+
 const kebab = (s: string) => s.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
 
 /** CSS variable name for a token, e.g. `cssVar("color", "onAccent")` → `--zeta-color-on-accent`. */

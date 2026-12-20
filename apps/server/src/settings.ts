@@ -28,8 +28,12 @@ export interface SettingsMap {
   discoverRefreshedAt: { at: string };
 }
 
+/** Any stored setting value. */
+export type SettingValue = SettingsMap[keyof SettingsMap];
+
 export async function getSetting<K extends keyof SettingsMap>(db: Conn, key: K): Promise<SettingsMap[K] | null> {
   const row = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get();
+  // Each key is only ever written with its own type (setSetting), so the stored value is that type.
   return (row?.value as SettingsMap[K] | undefined) ?? null;
 }
 

@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
+import type { ArtKind, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
-import { api, type ArtKind, keys, read, uploadArt } from "./api.ts";
+import { api, keys, read, uploadArt } from "./api.ts";
 
 /** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
 export function toSummary(entry: LibraryEntry): GameSummary {
@@ -33,7 +33,7 @@ function useEntryUpdated() {
 export function usePatchEntry(id: number) {
   const updated = useEntryUpdated();
   return useMutation({
-    mutationFn: (patch: EntryPatch) => read<LibraryEntry>(api.library[":id"].$patch({ param: { id: String(id) }, json: patch })),
+    mutationFn: (patch: EntryPatch) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: patch })),
     onSuccess: updated,
   });
 }
@@ -41,7 +41,7 @@ export function usePatchEntry(id: number) {
 export function useBulkStatus() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { ids: number[]; status: GameStatus }) => read<{ updated: number }>(api.library.$patch({ json: body })),
+    mutationFn: (body: { ids: number[]; status: GameStatus }) => read(api.library.$patch({ json: body })),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.library }),
   });
 }
@@ -49,7 +49,7 @@ export function useBulkStatus() {
 export function useDeleteEntry(id: number) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => read<void>(api.library[":id"].$delete({ param: { id: String(id) } })),
+    mutationFn: () => read(api.library[":id"].$delete({ param: { id: String(id) } })),
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
@@ -80,7 +80,7 @@ export function useCustomArt(id: number, kind: ArtKind) {
     onSuccess: updated,
   });
   const remove = useMutation({
-    mutationFn: () => read<LibraryEntry>(api.library[":id"][kind].$delete({ param: { id: String(id) } })),
+    mutationFn: () => read(api.library[":id"][kind].$delete({ param: { id: String(id) } })),
     onSuccess: updated,
   });
   return { upload, remove, progress };
@@ -90,13 +90,11 @@ export function useCustomArt(id: number, kind: ArtKind) {
 export function useRestoreArt(id: number) {
   const updated = useEntryUpdated();
   return useMutation({
-    mutationFn: () => read<LibraryEntry>(api.library[":id"].art.restore.$post({ param: { id: String(id) } })),
+    mutationFn: () => read(api.library[":id"].art.restore.$post({ param: { id: String(id) } })),
     onSuccess: updated,
   });
 }
 
-/** Today as YYYY-MM-DD in the browser's time zone. */
-export const todayIso = () => new Date().toLocaleDateString("en-CA");
 
 const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
@@ -135,9 +133,3 @@ export function progressPercent(entry: LibraryEntry): number | undefined {
   return Math.min(100, Math.round((entry.minutesPlayed / ttb.minutes) * 100));
 }
 
-/** YYYY-MM-DD for n days before today, in the browser's time zone. */
-export function daysAgoIso(n: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toLocaleDateString("en-CA");
-}

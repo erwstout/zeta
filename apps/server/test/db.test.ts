@@ -66,9 +66,9 @@ describe("database", () => {
     const [s] = await db.select().from(playSessions).where(eq(playSessions.entryId, entry!.id));
     expect(s).toMatchObject({ minutes: 90, finished: true });
 
-    await db.insert(settings).values({ key: "theme", value: { accent: "violet" } });
+    await db.insert(settings).values({ key: "theme", value: { scheme: "light" } });
     const [theme] = await db.select().from(settings).where(eq(settings.key, "theme"));
-    expect(theme?.value).toEqual({ accent: "violet" });
+    expect(theme?.value).toEqual({ scheme: "light" });
   });
 
   it("returns undefined from .get() when no row matches", async () => {

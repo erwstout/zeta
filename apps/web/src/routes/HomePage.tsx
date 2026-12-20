@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { LibraryEntry } from "@zeta/shared";
+import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
 import { Banner, Button, formatMinutes, GameRow, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
-import { daysAgoIso, formatDate, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
-import { useStartGame } from "../lib/upNext.ts";
+import { formatDate, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { upNextOrder, useStartGame } from "../lib/upNext.ts";
 
 /** Home: what I'm playing, a big "Log session", what's up next, recent log, quick stats. */
 export function HomePage() {
@@ -47,7 +47,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
   const playing = entries
     .filter((e) => e.status === "playing")
     .sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
-  const queue = entries.filter((e) => e.upNextPosition != null).sort((a, b) => a.upNextPosition! - b.upNextPosition!);
+  const queue = upNextOrder(entries);
   const open = (id: string) => navigate({ to: "/library/$entryId", params: { entryId: id } });
 
   return (
@@ -57,10 +57,13 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
         onLog={(g) => actions.logSession({ entryId: Number(g.id) })}
         onOpen={(g) => open(g.id)}
         onOpenUpNext={() => navigate({ to: "/up-next" })}
-        progressFor={(g) => progressPercent(byId.get(g.id)!)}
+        progressFor={(g) => {
+          const e = byId.get(g.id);
+          return e && progressPercent(e);
+        }}
         metaFor={(g) => {
-          const e = byId.get(g.id)!;
-          return [e.platforms.join(", "), timeToBeatLabel(e)].filter(Boolean).join(" · ") || null;
+          const e = byId.get(g.id);
+          return e ? [e.platforms.join(", "), timeToBeatLabel(e)].filter(Boolean).join(" · ") || null : null;
         }}
         overlap
         className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-2xl"

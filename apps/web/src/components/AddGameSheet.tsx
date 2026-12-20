@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { GameSearchResult, GameStatus, LibraryEntry, NewGame } from "@zeta/shared";
+import { errorMessage, type GameSearchResult, type GameStatus, type NewGame } from "@zeta/shared";
 import {
-  Banner, Button, ChipGroup, GameRow, gameStatuses, SearchField, Select, Sheet, statusLabels, TextInput, useToast,
+  Banner, Button, ChipGroup, GameRow, SearchField, Select, Sheet, statusOptions, TextInput, useToast,
 } from "@zeta/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
@@ -106,7 +106,7 @@ function SearchStep({ onPick, onManual, onClose }: { onPick: (hit: GameSearchRes
 function StatusChips({ value, onChange }: { value: GameStatus; onChange: (s: GameStatus) => void }) {
   return (
     <Field label="Status" group>
-      <ChipGroup wrap aria-label="Status" value={value} onChange={onChange} options={gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }))} />
+      <ChipGroup wrap aria-label="Status" value={value} onChange={onChange} options={statusOptions} />
     </Field>
   );
 }
@@ -118,12 +118,12 @@ function useAddGame(onDone: () => void) {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: async ({ game, cover }: { game: NewGame; cover?: File | null }) => {
-      let entry = await read<LibraryEntry>(api.library.$post({ json: game }));
+      let entry = await read(api.library.$post({ json: game }));
       if (cover) {
         try {
           entry = await uploadArt(entry.id, "cover", cover);
         } catch (err) {
-          toast({ text: `Added, but the cover failed: ${(err as Error).message}` });
+          toast({ text: `Added, but the cover failed: ${errorMessage(err)}` });
         }
       }
       return entry;

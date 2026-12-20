@@ -9,16 +9,17 @@ import { SearchField } from "../molecules/SearchField";
 export type StatusFilter = GameStatus | "all";
 export type LibraryView = "grid" | "list";
 
-export interface LibraryToolbarProps {
+/** `S` is the sort keys. */
+export interface LibraryToolbarProps<S extends string = string> {
   query: string;
   onQueryChange: (q: string) => void;
   status: StatusFilter;
   onStatusChange: (s: StatusFilter) => void;
   /** Game counts per status, for the chips. */
   counts?: Partial<Record<StatusFilter, number>>;
-  sort: string;
-  sortOptions: SelectOption[];
-  onSortChange: (s: string) => void;
+  sort: S;
+  sortOptions: SelectOption<S>[];
+  onSortChange: (s: S) => void;
   platform?: string;
   platformOptions?: SelectOption[];
   onPlatformChange?: (p: string) => void;
@@ -29,8 +30,10 @@ export interface LibraryToolbarProps {
 }
 
 /** ScreenHeader + SearchField + status ChipGroup + Selects. Sits above LibraryGrid. */
-export function LibraryToolbar(p: LibraryToolbarProps) {
-  const chips = (["all", ...gameStatuses] as StatusFilter[]).map((s) => ({
+const statusFilters: StatusFilter[] = ["all", ...gameStatuses];
+
+export function LibraryToolbar<S extends string = string>(p: LibraryToolbarProps<S>) {
+  const chips = statusFilters.map((s) => ({
     value: s,
     label: s === "all" ? "All" : statusLabels[s],
     count: p.counts?.[s],

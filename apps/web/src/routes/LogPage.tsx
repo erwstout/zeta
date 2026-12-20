@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { PlaySession } from "@zeta/shared";
+import { type PlaySession, z } from "@zeta/shared";
+import { idParam } from "../lib/search.ts";
 import { Banner, Button, formatMinutes, GameRow, Select } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
@@ -8,15 +9,13 @@ import { libraryQuery, timelinePagesQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { formatDate } from "../lib/games.ts";
 
-export interface LogSearch {
+const logSearchSchema = z.object({
   /** Library entry id to filter by. */
-  game?: number;
-}
+  game: idParam,
+});
+export type LogSearch = z.infer<typeof logSearchSchema>;
 
-export function validateLogSearch(search: Record<string, unknown>): LogSearch {
-  const game = Number(search.game);
-  return Number.isSafeInteger(game) && game > 0 ? { game } : {};
-}
+export const validateLogSearch = (search: Record<string, unknown>): LogSearch => logSearchSchema.parse(search);
 
 const PAGE = 50;
 const ALL = "all";

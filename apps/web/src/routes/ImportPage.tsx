@@ -27,7 +27,7 @@ export function ImportPage() {
     void qc.invalidateQueries({ queryKey: keys.imports });
     void navigate({ to: "/import/$jobId", params: { jobId: String(job.id) } });
   };
-  const startSteam = useMutation({ mutationFn: () => read<ImportJobSummary>(api.imports.steam.$post()), onSuccess: opened });
+  const startSteam = useMutation({ mutationFn: () => read(api.imports.steam.$post()), onSuccess: opened });
   const upload = useMutation({ mutationFn: (f: File) => uploadImport(f, source), onSuccess: opened });
 
   const s = steam.data;

@@ -1,4 +1,4 @@
-import { type ImportRow, type ImportSource, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus } from "@zeta/shared";
+import { type ImportRow, type ImportSource, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus, localIsoDate } from "@zeta/shared";
 
 /** A file the import can't read, with a message for the person. */
 export class ImportFileError extends Error {}
@@ -100,8 +100,7 @@ export function parseDate(value: string): string | undefined {
   }
   const t = Date.parse(v.replace(/(\d)(st|nd|rd|th)\b/i, "$1"));
   if (Number.isNaN(t)) return undefined;
-  const d = new Date(t);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return localIsoDate(new Date(t));
 }
 
 const isRealDate = (iso: string) => {

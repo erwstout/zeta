@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AuthStatus } from "@zeta/shared";
 import { Banner, Button, TextInput, Wordmark } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { Field } from "../components/Field.tsx";
@@ -10,7 +9,7 @@ export function LoginScreen() {
   const qc = useQueryClient();
   const [password, setPassword] = useState("");
   const login = useMutation({
-    mutationFn: () => read<AuthStatus>(api.auth.login.$post({ json: { password } })),
+    mutationFn: () => read(api.auth.login.$post({ json: { password } })),
     onSuccess: (s) => {
       // Everything loaded before (and refused) needs loading again.
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
