@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0](https://github.com/erwstout/zeta/compare/v0.6.2...v0.7.0) (2026-12-20)
+
+### Features
+
+* check for updates and update from Settings ([#34](https://github.com/erwstout/zeta/issues/34)) ([b1d5c90](https://github.com/erwstout/zeta/commit/b1d5c903ac7024c041455724d23fc7fca6fdbb02))
+
 ## [0.6.2](https://github.com/erwstout/zeta/compare/v0.6.1...v0.6.2) (2026-12-20)
 
 ### Bug Fixes
