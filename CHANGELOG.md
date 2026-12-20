@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/erwstout/zeta/compare/v0.4.0...v0.5.0) (2026-12-20)
+
+### Features
+
+* **ui:** random placeholder scenes for games without art ([#27](https://github.com/erwstout/zeta/issues/27)) ([9bfa9d5](https://github.com/erwstout/zeta/commit/9bfa9d5ed9ae8584c1ca2a81973d14725bebaddf))
+
 ## [0.4.0](https://github.com/erwstout/zeta/compare/v0.3.0...v0.4.0) (2026-12-20)
 
 ### Features
