@@ -24,7 +24,7 @@ export function UpNextStrip({ games, onStart, onOpen, onSeeAll, className }: UpN
         <p className="rounded-xl bg-surface p-4 text-small text-muted">Your queue is empty. Add games from your backlog.</p>
       ) : (
         <>
-          <ol className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+          <ol className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
             {shown.map((g, i) => (
               <li key={g.id} className="shrink-0">
                 <GameCover game={{ ...g, queuePosition: i + 1 }} badge="queue" width={104} onPress={onOpen} />

@@ -373,7 +373,7 @@ function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHid
             <SectionHeader title="Already in your backlog" />
             <p className="text-small text-muted">You own these. Queue one up.</p>
           </div>
-          <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:thin] md:mx-0 md:px-0">
+          <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
             {results.backlog.map((p) => (
               <li key={p.key}>
                 <PickTile
