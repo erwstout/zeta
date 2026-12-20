@@ -1,4 +1,5 @@
 import { accessSync, constants, mkdirSync } from "node:fs";
+import { errorMessage } from "@zeta/shared";
 
 /**
  * Makes sure the data dir exists and is writable, with a clear fix when not.
@@ -17,7 +18,7 @@ export function ensureWritableDataDir(dir: string): void {
         "If it is a bind mount, give it to that user on the host, e.g.:",
         `  sudo chown -R ${uid}:${gid} /path/to/zeta-data`,
         "or run the container as the folder's owner with `user: \"<uid>:<gid>\"` in docker-compose.yml.",
-        `(${(err as Error).message})`,
+        `(${errorMessage(err)})`,
       ].join("\n"),
     );
   }

@@ -5,13 +5,19 @@ import { useThemeStyle } from "../../theme/ThemeProvider";
 import { Icon } from "./Icon";
 import { fieldShell } from "./TextInput";
 
-export interface SelectOption {
-  value: string;
+export interface SelectOption<T extends string = string> {
+  value: T;
   label: string;
 }
 
-export interface SelectProps extends Omit<ComponentProps<typeof SelectPrimitive.Root>, "children"> {
-  options: SelectOption[];
+type RootProps = Omit<ComponentProps<typeof SelectPrimitive.Root>, "children" | "value" | "defaultValue" | "onValueChange">;
+
+/** `T` is the options' value type: onValueChange only ever gets one of them. */
+export interface SelectProps<T extends string = string> extends RootProps {
+  options: readonly SelectOption<T>[];
+  value?: T;
+  defaultValue?: T;
+  onValueChange?: (value: T) => void;
   placeholder?: string;
   /** sm: compact pill for toolbars (44px). md: full form field (48px). */
   size?: "sm" | "md";
@@ -19,10 +25,17 @@ export interface SelectProps extends Omit<ComponentProps<typeof SelectPrimitive.
   className?: string;
 }
 
-export function Select({ options, placeholder, size = "md", className, "aria-label": ariaLabel, ...props }: SelectProps) {
+export function Select<T extends string = string>({
+  options, onValueChange, placeholder, size = "md", className, "aria-label": ariaLabel, ...props
+}: SelectProps<T>) {
   const themeStyle = useThemeStyle();
+  // Radix hands back a plain string: map it to the option it came from.
+  const change = onValueChange && ((v: string) => {
+    const option = options.find((o) => o.value === v);
+    if (option) onValueChange(option.value);
+  });
   return (
-    <SelectPrimitive.Root {...props}>
+    <SelectPrimitive.Root {...props} onValueChange={change}>
       <SelectPrimitive.Trigger
         aria-label={ariaLabel}
         className={cn(

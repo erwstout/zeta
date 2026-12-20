@@ -14,7 +14,7 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const save = useMutation({
-    mutationFn: () => read<LookupStatus>(api.lookups.igdb.$put({ json: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } })),
+    mutationFn: () => read(api.lookups.igdb.$put({ json: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } })),
     onSuccess: (s) => {
       qc.setQueryData(keys.lookups, s);
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });

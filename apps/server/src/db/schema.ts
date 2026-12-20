@@ -1,7 +1,10 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
-import { discoverRowIds, gameSources, gameStatuses, hideReasons, importJobStatuses, importSources } from "@zeta/shared";
+import {
+  discoverRowIds, gameSources, gameStatuses, hideReasons, type ImportItem, importJobStatuses, importSources, type MatchState,
+} from "@zeta/shared";
 import type { GameMeta } from "../discover/types.ts";
+import type { SettingValue } from "../settings.ts";
 
 const createdAt = () =>
   text("created_at")
@@ -111,7 +114,7 @@ export const settings = sqliteTable(
   "settings",
   {
     key: text("key").notNull(),
-    value: text("value", { mode: "json" }).$type<unknown>().notNull(),
+    value: text("value", { mode: "json" }).$type<SettingValue>().notNull(),
     updatedAt: updatedAt(),
   },
   (t) => [primaryKey({ columns: [t.key] })],
@@ -129,13 +132,13 @@ export const importJobs = sqliteTable("import_jobs", {
   progressTotal: integer("progress_total").notNull().default(0),
   /** How many matched with confidence, need a look, or weren't found. Kept apart so lists don't parse results. */
   counts: text("counts", { mode: "json" })
-    .$type<{ auto: number; review: number; notFound: number }>()
+    .$type<Record<MatchState, number>>()
     .notNull()
     .default(sql`'{"auto":0,"review":0,"notFound":0}'`),
   /** A note about how the file was read (rating scale, skipped rows). */
   notice: text("notice"),
   /** Match results for the review screen. Trimmed to titles and outcomes once done. */
-  results: text("results", { mode: "json" }).$type<unknown[]>().notNull().default(sql`'[]'`),
+  results: text("results", { mode: "json" }).$type<ImportItem[]>().notNull().default(sql`'[]'`),
   error: text("error"),
   createdAt: createdAt(),
   finishedAt: text("finished_at"),

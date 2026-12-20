@@ -1,4 +1,4 @@
-import type { EntryPatch, LibraryEntry } from "@zeta/shared";
+import { type EntryPatch, type LibraryEntry, parseYearInput } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
 import { Field } from "./Field.tsx";
@@ -30,8 +30,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const togglePlatform = (p: string) =>
     setPlatforms((platformList.includes(p) ? platformList.filter((x) => x !== p) : [...platformList, p]).join(", "));
 
-  const yearNum = Number(year);
-  const yearValid = year === "" || (Number.isInteger(yearNum) && yearNum >= 1950 && yearNum <= 2100);
+  const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const datesValid = !startedOn || !finishedOn || finishedOn >= startedOn;
   const valid = (!manual || title.trim()) && yearValid && datesValid;
 
@@ -46,8 +45,8 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
           storefront: storefront.trim() || null,
           startedOn: startedOn || null,
           finishedOn: finishedOn || null,
+          ...(manual && { title: title.trim(), releaseYear: releaseYear ?? null }),
         };
-        if (manual) Object.assign(body, { title: title.trim(), releaseYear: year ? yearNum : null });
         patch.mutate(body, { onSuccess: onDone });
       }}
     >

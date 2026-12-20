@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { BackupStatus } from "@zeta/shared";
 import { Banner, Button, SectionHeader, SettingRow } from "@zeta/ui";
 import { Link } from "@tanstack/react-router";
 import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
@@ -11,7 +10,7 @@ export function DataSettings() {
   const qc = useQueryClient();
   const backups = useQuery(backupsQuery());
   const run = useMutation({
-    mutationFn: () => read<BackupStatus>(api.data.backups.$post()),
+    mutationFn: () => read(api.data.backups.$post()),
     onSuccess: (s) => qc.setQueryData(keys.backups, s),
   });
   const b = backups.data;

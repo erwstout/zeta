@@ -1,10 +1,9 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PlaySession } from "@zeta/shared";
+import { localIsoDate, type PlaySession } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
-import { todayIso } from "../lib/games.ts";
 import { createAppRouter, createQueryClient } from "../router.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 
@@ -29,7 +28,7 @@ const tunic = makeEntry({ id: 2, status: "backlog", upNextPosition: 1, game: { t
 const celeste = makeEntry({ id: 3, status: "backlog", upNextPosition: 2, customTtbMinutes: 600, game: { title: "Celeste" } });
 const inside = makeEntry({ id: 4, status: "paused", game: { title: "Inside" } });
 const session = (over: Partial<PlaySession>): PlaySession => ({
-  id: 1, entryId: 1, playedOn: todayIso(), minutes: 60, note: null, finished: false, game: { title: "Hades", coverUrl: null }, ...over,
+  id: 1, entryId: 1, playedOn: localIsoDate(), minutes: 60, note: null, finished: false, game: { title: "Hades", coverUrl: null }, ...over,
 });
 
 describe("home", () => {
@@ -71,7 +70,7 @@ describe("home", () => {
       expect(api.requests).toContainEqual({
         method: "POST",
         path: "/api/library/1/sessions",
-        body: { playedOn: todayIso(), minutes: 75, note: "Final boss", finished: true },
+        body: { playedOn: localIsoDate(), minutes: 75, note: "Final boss", finished: true },
       }),
     );
     expect(await screen.findByText("Marked Hades completed")).toBeInTheDocument();

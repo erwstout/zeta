@@ -428,7 +428,7 @@ describe("file import", () => {
 
 it("at startup, fails imports cut off by a restart and deletes ones older than 30 days", async () => {
   const { database } = await testApp();
-  const full = [{ index: 0, row: { title: "Hades", notes: "private" }, state: "auto", reason: null, target: { type: "manual" }, candidates: [] }];
+  const full: ImportItem[] = [{ index: 0, row: { title: "Hades", notes: "private" }, state: "auto", reason: null, target: { type: "manual" }, candidates: [] }];
   await database.db
     .insert(importJobs)
     .values([

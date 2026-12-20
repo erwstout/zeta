@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { GameSearchResult, GameStatus, LibraryEntry, NewGame } from "@zeta/shared";
+import { errorMessage, type GameSearchResult, type GameStatus, type NewGame, parseYearInput } from "@zeta/shared";
 import {
-  Banner, Button, ChipGroup, GameRow, gameStatuses, SearchField, Select, Sheet, statusLabels, TextInput, useToast,
+  Banner, Button, ChipGroup, GameRow, SearchField, Select, Sheet, statusOptions, TextInput, useToast,
 } from "@zeta/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
@@ -106,7 +106,7 @@ function SearchStep({ onPick, onManual, onClose }: { onPick: (hit: GameSearchRes
 function StatusChips({ value, onChange }: { value: GameStatus; onChange: (s: GameStatus) => void }) {
   return (
     <Field label="Status" group>
-      <ChipGroup wrap aria-label="Status" value={value} onChange={onChange} options={gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }))} />
+      <ChipGroup wrap aria-label="Status" value={value} onChange={onChange} options={statusOptions} />
     </Field>
   );
 }
@@ -118,12 +118,12 @@ function useAddGame(onDone: () => void) {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: async ({ game, cover }: { game: NewGame; cover?: File | null }) => {
-      let entry = await read<LibraryEntry>(api.library.$post({ json: game }));
+      let entry = await read(api.library.$post({ json: game }));
       if (cover) {
         try {
           entry = await uploadArt(entry.id, "cover", cover);
         } catch (err) {
-          toast({ text: `Added, but the cover failed: ${(err as Error).message}` });
+          toast({ text: `Added, but the cover failed: ${errorMessage(err)}` });
         }
       }
       return entry;
@@ -143,7 +143,7 @@ function useAddGame(onDone: () => void) {
 
 function DuplicateWarning({ error, onForce, onDone }: { error: unknown; onForce: () => void; onDone: () => void }) {
   const navigate = useNavigate();
-  if (!(error instanceof ApiError)) return error ? <Banner tone="warn" title="Couldn't add the game">{(error as Error).message}</Banner> : null;
+  if (!(error instanceof ApiError)) return error ? <Banner tone="warn" title="Couldn't add the game">{errorMessage(error)}</Banner> : null;
   const dup = error.body.duplicate;
   if (!dup) return <Banner tone="warn" title="Couldn't add the game">{error.message}</Banner>;
   return (
@@ -223,13 +223,12 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
   const [cover, setCover] = useState<File | null>(null);
   const add = useAddGame(onDone);
 
-  const yearNum = Number(year);
-  const yearValid = year === "" || (Number.isInteger(yearNum) && yearNum >= 1950 && yearNum <= 2100);
+  const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const submit = (e?: FormEvent, force = false) => {
     e?.preventDefault();
     if (!title.trim() || !yearValid) return;
     add.mutate({
-      game: { source: "manual", title: title.trim(), releaseYear: year ? yearNum : undefined, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
+      game: { source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
       cover,
     });
   };

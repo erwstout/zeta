@@ -19,10 +19,10 @@ export function SteamSettings() {
     setConfirming(false);
   };
   const toggle = useMutation({
-    mutationFn: (enabled: boolean) => read<SteamStatus>(api.steam.enabled.$put({ json: { enabled } })),
+    mutationFn: (enabled: boolean) => read(api.steam.enabled.$put({ json: { enabled } })),
     onSuccess: done,
   });
-  const remove = useMutation({ mutationFn: () => read<SteamStatus>(api.steam.key.$delete()), onSuccess: done });
+  const remove = useMutation({ mutationFn: () => read(api.steam.key.$delete()), onSuccess: done });
 
   const s = status.data;
   const showForm = s?.enabled && (editing || !s.configured);
@@ -91,7 +91,7 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
   const [apiKey, setApiKey] = useState("");
   const [steamId, setSteamId] = useState("");
   const save = useMutation({
-    mutationFn: () => read<SteamStatus>(api.steam.key.$put({ json: { apiKey: apiKey.trim(), steamId: steamId.trim() } })),
+    mutationFn: () => read(api.steam.key.$put({ json: { apiKey: apiKey.trim(), steamId: steamId.trim() } })),
     onSuccess: (s) => {
       qc.setQueryData(keys.steam, s);
       setApiKey("");

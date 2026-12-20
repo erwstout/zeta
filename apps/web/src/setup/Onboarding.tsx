@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AuthStatus, LookupStatus } from "@zeta/shared";
 import { Banner, OptionCard, SetupStep } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
@@ -16,7 +15,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
   const next = () => setStep((s) => Math.min(s + 1, TOTAL - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
   const finish = useMutation({
-    mutationFn: () => read<AuthStatus>(api.auth.onboarded.$post()),
+    mutationFn: () => read(api.auth.onboarded.$post()),
     onSuccess: (s) => {
       onDone(importNext ? "/import" : "/library");
       qc.setQueryData(keys.auth, s);
@@ -90,7 +89,7 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
   const [choice, setChoice] = useState<"password" | "off">("password");
   const pw = useNewPassword("Password");
   const save = useMutation({
-    mutationFn: () => read<AuthStatus>(api.auth.password.$put({ json: { password: pw.password } })),
+    mutationFn: () => read(api.auth.password.$put({ json: { password: pw.password } })),
     onSuccess: (s) => {
       // Keep setup showing: only "Go to my library" finishes it.
       qc.setQueryData(keys.auth, { ...s, onboarded: false });
@@ -158,7 +157,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
   const status = useQuery(lookupsQuery());
   const [choice, setChoice] = useState<"igdb" | "offline">("igdb");
   const setEnabled = useMutation({
-    mutationFn: (enabled: boolean) => read<LookupStatus>(api.lookups.enabled.$put({ json: { enabled } })),
+    mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
     onSuccess: (s) => {
       qc.setQueryData(keys.lookups, s);
       onNext();

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import type { LibraryEntry, PlaySession } from "@zeta/shared";
+import { type LibraryEntry, localIsoDate, type PlaySession } from "@zeta/shared";
 import {
   Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, Select, Sheet, Textarea, TextInput, useToast,
 } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
-import { todayIso, toSummary } from "../lib/games.ts";
+import { toSummary } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
 import { Field } from "./Field.tsx";
 
@@ -45,7 +45,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
   const del = useDeleteSession();
 
   const [gameId, setGameId] = useState<number | undefined>(session?.entryId ?? entryId);
-  const [playedOn, setPlayedOn] = useState(session?.playedOn ?? todayIso());
+  const [playedOn, setPlayedOn] = useState(session?.playedOn ?? localIsoDate());
   const [minutes, setMinutes] = useState(session ? (session.minutes ?? 0) : 60);
   const [note, setNote] = useState(session?.note ?? "");
   const [finished, setFinished] = useState(session?.finished ?? false);
@@ -95,7 +95,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       )}
 
       <Field label="Date">
-        <TextInput type="date" value={playedOn} max={todayIso()} required onChange={(e) => setPlayedOn(e.target.value)} />
+        <TextInput type="date" value={playedOn} max={localIsoDate()} required onChange={(e) => setPlayedOn(e.target.value)} />
       </Field>
 
       <Field label="Time played" group>

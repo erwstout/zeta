@@ -12,6 +12,9 @@ export interface DiscoverFiltersProps {
 
 const isYear = (r: Released | undefined): r is `${number}` => r != null && !(r in rangeLabels);
 
+/** Quick chips before the first browse answers. */
+const defaultRanges: ReleasedRange[] = ["past-year", "past-2-years", "past-5-years"];
+
 /**
  * Discover's filter bar: a Released pill and a Genre pill (each opens its
  * picker), and quick chips for the release ranges.
@@ -19,7 +22,7 @@ const isYear = (r: Released | undefined): r is `${number}` => r != null && !(r i
 export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersProps) {
   const [open, setOpen] = useState<"released" | "genre" | null>(null);
   const count = (r: ReleasedRange) => browse?.ranges.find((x) => x.value === r)?.count;
-  const ranges = browse ? browse.ranges.map((r) => r.value) : (["past-year", "past-2-years", "past-5-years"] as ReleasedRange[]);
+  const ranges = browse ? browse.ranges.map((r) => r.value) : defaultRanges;
   const setReleased = (released: Released | undefined) => onChange({ ...filter, released });
   const setGenre = (genre: string | undefined) => onChange({ ...filter, genre });
   const any = filter.released != null || filter.genre != null;

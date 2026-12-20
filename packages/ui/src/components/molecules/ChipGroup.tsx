@@ -12,7 +12,7 @@ export interface ChipOption<V extends string = string> {
 }
 
 export interface ChipGroupProps<V extends string = string> {
-  options: ChipOption<V>[];
+  options: readonly ChipOption<V>[];
   value: V | null;
   onChange: (value: V) => void;
   "aria-label": string;

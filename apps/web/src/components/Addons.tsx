@@ -44,7 +44,7 @@ function AddonRow({ addon, baseId }: { addon: GameAddon; baseId: number }) {
   const toast = useToast();
   const add = useMutation({
     // Same title as something in the library is fine here: it's a known add-on.
-    mutationFn: () => read<LibraryEntry>(api.library.$post({ json: { source: "igdb", igdbId: addon.igdbId, status: "backlog", force: true } })),
+    mutationFn: () => read(api.library.$post({ json: { source: "igdb", igdbId: addon.igdbId, status: "backlog", force: true } })),
     onSuccess: (entry) => {
       void qc.invalidateQueries({ queryKey: keys.addons(baseId) });
       void qc.invalidateQueries({ queryKey: keys.library });

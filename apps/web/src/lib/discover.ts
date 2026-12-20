@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import type { DiscoverBrowse, DiscoverState, GameStatus, HiddenPick, HidePick, LibraryEntry } from "@zeta/shared";
+import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick } from "@zeta/shared";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, keys, read } from "./api.ts";
 
@@ -8,7 +8,7 @@ import { api, keys, read } from "./api.ts";
 export const discoverQuery = () =>
   queryOptions({
     queryKey: keys.discover,
-    queryFn: () => read<DiscoverState>(api.discover.$get()),
+    queryFn: () => read(api.discover.$get()),
     refetchInterval: (q) => (q.state.data?.refreshing ? 2000 : false),
   });
 
@@ -17,7 +17,7 @@ export const discoverBrowseQuery = (filter: DiscoverSearch, limit: number) =>
   queryOptions({
     queryKey: [...keys.discoverBrowse, filter.released ?? null, filter.genre ?? null, limit] as const,
     queryFn: () =>
-      read<DiscoverBrowse>(
+      read(
         api.discover.browse.$get({
           query: {
             ...(filter.released ? { released: filter.released } : {}),
@@ -31,7 +31,7 @@ export const discoverBrowseQuery = (filter: DiscoverSearch, limit: number) =>
   });
 
 export const hiddenPicksQuery = () =>
-  queryOptions({ queryKey: keys.discoverHidden, queryFn: () => read<HiddenPick[]>(api.discover.hidden.$get()) });
+  queryOptions({ queryKey: keys.discoverHidden, queryFn: () => read(api.discover.hidden.$get()) });
 
 /** Takes picks out of the cached rows and filtered results right away (dropping rows left empty). */
 function useDropPicks() {
@@ -55,7 +55,7 @@ function useDropPicks() {
 export function useRefreshDiscover() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => read<DiscoverState>(api.discover.refresh.$post()),
+    mutationFn: () => read(api.discover.refresh.$post()),
     onSuccess: (state) => qc.setQueryData(keys.discover, state),
   });
 }
@@ -64,7 +64,7 @@ export function useHidePick() {
   const qc = useQueryClient();
   const drop = useDropPicks();
   return useMutation({
-    mutationFn: (body: HidePick) => read<HiddenPick>(api.discover.hidden.$post({ json: body })),
+    mutationFn: (body: HidePick) => read(api.discover.hidden.$post({ json: body })),
     onMutate: async (body) => {
       await qc.cancelQueries({ queryKey: keys.discover, exact: true });
       await qc.cancelQueries({ queryKey: keys.discoverBrowse });
@@ -77,7 +77,7 @@ export function useHidePick() {
 export function useUnhidePick() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (key: string) => read<void>(api.discover.hidden[":key"].$delete({ param: { key } })),
+    mutationFn: (key: string) => read(api.discover.hidden[":key"].$delete({ param: { key } })),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.discover }),
   });
 }
@@ -88,7 +88,7 @@ export function useAddPick() {
   const drop = useDropPicks();
   return useMutation({
     mutationFn: ({ igdbId, status = "backlog" }: { igdbId: number; key: string; status?: GameStatus }) =>
-      read<LibraryEntry>(api.library.$post({ json: { source: "igdb", igdbId, status } })),
+      read(api.library.$post({ json: { source: "igdb", igdbId, status } })),
     onSuccess: (entry, { key }) => {
       qc.setQueryData(keys.entry(entry.id), entry);
       drop([key]);

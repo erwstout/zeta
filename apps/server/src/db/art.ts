@@ -1,7 +1,6 @@
 import { sql } from "drizzle-orm";
 import { games } from "./schema.ts";
-
-export type ArtKind = "cover" | "hero";
+import type { ArtKind } from "@zeta/shared";
 
 type ArtColumns = { coverPath: string | null; heroPath: string | null; customCoverPath: string | null; customHeroPath: string | null };
 

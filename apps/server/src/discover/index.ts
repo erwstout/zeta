@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, isNull, sql } from "drizzle-orm";
 import {
-  DISCOVER_MIN_RATED, type DiscoverBrowse, type DiscoverBrowseQuery, type DiscoverFacet, type DiscoverGenreFacet, type DiscoverPick, type DiscoverRow,
-  type DiscoverRowId, type DiscoverState, discoverBrowseSchema, type HiddenPick, type HidePick, type Released, type ReleasedRange,
-  releasedRanges, releasedYear,
+  DISCOVER_MIN_RATED, type DiscoverBrowse, type DiscoverBrowseQuery, discoverBrowseSchema, type DiscoverFacet, type DiscoverGenreFacet,
+  type DiscoverPick, type DiscoverRow, type DiscoverRowId, type DiscoverState, errorMessage, type HiddenPick, type HidePick, type Released,
+  type ReleasedRange, releasedRanges, releasedYear,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { discoverHidden, discoverPicks, discoverPool, games, libraryEntries, playSessions, upNext } from "../db/schema.ts";
@@ -171,7 +171,7 @@ export class Discover {
         this.lastError = null;
         this.warmArtInBackground();
       } catch (err) {
-        this.lastError = (err as Error).message;
+        this.lastError = errorMessage(err);
         throw err;
       } finally {
         this.running = null;
@@ -197,7 +197,7 @@ export class Discover {
           await this.doWarmArt();
         } while (this.warmAgain);
       } catch (err) {
-        log.error(`Discover art caching failed: ${(err as Error).message}`);
+        log.error(`Discover art caching failed: ${errorMessage(err)}`);
       } finally {
         this.warming = null;
       }
@@ -253,8 +253,8 @@ export class Discover {
     this.refresh().catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`));
   }
 
-  /** The Discover screen. Starts the first refresh when there are no picks yet. */
-  async state(): Promise<DiscoverState> {
+  /** What the Discover screen and browse both start from: my library, hides, taste and settings. */
+  private async context() {
     const [library, hiddenRows, unreleased, refreshed, lookups] = await Promise.all([
       this.library(),
       this.db.select().from(discoverHidden).all(),
@@ -265,6 +265,12 @@ export class Discover {
     const hidden = new Set(hiddenRows.map((h) => h.key));
     const profile = buildProfile(library, genreHides(hiddenRows));
     const rated = library.filter((g) => g.rating != null).length;
+    return { library, hidden, profile, rated, showUnreleased: unreleased?.enabled ?? true, refreshed, lookups };
+  }
+
+  /** The Discover screen. Starts the first refresh when there are no picks yet. */
+  async state(): Promise<DiscoverState> {
+    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
 
     const rows: DiscoverRow[] = [];
     const backlog = this.backlogPicks(library, profile, hidden);
@@ -275,7 +281,6 @@ export class Discover {
       const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
       const ownedByHand = handAdded(library);
       const nowSec = this.now().getTime() / 1000;
-      const showUnreleased = unreleased?.enabled ?? true;
       const stored = await this.db.select().from(discoverPicks).orderBy(asc(discoverPicks.row), asc(discoverPicks.position)).all();
       for (const id of ["loved", "forYou", "series"] as const) {
         const picks = stored
@@ -310,21 +315,11 @@ export class Discover {
    */
   async browse(query: DiscoverBrowseQuery): Promise<DiscoverBrowse> {
     const q = discoverBrowseSchema.parse(query);
-    const released = (q.released ?? null) as Released | null;
+    const released = q.released ?? null;
     const genre = q.genre ?? null;
-    const [library, hiddenRows, unreleased, refreshed, lookups] = await Promise.all([
-      this.library(),
-      this.db.select().from(discoverHidden).all(),
-      getSetting(this.db, "discoverUnreleased"),
-      getSetting(this.db, "discoverRefreshedAt"),
-      this.lookupsAvailable(),
-    ]);
-    const hidden = new Set(hiddenRows.map((h) => h.key));
-    const profile = buildProfile(library, genreHides(hiddenRows));
-    const rated = library.filter((g) => g.rating != null).length;
+    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
     const now = this.now();
     const nowSec = now.getTime() / 1000;
-    const showUnreleased = unreleased?.enabled ?? true;
 
     const items: BrowseItem[] = [];
     if (lookups && rated >= DISCOVER_MIN_RATED) {
@@ -519,8 +514,8 @@ export class Discover {
     const waiting = library.filter((g) => g.status === "backlog" && !g.queued && !hidden.has(`entry:${g.entryId}`));
     const taste = (g: LibraryRow) => tasteScore(featuresOf(g.meta, g.genres), profile);
     const short = waiting
-      .filter((g) => g.ttbMinutes != null && g.ttbMinutes > 0 && g.ttbMinutes <= SHORT_MINUTES)
-      .sort((a, b) => taste(b) - taste(a) || a.ttbMinutes! - b.ttbMinutes! || a.entryId - b.entryId)
+      .flatMap((g) => (g.ttbMinutes != null && g.ttbMinutes > 0 && g.ttbMinutes <= SHORT_MINUTES ? [{ ...g, ttbMinutes: g.ttbMinutes }] : []))
+      .sort((a, b) => taste(b) - taste(a) || a.ttbMinutes - b.ttbMinutes || a.entryId - b.entryId)
       .slice(0, BACKLOG_EACH);
     const picked = new Set(short.map((g) => g.entryId));
     const cutoff = this.now().getTime() - FORGOTTEN_DAYS * DAY_MS;
@@ -533,7 +528,7 @@ export class Discover {
     for (let i = 0; i < Math.max(short.length, forgotten.length); i++) {
       const s = short[i];
       const f = forgotten[i];
-      if (s) out.push(pick(s, ttbLabel(s.ttbMinutes!)));
+      if (s) out.push(pick(s, ttbLabel(s.ttbMinutes)));
       if (f) out.push(pick(f, `In your backlog since ${monthYear(f.createdAt)}`));
     }
     return out;
@@ -692,7 +687,7 @@ export class Discover {
       .slice(0, 8);
     const seedFor = new Map<number, LibraryRow>();
     for (const seed of seeds) {
-      for (const id of seed.meta!.similar.slice(0, 10)) {
+      for (const id of seed.meta?.similar.slice(0, 10) ?? []) {
         const best = seedFor.get(id);
         if (!best || weightOf(seed) > weightOf(best)) seedFor.set(id, seed);
       }
@@ -707,9 +702,11 @@ export class Discover {
     }
     for (const id of seedFor.keys()) ask.add(id);
     const askIds = [...ask].sort((a, b) => a - b).slice(0, MAX_SIMILAR);
-    const candidates = (await provider.discoverMeta(askIds, true)).filter((c) => seedFor.has(c.id) && ok(c));
-    const scored = candidates.map((c): Scored & { seed: LibraryRow } => {
-      const seed = seedFor.get(c.id)!;
+    const candidates = (await provider.discoverMeta(askIds, true)).flatMap((c) => {
+      const seed = seedFor.get(c.id);
+      return seed && ok(c) ? [{ c, seed }] : [];
+    });
+    const scored = candidates.map(({ c, seed }): Scored & { seed: LibraryRow } => {
       const score = 0.45 * (weightOf(seed) / 1.3) + 0.35 * tasteScore(featuresOf(c), profile) + 0.2 * quality(c);
       const why = seed.rating != null ? `Because you rated ${seed.title} ${starsLabel(seed.rating)}` : `Because you finished ${seed.title}`;
       return { c, score, why, seed };
@@ -774,21 +771,28 @@ export class Discover {
     if (askSeries.length) {
       for (const c of (await provider.inSeries(askSeries)).filter(ok)) {
         const best = c.series
-          .map((s) => ({ s, info: series.get(s.id) }))
-          .filter((x) => x.info && x.info.w > 0)
-          .sort((a, b) => b.info!.w - a.info!.w)[0];
+          .flatMap((s) => {
+            const info = series.get(s.id);
+            return info && info.w > 0 ? [info] : [];
+          })
+          .sort((a, b) => b.w - a.w)[0];
         if (!best) continue;
-        const score = 0.6 * (best.info!.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
-        out.push({ c, score, why: `More in the ${shortName(best.info!.name)} series` });
+        const score = 0.6 * (best.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
+        out.push({ c, score, why: `More in the ${shortName(best.name)} series` });
       }
     }
     if (topStudios.length) {
       const strength = new Map(topStudios.map((s) => [s.id, s.v]));
       // A fixed public list; my favorite studios are matched here, never sent.
       for (const c of recent.filter(ok)) {
-        const dev = c.developers.filter((d) => strength.has(d.id)).sort((a, b) => strength.get(b.id)! - strength.get(a.id)!)[0];
+        const dev = c.developers
+          .flatMap((d) => {
+            const v = strength.get(d.id);
+            return v === undefined ? [] : [{ ...d, v }];
+          })
+          .sort((a, b) => b.v - a.v)[0];
         if (!dev || out.some((s) => s.c.id === c.id)) continue;
-        const score = 0.5 * strength.get(dev.id)! + 0.3 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
+        const score = 0.5 * dev.v + 0.3 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
         out.push({ c, score, why: `New from ${studioNames.get(dev.id) ?? dev.name}` });
       }
     }

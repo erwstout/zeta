@@ -3,13 +3,18 @@ import type { LibraryEntry } from "@zeta/shared";
 import { useRef } from "react";
 import { api, keys, libraryQuery, read } from "./api.ts";
 
-type Ids = { ids: number[] };
+/** The queued entries of a library list, in Up next order. */
+export const upNextOrder = (list: LibraryEntry[]): LibraryEntry[] =>
+  list
+    .flatMap((e) => (e.upNextPosition == null ? [] : [{ e, at: e.upNextPosition }]))
+    .sort((a, b) => a.at - b.at)
+    .map(({ e }) => e);
 
 /** Up next in order, read from the library list (each entry knows its place). */
 export function useUpNext() {
   return useQuery({
     ...libraryQuery(),
-    select: (list) => list.filter((e) => e.upNextPosition != null).sort((a, b) => a.upNextPosition! - b.upNextPosition!),
+    select: upNextOrder,
   });
 }
 
@@ -33,7 +38,7 @@ function useApplyOrder() {
 export function useAddToUpNext() {
   const apply = useApplyOrder();
   return useMutation({
-    mutationFn: (body: { entryId: number; top?: boolean }) => read<Ids>(api["up-next"].$post({ json: body })),
+    mutationFn: (body: { entryId: number; top?: boolean }) => read(api["up-next"].$post({ json: body })),
     onSuccess: ({ ids }) => apply(ids),
   });
 }
@@ -41,7 +46,7 @@ export function useAddToUpNext() {
 export function useRemoveFromUpNext() {
   const apply = useApplyOrder();
   return useMutation({
-    mutationFn: (entryId: number) => read<Ids>(api["up-next"][":entryId"].$delete({ param: { entryId: String(entryId) } })),
+    mutationFn: (entryId: number) => read(api["up-next"][":entryId"].$delete({ param: { entryId: String(entryId) } })),
     onSuccess: ({ ids }) => apply(ids),
   });
 }
@@ -57,7 +62,7 @@ export function useReorderUpNext() {
   const apply = useApplyOrder();
   const lastSent = useRef(0);
   return useMutation({
-    mutationFn: (ids: number[]) => read<Ids>(api["up-next"].$put({ json: { ids } })),
+    mutationFn: (ids: number[]) => read(api["up-next"].$put({ json: { ids } })),
     onMutate: async (ids) => {
       const seq = ++lastSent.current;
       apply(ids);
@@ -74,8 +79,8 @@ export function useReorderUpNext() {
 /** Moves one item, returning a new array. */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item as T);
+  const moved = next.splice(from, 1);
+  next.splice(to, 0, ...moved);
   return next;
 }
 
@@ -83,7 +88,7 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
 export function useStartGame() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => read<LibraryEntry>(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "playing" } })),
+    mutationFn: (id: number) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "playing" } })),
     onSuccess: (entry) => {
       qc.setQueryData(keys.entry(entry.id), entry);
       return qc.invalidateQueries({ queryKey: keys.library, exact: true });

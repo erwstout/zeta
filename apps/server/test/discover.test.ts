@@ -459,6 +459,38 @@ describe("IGDB queries for Discover", () => {
     return { fetch, bodies };
   }
 
+  it("skips a bad item in an IGDB list instead of dropping the game", async () => {
+    const { IgdbProvider } = await import("../src/providers/igdb.ts");
+    const { fetch } = fakeFetch({
+      games: [
+        {
+          id: 1,
+          name: "Hades",
+          summary: 42,
+          genres: [{ id: 1, name: "Roguelike" }, { id: 2 }, null],
+          involved_companies: [
+            { developer: true, company: { id: 500, name: "Supergiant Games" } },
+            { developer: true, company: 600 },
+            { developer: true },
+          ],
+          similar_games: [2, "x"],
+        },
+        { id: 2 },
+      ],
+    });
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    const found = await igdb.discoverMeta([1, 2], false);
+    // Only the game with no name is dropped.
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({
+      title: "Hades",
+      summary: null,
+      genres: [{ id: 1, name: "Roguelike" }],
+      developers: [{ id: 500, name: "Supergiant Games" }],
+      similar: [2],
+    });
+  });
+
   it("reads developers, series and similar games, and keeps main games only for suggestions", async () => {
     const { IgdbProvider } = await import("../src/providers/igdb.ts");
     const { fetch, bodies } = fakeFetch({

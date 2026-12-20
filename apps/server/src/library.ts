@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms } from "@zeta/shared";
+import { type ArtKind, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
-import { type ArtKind, shownArt } from "./db/art.ts";
+import { shownArt } from "./db/art.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { log } from "./log.ts";
@@ -24,9 +24,6 @@ export const normalizeTitle = (title: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
-
-/** Today in the server's time zone (TZ), as YYYY-MM-DD. */
-export const today = () => new Date().toLocaleDateString("en-CA");
 
 /** A database handle or an open transaction. */
 export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -131,6 +128,15 @@ export async function findByTitle(db: Db, title: string): Promise<LibraryEntry |
   return hit ? getEntry(db, hit.id) : null;
 }
 
+/** The library row for a game just added, with its start/finish dates set by status. */
+const newEntry = (gameId: number, status: GameStatus, platform: string | undefined, storefront: string | undefined) => ({
+  gameId,
+  status,
+  platforms: platform ? [platform] : [],
+  storefront: storefront ?? null,
+  ...datesFor(status, { startedOn: null, finishedOn: null }),
+});
+
 /** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
 export class DuplicateError extends LibraryError {
   readonly existing: LibraryEntry;
@@ -154,8 +160,8 @@ interface EntryInput {
 /** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
 export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
-  if (status === "playing" && !current.startedOn) out.startedOn = today();
-  if (status === "completed" && !current.finishedOn) out.finishedOn = today();
+  if (status === "playing" && !current.startedOn) out.startedOn = localIsoDate();
+  if (status === "completed" && !current.finishedOn) out.finishedOn = localIsoDate();
   return out;
 }
 
@@ -168,13 +174,7 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
     const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
     const entry = await tx
       .insert(libraryEntries)
-      .values({
-        gameId: game.id,
-        status: input.status,
-        platforms: input.platform ? [input.platform] : [],
-        storefront: input.storefront ?? null,
-        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
-      })
+      .values(newEntry(game.id, input.status, input.platform, input.storefront))
       .returning({ id: libraryEntries.id })
       .get();
     return entry.id;
@@ -263,13 +263,7 @@ export async function addFromProvider(
     const platform = input.platform ?? (details.platforms.length === 1 ? details.platforms[0] : undefined);
     const entry = await tx
       .insert(libraryEntries)
-      .values({
-        gameId: game.id,
-        status: input.status,
-        platforms: platform ? [platform] : [],
-        storefront: input.storefront ?? null,
-        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
-      })
+      .values(newEntry(game.id, input.status, platform, input.storefront))
       .returning({ id: libraryEntries.id })
       .get();
     return { id: entry.id, replaced: old ? [old.a, old.b, old.c, old.d] : [] };
@@ -340,7 +334,6 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
   await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
 }
 
-export type { ArtKind };
 const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;
 
 /** Shows an uploaded image as the game's cover or hero, in place of any earlier upload. */

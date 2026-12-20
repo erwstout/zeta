@@ -25,10 +25,20 @@ export interface SectionHeaderProps {
   title: string;
   /** Optional link on the right, e.g. "See all". */
   action?: { label: string; onClick: () => void };
+  /** A line under the title. */
+  hint?: ReactNode;
   className?: string;
 }
 
-export function SectionHeader({ title, action, className }: SectionHeaderProps) {
+export function SectionHeader({ title, action, hint, className }: SectionHeaderProps) {
+  if (hint) {
+    return (
+      <div className={cn("flex flex-col gap-0.5", className)}>
+        <SectionHeader title={title} action={action} />
+        <p className="text-small text-muted">{hint}</p>
+      </div>
+    );
+  }
   return (
     <div className={cn("flex items-center justify-between gap-3", className)}>
       <h2 className="text-label font-bold uppercase text-muted">{title}</h2>

@@ -13,10 +13,12 @@ export const guides = {
 
 export type GuideSlug = keyof typeof guides;
 
+const isGuideSlug = (slug: string): slug is GuideSlug => Object.hasOwn(guides, slug);
+
 /** The /guides/$slug route. */
 export function GuideRoute() {
   const { slug } = useParams({ from: "/guides/$slug" });
-  return Object.hasOwn(guides, slug) ? <GuidePage slug={slug as GuideSlug} /> : <NotFoundPage />;
+  return isGuideSlug(slug) ? <GuidePage slug={slug} /> : <NotFoundPage />;
 }
 
 export function GuidePage({ slug }: { slug: GuideSlug }) {

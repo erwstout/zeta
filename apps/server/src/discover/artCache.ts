@@ -1,14 +1,13 @@
-import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
-import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { sniffImage } from "../images.ts";
+import { sniffImage, writeAtomic } from "../images.ts";
 import { log } from "../log.ts";
 import { IMAGE_ID } from "../providers/igdb.ts";
-import type { GameProvider } from "../providers/types.ts";
+import type { GameProvider, ImageSize } from "../providers/types.ts";
 
 /** Sizes kept on disk: Discover's covers and heroes. */
-export type CachedSize = "cover" | "hero";
+export type CachedSize = Exclude<ImageSize, "thumb">;
 
 export interface ArtRef {
   size: CachedSize;
@@ -45,7 +44,7 @@ export class ArtCache {
     return !!file && existsSync(file);
   }
 
-  async read(size: CachedSize, imageId: string): Promise<Uint8Array | null> {
+  async read(size: CachedSize, imageId: string): Promise<Uint8Array<ArrayBuffer> | null> {
     const file = this.file(size, imageId);
     if (!file) return null;
     try {
@@ -56,16 +55,13 @@ export class ArtCache {
   }
 
   /** The cached image, else downloads and keeps it. Only real images are kept. */
-  async get(provider: GameProvider, size: CachedSize, imageId: string): Promise<Uint8Array> {
+  async get(provider: GameProvider, size: CachedSize, imageId: string): Promise<Uint8Array<ArrayBuffer>> {
     const cached = await this.read(size, imageId);
     if (cached) return cached;
     const bytes = await provider.image(imageId, size);
     const file = this.file(size, imageId);
     if (file && sniffImage(bytes)) {
-      // Write then rename, so a crash never leaves half a file under a real name.
-      const tmp = join(this.dir, `.${randomUUID()}.tmp`);
-      await writeFile(tmp, bytes);
-      await rename(tmp, file);
+      await writeAtomic(this.dir, file, bytes);
     }
     return bytes;
   }

@@ -81,11 +81,18 @@ export type HidePick = z.output<typeof hidePickSchema>;
 /** Release-date choices. A year ("2012") is also allowed. */
 export const releasedRanges = ["past-year", "past-2-years", "past-5-years", "coming-soon"] as const;
 export type ReleasedRange = (typeof releasedRanges)[number];
-/** A range, or one year. */
-export type Released = ReleasedRange | `${number}`;
-
 /** A year a filter can ask for: 1950 to 2999. */
 export const releasedYear = /^(19[5-9][0-9]|2[0-9]{3})$/;
+
+/** A range, or one year ("2012"). */
+export const releasedSchema = z.union([
+  z.enum(releasedRanges),
+  z.custom<`${number}`>((v) => typeof v === "string" && releasedYear.test(v), "Unknown year"),
+]);
+export type Released = z.infer<typeof releasedSchema>;
+
+/** A range, not a year. */
+export const isReleasedRange = (r: Released): r is ReleasedRange => (releasedRanges as readonly string[]).includes(r);
 
 /** Most picks one browse returns (Show more asks for more, up to this). */
 export const DISCOVER_BROWSE_MAX = 360;
@@ -93,7 +100,7 @@ export const DISCOVER_BROWSE_MAX = 360;
 export const DISCOVER_BROWSE_PAGE = 36;
 
 export const discoverBrowseSchema = z.object({
-  released: z.union([z.enum(releasedRanges), z.string().regex(releasedYear, "Unknown year")]).optional(),
+  released: releasedSchema.optional(),
   genre: z.string().trim().min(1).max(80).optional(),
   limit: z.coerce.number().int().min(1).max(DISCOVER_BROWSE_MAX).default(DISCOVER_BROWSE_PAGE),
 });

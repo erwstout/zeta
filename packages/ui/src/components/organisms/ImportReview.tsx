@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { cn } from "../../lib/utils";
-import { gameStatuses, statusLabels, type GameStatus } from "../../theme/tokens";
+import { type GameStatus, statusOptions } from "../../theme/tokens";
 import type { GameSummary } from "../../types/game";
 import { Art } from "../atoms/Art";
 import { Checkbox } from "../atoms/Checkbox";
@@ -17,8 +17,6 @@ export interface ImportReviewProps {
   onStatusChange: (id: string, status: GameStatus) => void;
   className?: string;
 }
-
-const statusOptions = gameStatuses.map((s) => ({ value: s, label: statusLabels[s] }));
 
 /** Review games found by an import before adding them: include or skip, and set a status. */
 export function ImportReview({ items, onToggle, onStatusChange, className }: ImportReviewProps) {
@@ -52,7 +50,7 @@ function ImportRow({ item, onToggle, onStatusChange }: { item: ImportItem } & Pi
         size="sm"
         aria-label={`Status for ${g.title}`}
         value={g.status}
-        onValueChange={(v) => onStatusChange(g.id, v as GameStatus)}
+        onValueChange={(v) => onStatusChange(g.id, v)}
         options={statusOptions}
         disabled={!item.include}
       />

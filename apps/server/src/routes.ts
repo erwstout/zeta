@@ -4,24 +4,24 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import {
-  bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
-  loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
-  upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE, discoverBrowseSchema,
+  type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
+  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, importChoicesSchema, loginSchema,
+  lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
+  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
-import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
+import { ImageError, type ImageStore } from "./images.ts";
 import {
   addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
-  type ArtKind, listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
+  listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
-import { ProviderError } from "./providers/types.ts";
+import { type ImageSize, ProviderError } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
 import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
@@ -52,7 +52,7 @@ export function handleError(err: Error, c: Context) {
   if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
   else if (known) log.debug(where, err.message);
   if (err instanceof DuplicateError) {
-    return c.json({ error: err.message, duplicate: err.existing, exact: err.exact }, 409);
+    return c.json({ error: err.message, duplicate: err.existing, exact: err.exact } satisfies ApiErrorBody, 409);
   }
   if (err instanceof LibraryError || err instanceof AuthError) return c.json({ error: err.message }, err.status);
   if (err instanceof TooManyAttemptsError) {
@@ -208,15 +208,17 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
 }
 
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. */
-async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover" | "hero", art?: ArtCache) {
+async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, art?: ArtCache) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
-  const provider = cached ? null : await lookups.provider();
-  if (!cached && !provider) return c.json(lookupsOff, 409);
-  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
-  const bytes = cached ?? (await provider!.image(imageId, size));
-  return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
+  let bytes = art && size !== "thumb" ? await art.read(size, imageId) : null;
+  if (!bytes) {
+    const provider = await lookups.provider();
+    if (!provider) return c.json(lookupsOff, 409);
+    // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
+    bytes = await provider.image(imageId, size);
+  }
+  return c.body(bytes, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 
 /** Discover: picks, refresh, hide and restore. */
@@ -244,7 +246,7 @@ export function imageRoutes({ images }: RouteDeps) {
   return new Hono().get("/:name", async (c) => {
     const image = await images.read(c.req.param("name"));
     if (!image) return c.json({ error: "Not found" }, 404);
-    return c.body(image.bytes as Uint8Array<ArrayBuffer>, 200, {
+    return c.body(image.bytes, 200, {
       "Content-Type": image.type,
       "Cache-Control": "public, max-age=31536000, immutable",
     });

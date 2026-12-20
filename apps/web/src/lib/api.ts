@@ -1,11 +1,11 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
-import type {
-  AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportJob, ImportJobSummary, LibraryEntry, LookupStatus,
-  PlaySession, SteamStatus, FileImportSource,
+import {
+  type ApiErrorBody, apiErrorBodySchema, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, type ImportJobSummary, type LibraryEntry,
+  MAX_IMAGE_BYTES, type SessionQuery,
 } from "@zeta/shared";
-import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
-import { hc } from "hono/client";
+import { type ClientResponse, hc } from "hono/client";
+import type { SuccessStatusCode } from "hono/utils/http-status";
 
 /**
  * Typed client for the ZETA API. Request and response types come straight
@@ -25,22 +25,52 @@ export const api = createApiClient();
 /** A non-2xx answer. `body` is the server's JSON error, when there is one. */
 export class ApiError extends Error {
   readonly status: number;
-  readonly body: { error?: string; duplicate?: LibraryEntry; exact?: boolean };
+  readonly body: ApiErrorBody;
 
-  constructor(status: number, body: { error?: string; duplicate?: LibraryEntry; exact?: boolean } = {}) {
+  constructor(status: number, body: ApiErrorBody = {}) {
     super(body.error ?? `Request failed (${status})`);
     this.status = status;
     this.body = body;
   }
 }
 
-/** Reads a JSON answer, throwing ApiError for anything but 2xx. */
-export async function read<T>(res: Response | Promise<Response>): Promise<T> {
-  const r = await res;
-  if (r.status === 204) return undefined as T;
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, body as ApiError["body"]);
-  return body as T;
+/**
+ * The 2xx body of a typed client response (undefined for 204). A handler that
+ * doesn't name a status answers with any status code, which counts as 2xx.
+ */
+export type OkBody<R> = R extends ClientResponse<infer T, infer S, string>
+  ? [S] extends [204]
+    ? undefined
+    : [Extract<S, SuccessStatusCode>] extends [never]
+      ? never
+      : T
+  : never;
+
+type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, string>>;
+
+/**
+ * The one place JSON from the server becomes a type: the body is typed by the
+ * server's own Hono route (no hand-written response types), so it isn't checked
+ * again here. Error bodies are checked (apiErrorBodySchema). Throws ApiError for anything but 2xx.
+ */
+async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
+  if (r.status === 204) return undefined;
+  const body: unknown = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(body));
+  return body;
+}
+
+/** Reads a typed client call's JSON answer, typed by its route. */
+export async function read<R extends ClientResponse<unknown, number, string>>(res: Promise<R>): Promise<OkBody<R>> {
+  return (await parse(await res)) as OkBody<R>;
+}
+
+/**
+ * Reads a raw fetch (multipart, query strings) to the route `E` names, e.g.
+ * `readRaw<typeof api.sessions.$get>(fetch(...))`: typed as that route's 2xx body.
+ */
+export async function readRaw<E extends Endpoint>(res: Response | Promise<Response>): Promise<OkBody<Awaited<ReturnType<E>>>> {
+  return (await parse(await res)) as OkBody<Awaited<ReturnType<E>>>;
 }
 
 export const healthQuery = (client: ApiClient = api) =>
@@ -73,41 +103,36 @@ export const keys = {
 
 /** Login and first-run state. Loaded before anything else is shown. */
 export const authQuery = () =>
-  queryOptions({ queryKey: keys.auth, queryFn: () => read<AuthStatus>(api.auth.$get()), staleTime: 5 * 60_000 });
+  queryOptions({ queryKey: keys.auth, queryFn: () => read(api.auth.$get()), staleTime: 5 * 60_000 });
 
 export const settingsQuery = () =>
-  queryOptions({ queryKey: keys.settings, queryFn: () => read<AppSettings>(api.settings.$get()), staleTime: 5 * 60_000 });
+  queryOptions({ queryKey: keys.settings, queryFn: () => read(api.settings.$get()), staleTime: 5 * 60_000 });
 
 export const backupsQuery = () =>
-  queryOptions({ queryKey: keys.backups, queryFn: () => read<BackupStatus>(api.data.backups.$get()) });
+  queryOptions({ queryKey: keys.backups, queryFn: () => read(api.data.backups.$get()) });
 
 /** Where the full JSON export downloads from. */
 export const EXPORT_URL = `${API_BASE}/data/export`;
 
 export const libraryQuery = () =>
-  queryOptions({ queryKey: keys.library, queryFn: () => read<LibraryEntry[]>(api.library.$get()) });
+  queryOptions({ queryKey: keys.library, queryFn: () => read(api.library.$get()) });
 
 export const entryQuery = (id: number) =>
   queryOptions({
     queryKey: keys.entry(id),
-    queryFn: () => read<LibraryEntry>(api.library[":id"].$get({ param: { id: String(id) } })),
+    queryFn: () => read(api.library[":id"].$get({ param: { id: String(id) } })),
     // A missing game won't appear on retry: show "not found" right away.
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
   });
 
-export interface SessionFilter {
-  entryId?: number;
-  /** YYYY-MM-DD, inclusive. */
-  from?: string;
-  limit?: number;
-  offset?: number;
-}
+/** Play log filter: `from` is YYYY-MM-DD, inclusive. */
+export type SessionFilter = Partial<SessionQuery>;
 
 function fetchSessions(filter: SessionFilter) {
   // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
-  return read<PlaySession[]>(fetch(`${API_BASE}/sessions?${query}`));
+  return readRaw<typeof api.sessions.$get>(fetch(`${API_BASE}/sessions?${query}`));
 }
 
 /** The play log across games, newest first. */
@@ -124,12 +149,12 @@ export const timelinePagesQuery = (filter: Omit<SessionFilter, "limit" | "offset
   });
 
 export const lookupsQuery = () =>
-  queryOptions({ queryKey: keys.lookups, queryFn: () => read<LookupStatus>(api.lookups.$get()) });
+  queryOptions({ queryKey: keys.lookups, queryFn: () => read(api.lookups.$get()) });
 
 export const searchQuery = (q: string) =>
   queryOptions({
     queryKey: keys.search(q),
-    queryFn: () => read<GameSearchResult[]>(api.lookups.search.$get({ query: { q } })),
+    queryFn: () => read(api.lookups.search.$get({ query: { q } })),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
   });
@@ -137,11 +162,9 @@ export const searchQuery = (q: string) =>
 export const addonsQuery = (igdbId: number) =>
   queryOptions({
     queryKey: keys.addons(igdbId),
-    queryFn: () => read<GameAddon[]>(api.lookups.addons[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
+    queryFn: () => read(api.lookups.addons[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
     staleTime: 10 * 60_000,
   });
-
-export type ArtKind = "cover" | "hero";
 
 /**
  * Uploads a cover or hero image. Multipart through XMLHttpRequest: the typed
@@ -166,14 +189,14 @@ export function uploadArt(
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(read<LibraryEntry>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
+    xhr.onload = () => resolve(readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     xhr.onabort = () => reject(new Error("Upload cancelled"));
     xhr.send(form);
   });
 }
 
-export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read<SteamStatus>(api.steam.$get()) });
+export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read(api.steam.$get()) });
 
 /** An import is busy while it matches or applies: poll it until it settles. */
 export const importBusy = (status: ImportJobSummary["status"] | undefined) => status === "running" || status === "applying" || status === "pending";
@@ -181,7 +204,7 @@ export const importBusy = (status: ImportJobSummary["status"] | undefined) => st
 export const importsQuery = () =>
   queryOptions({
     queryKey: keys.imports,
-    queryFn: () => read<ImportJobSummary[]>(api.imports.$get()),
+    queryFn: () => read(api.imports.$get()),
     refetchInterval: (q) => (q.state.data?.some((j) => importBusy(j.status)) ? 2000 : false),
   });
 
@@ -191,7 +214,7 @@ const notFoundNoRetry = (count: number, err: Error) => !(err instanceof ApiError
 export const importStatusQuery = (id: number) =>
   queryOptions({
     queryKey: keys.importStatus(id),
-    queryFn: () => read<ImportJobSummary>(api.imports[":id"].status.$get({ param: { id: String(id) } })),
+    queryFn: () => read(api.imports[":id"].status.$get({ param: { id: String(id) } })),
     refetchInterval: (q) => (importBusy(q.state.data?.status) ? 1000 : false),
     retry: notFoundNoRetry,
   });
@@ -200,7 +223,7 @@ export const importStatusQuery = (id: number) =>
 export const importJobQuery = (id: number) =>
   queryOptions({
     queryKey: keys.importJob(id),
-    queryFn: () => read<ImportJob>(api.imports[":id"].$get({ param: { id: String(id) } })),
+    queryFn: () => read(api.imports[":id"].$get({ param: { id: String(id) } })),
     retry: notFoundNoRetry,
   });
 
@@ -209,5 +232,5 @@ export async function uploadImport(file: File, source: FileImportSource): Promis
   const form = new FormData();
   form.set("file", file);
   form.set("source", source);
-  return read<ImportJobSummary>(fetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
+  return readRaw<typeof api.imports.file.$post>(fetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
 }

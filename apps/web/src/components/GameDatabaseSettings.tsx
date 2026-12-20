@@ -15,9 +15,9 @@ export function GameDatabaseSettings() {
     void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
     void qc.invalidateQueries({ queryKey: keys.discover, exact: true });
   };
-  const remove = useMutation({ mutationFn: () => read<LookupStatus>(api.lookups.igdb.$delete()), onSuccess: done });
+  const remove = useMutation({ mutationFn: () => read(api.lookups.igdb.$delete()), onSuccess: done });
   const toggle = useMutation({
-    mutationFn: (enabled: boolean) => read<LookupStatus>(api.lookups.enabled.$put({ json: { enabled } })),
+    mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
     onSuccess: done,
   });
 

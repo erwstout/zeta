@@ -1,4 +1,4 @@
-import type { LibraryViewSetting, ThemeSetting } from "@zeta/shared";
+import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
 import { Banner, Button, ChipGroup, parseTheme, SectionHeader, SettingRow, useTheme } from "@zeta/ui";
 import { useState } from "react";
 import { useSettings } from "./useSettings.ts";
@@ -23,7 +23,7 @@ export function DisplaySettings() {
       // Unknown keys and unsafe values are dropped here.
       parsed = parseTheme(text);
     } catch (err) {
-      setParseError(err instanceof SyntaxError ? "That isn't valid JSON" : (err as Error).message);
+      setParseError(err instanceof SyntaxError ? "That isn't valid JSON" : errorMessage(err));
       return;
     }
     setParseError(null);

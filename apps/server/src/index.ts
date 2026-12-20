@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { errorMessage } from "@zeta/shared";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";
@@ -15,7 +16,7 @@ const config = loadConfig();
 try {
   ensureWritableDataDir(config.dataDir);
 } catch (err) {
-  log.fatal((err as Error).message);
+  log.fatal(errorMessage(err));
   process.exit(1);
 }
 const database = openDatabase(config.dbFile);

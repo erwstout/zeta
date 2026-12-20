@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
+import type { AppSettings, IgdbCredentials, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { settings } from "./db/schema.ts";
@@ -7,7 +7,7 @@ import { settings } from "./db/schema.ts";
 /** Known settings keys and their value types. */
 export interface SettingsMap {
   /** IGDB (Twitch app) credentials. */
-  igdb: { clientId: string; clientSecret: string };
+  igdb: IgdbCredentials;
   /** Lookups on/off. Off = fully offline. Missing = on. */
   lookups: { enabled: boolean };
   /** Login password (scrypt). Missing = login off. */
@@ -28,8 +28,12 @@ export interface SettingsMap {
   discoverRefreshedAt: { at: string };
 }
 
+/** Any stored setting value. */
+export type SettingValue = SettingsMap[keyof SettingsMap];
+
 export async function getSetting<K extends keyof SettingsMap>(db: Conn, key: K): Promise<SettingsMap[K] | null> {
   const row = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get();
+  // Each key is only ever written with its own type (setSetting), so the stored value is that type.
   return (row?.value as SettingsMap[K] | undefined) ?? null;
 }
 

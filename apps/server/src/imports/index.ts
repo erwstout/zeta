@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
-  IMPORT_KEEP_DAYS, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow, type ImportSource,
-  type ImportChange, MAX_IMPORT_ROWS, type MatchState, type SteamKey, type SteamStatus,
+  errorMessage, IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
+  type ImportSource, type MatchState, MAX_IMPORT_ROWS, type SteamKey, type SteamStatus,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
@@ -75,7 +75,7 @@ export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interr
     .all();
   // A cut-off apply may hold full rows: keep only titles.
   for (const job of interrupted) {
-    await db.update(importJobs).set({ results: trimmed(job.results as ImportItem[]) }).where(eq(importJobs.id, job.id)).run();
+    await db.update(importJobs).set({ results: trimmed(job.results) }).where(eq(importJobs.id, job.id)).run();
   }
   return { interrupted: interrupted.length, removed: await removeOldImports(db, now) };
 }
@@ -129,7 +129,7 @@ export class Imports {
   async get(id: number): Promise<ImportJob> {
     const row = await this.db.select().from(importJobs).where(eq(importJobs.id, id)).get();
     if (!row) throw new LibraryError("Import not found", 404);
-    return { ...toSummary(row), items: row.results as ImportItem[] };
+    return { ...toSummary(row), items: row.results };
   }
 
   async remove(id: number): Promise<void> {
@@ -212,7 +212,7 @@ export class Imports {
       const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
       if (!row) throw new LibraryError("Import not found", 404);
       if (row.status !== "review") throw new LibraryError("This import can't be changed now", 409);
-      const items = [...(row.results as ImportItem[])];
+      const items = [...row.results];
       const changed = new Map<number, ImportItem>();
       for (const { index, target, status } of changes) {
         const item = items[index];
@@ -239,10 +239,9 @@ export class Imports {
         if (!row) throw new LibraryError("Import not found", 404);
         if (row.status !== "review") throw new LibraryError("This import isn't waiting for review", 409);
         const { results, ...rest } = row;
-        const list = results as ImportItem[];
-        const set = { status: "applying" as const, progressDone: 0, progressTotal: list.length };
+        const set = { status: "applying" as const, progressDone: 0, progressTotal: results.length };
         await tx.update(importJobs).set(set).where(eq(importJobs.id, id)).run();
-        return { job: toSummary({ ...rest, ...set }), items: list };
+        return { job: toSummary({ ...rest, ...set }), items: results };
       });
       this.run(id, job.source, async () => {
         const applied = await applyItems(this.db, items, {
@@ -297,7 +296,7 @@ export class Imports {
       } catch (err) {
         // The message only: rows and keys never go to the log.
         log.error({ err, importId: id, source }, "Import failed");
-        await this.failed(id, (err as Error).message).catch(() => {});
+        await this.failed(id, errorMessage(err)).catch(() => {});
       } finally {
         this.working = null;
       }
@@ -307,7 +306,7 @@ export class Imports {
   /** Marks the job failed, keeping only titles and outcomes. */
   private async failed(id: number, error: string) {
     const row = await this.db.select({ results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
-    await this.update(id, { status: "failed", error, results: trimmed((row?.results ?? []) as ImportItem[]), finishedAt: new Date().toISOString() });
+    await this.update(id, { status: "failed", error, results: trimmed(row?.results ?? []), finishedAt: new Date().toISOString() });
   }
 
   private async progress(id: number, done: number, total: number) {
