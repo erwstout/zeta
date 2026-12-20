@@ -20,6 +20,7 @@ services:
       - key: ZETA_TRUST_PROXY
         value: "1"
       # A public demo: answer on the onrender.com name while login is off.
-      # Turn login on in Settings if visitors shouldn't change things.
+      # Set a password in Settings right after the first deploy: until then the
+      # first visitor could set one and lock you out (fix: ZETA_RESET_LOGIN=1).
       - key: ZETA_ALLOWED_HOSTS
         value: "*"

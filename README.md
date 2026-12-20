@@ -49,7 +49,11 @@ While the image is private (the repo is private), log in first with a GitHub tok
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/erwstout/zeta)
 
-For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile). Login starts off and the demo answers on any host name, so turn login on in Settings if visitors shouldn't change things. Your IGDB key, once added, is used for every visitor's searches.
+For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile). Render needs access to this repo on GitHub while it's private.
+
+- **Set a password in Settings right after the first deploy.** Login starts off and the demo answers on any host name, so until then anyone with the URL could set one and lock you out. If that happens, add `ZETA_RESET_LOGIN=1` in Render's Environment, redeploy, set your password, then remove the variable.
+- Share the password with people you want to show it to.
+- Your IGDB key, once added, is used for every visitor's searches. Exports and backups leave it out.
 
 ### Settings and use
 

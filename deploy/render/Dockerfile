@@ -3,6 +3,7 @@
 # ZETA for a hosted demo on Render (see render.yaml). Same app as ../../Dockerfile,
 # with one change: Render mounts its disk at /data owned by root, so the
 # container starts as root, hands /data to the node user, then drops to it.
+# Keep the build steps in step with ../../Dockerfile (CI builds both).
 
 ARG NODE_VERSION=26
 ARG PNPM_VERSION=12.30.1
@@ -16,8 +17,9 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
 RUN pnpm fetch
 
 COPY . .
+ARG ZETA_VERSION=demo
 RUN pnpm install --offline --frozen-lockfile --filter "@zeta/server..." --filter "@zeta/web..." \
- && ZETA_VERSION=demo pnpm --filter "@zeta/server..." --filter "@zeta/web..." build
+ && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/server..." --filter "@zeta/web..." build
 
 FROM node:${NODE_VERSION}-slim
 ENV NODE_ENV=production \
@@ -31,4 +33,5 @@ COPY --from=build /repo/apps/server/drizzle ./drizzle
 COPY --from=build /repo/apps/web/dist ./web
 
 EXPOSE 8080
-CMD ["sh", "-c", "mkdir -p /data && chown -R node:node /data && exec setpriv --reuid=node --regid=node --init-groups node dist/index.js"]
+# chown only when /data isn't node's yet (first boot), so restarts stay fast.
+CMD ["sh", "-c", "mkdir -p /data && { [ \"$(stat -c %U /data)\" = node ] || chown -R node:node /data; } && exec setpriv --reuid=node --regid=node --init-groups node dist/index.js"]

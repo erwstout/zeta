@@ -62,3 +62,28 @@ jobs:
           cache-from: type=gha
       - name: Smoke test (healthy, serves the web app)
         run: .github/scripts/smoke-test.sh zeta:ci
+
+  render-image:
+    name: Render demo image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/render/Dockerfile
+          load: true
+          tags: zeta:render
+          cache-from: type=gha
+      # Like Render: a root-owned disk at /data, PORT=10000, a public host name.
+      - name: Smoke test (chowns /data, runs as node, answers on a public host)
+        run: |
+          sudo mkdir -p /tmp/render-data && sudo chown root:root /tmp/render-data
+          docker run -d --name zeta-render -p 10000:10000 -e PORT=10000 -e ZETA_TRUST_PROXY=1 -e ZETA_ALLOWED_HOSTS='*' \
+            -v /tmp/render-data:/data zeta:render >/dev/null
+          trap 'docker logs zeta-render; docker rm -f zeta-render >/dev/null' EXIT
+          for _ in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10000/api/health 2>/dev/null && break; sleep 2; done
+          curl -fsS -H 'Host: zeta-demo.onrender.com' http://localhost:10000/api/health
+          [ "$(docker exec zeta-render stat -c %U /data/zeta.db)" = node ] || { echo "/data not handed to node"; exit 1; }
+          [ "$(docker exec zeta-render stat -c %U /proc/1)" = node ] || { echo "not running as node"; exit 1; }
