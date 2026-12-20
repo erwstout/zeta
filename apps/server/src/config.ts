@@ -14,7 +14,7 @@ export interface Config {
   migrationsDir: string;
   /** ZETA_TRUST_PROXY=1: behind a reverse proxy, trust X-Forwarded-For/-Host. */
   trustProxy: boolean;
-  /** ZETA_TRUSTED_PROXIES: the proxy's addresses or ranges (comma separated). Empty = private ranges. */
+  /** ZETA_TRUSTED_PROXIES: the proxy's addresses or ranges (comma separated). Empty = loopback only. */
   trustedProxies: string[];
   /** ZETA_ALLOWED_HOSTS: extra host names allowed while login is off (comma separated). */
   allowedHosts: string[];

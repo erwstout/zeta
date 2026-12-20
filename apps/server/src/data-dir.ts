@@ -1,4 +1,4 @@
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage } from "@zeta/shared";
 
@@ -38,7 +38,8 @@ export function restrictSecretFiles(dbFile: string, backupsDir: string): string[
   }
   const failed: string[] = [];
   for (const file of files) {
-    if (!existsSync(file)) continue;
+    // Never follow a link: it could point at something that isn't ZETA's.
+    if (!existsSync(file) || lstatSync(file).isSymbolicLink()) continue;
     try {
       chmodSync(file, file === backupsDir ? 0o700 : 0o600);
     } catch {

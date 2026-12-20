@@ -25,7 +25,7 @@ describe("config", () => {
       "10.0.0.2",
       "fd00::/8",
     ]);
-    for (const bad of ["caddy", "10.0.0.0/33", "10.0.0.0/x", "::1/129"]) {
+    for (const bad of ["caddy", "10.0.0.0/33", "10.0.0.0/x", "::1/129", "10.0.0.0/8/junk"]) {
       expect(() => loadConfig({ ZETA_TRUSTED_PROXIES: bad }), bad).toThrow(/ZETA_TRUSTED_PROXIES/);
     }
   });

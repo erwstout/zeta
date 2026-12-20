@@ -217,7 +217,8 @@ export class Auth {
 
   /**
    * Turns login on, or changes the password. When login is on, the current
-   * password is needed and every other session is signed out.
+   * password is needed, every other session is signed out, and every other
+   * device is forgotten (a leaked password may have made someone's device known).
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
     const login = await getSetting(this.db, "login");
@@ -226,6 +227,8 @@ export class Auth {
     // One transaction: old sessions never outlive a password change.
     const token = await this.db.transaction(async (tx) => {
       await setSetting(tx, "login", { hash });
+      // A new device key: old device cookies stop counting. This device gets a fresh one below.
+      await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
       return newSession(tx);
     });
@@ -260,8 +263,8 @@ export class Auth {
   private async checkPassword(c: Context, password: string, hash: string, status: 401 | 403 = 403): Promise<void> {
     // A known device has its own count; anything else is counted by address.
     const device = await this.knownDevice(c);
-    const key = device ? `device:${device}` : throttleKey(clientAddress(c, this.network));
-    const known = !!device;
+    const known = device !== null;
+    const key = known ? `device:${device}` : throttleKey(clientAddress(c, this.network));
     const wait = this.throttle.retryAfter(key, known);
     if (wait) throw new TooManyAttemptsError(wait);
     // Count the try before hashing, so guesses sent in parallel (while

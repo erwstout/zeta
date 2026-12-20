@@ -22,6 +22,12 @@ try {
   log.fatal(errorMessage(err));
   process.exit(1);
 }
+if (config.trustProxy && !config.trustedProxies.length) {
+  log.warn("ZETA_TRUST_PROXY is on with no ZETA_TRUSTED_PROXIES: forwarded headers are only read from loopback (a proxy on this machine). Set ZETA_TRUSTED_PROXIES to your proxy's address.");
+}
+if (!config.trustProxy && config.trustedProxies.length) {
+  log.warn("ZETA_TRUSTED_PROXIES is set but ZETA_TRUST_PROXY is off, so forwarded headers are ignored. Set ZETA_TRUST_PROXY=1 to use them.");
+}
 for (const file of restrictSecretFiles(config.dbFile, config.backupsDir)) log.warn(`Couldn't make ${file} private (owner-only)`);
 const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);

@@ -11,8 +11,7 @@ export interface NetworkOptions {
   trustProxy?: boolean;
   /**
    * Addresses (IPs or CIDR ranges) the proxy calls from (ZETA_TRUSTED_PROXIES).
-   * Forwarded headers from any other address are ignored. Default: loopback
-   * and private ranges, where a home proxy or Docker network lives.
+   * Forwarded headers from any other address are ignored. Default: loopback only.
    */
   trustedProxies?: string[];
   /** Extra host names allowed with login off (ZETA_ALLOWED_HOSTS), e.g. a domain behind a proxy. "*" allows any. */
@@ -22,10 +21,12 @@ export interface NetworkOptions {
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
 export type NodeEnv = { Bindings: Partial<HttpBindings> };
 
-/** Where a home reverse proxy can be: loopback, private and link-local ranges. */
-export const DEFAULT_TRUSTED_PROXIES = [
-  "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10",
-];
+/**
+ * Trusted when ZETA_TRUSTED_PROXIES is empty: loopback only (a proxy on the
+ * same machine). Not the private ranges: every LAN device, and with rootless
+ * Docker every caller, has one of those, and could fake forwarded headers.
+ */
+export const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "::1/128"];
 
 /** Drops the IPv4-mapped prefix (::ffff:10.0.0.1 → 10.0.0.1). */
 const plainAddress = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "");
@@ -34,8 +35,9 @@ const plainAddress = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, 
 export function parseProxyList(entries: string[]): BlockList {
   const list = new BlockList();
   for (const entry of entries) {
-    const [ip = "", bits] = entry.split("/");
+    const [ip = "", bits, ...extra] = entry.split("/");
     const type = isIP(ip);
+    if (extra.length) throw new Error(`Bad range: "${entry}"`);
     if (!type) throw new Error(`Not an IP address or range: "${entry}"`);
     const family = type === 4 ? "ipv4" : "ipv6";
     if (bits === undefined) {
@@ -54,12 +56,14 @@ const proxyLists = new Map<string, BlockList>();
 /**
  * Forwarded headers count only behind a trusted proxy, and only when this
  * request came from one of its addresses: anyone reaching the port directly
- * could send them too. In-process calls (tests) have no socket and count.
+ * could send them too. In-process calls (tests) have no Node request and
+ * count; a real socket with no address (already closed) doesn't.
  */
 export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxies }: NetworkOptions = {}): boolean {
   if (!trustProxy) return false;
-  const peer = c.env?.incoming?.socket.remoteAddress;
-  if (!peer) return true;
+  if (!c.env?.incoming) return true;
+  const peer = c.env.incoming.socket.remoteAddress;
+  if (!peer) return false;
   const entries = trustedProxies?.length ? trustedProxies : DEFAULT_TRUSTED_PROXIES;
   const cacheKey = entries.join(",");
   let list = proxyLists.get(cacheKey);
