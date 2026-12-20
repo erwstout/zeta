@@ -1,4 +1,5 @@
-import { DragDropProvider } from "@dnd-kit/react";
+import { PointerActivationConstraints } from "@dnd-kit/dom";
+import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -10,6 +11,26 @@ import { Page } from "../components/Page.tsx";
 import { libraryQuery } from "../lib/api.ts";
 import { timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { moveItem, useAddToUpNext, useRemoveFromUpNext, useReorderUpNext, useStartGame, useUpNext } from "../lib/upNext.ts";
+
+const inIgnored = (target: EventTarget | null) => target instanceof Element && target.closest("[data-drag-ignore]") !== null;
+
+/**
+ * Drag a card anywhere but its buttons. The grip starts at once; elsewhere a
+ * mouse drags after moving a little, and a finger after a long press so a
+ * swipe still scrolls the page. No keyboard sensor: the arrows are the
+ * keyboard way to reorder.
+ */
+const sensors = [
+  PointerSensor.configure({
+    activatorElements: (source) => [source.element],
+    activationConstraints: (event, source) => {
+      if (event.target instanceof Node && source.handle?.contains(event.target)) return undefined;
+      if (event.pointerType === "touch") return [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })];
+      return [new PointerActivationConstraints.Distance({ value: 5 })];
+    },
+    preventActivation: (event) => inIgnored(event.target),
+  }),
+];
 
 /** Up next: the short, ordered list of what to play next. */
 export function UpNextPage() {
@@ -57,6 +78,7 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
 
   return (
     <DragDropProvider
+      sensors={sensors}
       onDragEnd={({ operation, canceled }) => {
         if (!canceled && isSortable(operation.source)) move(operation.source.initialIndex, operation.source.index);
       }}

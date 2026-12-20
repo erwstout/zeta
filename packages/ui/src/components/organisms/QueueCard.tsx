@@ -20,8 +20,10 @@ export interface QueueCardProps {
   /** Second line, e.g. time to beat. Defaults to platform · ownership. */
   meta?: ReactNode;
   /**
-   * Pass to show a drag grip (pointer and touch). The arrows stay the
-   * keyboard and screen reader way to reorder, so the grip is not focusable.
+   * Pass to show a drag grip and make the card draggable (pointer and touch).
+   * The caller wires up dragging; the buttons sit in `data-drag-ignore` areas
+   * that should never start a drag. The arrows stay the keyboard and screen
+   * reader way to reorder, so the grip is not focusable.
    */
   handleRef?: Ref<HTMLSpanElement>;
   /** Being dragged: lifts the card. */
@@ -29,12 +31,20 @@ export interface QueueCardProps {
   className?: string;
 }
 
-/** One row of the Up next screen. Reorder by dragging the grip, or with the arrows. */
+/** One row of the Up next screen. Reorder by dragging the card, or with the arrows. */
 export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRemove, meta, handleRef, dragging, className }: QueueCardProps) {
   return (
-    <div className={cn("flex items-center gap-3 rounded-xl bg-surface p-3", dragging && "shadow-float ring-2 ring-accent", className)}>
+    <div
+      className={cn(
+        "flex items-center gap-3 rounded-xl bg-surface p-3",
+        // No iOS long-press callout on the cover: a long press starts the drag.
+        handleRef && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing",
+        dragging && "shadow-float ring-2 ring-accent",
+        className,
+      )}
+    >
       {handleRef && (
-        <span ref={handleRef} aria-hidden className="-mr-1 flex h-11 w-6 cursor-grab touch-none items-center justify-center text-muted active:cursor-grabbing">
+        <span ref={handleRef} aria-hidden tabIndex={-1} className="-mr-1 flex h-11 w-6 touch-none items-center justify-center text-muted">
           <Icon name="drag" size={20} />
         </span>
       )}
@@ -47,7 +57,7 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
           <span className="block truncate text-small text-muted">{meta ?? [game.platform, game.ownership].filter(Boolean).join(" · ")}</span>
         </button>
         {((position === 1 && onStart) || onRemove) && (
-          <div className="flex items-center gap-2">
+          <div data-drag-ignore className="flex items-center gap-2">
             {position === 1 && onStart && (
               <Button size="sm" variant="primary" icon="play" onClick={() => onStart(game)}>Start</Button>
             )}
@@ -57,7 +67,7 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
           </div>
         )}
       </div>
-      <div className="flex flex-col">
+      <div data-drag-ignore className="flex flex-col">
         <IconButton icon="arrow-up" label={`Move ${game.title} up`} className="size-11 bg-transparent" disabled={position <= 1} onClick={() => onMove(game, "up")} />
         <IconButton icon="arrow-down" label={`Move ${game.title} down`} className="size-11 bg-transparent" disabled={position >= total} onClick={() => onMove(game, "down")} />
       </div>
