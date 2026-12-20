@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { errorMessage } from "@zeta/shared";
 import { parseProxyList } from "./network.ts";
+import { DEFAULT_IMAGE, type WatchtowerConfig } from "./updates.ts";
 
 export interface Config {
   port: number;
@@ -20,6 +21,8 @@ export interface Config {
   allowedHosts: string[];
   /** ZETA_RESET_LOGIN=1: forget the password at startup. */
   resetLogin: boolean;
+  /** ZETA_WATCHTOWER_URL + ZETA_WATCHTOWER_TOKEN: update from Settings through Watchtower. Null = manual updates. */
+  watchtower: WatchtowerConfig | null;
 }
 
 /** A comma-separated variable as a list, blanks dropped. */
@@ -44,6 +47,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     throw new Error(`ZETA_TRUSTED_PROXIES: ${errorMessage(err)}`);
   }
   const dataDir = resolve(env.ZETA_DATA_DIR ?? "/data");
+  const watchtower = watchtowerConfig(env);
   return {
     port,
     host: env.HOST ?? "0.0.0.0",
@@ -57,5 +61,24 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     trustedProxies,
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
     resetLogin: flag(env.ZETA_RESET_LOGIN),
+    watchtower,
   };
+}
+
+/** Watchtower's API address and token. Both or neither; the address must be http(s). */
+function watchtowerConfig(env: NodeJS.ProcessEnv): WatchtowerConfig | null {
+  const url = env.ZETA_WATCHTOWER_URL?.trim();
+  const token = env.ZETA_WATCHTOWER_TOKEN?.trim();
+  if (!url && !token) return null;
+  if (!url || !token) throw new Error("ZETA_WATCHTOWER_URL and ZETA_WATCHTOWER_TOKEN go together: set both, or neither");
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error(`ZETA_WATCHTOWER_URL must be a URL like http://watchtower:8080, got "${url}"`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("ZETA_WATCHTOWER_URL must start with http:// or https://");
+  // Watchtower matches by image name, without a tag.
+  const image = (env.ZETA_IMAGE?.trim() || DEFAULT_IMAGE).replace(/(@sha256:[0-9a-f]+|:[\w.-]+)$/i, "");
+  return { url: parsed.origin, token, image };
 }

@@ -39,7 +39,7 @@ Then open `http://<your-server>:8080` and follow the setup.
 
 While the image is private (the repo is private), log in first with a GitHub token that has `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
 
-**Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back.
+**Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back. Settings → Updates shows when a new version is out (checked on request, or daily if you turn that on). With an optional [Watchtower](https://github.com/nicholas-fedor/watchtower) helper, ZETA can back up and update itself from there: see [docs/updating.md](docs/updating.md).
 
 **Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade.
 
@@ -67,6 +67,9 @@ For showing ZETA to others, not for your real library. [`render.yaml`](render.ya
 | `ZETA_TRUSTED_PROXIES` | loopback | With `ZETA_TRUST_PROXY`: the proxy's IPs or CIDR ranges, comma separated (e.g. `172.18.0.0/16`). Forwarded headers from other addresses are ignored |
 | `ZETA_ALLOWED_HOSTS` | none | Extra host names (comma separated) ZETA answers to while login is off, e.g. `zeta.example.com` |
 | `ZETA_RESET_LOGIN` | off | Set to `1` to forget a lost password (login turns off). Runs once until the variable is removed |
+| `ZETA_WATCHTOWER_URL` | none | Watchtower's API, e.g. `http://zeta-watchtower:8080`: turns on updating from Settings ([guide](docs/updating.md)) |
+| `ZETA_WATCHTOWER_TOKEN` | none | Watchtower's `WATCHTOWER_HTTP_API_TOKEN`. Needed with `ZETA_WATCHTOWER_URL` |
+| `ZETA_IMAGE` | `ghcr.io/erwstout/zeta` | The image name Watchtower updates, if you mirror or rename it |
 | `ZETA_LOG_LEVEL` | `info` | Logs are JSON lines ([pino](https://getpino.io)). `debug` adds every API request, IGDB call and what art a game has (`pnpm dev` uses it, pretty-printed); also `warn`, `error`, `silent` |
 
 Health check: `GET /api/health`.

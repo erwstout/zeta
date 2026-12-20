@@ -14,8 +14,9 @@ import { Auth } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import {
   authRoutes, dataRoutes, discoverRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
-  settingsRoutes, steamRoutes, upNextRoutes,
+  settingsRoutes, steamRoutes, updateRoutes, upNextRoutes,
 } from "./routes.ts";
+import { Updates, type WatchtowerConfig } from "./updates.ts";
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
 import { version } from "./version.ts";
@@ -38,6 +39,12 @@ export interface AppOptions extends NetworkOptions {
   igdbMinIntervalMs?: number;
   /** Refresh Discover's picks daily in the background. Off in tests. */
   discoverSchedule?: boolean;
+  /** Updates from Settings through Watchtower. Default: none (manual updates). */
+  watchtower?: WatchtowerConfig | null;
+  /** The running version. Default: this build's. Tests pass one. */
+  version?: string;
+  /** Check for updates daily when that's turned on. Off in tests. */
+  updateSchedule?: boolean;
 }
 
 /** File types the web build serves. A missing one is a 404, not the app. */
@@ -62,6 +69,7 @@ export function createApi(deps: RouteDeps) {
     .route("/imports", importRoutes(deps))
     .route("/discover", discoverRoutes(deps))
     .route("/images", imageRoutes(deps))
+    .route("/updates", updateRoutes(deps))
     .get("/health", async (c) => {
       let db: Health["db"] = "ok";
       try {
@@ -91,8 +99,11 @@ function setCacheHeaders(path: string, c: Context) {
 }
 
 export function createApp(options: AppOptions) {
-  const { database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, igdbMinIntervalMs, discoverSchedule, ...network } =
-    options;
+  const {
+    database, imagesDir, webDir, fetch: fetchImpl, backups: backupsOption, auth: authOption, igdbMinIntervalMs, discoverSchedule,
+    watchtower, version: versionOption, updateSchedule, ...network
+  } = options;
+  const backups = backupsOption ?? new Backups(null, "");
   const auth = authOption ?? new Auth(database.db, undefined, network);
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
@@ -107,6 +118,8 @@ export function createApp(options: AppOptions) {
     art,
   );
   if (discoverSchedule) discover.start();
+  const updates = new Updates({ db: database.db, backups, version: versionOption ?? version, fetch: fetchImpl, watchtower });
+  if (updateSchedule) updates.startSchedule();
   const app = new Hono();
   app.onError(handleError);
   // One line per API call, at debug (errors at error). Method and path only:
@@ -149,7 +162,8 @@ export function createApp(options: AppOptions) {
       discover,
       art,
       auth,
-      backups: backups ?? new Backups(null, ""),
+      backups,
+      updates,
     }),
   );
 

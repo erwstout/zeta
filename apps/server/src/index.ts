@@ -56,6 +56,8 @@ const app = createApp({
   webDir: config.webDir,
   backups,
   discoverSchedule: true,
+  updateSchedule: true,
+  watchtower: config.watchtower,
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
   allowedHosts: config.allowedHosts,

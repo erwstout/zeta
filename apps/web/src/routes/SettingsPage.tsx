@@ -8,6 +8,7 @@ import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
 import { LoginSettings } from "../components/settings/LoginSettings.tsx";
 import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
 import { SteamSettings } from "../components/settings/SteamSettings.tsx";
+import { UpdateSettings } from "../components/settings/UpdateSettings.tsx";
 import { healthQuery } from "../lib/api.ts";
 
 export function SettingsPage() {
@@ -30,6 +31,7 @@ export function SettingsPage() {
       <DiscoverSettings />
       <OwnedSettings />
       <DataSettings />
+      <UpdateSettings />
       <section className="flex flex-col gap-3">
         <SectionHeader title="About" />
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl bg-surface p-4">
@@ -40,8 +42,8 @@ export function SettingsPage() {
           <dt className="text-muted">Privacy</dt>
           <dd>
             No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are
-            IGDB game lookups while they are on, and Steam only when you
-            turn on Steam import and run it.
+            IGDB game lookups while they are on, Steam only when you turn on Steam import and run it, and GitHub only
+            when you check for updates.
           </dd>
         </dl>
       </section>

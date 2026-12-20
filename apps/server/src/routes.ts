@@ -7,7 +7,7 @@ import {
   type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
   type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, importChoicesSchema, loginSchema,
   lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
-  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, upNextAddSchema, upNextOrderSchema,
+  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
@@ -20,6 +20,7 @@ import {
   listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
+import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { type ImageSize, ProviderError } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
@@ -42,6 +43,7 @@ export interface RouteDeps {
   discover: Discover;
   /** Discover's IGDB covers and heroes, kept on disk. */
   art: ArtCache;
+  updates: Updates;
 }
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
@@ -305,6 +307,15 @@ export function dataRoutes({ database: { db }, backups }: RouteDeps) {
       await backups.run();
       return c.json(backups.status());
     });
+}
+
+/** Update checks (GitHub releases) and updating through Watchtower. */
+export function updateRoutes({ updates }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await updates.status()))
+    .post("/check", async (c) => c.json(await updates.check()))
+    .put("/auto-check", jsonBody(updateAutoCheckSchema), async (c) => c.json(await updates.setAutoCheck(c.req.valid("json").enabled)))
+    .post("/apply", async (c) => c.json(await updates.start(), 202));
 }
 
 /** Steam import settings: off by default, my own key + SteamID. */
