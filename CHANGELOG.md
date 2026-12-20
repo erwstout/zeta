@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0](https://github.com/erwstout/zeta/compare/v0.2.0...v0.3.0) (2026-12-20)
+
+### Features
+
+* **discover:** filter picks by release date and genre ([#24](https://github.com/erwstout/zeta/issues/24)) ([2be9319](https://github.com/erwstout/zeta/commit/2be93190be6b2d23406a6a206668242e92195991))
+
 ## [0.2.0](https://github.com/erwstout/zeta/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 ### Features
