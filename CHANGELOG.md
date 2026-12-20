@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0](https://github.com/erwstout/zeta/compare/v0.5.1...v0.6.0) (2026-12-20)
+
+### Features
+
+* **auth:** password strength meter and passphrase suggestions ([#29](https://github.com/erwstout/zeta/issues/29)) ([6d0ce72](https://github.com/erwstout/zeta/commit/6d0ce72c8e3daff4d9564b80883f4941eba45968))
+
 ## [0.5.1](https://github.com/erwstout/zeta/compare/v0.5.0...v0.5.1) (2026-12-20)
 
 ### Bug Fixes
