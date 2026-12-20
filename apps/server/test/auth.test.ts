@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Auth, hashPassword, LoginThrottle, resetLogin, resetLoginOnce, verifyPassword } from "../src/auth.ts";
-import { isLocalHost, throttleKey } from "../src/network.ts";
+import { Hono } from "hono";
+import { fromTrustedProxy, isLocalHost, type NetworkOptions, type NodeEnv, throttleKey } from "../src/network.ts";
 import { testApp, testDatabase } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof testApp>>["app"];
@@ -148,7 +149,7 @@ describe("login", () => {
 
   it("throttles wrong passwords", async () => {
     const database = await testDatabase();
-    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle(2)) });
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ max: 2 })) });
     await enableLogin(app);
     for (let i = 0; i < 2; i++) expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
     const blocked = await app.request("/api/auth/login", json("POST", { password: "correct horse" }));
@@ -158,7 +159,7 @@ describe("login", () => {
 
   it("counts guesses sent in parallel", async () => {
     const database = await testDatabase();
-    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle(5)) });
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ max: 5 })) });
     await enableLogin(app);
     const statuses = await Promise.all(
       Array.from({ length: 20 }, async () => (await app.request("/api/auth/login", json("POST", { password: "nope" }))).status),
@@ -172,12 +173,90 @@ describe("login", () => {
       app.request("/api/auth/login", { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": `1.1.1.1, ${ip}` } });
     for (const trustProxy of [false, true]) {
       const database = await testDatabase();
-      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, new LoginThrottle(1), trustProxy) });
+      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), { trustProxy }) });
       await enableLogin(app);
       expect((await send(app, "203.0.113.1")).status).toBe(401);
       // A different client behind the proxy: its own count only when trusted.
       expect((await send(app, "203.0.113.2")).status).toBe(trustProxy ? 401 : 429);
     }
+  });
+
+  it("lets a known device log in while the shared cap is reached", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });
+    const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const device = setup.headers.getSetCookie().find((c) => c.startsWith("zeta_device="));
+    expect(device).toMatch(/HttpOnly/);
+    expect(device).toMatch(/Path=\/api\/auth/);
+    const deviceCookie = device!.split(";")[0]!;
+
+    // Someone else uses up the shared limit.
+    expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
+    expect((await app.request("/api/auth/login", json("POST", { password: "correct horse" }))).status).toBe(429);
+    // A forged device cookie counts as unknown.
+    const forged = deviceCookie.replace(/\.[^.]+$/, ".forged");
+    expect((await app.request("/api/auth/login", json("POST", { password: "correct horse" }, forged))).status).toBe(429);
+    // The owner's device still gets in.
+    expect((await app.request("/api/auth/login", json("POST", { password: "correct horse" }, deviceCookie))).status).toBe(200);
+  });
+
+  it("forgets known devices when login is reset", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });
+    const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const deviceCookie = setup.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    await resetLogin(database.db);
+    await enableLogin(app);
+    expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
+    // The old device key is gone, so the cookie no longer skips the shared limit.
+    expect((await app.request("/api/auth/login", json("POST", { password: "correct horse" }, deviceCookie))).status).toBe(429);
+  });
+
+  it("ignores forwarded headers from addresses that aren't the proxy", async () => {
+    const database = await testDatabase();
+    const network = { trustProxy: true, trustedProxies: ["172.18.0.0/16"] };
+    const { app } = await testApp({ database, ...network, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), network) });
+    await enableLogin(app);
+    const from = (peer: string, ip: string) =>
+      app.request(
+        "/api/auth/login",
+        { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": ip } },
+        { incoming: { socket: { remoteAddress: peer } } },
+      );
+    // Straight to the port, from the LAN or the internet: a faked X-Forwarded-For doesn't give a fresh count.
+    expect((await from("192.168.1.50", "198.51.100.1")).status).toBe(401);
+    expect((await from("192.168.1.50", "198.51.100.2")).status).toBe(429);
+    // Through the listed proxy (also as an IPv4-mapped address), each client has its own count.
+    expect((await from("::ffff:172.18.0.2", "198.51.100.3")).status).toBe(401);
+    expect((await from("172.18.0.2", "198.51.100.4")).status).toBe(401);
+  });
+
+  it("limits a known device on its own", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ max: 2 })) });
+    const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const deviceCookie = setup.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    for (let i = 0; i < 2; i++) {
+      expect((await app.request("/api/auth/login", json("POST", { password: "nope" }, deviceCookie))).status).toBe(401);
+    }
+    expect((await app.request("/api/auth/login", json("POST", { password: "correct horse" }, deviceCookie))).status).toBe(429);
+  });
+
+  it("forgets other devices when the password changes", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });
+    const deviceOf = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    const oldDevice = deviceOf(setup);
+    const session = cookieOf(setup);
+    const changed = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, `${session}; ${oldDevice}`));
+    expect(changed.status).toBe(200);
+    const newDevice = deviceOf(changed);
+    expect(newDevice).not.toBe(oldDevice);
+    // Fill the shared limit: the old cookie no longer skips it, the fresh one does.
+    expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
+    expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }, oldDevice))).status).toBe(429);
+    expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }, newDevice))).status).toBe(200);
   });
 
   it("can be reset at startup (ZETA_RESET_LOGIN)", async () => {
@@ -206,7 +285,7 @@ describe("login", () => {
   it("marks the cookie Secure from X-Forwarded-Proto only behind a trusted proxy", async () => {
     for (const trustProxy of [false, true]) {
       const database = await testDatabase();
-      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, undefined, trustProxy) });
+      const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, undefined, { trustProxy }) });
       const res = await app.request("/api/auth/password", {
         ...json("PUT", { password: "correct horse" }),
         headers: { "Content-Type": "application/json", "X-Forwarded-Proto": "https" },
@@ -239,6 +318,28 @@ describe("network", () => {
     expect(throttleKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
     expect(throttleKey("::ffff:192.168.1.5")).toBe("192.168.1.5");
     expect(throttleKey("10.0.0.2")).toBe("10.0.0.2");
+  });
+
+  it("trusts forwarded headers only from the proxy's addresses", async () => {
+    const check = async (options: NetworkOptions, remoteAddress?: string) => {
+      const app = new Hono<NodeEnv>().get("/", (c) => c.text(String(fromTrustedProxy(c, options))));
+      const res = await app.request("/", {}, remoteAddress ? { incoming: { socket: { remoteAddress } } } : undefined);
+      return (await res.text()) === "true";
+    };
+    expect(await check({}, "127.0.0.1")).toBe(false);
+    // Default: loopback only. Not the LAN: any device there could fake the headers.
+    expect(await check({ trustProxy: true }, "127.0.0.1")).toBe(true);
+    expect(await check({ trustProxy: true }, "::1")).toBe(true);
+    expect(await check({ trustProxy: true }, "192.168.1.50")).toBe(false);
+    expect(await check({ trustProxy: true }, "10.0.0.2")).toBe(false);
+    expect(await check({ trustProxy: true }, "203.0.113.9")).toBe(false);
+    expect(await check({ trustProxy: true, trustedProxies: ["10.0.0.3"] }, "10.0.0.2")).toBe(false);
+    expect(await check({ trustProxy: true, trustedProxies: ["10.0.0.0/8"] }, "::ffff:10.0.0.1")).toBe(true);
+    expect(await check({ trustProxy: true, trustedProxies: ["203.0.113.0/24"] }, "203.0.113.9")).toBe(true);
+    // In-process calls (tests) have no Node request; a closed socket has no address and isn't trusted.
+    expect(await check({ trustProxy: true })).toBe(true);
+    const closed = new Hono<NodeEnv>().get("/", (c) => c.text(String(fromTrustedProxy(c, { trustProxy: true }))));
+    expect(await (await closed.request("/", {}, { incoming: { socket: {} } })).text()).toBe("false");
   });
 
   it("knows local host names", () => {
@@ -290,17 +391,28 @@ describe("host check (DNS rebinding)", () => {
 
 describe("throttle", () => {
   it("caps tries across all addresses", () => {
-    const t = new LoginThrottle(5, 1000, () => 0, 3);
+    const t = new LoginThrottle({ max: 5, windowMs: 1000, globalMax: 3, globalWindowMs: 2000, now: () => 0 });
     t.fail("a");
     t.fail("b");
     expect(t.retryAfter("c")).toBe(0);
     t.fail("c");
-    expect(t.retryAfter("d")).toBe(1);
+    expect(t.retryAfter("d")).toBe(2);
+  });
+
+  it("keeps known devices out of the shared cap", () => {
+    const t = new LoginThrottle({ max: 2, windowMs: 1000, globalMax: 1, now: () => 0 });
+    t.fail("attacker");
+    expect(t.retryAfter("someone")).toBeGreaterThan(0);
+    // The owner's device still gets in, with a count of its own.
+    expect(t.retryAfter("device:me", true)).toBe(0);
+    t.fail("device:me", true);
+    t.fail("device:me", true);
+    expect(t.retryAfter("device:me", true)).toBe(1);
   });
 
   it("opens again after the window", () => {
     let now = 0;
-    const t = new LoginThrottle(2, 1000, () => now);
+    const t = new LoginThrottle({ max: 2, windowMs: 1000, now: () => now });
     t.fail("a");
     expect(t.retryAfter("a")).toBe(0);
     t.fail("a");

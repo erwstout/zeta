@@ -12,6 +12,8 @@ export interface SettingsMap {
   lookups: { enabled: boolean };
   /** Login password (scrypt). Missing = login off. */
   login: { hash: string };
+  /** Signs device cookies (see DEVICE_COOKIE in auth.ts). Made at first login; removed when login goes off. */
+  deviceKey: { key: string };
   /** First-run setup finished. */
   onboarded: { at: string };
   /** Steam Web API key and SteamID64. */

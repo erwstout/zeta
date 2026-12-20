@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { type BackupInfo, type BackupStatus, localIsoDate } from "@zeta/shared";
@@ -62,7 +62,8 @@ export class Backups {
 
   private async write(now: Date): Promise<BackupInfo> {
     if (!this.dbFile) throw new LibraryError("Backups need a database file", 409);
-    mkdirSync(this.dir, { recursive: true });
+    // Owner-only: a backup holds the password hash and API keys.
+    mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const name = `zeta-${localIsoDate(now)}.db`;
     const file = join(this.dir, name);
     // Write to a temp name first, so a crash never leaves a half-written backup.
@@ -79,6 +80,7 @@ export class Backups {
     } finally {
       source.close();
     }
+    chmodSync(tmp, 0o600);
     renameSync(tmp, file);
     for (const old of this.list().slice(this.keep)) rmSync(join(this.dir, old.name), { force: true });
     const s = statSync(file);
