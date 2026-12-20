@@ -7,7 +7,7 @@ import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
   upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema, hidePickSchema, pickKeySchema,
+  steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
@@ -73,7 +73,7 @@ const lookupsOff = { error: "Game lookups are off or no IGDB key is set" } as co
 
 /** Library: list, add, edit, bulk status, delete, cover upload. */
 export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
-  const imageLimit = bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: "Image is larger than 10 MB" }, 413) });
+  const imageLimit = bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: IMAGE_TOO_LARGE }, 413) });
   type ArtContext = Context<BlankEnv, `/:id/${ArtKind}`>;
   const uploadArt = (kind: ArtKind) => async (c: ArtContext) => {
     const body = await c.req.parseBody();

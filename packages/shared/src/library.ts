@@ -207,3 +207,4 @@ export interface LookupStatus {
 
 /** Largest image the server accepts, from an upload or the game database. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_TOO_LARGE = `Image is larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`;

@@ -4,7 +4,7 @@ import type {
   AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportJob, ImportJobSummary, LibraryEntry, LookupStatus,
   PlaySession, SteamStatus, FileImportSource,
 } from "@zeta/shared";
-import { MAX_IMAGE_BYTES } from "@zeta/shared";
+import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
 import { hc } from "hono/client";
 
 /**
@@ -154,7 +154,8 @@ export function uploadArt(
   { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
 ): Promise<LibraryEntry> {
   // Same limit as the server: don't send a file it will refuse.
-  if (file.size > MAX_IMAGE_BYTES) return Promise.reject(new Error("Image is larger than 10 MB"));
+  if (file.size > MAX_IMAGE_BYTES) return Promise.reject(new Error(IMAGE_TOO_LARGE));
+  if (signal?.aborted) return Promise.reject(new Error("Upload cancelled"));
   const form = new FormData();
   form.set("file", file);
   return new Promise((resolve, reject) => {

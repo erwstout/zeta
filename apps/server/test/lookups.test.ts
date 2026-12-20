@@ -204,6 +204,28 @@ describe("lookups", () => {
     expect(readdirSync(imagesDir)).toEqual([igdbUrl!.split("/").pop()]);
   });
 
+  it("keeps uploads, and art IGDB no longer has, when restoring", async () => {
+    const fake = fakeIgdb();
+    const { app, database, imagesDir } = await setup(fake);
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    const form = new FormData();
+    form.set("file", new File([Uint8Array.from([...PNG, 2])], "hero.png", { type: "image/png" }));
+    const withHero = (await (await app.request(`/api/library/${entry.id}/hero`, { method: "PUT", body: form })).json()) as LibraryEntry;
+
+    // IGDB has dropped the game's artwork (the hero source); the cover is still there.
+    const real = vi.mocked(fake.fetch).getMockImplementation()!;
+    vi.mocked(fake.fetch).mockImplementation(async (input, init) => {
+      if (String(input) === "https://api.igdb.com/v4/games") return Response.json([{ ...HADES, artworks: undefined }]);
+      return real(input, init);
+    });
+    const res = await app.request(`/api/library/${entry.id}/art/restore`, { method: "POST" });
+    const { game } = (await res.json()) as LibraryEntry;
+    expect(game).toMatchObject({ coverUrl: entry.game.coverUrl, heroUrl: withHero.game.heroUrl, customHero: true });
+    const row = await database.db.select({ heroPath: games.heroPath }).from(games).where(eq(games.id, entry.game.id)).get();
+    expect(row?.heroPath).not.toBeNull();
+    expect(readdirSync(imagesDir)).toHaveLength(2);
+  });
+
   it("only restores art for IGDB games, and needs lookups on", async () => {
     const { app } = await setup();
     const manual = (await (await app.request("/api/library", json("POST", { source: "manual", title: "Mine" }))).json()) as LibraryEntry;

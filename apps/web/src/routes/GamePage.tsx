@@ -296,7 +296,7 @@ function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind }) {
   );
 }
 
-/** For IGDB games: get IGDB's cover and hero back, e.g. after an old upload replaced them. */
+/** For IGDB games: download IGDB's cover and hero again, e.g. after an old upload replaced them. Uploads stay. */
 function RestoreArtButton({ entry }: { entry: LibraryEntry }) {
   const restore = useRestoreArt(entry.id);
   const toast = useToast();

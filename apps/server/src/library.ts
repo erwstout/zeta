@@ -369,9 +369,10 @@ async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind
 }
 
 /**
- * Downloads the game's cover and hero from IGDB again and shows them, dropping
- * any uploads. Brings back art an upload replaced before uploads were kept
- * apart, and repairs art that failed to download when the game was added.
+ * Downloads the game's cover and hero from IGDB again. Brings back art an
+ * upload replaced before uploads were kept apart, and repairs art that failed
+ * to download when the game was added. Uploads stay (they have their own
+ * Remove), and art IGDB no longer has is kept.
  */
 export async function restoreProviderArt(db: Db, provider: GameProvider, images: ImageStore, id: number): Promise<LibraryEntry> {
   const entry = await requireEntry(db, id);
@@ -390,14 +391,15 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
   const [coverPath, heroPath] = got.map((r) => (r.status === "fulfilled" ? r.value : null));
   const old = await db.transaction(async (tx) => {
     const row = await tx
-      .select({ a: games.coverPath, b: games.heroPath, c: games.customCoverPath, d: games.customHeroPath })
+      .select({ a: games.coverPath, b: games.heroPath })
       .from(games)
       .where(eq(games.id, entry.game.id))
       .get();
-    await tx.update(games).set({ coverPath, heroPath, customCoverPath: null, customHeroPath: null }).where(eq(games.id, entry.game.id)).run();
+    const fresh = { ...(coverPath && { coverPath }), ...(heroPath && { heroPath }) };
+    if (Object.keys(fresh).length) await tx.update(games).set(fresh).where(eq(games.id, entry.game.id)).run();
     return row;
   });
-  if (old) await removeUnusedImages(db, images, [old.a, old.b, old.c, old.d]);
+  if (old) await removeUnusedImages(db, images, [old.a, old.b]);
   return requireEntry(db, id);
 }
 

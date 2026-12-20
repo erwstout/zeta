@@ -3,8 +3,9 @@ import { mkdirSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-export { MAX_IMAGE_BYTES } from "@zeta/shared";
-import { MAX_IMAGE_BYTES } from "@zeta/shared";
+import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
+
+export { MAX_IMAGE_BYTES };
 
 const types = {
   jpg: "image/jpeg",
@@ -55,7 +56,7 @@ export class ImageStore {
 
   /** Saves the bytes and returns the stored name. Same bytes, same name. */
   async save(bytes: Uint8Array): Promise<string> {
-    if (bytes.length > MAX_IMAGE_BYTES) throw new ImageError("Image is larger than 10 MB");
+    if (bytes.length > MAX_IMAGE_BYTES) throw new ImageError(IMAGE_TOO_LARGE);
     const ext = sniffImage(bytes);
     if (!ext) throw new ImageError("Not a supported image (JPEG, PNG, GIF, WebP or AVIF)");
     const name = `${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}.${ext}`;

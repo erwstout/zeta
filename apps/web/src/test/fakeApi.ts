@@ -304,7 +304,9 @@ export function fakeApi({
       if (!entry) return Response.json({ error: "Game not found" }, { status: 404 });
       const igdb = { cover: "/api/images/igdb-cover.png", hero: "/api/images/igdb-hero.png" };
       originalArt.set(entry.id, igdb);
-      Object.assign(entry.game, { coverUrl: igdb.cover, heroUrl: igdb.hero, customCover: false, customHero: false });
+      // Uploads stay shown over the fresh IGDB art.
+      if (!entry.game.customCover) entry.game.coverUrl = igdb.cover;
+      if (!entry.game.customHero) entry.game.heroUrl = igdb.hero;
       return Response.json(entry);
     }
     const entrySessions = p.match(/^\/api\/library\/(\d+)\/sessions$/);
