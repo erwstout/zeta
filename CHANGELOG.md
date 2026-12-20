@@ -1,0 +1,12 @@
+# Changelog
+
+## [0.1.0](https://github.com/erwstout/zeta/compare/v0.0.0...v0.1.0) (2026-12-20)
+
+### Features
+
+* **ui:** stronger, gentler bottom-to-top scrim on game heroes ([#15](https://github.com/erwstout/zeta/issues/15)) ([dc3da3d](https://github.com/erwstout/zeta/commit/dc3da3d62fecaccc429601b7b3dbd8ff7edde3b6))
+
+### Bug Fixes
+
+* **server:** drop parameter properties in Discover so pnpm dev runs again ([#14](https://github.com/erwstout/zeta/issues/14)) ([94633d1](https://github.com/erwstout/zeta/commit/94633d17033bf8c7e7e1932651c0ca961dc2249d)), references [#11](https://github.com/erwstout/zeta/issues/11) [#13](https://github.com/erwstout/zeta/issues/13)
+* **server:** drop TS parameter properties so pnpm dev runs on Node 26 ([#13](https://github.com/erwstout/zeta/issues/13)) ([e0bf08d](https://github.com/erwstout/zeta/commit/e0bf08d727422f5f64f740dd723c0308463ab7fc))
