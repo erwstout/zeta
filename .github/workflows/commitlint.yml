@@ -1,6 +1,6 @@
 name: Commit messages
 
-# Separate from CI so editing the PR title re-runs the check.
+# Separate from CI so editing the PR title re-runs only this check.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
