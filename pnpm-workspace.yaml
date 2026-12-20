@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   "@parcel/watcher": true
 
+permissions:
+  "@tanstack/react-router":
+    skills: [migrate-from-react-router, react-router, router-query]
