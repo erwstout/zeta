@@ -138,7 +138,8 @@ describe("library", () => {
 
     const img = await t.app.request(game.coverUrl!);
     expect(img.headers.get("content-type")).toBe("image/png");
-    expect(img.headers.get("cache-control")).toContain("immutable");
+    // Browser only: a reverse proxy must not serve art to someone who isn't logged in.
+    expect(img.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(PNG);
 
     expect((await t.app.request(`/api/library/${body.id}`, { method: "DELETE" })).status).toBe(204);

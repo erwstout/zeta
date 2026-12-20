@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { and, count, eq, gt, lte } from "drizzle-orm";
@@ -7,8 +7,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
-import { clientAddress, requestOrigin, throttleKey } from "./network.ts";
-import { authSessions, libraryEntries } from "./db/schema.ts";
+import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
+import { authSessions, libraryEntries, settings } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
@@ -21,6 +21,14 @@ const KEY_LEN = 64;
 const MAXMEM = 64 * 1024 * 1024;
 
 export const SESSION_COOKIE = "zeta_session";
+/**
+ * Set on a device once it logs in: a random id signed with the server's
+ * device key. Wrong passwords from it count against that device alone, never
+ * the shared limit. Only sent to /api/auth. It grants no access by itself.
+ */
+export const DEVICE_COOKIE = "zeta_device";
+const DEVICE_PATH = "/api/auth";
+const DEVICE_DAYS = 400;
 const SESSION_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -46,30 +54,47 @@ export async function verifyPassword(password: string, stored: string): Promise<
 
 const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
 
+/** Login throttle limits. Defaults suit one owner logging in now and then. */
+export interface ThrottleOptions {
+  /** Wrong passwords per address (or per known device) in `windowMs`. */
+  max?: number;
+  windowMs?: number;
+  /** Wrong passwords from unknown devices, all addresses together, in `globalWindowMs`. */
+  globalMax?: number;
+  globalWindowMs?: number;
+  now?: () => number;
+}
+
+const MINUTE = 60 * 1000;
+
 /**
- * Wrong-password throttle: 5 tries per 15 minutes from one address, and 100
- * across all addresses (so rotating addresses doesn't get around it). Kept in
- * memory: a restart clears it, which is fine for a home server.
+ * Wrong-password throttle: 5 tries per 15 minutes from one address, and 30
+ * an hour across all addresses (so rotating addresses doesn't get around
+ * it: at most 720 guesses a day). A device that has logged in before (see
+ * DEVICE_COOKIE) is kept out of the shared count, so an attack can't lock
+ * the owner out. Kept in memory: a restart clears it, fine for a home server.
  */
 export class LoginThrottle {
   private readonly fails = new Map<string, { count: number; resetAt: number }>();
   private global = { count: 0, resetAt: 0 };
   private readonly max: number;
   private readonly windowMs: number;
-  private readonly now: () => number;
   private readonly globalMax: number;
+  private readonly globalWindowMs: number;
+  private readonly now: () => number;
 
-  constructor(max = 5, windowMs = 15 * 60 * 1000, now = () => Date.now(), globalMax = 100) {
+  constructor({ max = 5, windowMs = 15 * MINUTE, globalMax = 30, globalWindowMs = 60 * MINUTE, now = () => Date.now() }: ThrottleOptions = {}) {
     this.max = max;
     this.windowMs = windowMs;
-    this.now = now;
     this.globalMax = globalMax;
+    this.globalWindowMs = globalWindowMs;
+    this.now = now;
   }
 
-  /** Seconds to wait before trying again, or 0. */
-  retryAfter(key: string): number {
+  /** Seconds to wait before trying again, or 0. A known device skips the shared count. */
+  retryAfter(key: string, knownDevice = false): number {
     const g = this.global.resetAt - this.now();
-    if (g > 0 && this.global.count >= this.globalMax) return Math.ceil(g / 1000);
+    if (!knownDevice && g > 0 && this.global.count >= this.globalMax) return Math.ceil(g / 1000);
     const f = this.fails.get(key);
     if (!f) return 0;
     const left = f.resetAt - this.now();
@@ -80,9 +105,11 @@ export class LoginThrottle {
     return f.count >= this.max ? Math.ceil(left / 1000) : 0;
   }
 
-  fail(key: string) {
-    if (this.global.resetAt <= this.now()) this.global = { count: 1, resetAt: this.now() + this.windowMs };
-    else this.global.count++;
+  fail(key: string, knownDevice = false) {
+    if (!knownDevice) {
+      if (this.global.resetAt <= this.now()) this.global = { count: 1, resetAt: this.now() + this.globalWindowMs };
+      else this.global.count++;
+    }
     const f = this.fails.get(key);
     if (!f || f.resetAt <= this.now()) this.fails.set(key, { count: 1, resetAt: this.now() + this.windowMs });
     else f.count++;
@@ -90,10 +117,10 @@ export class LoginThrottle {
     if (this.fails.size > 1000) this.fails.delete(this.fails.keys().next().value!);
   }
 
-  /** A right password: this address starts over (the global count keeps counting down on its own). */
-  clear(key: string) {
+  /** A right password: this key starts over, and its try leaves the shared count. */
+  clear(key: string, knownDevice = false) {
     this.fails.delete(key);
-    this.global.count = Math.max(0, this.global.count - 1);
+    if (!knownDevice) this.global.count = Math.max(0, this.global.count - 1);
   }
 }
 
@@ -120,13 +147,13 @@ export class TooManyAttemptsError extends Error {
 export class Auth {
   private readonly db: Db;
   readonly throttle: LoginThrottle;
-  /** Key the throttle on X-Forwarded-For (ZETA_TRUST_PROXY). */
-  private readonly trustProxy: boolean;
+  /** Proxy settings: key the throttle on X-Forwarded-For when it comes from a trusted proxy. */
+  private readonly network: NetworkOptions;
 
-  constructor(db: Db, throttle = new LoginThrottle(), trustProxy = false) {
+  constructor(db: Db, throttle = new LoginThrottle(), network: NetworkOptions = {}) {
     this.db = db;
     this.throttle = throttle;
-    this.trustProxy = trustProxy;
+    this.network = network;
   }
 
   async enabled(): Promise<boolean> {
@@ -162,7 +189,7 @@ export class Auth {
     if (Date.parse(row.expiresAt) - Date.now() < (SESSION_DAYS / 2) * DAY) {
       const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
       await this.db.update(authSessions).set({ expiresAt }).where(eq(authSessions.id, id));
-      setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
+      setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
     }
     return id;
   }
@@ -178,7 +205,8 @@ export class Auth {
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
     const token = await this.db.transaction((tx) => newSession(tx));
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
+    await this.rememberDevice(c);
   }
 
   async logout(c: Context): Promise<void> {
@@ -189,7 +217,8 @@ export class Auth {
 
   /**
    * Turns login on, or changes the password. When login is on, the current
-   * password is needed and every other session is signed out.
+   * password is needed, every other session is signed out, and every other
+   * device is forgotten (a leaked password may have made someone's device known).
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
     const login = await getSetting(this.db, "login");
@@ -198,10 +227,13 @@ export class Auth {
     // One transaction: old sessions never outlive a password change.
     const token = await this.db.transaction(async (tx) => {
       await setSetting(tx, "login", { hash });
+      // A new device key: old device cookies stop counting. This device gets a fresh one below.
+      await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
       return newSession(tx);
     });
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.trustProxy));
+    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
+    await this.rememberDevice(c);
   }
 
   /** Turns login off (trusted home network only). Needs the password. */
@@ -211,9 +243,11 @@ export class Auth {
     await this.checkPassword(c, password, login.hash);
     await this.db.transaction(async (tx) => {
       await deleteSetting(tx, "login");
+      await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
     });
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    deleteCookie(c, DEVICE_COOKIE, { path: DEVICE_PATH });
   }
 
   /** Middleware: when login is on, API calls need a session. Health and login itself stay open. */
@@ -227,14 +261,42 @@ export class Auth {
   }
 
   private async checkPassword(c: Context, password: string, hash: string, status: 401 | 403 = 403): Promise<void> {
-    const key = throttleKey(clientAddress(c, this.trustProxy));
-    const wait = this.throttle.retryAfter(key);
+    // A known device has its own count; anything else is counted by address.
+    const device = await this.knownDevice(c);
+    const known = device !== null;
+    const key = known ? `device:${device}` : throttleKey(clientAddress(c, this.network));
+    const wait = this.throttle.retryAfter(key, known);
     if (wait) throw new TooManyAttemptsError(wait);
     // Count the try before hashing, so guesses sent in parallel (while
     // earlier ones are still hashing) hit the limit too.
-    this.throttle.fail(key);
+    this.throttle.fail(key, known);
     if (!(await verifyPassword(password, hash))) throw new AuthError("Wrong password", status);
-    this.throttle.clear(key);
+    this.throttle.clear(key, known);
+  }
+
+  /** The id in this request's device cookie, if its signature checks out. */
+  private async knownDevice(c: Context): Promise<string | null> {
+    const [id, sig] = getCookie(c, DEVICE_COOKIE)?.split(".") ?? [];
+    if (!id || !sig || id.length > 64) return null;
+    const stored = await getSetting(this.db, "deviceKey");
+    if (!stored) return null;
+    const expected = Buffer.from(signDevice(stored.key, id));
+    const actual = Buffer.from(sig);
+    return actual.length === expected.length && timingSafeEqual(actual, expected) ? id : null;
+  }
+
+  /** After a right password: marks this device as known (keeps its id if it already was). */
+  private async rememberDevice(c: Context): Promise<void> {
+    const id = (await this.knownDevice(c)) ?? randomBytes(16).toString("base64url");
+    // Made once; a race between two first logins keeps whichever was saved first.
+    await this.db.insert(settings).values({ key: "deviceKey", value: { key: randomBytes(32).toString("base64url") } }).onConflictDoNothing();
+    const stored = await getSetting(this.db, "deviceKey");
+    if (!stored) return;
+    setCookie(c, DEVICE_COOKIE, `${id}.${signDevice(stored.key, id)}`, {
+      ...cookieOptions(c, this.network),
+      path: DEVICE_PATH,
+      maxAge: DEVICE_DAYS * 24 * 60 * 60,
+    });
   }
 }
 
@@ -243,6 +305,7 @@ export async function resetLogin(db: Db): Promise<boolean> {
   const had = !!(await getSetting(db, "login"));
   await db.transaction(async (tx) => {
     await deleteSetting(tx, "login");
+    await deleteSetting(tx, "deviceKey");
     await tx.delete(authSessions);
   });
   return had;
@@ -273,8 +336,10 @@ async function newSession(db: Conn): Promise<string> {
   return token;
 }
 
-function cookieOptions(c: Context, trustProxy: boolean) {
+const signDevice = (key: string, id: string) => createHmac("sha256", key).update(id).digest("base64url");
+
+function cookieOptions(c: Context, network: NetworkOptions) {
   // Secure only over HTTPS (directly, or behind a trusted proxy): most home servers are plain HTTP.
-  const https = requestOrigin(c, trustProxy)?.startsWith("https:") ?? false;
+  const https = requestOrigin(c, network)?.startsWith("https:") ?? false;
   return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: SESSION_DAYS * 24 * 60 * 60 } as const;
 }

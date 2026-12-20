@@ -1,4 +1,4 @@
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import type { HttpBindings } from "@hono/node-server";
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -9,16 +9,75 @@ export interface NetworkOptions {
    * X-Forwarded-Host. Off by default, because anyone can send those headers.
    */
   trustProxy?: boolean;
+  /**
+   * Addresses (IPs or CIDR ranges) the proxy calls from (ZETA_TRUSTED_PROXIES).
+   * Forwarded headers from any other address are ignored. Default: loopback only.
+   */
+  trustedProxies?: string[];
   /** Extra host names allowed with login off (ZETA_ALLOWED_HOSTS), e.g. a domain behind a proxy. "*" allows any. */
   allowedHosts?: string[];
 }
 
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
-type NodeEnv = { Bindings: Partial<HttpBindings> };
+export type NodeEnv = { Bindings: Partial<HttpBindings> };
+
+/**
+ * Trusted when ZETA_TRUSTED_PROXIES is empty: loopback only (a proxy on the
+ * same machine). Not the private ranges: every LAN device, and with rootless
+ * Docker every caller, has one of those, and could fake forwarded headers.
+ */
+export const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "::1/128"];
+
+/** Drops the IPv4-mapped prefix (::ffff:10.0.0.1 → 10.0.0.1). */
+const plainAddress = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "");
+
+/** Parses IPs and CIDR ranges into a BlockList. Throws on a bad entry. */
+export function parseProxyList(entries: string[]): BlockList {
+  const list = new BlockList();
+  for (const entry of entries) {
+    const [ip = "", bits, ...extra] = entry.split("/");
+    const type = isIP(ip);
+    if (extra.length) throw new Error(`Bad range: "${entry}"`);
+    if (!type) throw new Error(`Not an IP address or range: "${entry}"`);
+    const family = type === 4 ? "ipv4" : "ipv6";
+    if (bits === undefined) {
+      list.addAddress(ip, family);
+      continue;
+    }
+    const prefix = /^\d{1,3}$/.test(bits) ? Number(bits) : Number.NaN;
+    if (!(prefix >= 0 && prefix <= (type === 4 ? 32 : 128))) throw new Error(`Bad range: "${entry}"`);
+    list.addSubnet(ip, prefix, family);
+  }
+  return list;
+}
+
+const proxyLists = new Map<string, BlockList>();
+
+/**
+ * Forwarded headers count only behind a trusted proxy, and only when this
+ * request came from one of its addresses: anyone reaching the port directly
+ * could send them too. In-process calls (tests) have no Node request and
+ * count; a real socket with no address (already closed) doesn't.
+ */
+export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxies }: NetworkOptions = {}): boolean {
+  if (!trustProxy) return false;
+  if (!c.env?.incoming) return true;
+  const peer = c.env.incoming.socket.remoteAddress;
+  if (!peer) return false;
+  const entries = trustedProxies?.length ? trustedProxies : DEFAULT_TRUSTED_PROXIES;
+  const cacheKey = entries.join(",");
+  let list = proxyLists.get(cacheKey);
+  if (!list) {
+    list = parseProxyList(entries);
+    proxyLists.set(cacheKey, list);
+  }
+  const address = plainAddress(peer);
+  return list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
 
 /** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
-export function clientAddress(c: Context<NodeEnv>, trustProxy = false): string {
-  if (trustProxy) {
+export function clientAddress(c: Context<NodeEnv>, network: NetworkOptions = {}): string {
+  if (fromTrustedProxy(c, network)) {
     // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
     const hop = lastValue(c, "x-forwarded-for");
     if (hop) return hop;
@@ -31,7 +90,7 @@ export function clientAddress(c: Context<NodeEnv>, trustProxy = false): string {
  * home or VPS gets a whole /64 and could otherwise rotate through it.
  */
 export function throttleKey(address: string): string {
-  const a = address.replace(/^::ffff:(?=\d+\.)/, "");
+  const a = plainAddress(address);
   if (isIP(a) !== 6) return a;
   const [head = "", tail = ""] = a.split("::");
   const left = head ? head.split(":") : [];
@@ -47,14 +106,15 @@ export function throttleKey(address: string): string {
 const lastValue = (c: Context, name: string) => c.req.header(name)?.split(",").at(-1)?.trim() || undefined;
 
 /** The host name the browser asked for, without the port. */
-export function requestHost(c: Context, trustProxy = false): string {
-  const forwarded = trustProxy ? lastValue(c, "x-forwarded-host") : undefined;
+export function requestHost(c: Context, network: NetworkOptions = {}): string {
+  const forwarded = fromTrustedProxy(c, network) ? lastValue(c, "x-forwarded-host") : undefined;
   const host = forwarded || c.req.header("host") || new URL(c.req.url).host;
   return host.toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
 }
 
 /** This server's origin as the browser sees it (scheme, host and port). */
-export function requestOrigin(c: Context, trustProxy = false): string | null {
+export function requestOrigin(c: Context, network: NetworkOptions = {}): string | null {
+  const trustProxy = fromTrustedProxy(c, network);
   const url = new URL(c.req.url);
   const proto = (trustProxy && lastValue(c, "x-forwarded-proto")) || url.protocol.replace(":", "");
   const host = (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || url.host;
@@ -77,10 +137,10 @@ export function isLocalHost(host: string, allowed: string[] = []): boolean {
  * can point its own domain at your server (DNS rebinding) and would then get
  * same-origin access; with login on, the session cookie stays with the real host.
  */
-export function localHostsOnly(loginEnabled: () => Promise<boolean>, { trustProxy, allowedHosts }: NetworkOptions): MiddlewareHandler {
+export function localHostsOnly(loginEnabled: () => Promise<boolean>, network: NetworkOptions): MiddlewareHandler {
   return async (c, next) => {
-    const host = requestHost(c, trustProxy);
-    if (isLocalHost(host, allowedHosts) || (await loginEnabled())) return next();
+    const host = requestHost(c, network);
+    if (isLocalHost(host, network.allowedHosts) || (await loginEnabled())) return next();
     return c.json(
       { error: `ZETA doesn't answer to “${host}” while login is off. Add it to ZETA_ALLOWED_HOSTS, or turn login on.` },
       421,
@@ -93,14 +153,14 @@ export function localHostsOnly(loginEnabled: () => Promise<boolean>, { trustProx
  * login off. Browsers label every request with Sec-Fetch-Site (or at least
  * Origin on writes); scripts and tools send neither and are let through.
  */
-export function sameOriginWrites({ trustProxy }: NetworkOptions): MiddlewareHandler {
+export function sameOriginWrites(network: NetworkOptions): MiddlewareHandler {
   return async (c, next) => {
     if (["GET", "HEAD", "OPTIONS"].includes(c.req.method)) return next();
     const site = c.req.header("sec-fetch-site");
     const origin = c.req.header("origin");
     let ok = true;
     if (site) ok = site === "same-origin" || site === "none";
-    else if (origin) ok = URL.canParse(origin) && new URL(origin).origin === requestOrigin(c, trustProxy);
+    else if (origin) ok = URL.canParse(origin) && new URL(origin).origin === requestOrigin(c, network);
     return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
   };
 }

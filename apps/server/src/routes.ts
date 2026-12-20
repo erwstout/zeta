@@ -241,14 +241,18 @@ export function discoverRoutes({ discover, lookups }: RouteDeps) {
     });
 }
 
-/** Stored art. Names are content hashes, so they can be cached forever. */
+/**
+ * Stored art. Names are content hashes, so they can be cached forever, but
+ * only by the browser: "private" keeps a reverse proxy from caching art and
+ * serving it to people who aren't logged in.
+ */
 export function imageRoutes({ images }: RouteDeps) {
   return new Hono().get("/:name", async (c) => {
     const image = await images.read(c.req.param("name"));
     if (!image) return c.json({ error: "Not found" }, 404);
     return c.body(image.bytes, 200, {
       "Content-Type": image.type,
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "private, max-age=31536000, immutable",
     });
   });
 }

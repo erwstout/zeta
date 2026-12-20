@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -86,6 +86,10 @@ describe("backups", () => {
     await backups.run(new Date("2026-12-04T18:00:00")); // same day: replaces
     const names = readdirSync(join(dir, "backups")).sort();
     expect(names).toEqual(["zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db"]);
+
+    // Owner-only: backups hold the password hash and API keys.
+    expect(statSync(join(dir, "backups")).mode & 0o777).toBe(0o700);
+    expect(statSync(join(dir, "backups", "zeta-2026-12-04.db")).mode & 0o777).toBe(0o600);
 
     const copy = new DatabaseSync(join(dir, "backups", "zeta-2026-12-04.db"), { readOnly: true });
     expect(copy.prepare("SELECT value FROM settings WHERE key = 'platforms'").get()).toEqual({ value: '["PC"]' });

@@ -18,6 +18,18 @@ describe("config", () => {
     expect(c).toMatchObject({ trustProxy: true, allowedHosts: ["zeta.example.com", "games.example"], resetLogin: true });
   });
 
+  it("reads and checks the trusted proxy list", () => {
+    expect(loadConfig({}, "/app/dist").trustedProxies).toEqual([]);
+    expect(loadConfig({ ZETA_TRUSTED_PROXIES: " 172.18.0.0/16, 10.0.0.2 ,fd00::/8" }, "/app/dist").trustedProxies).toEqual([
+      "172.18.0.0/16",
+      "10.0.0.2",
+      "fd00::/8",
+    ]);
+    for (const bad of ["caddy", "10.0.0.0/33", "10.0.0.0/x", "::1/129", "10.0.0.0/8/junk"]) {
+      expect(() => loadConfig({ ZETA_TRUSTED_PROXIES: bad }), bad).toThrow(/ZETA_TRUSTED_PROXIES/);
+    }
+  });
+
   it("rejects a bad port", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
   });
