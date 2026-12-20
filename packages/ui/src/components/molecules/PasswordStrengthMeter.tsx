@@ -39,8 +39,9 @@ export function PasswordStrengthMeter({ score, label, hint, className }: Passwor
           <span key={i} className={cn("h-1.5 rounded-full transition-colors", i <= lit ? tone[score] : "bg-fg/18")} />
         ))}
       </div>
-      <p className="flex flex-wrap items-baseline gap-x-2 text-small" aria-live="polite">
-        <span className="font-bold text-fg">{label}</span>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-small">
+        {/* Only the score word is live, so screen readers speak when it changes, not on every keystroke. */}
+        <span className="font-bold text-fg" aria-live="polite">{label}</span>
         {hint && <span className="text-muted">{hint}</span>}
       </p>
     </div>

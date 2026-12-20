@@ -8,28 +8,31 @@ import { Field } from "./Field.tsx";
 function strengthHint(s: PasswordStrength): string {
   if (!s.ok) return s.warning ?? s.suggestions[0] ?? "Add another word or two.";
   // zxcvbn says "3 years", "centuries" or "less than a second".
-  const time = /^\d/.test(s.crackTime) ? `About ${s.crackTime}` : s.crackTime[0]!.toUpperCase() + s.crackTime.slice(1);
+  const time = /^\d/.test(s.crackTime) ? `About ${s.crackTime}` : s.crackTime.charAt(0).toUpperCase() + s.crackTime.slice(1);
   return `${time} to crack.`;
 }
 
 /**
  * New password + confirm, with a strength meter, show/hide and a passphrase
  * suggestion. `problem` is why it can't be saved yet (null when it can). The
- * server holds new passwords to the same bar.
+ * server holds new passwords to the same bar, so if the checker can't load,
+ * only length and match are checked here.
  */
 export function useNewPassword(label = "New password") {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [suggested, setSuggested] = useState(false);
-  const strength = usePasswordStrength(password);
+  const [suggestFailed, setSuggestFailed] = useState(false);
+  const check = usePasswordStrength(password);
+  const strength = check.state === "done" ? check.strength : null;
   const mismatch = password !== confirm;
   const problem =
     password.length < MIN_PASSWORD_LENGTH
       ? `Use at least ${MIN_PASSWORD_LENGTH} characters`
-      : !strength
+      : check.state === "checking"
         ? "Checking password…"
-        : !strength.ok
+        : strength && !strength.ok
           ? "Pick a stronger password"
           : mismatch
             ? "Passwords don't match"
@@ -39,11 +42,16 @@ export function useNewPassword(label = "New password") {
     setSuggested(false);
   };
   const suggest = async () => {
-    const phrase = await suggestPassphrase();
-    setPassword(phrase);
-    setConfirm(phrase);
-    setRevealed(true);
-    setSuggested(true);
+    try {
+      const phrase = await suggestPassphrase();
+      setPassword(phrase);
+      setConfirm(phrase);
+      setRevealed(true);
+      setSuggested(true);
+      setSuggestFailed(false);
+    } catch {
+      setSuggestFailed(true);
+    }
   };
   const fields = (
     <>
@@ -62,6 +70,9 @@ export function useNewPassword(label = "New password") {
       </Field>
       {password && strength && (
         <PasswordStrengthMeter score={strength.score} label={passwordScoreLabels[strength.score]} hint={strengthHint(strength)} />
+      )}
+      {(check.state === "unavailable" || suggestFailed) && (
+        <p className="text-small text-muted">Couldn't load the strength check. Reload the page to try again; the server still checks on save.</p>
       )}
       <Field label="Confirm password">
         <PasswordInput
@@ -90,6 +101,7 @@ export function useNewPassword(label = "New password") {
     setConfirm("");
     setRevealed(false);
     setSuggested(false);
+    setSuggestFailed(false);
   };
   return { password, problem, fields, reset };
 }

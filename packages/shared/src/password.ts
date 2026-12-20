@@ -6,7 +6,7 @@
 import { ZxcvbnFactory } from "@zxcvbn-ts/core";
 import * as common from "@zxcvbn-ts/language-common";
 import * as en from "@zxcvbn-ts/language-en";
-import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_SCORE, type PasswordStrength } from "./settings.ts";
+import { MIN_PASSWORD_LENGTH, MIN_PASSWORD_SCORE, type PasswordStrength, passwordScoreLabels } from "./settings.ts";
 
 const zxcvbn = new ZxcvbnFactory({
   dictionary: { ...common.dictionary, ...en.dictionary },
@@ -17,7 +17,7 @@ const zxcvbn = new ZxcvbnFactory({
 });
 
 /** Words anyone guessing a ZETA password would try first. */
-const APP_WORDS = ["zeta", "backlog", "games", "gaming", "library", "password"];
+const APP_WORDS = ["zeta", "zetaapp", "backlog", "games", "gaming", "library", "selfhosted", "homelab"];
 
 /** Scores a password. `ok` is the bar the server holds new passwords to. */
 export function checkPassword(password: string): PasswordStrength {
@@ -37,7 +37,9 @@ export function checkPassword(password: string): PasswordStrength {
 export function passwordProblem(password: string): string | null {
   const s = checkPassword(password);
   if (s.ok) return null;
-  return [s.warning ?? "This password is too easy to guess.", s.suggestions[0] ?? "Add more words or characters."]
+  const bar = passwordScoreLabels[MIN_PASSWORD_SCORE];
+  const fallback = `It rates ${passwordScoreLabels[s.score]}, and needs ${bar} or better`;
+  return [s.warning ?? fallback, s.suggestions[0] ?? "Add more words or characters."]
     .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
     .join(" ");
 }

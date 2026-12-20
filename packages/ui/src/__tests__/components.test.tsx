@@ -53,14 +53,14 @@ describe("passwords", () => {
     expect(input).toHaveAttribute("type", "password");
     await userEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(input).toHaveAttribute("type", "text");
-    expect(screen.getByRole("button", { name: "Hide password" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Show password" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("PasswordInput can be controlled", async () => {
     const onRevealedChange = vi.fn();
     render(<PasswordInput aria-label="Password" revealed onRevealedChange={onRevealedChange} />);
     expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
-    await userEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show password" }));
     expect(onRevealedChange).toHaveBeenCalledWith(false);
   });
 

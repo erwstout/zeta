@@ -20,7 +20,7 @@ describe("password strength", () => {
   it("gives a crack time and a reason the server can show", () => {
     expect(checkPassword("violin ember dusk").crackTime).toBe("centuries");
     expect(passwordProblem("violin ember dusk")).toBeNull();
-    expect(passwordProblem("zeta2024!")).toMatch(/\.$/);
+    expect(passwordProblem("zeta2024!")).toBe("It rates Fair, and needs Good or better. Add more words that are less common.");
   });
 
   it("ships a diceware list for passphrases", () => {

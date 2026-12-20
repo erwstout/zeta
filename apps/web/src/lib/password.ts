@@ -4,21 +4,45 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 type PasswordModule = typeof import("@zeta/shared/password");
 
 let loading: Promise<PasswordModule> | undefined;
-/** The checker and its word lists are a few MB: load them only where a password is set. */
-export const loadPasswordModule = () => (loading ??= import("@zeta/shared/password"));
+/**
+ * The checker and its word lists are a few MB: load them only where a password
+ * is set. A failed load is forgotten, so the next call tries again.
+ */
+export function loadPasswordModule(): Promise<PasswordModule> {
+  loading ??= import("@zeta/shared/password").catch((err: unknown) => {
+    loading = undefined;
+    throw err;
+  });
+  return loading;
+}
 
-/** Strength of `password`, or null while the checker loads (or the field is empty). Runs in this browser only. */
-export function usePasswordStrength(password: string): PasswordStrength | null {
+export type PasswordCheck =
+  /** Still loading, or not scored yet for the latest typing. */
+  | { state: "checking" }
+  /** The checker didn't load: the server still checks on save. */
+  | { state: "unavailable" }
+  | { state: "done"; strength: PasswordStrength };
+
+/** Strength of `password`, scored in this browser only. Empty passwords stay "checking". */
+export function usePasswordStrength(password: string): PasswordCheck {
   const deferred = useDeferredValue(password);
   const [mod, setMod] = useState<PasswordModule | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    loadPasswordModule().then((m) => live && setMod(m));
+    loadPasswordModule().then(
+      (m) => live && setMod(m),
+      () => live && setFailed(true),
+    );
     return () => {
       live = false;
     };
   }, []);
-  return useMemo(() => (mod && deferred ? mod.checkPassword(deferred) : null), [mod, deferred]);
+  const scored = useMemo(() => (mod && deferred ? { for: deferred, strength: mod.checkPassword(deferred) } : null), [mod, deferred]);
+  if (failed) return { state: "unavailable" };
+  // The deferred value can trail the input by a render: never show (or trust) a score for older text.
+  if (!scored || scored.for !== password) return { state: "checking" };
+  return { state: "done", strength: scored.strength };
 }
 
 /** A random passphrase of diceware words, e.g. "ember-violin-dusk-tidal-crisp" (about 64 bits). */

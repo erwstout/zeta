@@ -33,7 +33,8 @@ export function PasswordInput({ className, ref, revealed, onRevealedChange, ...p
       <button
         type="button"
         onClick={toggle}
-        aria-label={shown ? "Hide password" : "Show password"}
+        // A fixed name plus aria-pressed: read as "Show password, toggle button, pressed".
+        aria-label="Show password"
         aria-pressed={shown}
         title={shown ? "Hide password" : "Show password"}
         disabled={props.disabled}

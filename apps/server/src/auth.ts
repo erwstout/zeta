@@ -5,7 +5,6 @@ import { and, count, eq, gt, lte } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
-import { passwordProblem } from "@zeta/shared/password";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { clientAddress, requestOrigin, throttleKey } from "./network.ts";
@@ -108,6 +107,13 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * The strength checker's word lists cost ~40 MB of heap, for a path used about
+ * once a year: load them on the first password change, not at startup.
+ */
+let passwordModule: Promise<typeof import("@zeta/shared/password")> | undefined;
+const loadPasswordModule = () => (passwordModule ??= import("@zeta/shared/password"));
+
 /** A new password that's too easy to guess (400). */
 export class WeakPasswordError extends Error {}
 
@@ -197,7 +203,7 @@ export class Auth {
    * are refused first, so a retry doesn't use up a wrong-password try.
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
-    const weak = passwordProblem(password);
+    const weak = (await loadPasswordModule()).passwordProblem(password);
     if (weak) throw new WeakPasswordError(weak);
     const login = await getSetting(this.db, "login");
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
