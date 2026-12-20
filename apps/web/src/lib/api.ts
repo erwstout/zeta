@@ -84,6 +84,7 @@ export const keys = {
   auth: ["auth"] as const,
   settings: ["settings"] as const,
   backups: ["backups"] as const,
+  updates: ["updates"] as const,
   library: ["library"] as const,
   entry: (id: number) => ["library", id] as const,
   /** Every play log query (timeline, per game, this week). */
@@ -119,6 +120,9 @@ export const authQuery = () =>
 
 export const settingsQuery = () =>
   queryOptions({ queryKey: keys.settings, queryFn: () => read(api.settings.$get()), staleTime: 5 * 60_000 });
+
+export const updatesQuery = () =>
+  queryOptions({ queryKey: keys.updates, queryFn: () => read(api.updates.$get()) });
 
 export const backupsQuery = () =>
   queryOptions({ queryKey: keys.backups, queryFn: () => read(api.data.backups.$get()) });

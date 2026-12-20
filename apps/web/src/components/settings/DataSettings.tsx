@@ -2,8 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, SectionHeader, SettingRow } from "@zeta/ui";
 import { Link } from "@tanstack/react-router";
 import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
+import { dateTime as when } from "../../lib/format.ts";
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** Unlike the export, backups are full copies of the database. */
 const BACKUP_PRIVACY = "Backups include your password hash and API keys: keep them private.";

@@ -9,6 +9,7 @@ import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
+import { Updates } from "./updates.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
 
@@ -50,12 +51,17 @@ backups.start(3, () =>
   }),
 );
 
+const updates = new Updates({ db: database.db, backups, version, watchtower: config.watchtower });
+// Daily check, only when turned on in Settings.
+updates.startSchedule();
+
 const app = createApp({
   database,
   imagesDir: config.imagesDir,
   webDir: config.webDir,
   backups,
   discoverSchedule: true,
+  updates,
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
   allowedHosts: config.allowedHosts,
@@ -67,6 +73,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
 function shutdown(signal: string) {
   log.info(`${signal} received, shutting down`);
   backups.stop();
+  updates.stop();
   server.close(() => {
     database.close();
     process.exit(0);

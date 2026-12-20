@@ -16,6 +16,11 @@ services:
       # ZETA_TRUSTED_PROXIES: 172.18.0.0/16  # the proxy's address (default: loopback only)
       # ZETA_ALLOWED_HOSTS: zeta.example.com  # extra names while login is off
       # ZETA_RESET_LOGIN: "1"          # one start only: forget a lost password
+      # Update from Settings: see docs/updating.md for the Watchtower service to add.
+      # ZETA_WATCHTOWER_URL: http://zeta-watchtower:8080
+      # ZETA_WATCHTOWER_TOKEN: change-me-to-a-long-random-token
+    # labels:
+    #   com.centurylinklabs.watchtower.enable: "true"
     volumes:
       - zeta-data:/data # database, images and backups
       # Or a folder on the host. ZETA runs as uid 1000, so give it the folder

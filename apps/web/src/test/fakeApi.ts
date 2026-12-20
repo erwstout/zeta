@@ -1,6 +1,6 @@
 import type {
   AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
-  PlaySession, SteamStatus,
+  PlaySession, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
 import { vi } from "vitest";
 
@@ -68,6 +68,10 @@ export function fakeApi({
   hidden = [] as HiddenPick[],
   /** Discover's pool, for filters: picks with an entryId are backlog games. Years count back from 2026. */
   browse = [] as DiscoverPick[],
+  /** Update status; `version` is what /api/health reports. */
+  updates = {} as Partial<UpdateStatus>,
+  /** What "Check now" finds. */
+  release = null as ReleaseInfo | null,
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = {
@@ -84,6 +88,20 @@ export function fakeApi({
     hidden: hidden.map((h) => structuredClone(h)),
     browse: browse.map((b) => structuredClone(b)),
     requests: [] as { method: string; path: string; body?: unknown }[],
+    updates: {
+      current: "1.2.3",
+      latest: null,
+      available: false,
+      checkedAt: null,
+      checkError: null,
+      autoCheck: false,
+      method: "manual",
+      job: { state: "idle", error: null, target: null },
+      ...structuredClone(updates),
+    } as UpdateStatus,
+    release,
+    /** True while the server is "restarting": every call fails. */
+    down: false,
   };
   const queueIds = () =>
     state.entries.filter((e) => e.upNextPosition != null).sort((a, b) => a.upNextPosition! - b.upNextPosition!).map((e) => e.id);
@@ -144,7 +162,8 @@ export function fakeApi({
     const find = (id: string) => state.entries.find((e) => e.id === Number(id));
     const p = url.pathname;
 
-    if (p === "/api/health") return Response.json({ status: "ok", version: "1.2.3", db: "ok" });
+    if (state.down) throw new TypeError("Failed to fetch");
+    if (p === "/api/health") return Response.json({ status: "ok", version: state.updates.current, db: "ok" });
     if (p === "/api/auth") return Response.json(state.auth);
     if (p === "/api/auth/login") {
       if ((body as { password: string }).password !== state.password) return Response.json({ error: "Wrong password" }, { status: 401 });
@@ -179,6 +198,16 @@ export function fakeApi({
       state.backups.backups.unshift({ name: "zeta-2026-12-19.db", bytes: 4096, createdAt: "2026-12-19T03:00:00.000Z" });
     }
     if (p === "/api/data/backups") return Response.json(state.backups);
+    if (p === "/api/updates/check") {
+      const latest = state.release;
+      Object.assign(state.updates, { latest, available: !!latest && latest.version !== state.updates.current, checkedAt: "2026-12-20T09:00:00.000Z" });
+    }
+    if (p === "/api/updates/auto-check") state.updates.autoCheck = (body as { enabled: boolean }).enabled;
+    if (p === "/api/updates/apply") {
+      state.updates.job = { state: "updating", error: null, target: state.updates.latest?.version ?? null };
+      return Response.json(state.updates, { status: 202 });
+    }
+    if (p.startsWith("/api/updates")) return Response.json(state.updates);
     if (p === "/api/lookups/enabled") {
       state.lookups = { ...state.lookups, enabled: (body as { enabled: boolean }).enabled };
       state.lookups.available = state.lookups.configured && state.lookups.enabled;

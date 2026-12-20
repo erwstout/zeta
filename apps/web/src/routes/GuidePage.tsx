@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import playnite from "../../../../docs/import-playnite.md";
+import updating from "../../../../docs/updating.md";
 import { Page } from "../components/Page.tsx";
 import { NotFoundPage } from "./NotFoundPage.tsx";
 
@@ -9,6 +10,7 @@ import { NotFoundPage } from "./NotFoundPage.tsx";
  */
 export const guides = {
   playnite: { doc: playnite, back: { to: "/import", label: "Back to Import" } },
+  updating: { doc: updating, back: { to: "/settings", label: "Back to Settings" } },
 } as const;
 
 export type GuideSlug = keyof typeof guides;

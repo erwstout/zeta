@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, IgdbCredentials, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
+import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { settings } from "./db/schema.ts";
@@ -28,6 +28,10 @@ export interface SettingsMap {
   discoverUnreleased: { enabled: boolean };
   /** When Discover's new-game picks were last worked out. */
   discoverRefreshedAt: { at: string };
+  /** Check GitHub for a new release once a day. Missing = off. */
+  updateAutoCheck: { enabled: boolean };
+  /** The last update check: when, what it found, and why it failed (if it did). */
+  updateCheck: { at: string; latest: ReleaseInfo | null; error: string | null };
 }
 
 /** Any stored setting value. */
