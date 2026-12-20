@@ -123,7 +123,10 @@ jobs:
         run: |
           .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/amd64
           .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/arm64
+      # GitHub only stores attestations for public repos (or orgs on paid plans).
+      # The image still carries buildx's SBOM and provenance either way.
       - uses: actions/attest-build-provenance@v4
+        if: ${{ !github.event.repository.private }}
         with:
           subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
