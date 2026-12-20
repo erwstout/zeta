@@ -1,4 +1,5 @@
-import { accessSync, constants, mkdirSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { errorMessage } from "@zeta/shared";
 
 /**
@@ -22,4 +23,27 @@ export function ensureWritableDataDir(dir: string): void {
       ].join("\n"),
     );
   }
+}
+
+/**
+ * Owner-only access for the files that hold secrets: the database and its
+ * backups carry the password hash and the IGDB and Steam keys. New files get
+ * this from the umask set at startup; this fixes files made before it.
+ * Returns the files it couldn't change (e.g. a read-only mount).
+ */
+export function restrictSecretFiles(dbFile: string, backupsDir: string): string[] {
+  const files = [dbFile, `${dbFile}-wal`, `${dbFile}-shm`];
+  if (existsSync(backupsDir)) {
+    files.push(backupsDir, ...readdirSync(backupsDir).map((name) => join(backupsDir, name)));
+  }
+  const failed: string[] = [];
+  for (const file of files) {
+    if (!existsSync(file)) continue;
+    try {
+      chmodSync(file, file === backupsDir ? 0o700 : 0o600);
+    } catch {
+      failed.push(file);
+    }
+  }
+  return failed;
 }

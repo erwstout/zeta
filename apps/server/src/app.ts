@@ -93,7 +93,7 @@ function setCacheHeaders(path: string, c: Context) {
 export function createApp(options: AppOptions) {
   const { database, imagesDir, webDir, fetch: fetchImpl, backups, auth: authOption, igdbMinIntervalMs, discoverSchedule, ...network } =
     options;
-  const auth = authOption ?? new Auth(database.db, undefined, network.trustProxy);
+  const auth = authOption ?? new Auth(database.db, undefined, network);
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const imports = new Imports(database.db, lookups, images, fetchImpl);

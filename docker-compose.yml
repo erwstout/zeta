@@ -13,6 +13,7 @@ services:
     environment:
       TZ: Etc/UTC # e.g. America/New_York, used for dates and nightly backups
       # ZETA_TRUST_PROXY: "1"          # only behind a reverse proxy
+      # ZETA_TRUSTED_PROXIES: 172.18.0.0/16  # the proxy's address (default: private ranges)
       # ZETA_ALLOWED_HOSTS: zeta.example.com  # extra names while login is off
       # ZETA_RESET_LOGIN: "1"          # one start only: forget a lost password
     volumes:

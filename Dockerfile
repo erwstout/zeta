@@ -3,12 +3,13 @@
 # ZETA: one container with the server, API and web app. Data lives in /data.
 # Multi-arch: linux/amd64 and linux/arm64 (Raspberry Pi 4/5).
 
-ARG NODE_VERSION=26
 ARG PNPM_VERSION=12.30.1
 
 # Build stage runs on the build machine's own arch: the output is plain JS, so
 # cross builds need no emulation.
-FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-slim AS build
+# Base image pinned by digest (a tag can be moved to other contents).
+# Dependabot keeps the digest current. Both stages must use the same one.
+FROM --platform=$BUILDPLATFORM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 ARG PNPM_VERSION
 RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
@@ -23,7 +24,7 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
  && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/server..." --filter "@zeta/web..." build \
  && mkdir -p /out/data
 
-FROM node:${NODE_VERSION}-slim AS runtime
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 ENV NODE_ENV=production \
     PORT=8080 \
     ZETA_DATA_DIR=/data \

@@ -5,13 +5,16 @@ import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import { loadConfig } from "./config.ts";
-import { ensureWritableDataDir } from "./data-dir.ts";
+import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
 
+// Files ZETA makes are for its own user only: the database and backups hold
+// the password hash and API keys.
+process.umask(0o077);
 const config = loadConfig();
 try {
   ensureWritableDataDir(config.dataDir);
@@ -19,6 +22,7 @@ try {
   log.fatal(errorMessage(err));
   process.exit(1);
 }
+for (const file of restrictSecretFiles(config.dbFile, config.backupsDir)) log.warn(`Couldn't make ${file} private (owner-only)`);
 const database = openDatabase(config.dbFile);
 await runMigrations(database, config.migrationsDir);
 const renamed = await normalizeSavedPlatforms(database.db);
@@ -47,6 +51,7 @@ const app = createApp({
   backups,
   discoverSchedule: true,
   trustProxy: config.trustProxy,
+  trustedProxies: config.trustedProxies,
   allowedHosts: config.allowedHosts,
 });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

@@ -5,6 +5,9 @@ import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+/** Unlike the export, backups are full copies of the database. */
+const BACKUP_PRIVACY = "Backups include your password hash and API keys: keep them private.";
+
 /** Full JSON export and nightly backups. */
 export function DataSettings() {
   const qc = useQueryClient();
@@ -46,8 +49,8 @@ export function DataSettings() {
               : !b.available
                 ? "Not available on this server."
                 : last
-                  ? `Last backup ${when(last.createdAt)}. Keeps ${b.keep} in /data/backups.`
-                  : `No backup yet. Keeps ${b.keep} in /data/backups.`
+                  ? `Last backup ${when(last.createdAt)}. Keeps ${b.keep} in /data/backups. ${BACKUP_PRIVACY}`
+                  : `No backup yet. Keeps ${b.keep} in /data/backups. ${BACKUP_PRIVACY}`
           }
           trailing={
             <Button size="sm" disabled={!b?.available || run.isPending} onClick={() => run.mutate()}>
