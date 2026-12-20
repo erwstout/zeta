@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.1](https://github.com/erwstout/zeta/compare/v0.6.0...v0.6.1) (2026-12-20)
+
+### Bug Fixes
+
+* **web:** refresh Discover after library changes ([#31](https://github.com/erwstout/zeta/issues/31)) ([e87719b](https://github.com/erwstout/zeta/commit/e87719b521d8cc7c417c02e3472e5453ab301ada))
+
 ## [0.6.0](https://github.com/erwstout/zeta/compare/v0.5.1...v0.6.0) (2026-12-20)
 
 ### Features
