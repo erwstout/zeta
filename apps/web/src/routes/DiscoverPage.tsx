@@ -1,14 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import type { DiscoverPick, DiscoverRow, DiscoverState, HidePick } from "@zeta/shared";
-import { Banner, Button, PickRow, ScreenHeader, useToast } from "@zeta/ui";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { DISCOVER_BROWSE_MAX, DISCOVER_BROWSE_PAGE, type DiscoverBrowse, type DiscoverPick, type DiscoverRow, type DiscoverState, type HidePick } from "@zeta/shared";
+import { Banner, Button, FeaturedPick, PickGrid, PickRow, type PickSummary, ScreenHeader, useToast } from "@zeta/ui";
 import { useEffect, useState } from "react";
+import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
-import { discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
+import { discoverBrowseQuery, discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
+import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 const rowHints: Partial<Record<DiscoverRow["id"], string>> = {
@@ -26,9 +28,17 @@ export function updatedLabel(iso: string, now = Date.now()): string {
   return `Updated ${d} day${d === 1 ? "" : "s"} ago`;
 }
 
-/** Discover: picks from my own library, worked out on my server. */
+/** Discover: picks from my own library, worked out on my server. Filters by release date and genre live in the URL. */
 export function DiscoverPage() {
+  const filter: DiscoverSearch = useSearch({ from: "/discover" });
+  const navigate = useNavigate();
+  const filtered = filter.released != null || filter.genre != null;
+  // "Show more" grows the page; a new filter starts over.
+  const filterKey = `${filter.released ?? ""}|${filter.genre ?? ""}`;
+  const [more, setMore] = useState({ key: filterKey, limit: DISCOVER_BROWSE_PAGE });
+  const limit = more.key === filterKey ? more.limit : DISCOVER_BROWSE_PAGE;
   const discover = useQuery(discoverQuery());
+  const browse = useQuery(discoverBrowseQuery(filter, limit));
   const refresh = useRefreshDiscover();
   const toast = useToast();
   useEffect(() => {
@@ -54,18 +64,44 @@ export function DiscoverPage() {
           {state?.refreshedAt && !state.refreshing && ` ${updatedLabel(state.refreshedAt)}.`}
         </p>
       </div>
+      <DiscoverFilters
+        filter={filter}
+        browse={browse.data ?? null}
+        onChange={(next) => void navigate({ to: "/discover", search: { released: next.released, genre: next.genre } })}
+      />
       {discover.isPending ? (
         <p className="text-muted">Loading…</p>
       ) : discover.isError ? (
         <EmptyState icon="warn" title="Couldn't load Discover">{discover.error.message}</EmptyState>
+      ) : filtered && browse.isError ? (
+        <EmptyState icon="warn" title="Couldn't filter Discover">{browse.error.message}</EmptyState>
       ) : (
-        <Discover state={discover.data} />
+        <Discover
+          state={discover.data}
+          results={filtered ? (browse.data ?? null) : null}
+          filtered={filtered}
+          loadingResults={browse.isFetching}
+          onShowMore={() => setMore({ key: filterKey, limit: Math.min(DISCOVER_BROWSE_MAX, limit + DISCOVER_BROWSE_PAGE) })}
+          onFilter={(next) => void navigate({ to: "/discover", search: { released: next.released, genre: next.genre } })}
+          filter={filter}
+        />
       )}
     </div>
   );
 }
 
-function Discover({ state }: { state: DiscoverState }) {
+interface DiscoverProps {
+  state: DiscoverState;
+  filter: DiscoverSearch;
+  filtered: boolean;
+  /** Filtered results. Null while the first answer loads. */
+  results: DiscoverBrowse | null;
+  loadingResults: boolean;
+  onShowMore: () => void;
+  onFilter: (next: DiscoverSearch) => void;
+}
+
+function Discover({ state, filter, filtered, results, loadingResults, onShowMore, onFilter }: DiscoverProps) {
   const navigate = useNavigate();
   const actions = useAppActions();
   const toast = useToast();
@@ -79,7 +115,9 @@ function Discover({ state }: { state: DiscoverState }) {
   const [hiding, setHiding] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
   const [viewing, setViewing] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
 
-  const byKey = new Map(state.rows.flatMap((r) => r.picks.map((p) => [p.key, p])));
+  const byKey = new Map(
+    [...state.rows.flatMap((r) => r.picks), ...(results ? [...results.picks, ...results.backlog] : [])].map((p) => [p.key, p]),
+  );
   const setPickBusy = (key: string, on: boolean) =>
     setBusy((b) => {
       const next = new Set(b);
@@ -157,6 +195,11 @@ function Discover({ state }: { state: DiscoverState }) {
     );
   };
 
+  const open = (pick: DiscoverPick) => {
+    if (pick.entryId != null) void openEntry(pick.entryId);
+    else setViewing({ pick, open: true });
+  };
+
   const suggestRows = state.rows.filter((r) => r.id !== "backlog");
   const needsRatings = state.lookups && state.rated < state.ratedNeeded;
 
@@ -181,20 +224,27 @@ function Discover({ state }: { state: DiscoverState }) {
         </Banner>
       )}
 
-      {state.rows.map((row) => (
+      {filtered && (
+        <Results
+          results={results}
+          filter={filter}
+          loading={loadingResults}
+          busy={busy}
+          onAdd={add}
+          onQueue={queueUp}
+          onOpen={open}
+          onHide={(pick) => setHiding({ pick, open: true })}
+          onShowMore={onShowMore}
+          onFilter={onFilter}
+        />
+      )}
+
+      {!filtered && state.rows.map((row) => (
         <PickRow
           key={row.id}
           title={row.title}
           hint={rowHints[row.id]}
-          picks={row.picks.map((p) => ({
-            id: p.key,
-            title: p.title,
-            coverUrl: p.coverUrl,
-            why: p.why,
-            releaseYear: p.releaseYear,
-            comingSoon: p.comingSoon,
-            ...(p.comingSoon && p.entryId == null ? { actionLabel: "Wishlist", actionIcon: "star" as const } : {}),
-          }))}
+          picks={row.picks.map(toSummary)}
           busyIds={busy}
           actionLabel={row.id === "backlog" ? "Up next" : "Add"}
           actionIcon={row.id === "backlog" ? "queue" : "plus"}
@@ -204,18 +254,16 @@ function Discover({ state }: { state: DiscoverState }) {
           }}
           onOpen={(p) => {
             const pick = byKey.get(p.id);
-            if (!pick) return;
-            if (pick.entryId != null) void openEntry(pick.entryId);
-            else setViewing({ pick, open: true });
+            if (pick) open(pick);
           }}
           onHide={(p) => setHiding({ pick: byKey.get(p.id) ?? null, open: true })}
         />
       ))}
 
-      {state.refreshing && suggestRows.length === 0 && (
+      {!filtered && state.refreshing && suggestRows.length === 0 && (
         <p role="status" className="rounded-xl bg-surface p-4 text-muted">Finding picks for you…</p>
       )}
-      {state.rows.length === 0 && !state.refreshing && (
+      {!filtered && state.rows.length === 0 && !state.refreshing && (
         <EmptyState icon="discover" title="Nothing to discover yet">
           <p>Picks show here once your backlog has games, or once you've rated a few games.</p>
         </EmptyState>
@@ -235,6 +283,119 @@ function Discover({ state }: { state: DiscoverState }) {
         onAdd={(p) => add(p)}
         onHide={(p) => setHiding({ pick: p, open: true })}
       />
+    </div>
+  );
+}
+
+/** A pick as a card shows it. Games not out yet go on the wishlist. */
+function toSummary(p: DiscoverPick): PickSummary {
+  return {
+    id: p.key,
+    title: p.title,
+    coverUrl: p.coverUrl,
+    why: p.why,
+    releaseYear: p.releaseYear,
+    comingSoon: p.comingSoon,
+    ...(p.comingSoon && p.entryId == null ? { actionLabel: "Wishlist", actionIcon: "star" as const } : {}),
+  };
+}
+
+interface ResultsProps {
+  results: DiscoverBrowse | null;
+  filter: DiscoverSearch;
+  loading: boolean;
+  busy: ReadonlySet<string>;
+  onAdd: (pick: DiscoverPick) => void;
+  onQueue: (pick: DiscoverPick) => void;
+  onOpen: (pick: DiscoverPick) => void;
+  onHide: (pick: DiscoverPick) => void;
+  onShowMore: () => void;
+  onFilter: (next: DiscoverSearch) => void;
+}
+
+/** Filtered Discover: the best match big, my matching backlog, then every other match as a grid. */
+function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: ResultsProps) {
+  if (!results) return <p className="text-muted" role="status">Finding picks…</p>;
+  const [best, ...rest] = results.picks;
+  const count = results.total + results.backlog.length;
+  const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
+  const fromKey = (id: string) => [...results.picks, ...results.backlog].find((p) => p.key === id);
+  const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
+    const p = fromKey(s.id);
+    if (p) fn(p);
+  };
+
+  if (count === 0) {
+    return (
+      <EmptyState icon="discover" title="No picks match">
+        <p>
+          Nothing {phrase ? `for ${phrase.toLowerCase()}` : "here"} yet.
+          {!results.lookups || results.rated < results.ratedNeeded ? " New picks need game lookups and a few ratings." : " Try a wider time or another genre."}
+        </p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          {filter.genre && <Button size="sm" onClick={() => onFilter({ released: filter.released })}>Any genre</Button>}
+          {filter.released && <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>Any time</Button>}
+        </div>
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className={loading ? "flex flex-col gap-8 opacity-70 transition-opacity" : "flex flex-col gap-8 transition-opacity"} aria-busy={loading}>
+      <p className="text-small text-muted" role="status">
+        <strong className="text-fg">
+          {count} pick{count === 1 ? "" : "s"}
+        </strong>
+        {phrase && ` · ${phrase}`} · best fit first
+      </p>
+      {best && (
+        <FeaturedPick
+          title={best.title}
+          coverUrl={best.coverUrl}
+          heroUrl={best.heroUrl}
+          meta={[best.releaseYear ?? (best.comingSoon ? "Coming soon" : null), ...best.genres.slice(0, 3).map(genreLabel)].filter(Boolean).join(" · ")}
+          why={best.why}
+          summary={best.summary}
+          actionLabel={best.comingSoon ? "Add to wishlist" : "Add to backlog"}
+          actionIcon={best.comingSoon ? "star" : "plus"}
+          busy={busy.has(best.key)}
+          onAction={() => onAdd(best)}
+          onOpen={() => onOpen(best)}
+          onHide={() => onHide(best)}
+        />
+      )}
+      {results.backlog.length > 0 && (
+        <PickRow
+          title="Already in your backlog"
+          hint="You own these. Queue one up."
+          picks={results.backlog.map(toSummary)}
+          busyIds={busy}
+          actionLabel="Up next"
+          actionIcon="queue"
+          onAction={act(onQueue)}
+          onOpen={act(onOpen)}
+          onHide={act(onHide)}
+        />
+      )}
+      {rest.length > 0 && (
+        <PickGrid
+          title={best ? "More matches" : "Matches"}
+          picks={rest.map(toSummary)}
+          busyIds={busy}
+          actionLabel="Add"
+          actionIcon="plus"
+          onAction={act(onAdd)}
+          onOpen={act(onOpen)}
+          onHide={act(onHide)}
+          footer={
+            results.total > results.picks.length && results.picks.length < DISCOVER_BROWSE_MAX ? (
+              <Button className="self-center" disabled={loading} onClick={onShowMore}>
+                {loading ? "Loading…" : `Show more · ${results.total - results.picks.length} left`}
+              </Button>
+            ) : null
+          }
+        />
+      )}
     </div>
   );
 }

@@ -6,7 +6,7 @@ import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
   upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema, hidePickSchema, pickKeySchema,
+  steamKeySchema, hidePickSchema, pickKeySchema, discoverBrowseSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
@@ -189,11 +189,13 @@ export function lookupRoutes({ database: { db }, lookups }: RouteDeps) {
     })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
     // Bigger covers, for Discover's pick cards.
-    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover"));
+    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover"))
+    // Wide art, for Discover's "Best match" hero.
+    .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero"));
 }
 
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. */
-async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover") {
+async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover" | "hero") {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
   const provider = await lookups.provider();
@@ -206,6 +208,7 @@ async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover
 export function discoverRoutes({ discover, lookups }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await discover.state()))
+    .get("/browse", queryParams(discoverBrowseSchema), async (c) => c.json(await discover.browse(c.req.valid("query"))))
     .post("/refresh", async (c) => {
       if (!(await lookups.status()).available) return c.json(lookupsOff, 409);
       discover.refreshInBackground();

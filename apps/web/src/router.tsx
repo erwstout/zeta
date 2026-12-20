@@ -8,6 +8,7 @@ import { GamePage } from "./routes/GamePage.tsx";
 import { HomePage } from "./routes/HomePage.tsx";
 import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
+import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 import { SettingsPage } from "./routes/SettingsPage.tsx";
 import { StatsPage } from "./routes/StatsPage.tsx";
@@ -54,6 +55,7 @@ const upNextRoute = createRoute({
 const discoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/discover",
+  validateSearch: validateDiscoverSearch,
   component: lazyRouteComponent(() => import("./routes/DiscoverPage.tsx"), "DiscoverPage"),
 });
 

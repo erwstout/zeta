@@ -29,14 +29,19 @@ export interface PickCardProps {
   onHide: (pick: PickSummary) => void;
   /** The action is running: its button is disabled. */
   busy?: boolean;
-  width?: number;
+  /** Width in px, or "fill" to fill a grid cell. */
+  width?: number | "fill";
   className?: string;
 }
 
 /** One Discover pick: art, title, why, the main action and Hide. Tap the art or title to open. */
 export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onOpen, onHide, busy, width = 148, className }: PickCardProps) {
   return (
-    <article aria-label={pick.title} className={cn("flex shrink-0 flex-col gap-2", className)} style={{ width }}>
+    <article
+      aria-label={pick.title}
+      className={cn("flex shrink-0 flex-col gap-2", width === "fill" && "w-full min-w-0", className)}
+      style={width === "fill" ? undefined : { width }}
+    >
       <button type="button" onClick={() => onOpen(pick)} className="flex flex-col gap-2 rounded-lg text-left transition-transform active:scale-[0.98]">
         <span className="relative block">
           <Art src={pick.coverUrl} title={pick.title} shape="cover" className="w-full" />

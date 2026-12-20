@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { discoverRowIds, gameSources, gameStatuses, hideReasons, importJobStatuses, importSources } from "@zeta/shared";
 import type { GameMeta } from "../discover/types.ts";
 
@@ -170,6 +170,31 @@ export const discoverPicks = sqliteTable(
     why: text("why").notNull(),
   },
   (t) => [index("discover_picks_row_idx").on(t.row, t.position)],
+);
+
+/**
+ * Every new game the last refresh scored, rows' picks included: what
+ * Discover's filters (release date, genre) search. Rebuilt whole on each
+ * refresh. Filtering runs here, so no filter goes to IGDB.
+ */
+export const discoverPool = sqliteTable(
+  "discover_pool",
+  {
+    igdbId: integer("igdb_id").primaryKey(),
+    title: text("title").notNull(),
+    releaseYear: integer("release_year"),
+    /** Unix seconds. Null = no date yet. */
+    releaseDate: integer("release_date"),
+    ratingCount: integer("rating_count").notNull().default(0),
+    coverImageId: text("cover_image_id"),
+    heroImageId: text("hero_image_id"),
+    genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    summary: text("summary"),
+    why: text("why").notNull(),
+    /** How well it fits my taste; higher first. */
+    score: real("score").notNull(),
+  },
+  (t) => [index("discover_pool_score_idx").on(t.score)],
 );
 
 /** Picks I hid. Kept until restored in Settings. */

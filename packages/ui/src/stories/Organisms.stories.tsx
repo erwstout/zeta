@@ -15,6 +15,10 @@ import { SetupStep } from "../components/organisms/SetupStep";
 import { Sheet } from "../components/organisms/Sheet";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
 import { PickRow } from "../components/organisms/PickRow";
+import { FeaturedPick } from "../components/organisms/FeaturedPick";
+import { PickGrid } from "../components/organisms/PickGrid";
+import { FilterPill } from "../components/atoms/FilterPill";
+import { GenreTile, YearTile } from "../components/molecules/GenreTile";
 import { sampleGames } from "./fixtures";
 
 const meta: Meta = { title: "Organisms" };
@@ -165,6 +169,54 @@ export const DiscoverRows: StoryObj = {
       <div className="flex max-w-3xl flex-col gap-8">
         <PickRow title="From your backlog" picks={picks.slice(0, 4)} actionLabel="Up next" actionIcon="queue" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} />
         <PickRow title="Series and studios" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} busyIds={new Set([picks[0]?.id ?? ""])} />
+      </div>
+    );
+  },
+};
+
+export const DiscoverFiltered: StoryObj = {
+  render: function Render() {
+    const [released, setReleased] = useState<string | null>("Past 2 years");
+    const [genre, setGenre] = useState<string | null>("Role-playing");
+    const [year, setYear] = useState("2012");
+    const picks = sampleGames.map((g, i) => ({ id: g.id, title: g.title, coverUrl: g.coverUrl, why: whys[i % whys.length]!, releaseYear: 2025 }));
+    const best = sampleGames[0]!;
+    return (
+      <div className="flex max-w-5xl flex-col gap-8">
+        <div className="flex flex-wrap gap-2">
+          <FilterPill label="Released" icon="calendar" placeholder="Any time" value={released} onOpen={() => setReleased("Past 2 years")} onClear={() => setReleased(null)} />
+          <FilterPill label="Genre" icon="tag" placeholder="Any genre" value={genre} onOpen={() => setGenre("Role-playing")} onClear={() => setGenre(null)} />
+        </div>
+        <FeaturedPick
+          title={best.title}
+          coverUrl={best.coverUrl}
+          heroUrl={best.heroUrl}
+          meta="2025 · Role-playing · Fantasy"
+          why="Because you rated Hades 5 stars"
+          summary="A god-like rogue-like dungeon crawler that combines the best aspects of Supergiant's critically acclaimed titles."
+          actionLabel="Add to backlog"
+          onAction={() => {}}
+          onOpen={() => {}}
+          onHide={() => {}}
+        />
+        <PickGrid title="More matches" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={() => {}} />
+        <div className="grid max-w-md grid-cols-2 gap-3">
+          {["Role-playing", "Adventure", "Shooter", "Indie"].map((name, i) => (
+            <GenreTile
+              key={name}
+              name={name}
+              count={30 - i * 7}
+              covers={sampleGames.slice(i, i + 3).map((g) => ({ title: g.title, url: g.coverUrl ?? null }))}
+              selected={genre === name}
+              onSelect={() => setGenre(name)}
+            />
+          ))}
+        </div>
+        <div className="grid max-w-md grid-cols-4 gap-2">
+          {["2015", "2014", "2013", "2012"].map((y, i) => (
+            <YearTile key={y} year={y} count={20 - i * 3} selected={year === y} onSelect={() => setYear(y)} />
+          ))}
+        </div>
       </div>
     );
   },

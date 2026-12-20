@@ -40,6 +40,8 @@ export interface ProviderCandidate extends GameMeta {
   releaseDate: number | null;
   summary: string | null;
   coverImageId: string | null;
+  /** Wide art (an IGDB artwork), if any. */
+  heroImageId: string | null;
   /** IGDB's 0–100 rating (critics and players), if rated. */
   rating: number | null;
   ratingCount: number;
@@ -66,7 +68,7 @@ export interface GameProvider {
    */
   discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]>;
   /**
-   * A fixed list of well-rated, well-known games. The same for everyone:
+   * A fixed list of well-rated, well-known games (about 1,500). The same for everyone:
    * nothing about my taste goes into the query; picks are scored locally.
    */
   popular(): Promise<ProviderCandidate[]>;

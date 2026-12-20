@@ -18,7 +18,7 @@ function renderAt(path: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 const pick = (over: Partial<DiscoverPick> & Pick<DiscoverPick, "key" | "title" | "why">): DiscoverPick => ({
-  igdbId: null, entryId: null, releaseYear: 2024, coverUrl: null, genres: [], summary: null, comingSoon: false, ...over,
+  igdbId: null, entryId: null, releaseYear: 2024, coverUrl: null, heroUrl: null, genres: [], summary: null, comingSoon: false, ...over,
 });
 
 const tunic = makeEntry({ id: 2, status: "backlog", game: { title: "Tunic" } });
@@ -156,5 +156,83 @@ describe("discover", () => {
     expect(updatedLabel("2026-12-19T11:59:40Z", now)).toBe("Updated just now");
     expect(updatedLabel("2026-12-19T11:30:00Z", now)).toBe("Updated 30 min ago");
     expect(updatedLabel("2026-12-17T12:00:00Z", now)).toBe("Updated 2 days ago");
+  });
+});
+
+describe("discover filters", () => {
+  const RPG = "Role-playing (RPG)";
+  const pool: DiscoverPick[] = [
+    pick({ key: "igdb:501", igdbId: 501, title: "Expedition", why: "Because you rated Persona 5 stars", releaseYear: 2025, genres: [RPG, "Adventure"], heroUrl: "/api/lookups/hero/abc", summary: "Paint the world." }),
+    pick({ key: "igdb:502", igdbId: 502, title: "Kingdom Two", why: "You like Role-playing", releaseYear: 2025, genres: [RPG] }),
+    pick({ key: "igdb:503", igdbId: 503, title: "Old Shooter", why: "Loved by players", releaseYear: 2012, genres: ["Shooter"] }),
+    pick({ key: "igdb:504", igdbId: 504, title: "Next Saga", why: "Coming Mar 2027", releaseYear: 2027, genres: [RPG], comingSoon: true }),
+    pick({ key: "entry:2", entryId: 2, title: "Tunic", why: "About 12 hours to beat", releaseYear: 2025, genres: ["Adventure"] }),
+  ];
+
+  it("filters by a release range from the chips, with the best match big and backlog matches", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const router = renderAt("/discover");
+    const filters = await screen.findByRole("group", { name: "Released" });
+    await userEvent.click(within(filters).getByRole("button", { name: /^Past 2 years/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ released: "past-2-years" }));
+
+    const best = await screen.findByRole("article", { name: "Best match: Expedition" });
+    expect(within(best).getByText("2025 · Role-playing · Adventure")).toBeInTheDocument();
+    expect(within(best).getByText("Because you rated Persona 5 stars")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "More matches" })).getByText("Kingdom Two")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Already in your backlog" })).getByText("Tunic")).toBeInTheDocument();
+    expect(screen.getByText("3 picks")).toBeInTheDocument();
+    // Rows give way to results.
+    expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument();
+  });
+
+  it("picks a genre from cover tiles and a year from the year picker", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const router = renderAt("/discover");
+    await userEvent.click(await screen.findByRole("button", { name: /^Genre/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Genre" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Role-playing, 3 picks" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ genre: RPG }));
+    expect(await screen.findByRole("article", { name: "Best match: Expedition" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Clear genre" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Pick a year…" }));
+    const years = await screen.findByRole("dialog", { name: "Released" });
+    expect(within(years).getByRole("region", { name: "2020s" })).toBeInTheDocument();
+    // Only years with picks in this genre.
+    expect(within(years).queryByRole("button", { name: /^2012/ })).not.toBeInTheDocument();
+    await userEvent.click(within(years).getByRole("button", { name: "2027, 1 pick" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ genre: RPG, released: "2027" }));
+    expect(await screen.findByRole("article", { name: "Best match: Next Saga" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to wishlist" })).toBeInTheDocument();
+  });
+
+  it("opens straight from a link, says when nothing matches, and widens or clears", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const router = renderAt("/discover?released=2012&genre=Adventure");
+    expect(await screen.findByText("No picks match")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Any genre" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ released: "2012" }));
+    expect(await screen.findByRole("article", { name: "Best match: Old Shooter" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(await screen.findByRole("region", { name: "Because you loved…" })).toBeInTheDocument();
+  });
+
+  it("adds the best match and drops it from the results", async () => {
+    const api = fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?released=past-year");
+    const best = await screen.findByRole("article", { name: "Best match: Expedition" });
+    await userEvent.click(within(best).getByRole("button", { name: "Add to backlog" }));
+    expect(await screen.findByText("Added Expedition to your backlog")).toBeInTheDocument();
+    expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 501, status: "backlog" } });
+    expect(await screen.findByRole("article", { name: "Best match: Kingdom Two" })).toBeInTheDocument();
+  });
+
+  it("ignores unknown filters in the URL", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?released=yesterday");
+    expect(await screen.findByRole("region", { name: "Because you loved…" })).toBeInTheDocument();
   });
 });

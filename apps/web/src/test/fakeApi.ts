@@ -1,5 +1,5 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
+  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, SteamStatus,
 } from "@zeta/shared";
 import { vi } from "vitest";
@@ -64,6 +64,8 @@ export function fakeApi({
   jobs = [] as ImportJob[],
   discover = { rows: [], refreshedAt: null, refreshing: false, error: null, lookups: false, rated: 0, ratedNeeded: 5 } as DiscoverState,
   hidden = [] as HiddenPick[],
+  /** Discover's pool, for filters: picks with an entryId are backlog games. Years count back from 2026. */
+  browse = [] as DiscoverPick[],
 } = {}) {
   // Copies, so one test's changes never leak into the next.
   const state = {
@@ -78,6 +80,7 @@ export function fakeApi({
     jobs: jobs.map((j) => structuredClone(j)),
     discover: structuredClone(discover),
     hidden: hidden.map((h) => structuredClone(h)),
+    browse: browse.map((b) => structuredClone(b)),
     requests: [] as { method: string; path: string; body?: unknown }[],
   };
   const queueIds = () =>
@@ -221,6 +224,51 @@ export function fakeApi({
       }
       return Response.json(job);
     }
+    if (p === "/api/discover/browse") {
+      const released = url.searchParams.get("released");
+      const genre = url.searchParams.get("genre");
+      const limit = Number(url.searchParams.get("limit") ?? 36);
+      const hiddenKeys = new Set(state.hidden.map((h) => h.key));
+      const owned = new Set(state.entries.flatMap((e) => (e.game.source === "igdb" && e.game.sourceId ? [Number(e.game.sourceId)] : [])));
+      const items = state.browse.filter(
+        (pk) => !hiddenKeys.has(pk.key) && (pk.entryId != null || !owned.has(pk.igdbId ?? -1)) && !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null),
+      );
+      const ranges = { "past-year": 1, "past-2-years": 2, "past-5-years": 5 } as Record<string, number>;
+      const byRelease = (r: string | null) => (pk: DiscoverPick) =>
+        r == null ||
+        (r === "coming-soon" ? pk.comingSoon : r in ranges ? !pk.comingSoon && (pk.releaseYear ?? 0) >= 2026 - ranges[r]! : pk.releaseYear === Number(r));
+      const byGenre = (g: string | null) => (pk: DiscoverPick) => g == null || pk.genres.includes(g);
+      const matching = items.filter(byRelease(released)).filter(byGenre(genre));
+      const picks = matching.filter((pk) => pk.entryId == null);
+      const inGenre = items.filter(byGenre(genre));
+      const years = new Map<number, number>();
+      for (const pk of inGenre) if (pk.releaseYear) years.set(pk.releaseYear, (years.get(pk.releaseYear) ?? 0) + 1);
+      const genres = new Map<string, { value: string; count: number; covers: { title: string; url: string | null }[] }>();
+      for (const pk of items.filter(byRelease(released))) {
+        for (const g of pk.genres) {
+          const f = genres.get(g) ?? { value: g, count: 0, covers: [] };
+          f.count++;
+          if (f.covers.length < 3) f.covers.push({ title: pk.title, url: pk.coverUrl });
+          genres.set(g, f);
+        }
+      }
+      const out: DiscoverBrowse = {
+        released: released as DiscoverBrowse["released"],
+        genre,
+        picks: picks.slice(0, limit),
+        total: picks.length,
+        backlog: matching.filter((pk) => pk.entryId != null),
+        ranges: (["past-year", "past-2-years", "past-5-years", "coming-soon"] as const).map((r) => ({ value: r, count: inGenre.filter(byRelease(r)).length })),
+        years: [...years].sort((a, b) => b[0] - a[0]).map(([y, count]) => ({ value: String(y) as `${number}`, count })),
+        genres: [...genres.values()].sort((a, b) => b.count - a.count),
+        refreshedAt: state.discover.refreshedAt,
+        refreshing: false,
+        lookups: state.discover.lookups,
+        rated: state.discover.rated,
+        ratedNeeded: state.discover.ratedNeeded,
+      };
+      return Response.json(out);
+    }
     if (p === "/api/discover" || p === "/api/discover/refresh") {
       const hiddenKeys = new Set(state.hidden.map((h) => h.key));
       const rows = state.discover.rows
@@ -247,7 +295,7 @@ export function fakeApi({
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean };
-      const picks = state.discover.rows.flatMap((r) => r.picks);
+      const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
       const title = b.title ?? [...searchResults, ...addons, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
@@ -255,6 +303,7 @@ export function fakeApi({
       state.entries.unshift(entry);
       // Like the server: a game in the library is no longer a pick.
       if (b.igdbId) for (const r of state.discover.rows) r.picks = r.picks.filter((pk) => pk.igdbId !== b.igdbId);
+      if (b.igdbId) state.browse = state.browse.filter((pk) => pk.igdbId !== b.igdbId);
       return Response.json(entry, { status: 201 });
     }
     if (p === "/api/library" && method === "PATCH") {

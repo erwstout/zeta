@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DiscoverState, HiddenPick } from "@zeta/shared";
+import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
 import type { Db } from "../src/db/client.ts";
 import { Discover } from "../src/discover/index.ts";
@@ -30,6 +30,7 @@ function candidate(id: number, title: string, over: Partial<ProviderCandidate> =
     releaseDate: nowSec - YEAR,
     summary: `${title} summary`,
     coverImageId: `c${id}`,
+    heroImageId: null,
     rating: 85,
     ratingCount: 100,
     ...meta(),
@@ -494,5 +495,110 @@ describe("IGDB queries for Discover", () => {
 
     expect(await igdb.inSeries([])).toEqual([]);
     expect(bodies).toHaveLength(6);
+  });
+});
+
+describe("discover filters", () => {
+  const keysOf = (b: DiscoverBrowse) => b.picks.map((p) => p.title);
+  const facet = <V extends string>(list: { value: V; count: number }[], v: V) => list.find((f) => f.value === v)?.count ?? 0;
+
+  async function refreshed() {
+    const ctx = await setup();
+    await ratedLibrary(ctx.db);
+    await ctx.discover.refresh();
+    return ctx;
+  }
+
+  it("keeps every scored game in the pool, row picks and public-list games alike, minus owned ones", async () => {
+    const { discover } = await refreshed();
+    const all = await discover.browse({});
+    const titles = keysOf(all);
+    // Row picks and games only on the public lists are both there.
+    expect(titles).toEqual(expect.arrayContaining(["Hades II", "Similar Rogue", "Popular Rogue", "Supergiant Old", "Similar Shooter"]));
+    expect(titles).not.toContain("Hades");
+    expect(all.total).toBe(titles.length);
+    // Best fit first: a loved series beats a disliked genre.
+    expect(titles.indexOf("Hades II")).toBeLessThan(titles.indexOf("Similar Shooter"));
+    for (const p of all.picks) expect(p.why).toBeTruthy();
+  });
+
+  it("filters by release range, a year and genre, with counts for each choice", async () => {
+    const { discover } = await refreshed();
+    const pastYear = await discover.browse({ released: "past-year" });
+    expect(keysOf(pastYear)).toContain("Hades II");
+    expect(keysOf(pastYear)).not.toContain("Supergiant Old");
+    expect(keysOf(pastYear)).not.toContain("Hades III");
+
+    const soon = await discover.browse({ released: "coming-soon" });
+    expect(keysOf(soon)).toEqual(expect.arrayContaining(["Hades III", "Hades Next"]));
+    expect(soon.picks.every((p) => p.comingSoon)).toBe(true);
+
+    const y2018 = await discover.browse({ released: "2018" });
+    expect(keysOf(y2018)).toEqual(["God of War"]);
+    expect(y2018.years.map((y) => y.value)).toEqual(expect.arrayContaining(["2024", "2018"]));
+    // Years under the genre only, newest first.
+    expect(y2018.years.map((y) => Number(y.value))).toEqual([...y2018.years.map((y) => Number(y.value))].sort((a, b) => b - a));
+
+    const rpg = await discover.browse({ genre: "Role-playing (RPG)" });
+    expect(keysOf(rpg).sort()).toEqual(["Cells Friend", "Supergiant New", "Supergiant Old"]);
+    expect(facet(rpg.ranges, "past-5-years")).toBe(2);
+    expect(facet(rpg.genres, "Roguelike")).toBeGreaterThan(0);
+
+    const both = await discover.browse({ released: "past-5-years", genre: "Role-playing (RPG)" });
+    expect(keysOf(both).sort()).toEqual(["Cells Friend", "Supergiant New"]);
+    expect(both.total).toBe(2);
+    expect((await discover.browse({ genre: "Role-playing (RPG)", limit: 1 })).picks).toHaveLength(1);
+  });
+
+  it("sends no filter to IGDB: browsing makes no calls", async () => {
+    const { discover, fake } = await refreshed();
+    const before = fake.calls.length;
+    await discover.browse({ released: "2012", genre: "Shooter" });
+    expect(fake.calls).toHaveLength(before);
+  });
+
+  it("leaves out hidden and newly owned games, and coming-soon games when unreleased is off", async () => {
+    const { db, discover } = await refreshed();
+    await discover.hide({ key: "igdb:204" });
+    await addGame(db, "Similar Rogue", { igdbId: 201, status: "backlog" });
+    const all = keysOf(await discover.browse({}));
+    expect(all).not.toContain("Popular Rogue");
+    expect(all).not.toContain("Similar Rogue");
+
+    await setSetting(db, "discoverUnreleased", { enabled: false });
+    const off = await discover.browse({});
+    expect(keysOf(off)).not.toContain("Hades III");
+    expect(off.ranges.map((r) => r.value)).not.toContain("coming-soon");
+  });
+
+  it("matches backlog games by their release year and genres, without lookups", async () => {
+    const { db, discover, setLookups } = await setup();
+    setLookups(false);
+    await addGame(db, "Old RPG", { releaseYear: 2012, genres: ["Role-playing (RPG)"], ttbNormal: 600 });
+    await addGame(db, "New RPG", { releaseYear: 2026, genres: ["Role-playing (RPG)"] });
+    await addGame(db, "Old Shooter", { releaseYear: 2012, genres: ["Shooter"] });
+    const queued = await addGame(db, "Queued RPG", { releaseYear: 2012, genres: ["Role-playing (RPG)"] });
+    await db.insert(upNext).values({ entryId: queued, position: 0 }).run();
+
+    const b = await discover.browse({ released: "2012", genre: "Role-playing (RPG)" });
+    expect(b.picks).toEqual([]);
+    expect(b.backlog.map((p) => [p.title, p.why])).toEqual([["Old RPG", "About 10 hours to beat"]]);
+    expect(facet(b.years, "2012")).toBe(1);
+    expect(facet(b.years, "2026")).toBe(1);
+    expect(b.genres).toEqual([
+      { value: "Role-playing (RPG)", count: 1, covers: [{ title: "Old RPG", url: null }] },
+      { value: "Shooter", count: 1, covers: [{ title: "Old Shooter", url: null }] },
+    ]);
+    expect((await discover.browse({ released: "past-year" })).backlog.map((p) => p.title)).toEqual(["New RPG"]);
+  });
+
+  it("serves browse over the API and refuses unknown choices", async () => {
+    const { app } = await testApp();
+    const res = await app.request("/api/discover/browse?released=past-2-years&genre=Shooter");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ released: "past-2-years", genre: "Shooter", picks: [], total: 0 });
+    expect((await app.request("/api/discover/browse?released=last-week")).status).toBe(400);
+    expect((await app.request("/api/discover/browse?released=12")).status).toBe(400);
+    expect((await app.request("/api/discover/browse?limit=9999")).status).toBe(400);
   });
 });
