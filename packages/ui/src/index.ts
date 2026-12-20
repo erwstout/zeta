@@ -42,6 +42,7 @@ export * from "./components/molecules/Toast";
 
 // Organisms
 export * from "./components/organisms/AppNav";
+export * from "./components/organisms/HeroSheet";
 export * from "./components/organisms/ImportReview";
 export * from "./components/organisms/LibraryGrid";
 export * from "./components/organisms/LibraryToolbar";
