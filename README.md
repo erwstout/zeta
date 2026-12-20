@@ -108,7 +108,7 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 ### Releasing
 
-Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
+Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:` and `perf:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
 
 On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, tags it (`0.1.0`, `0.1`, `latest`), then creates the `v0.1.0` git tag, updates `CHANGELOG.md` and publishes a GitHub release with the notes. The version shows in `GET /api/health`.
 
