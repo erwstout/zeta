@@ -391,7 +391,10 @@ export class Discover {
     const id = Number(idText);
     let title: string | undefined;
     if (kind === "igdb") {
-      title = (await this.db.select({ title: discoverPicks.title }).from(discoverPicks).where(eq(discoverPicks.igdbId, id)).get())?.title;
+      // Filtered results come from the pool, which holds more than the rows.
+      title =
+        (await this.db.select({ title: discoverPicks.title }).from(discoverPicks).where(eq(discoverPicks.igdbId, id)).get())?.title ??
+        (await this.db.select({ title: discoverPool.title }).from(discoverPool).where(eq(discoverPool.igdbId, id)).get())?.title;
     } else {
       title = (
         await this.db
@@ -425,7 +428,8 @@ export class Discover {
     // A pick hidden since the last refresh is still stored: it simply shows again.
     const stored =
       key.startsWith("igdb:") &&
-      (await this.db.select({ id: discoverPicks.igdbId }).from(discoverPicks).where(eq(discoverPicks.igdbId, Number(key.slice(5)))).get());
+      ((await this.db.select({ id: discoverPicks.igdbId }).from(discoverPicks).where(eq(discoverPicks.igdbId, Number(key.slice(5)))).get()) ||
+        (await this.db.select({ id: discoverPool.igdbId }).from(discoverPool).where(eq(discoverPool.igdbId, Number(key.slice(5)))).get()));
     const needsRefresh = row.reason === "genre" || (key.startsWith("igdb:") && !stored);
     if (needsRefresh && (await this.lookupsAvailable())) this.refreshInBackground();
   }

@@ -562,6 +562,20 @@ describe("discover filters", () => {
     expect((await discover.browse({ genre: "Role-playing (RPG)", limit: 1 })).picks).toHaveLength(1);
   });
 
+  it("hides a pick that is only in the pool, not in any row", async () => {
+    const ctx = await setup();
+    await ratedLibrary(ctx.db);
+    // A well-known puzzle game: no row claims it (no taste for puzzles), so it is in the pool only.
+    const { provider } = fakeProvider([...library, ...pool, candidate(299, "Puzzle Thing", { genres: [{ id: 9, name: "Puzzle" }] })]);
+    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW);
+    await discover.refresh();
+    const rows = (await discover.state()).rows.flatMap((r) => r.picks.map((p) => p.key));
+    const poolOnly = (await discover.browse({})).picks.find((p) => !rows.includes(p.key))!;
+    expect(poolOnly).toBeDefined();
+    await expect(discover.hide({ key: poolOnly.key, reason: "genre", genre: "Shooter" })).resolves.toMatchObject({ title: poolOnly.title });
+    expect((await discover.browse({})).picks.map((p) => p.key)).not.toContain(poolOnly.key);
+  });
+
   it("sends no filter to IGDB: browsing makes no calls", async () => {
     const { discover, fake } = await refreshed();
     const before = fake.calls.length;
