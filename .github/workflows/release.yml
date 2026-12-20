@@ -128,6 +128,12 @@ jobs:
           subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+      - name: Stop if main moved
+        run: |
+          # semantic-release only releases the tip of main. If a newer push landed,
+          # leave the tags alone: that push's run releases both.
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main moved to $tip. The next run releases."; exit 1; }
       - name: Tag the tested image
         env:
           REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
