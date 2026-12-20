@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { errorMessage, type GameSearchResult, type GameStatus, type NewGame } from "@zeta/shared";
+import { errorMessage, type GameSearchResult, type GameStatus, type NewGame, parseYearInput } from "@zeta/shared";
 import {
   Banner, Button, ChipGroup, GameRow, SearchField, Select, Sheet, statusOptions, TextInput, useToast,
 } from "@zeta/ui";
@@ -223,13 +223,12 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
   const [cover, setCover] = useState<File | null>(null);
   const add = useAddGame(onDone);
 
-  const yearNum = Number(year);
-  const yearValid = year === "" || (Number.isInteger(yearNum) && yearNum >= 1950 && yearNum <= 2100);
+  const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const submit = (e?: FormEvent, force = false) => {
     e?.preventDefault();
     if (!title.trim() || !yearValid) return;
     add.mutate({
-      game: { source: "manual", title: title.trim(), releaseYear: year ? yearNum : undefined, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
+      game: { source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
       cover,
     });
   };

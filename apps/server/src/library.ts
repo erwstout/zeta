@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms, localIsoDate, type ArtKind } from "@zeta/shared";
+import { type ArtKind, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
@@ -128,6 +128,15 @@ export async function findByTitle(db: Db, title: string): Promise<LibraryEntry |
   return hit ? getEntry(db, hit.id) : null;
 }
 
+/** The library row for a game just added, with its start/finish dates set by status. */
+const newEntry = (gameId: number, status: GameStatus, platform: string | undefined, storefront: string | undefined) => ({
+  gameId,
+  status,
+  platforms: platform ? [platform] : [],
+  storefront: storefront ?? null,
+  ...datesFor(status, { startedOn: null, finishedOn: null }),
+});
+
 /** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
 export class DuplicateError extends LibraryError {
   readonly existing: LibraryEntry;
@@ -165,13 +174,7 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
     const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
     const entry = await tx
       .insert(libraryEntries)
-      .values({
-        gameId: game.id,
-        status: input.status,
-        platforms: input.platform ? [input.platform] : [],
-        storefront: input.storefront ?? null,
-        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
-      })
+      .values(newEntry(game.id, input.status, input.platform, input.storefront))
       .returning({ id: libraryEntries.id })
       .get();
     return entry.id;
@@ -260,13 +263,7 @@ export async function addFromProvider(
     const platform = input.platform ?? (details.platforms.length === 1 ? details.platforms[0] : undefined);
     const entry = await tx
       .insert(libraryEntries)
-      .values({
-        gameId: game.id,
-        status: input.status,
-        platforms: platform ? [platform] : [],
-        storefront: input.storefront ?? null,
-        ...datesFor(input.status, { startedOn: null, finishedOn: null }),
-      })
+      .values(newEntry(game.id, input.status, platform, input.storefront))
       .returning({ id: libraryEntries.id })
       .get();
     return { id: entry.id, replaced: old ? [old.a, old.b, old.c, old.d] : [] };

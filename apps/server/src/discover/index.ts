@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, inArray, isNotNull, lt, or, isNull, sql } from "drizzle-orm";
 import {
-  DISCOVER_MIN_RATED, type DiscoverBrowse, type DiscoverBrowseQuery, type DiscoverFacet, type DiscoverGenreFacet, type DiscoverPick, type DiscoverRow,
-  type DiscoverRowId, type DiscoverState, discoverBrowseSchema, type HiddenPick, type HidePick, type Released, type ReleasedRange,
-  releasedRanges, releasedYear, errorMessage,
+  DISCOVER_MIN_RATED, type DiscoverBrowse, type DiscoverBrowseQuery, discoverBrowseSchema, type DiscoverFacet, type DiscoverGenreFacet,
+  type DiscoverPick, type DiscoverRow, type DiscoverRowId, type DiscoverState, errorMessage, type HiddenPick, type HidePick, type Released,
+  type ReleasedRange, releasedRanges, releasedYear,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { discoverHidden, discoverPicks, discoverPool, games, libraryEntries, playSessions, upNext } from "../db/schema.ts";
@@ -253,8 +253,8 @@ export class Discover {
     this.refresh().catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`));
   }
 
-  /** The Discover screen. Starts the first refresh when there are no picks yet. */
-  async state(): Promise<DiscoverState> {
+  /** What the Discover screen and browse both start from: my library, hides, taste and settings. */
+  private async context() {
     const [library, hiddenRows, unreleased, refreshed, lookups] = await Promise.all([
       this.library(),
       this.db.select().from(discoverHidden).all(),
@@ -265,6 +265,12 @@ export class Discover {
     const hidden = new Set(hiddenRows.map((h) => h.key));
     const profile = buildProfile(library, genreHides(hiddenRows));
     const rated = library.filter((g) => g.rating != null).length;
+    return { library, hidden, profile, rated, showUnreleased: unreleased?.enabled ?? true, refreshed, lookups };
+  }
+
+  /** The Discover screen. Starts the first refresh when there are no picks yet. */
+  async state(): Promise<DiscoverState> {
+    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
 
     const rows: DiscoverRow[] = [];
     const backlog = this.backlogPicks(library, profile, hidden);
@@ -275,7 +281,6 @@ export class Discover {
       const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
       const ownedByHand = handAdded(library);
       const nowSec = this.now().getTime() / 1000;
-      const showUnreleased = unreleased?.enabled ?? true;
       const stored = await this.db.select().from(discoverPicks).orderBy(asc(discoverPicks.row), asc(discoverPicks.position)).all();
       for (const id of ["loved", "forYou", "series"] as const) {
         const picks = stored
@@ -312,19 +317,9 @@ export class Discover {
     const q = discoverBrowseSchema.parse(query);
     const released = q.released ?? null;
     const genre = q.genre ?? null;
-    const [library, hiddenRows, unreleased, refreshed, lookups] = await Promise.all([
-      this.library(),
-      this.db.select().from(discoverHidden).all(),
-      getSetting(this.db, "discoverUnreleased"),
-      getSetting(this.db, "discoverRefreshedAt"),
-      this.lookupsAvailable(),
-    ]);
-    const hidden = new Set(hiddenRows.map((h) => h.key));
-    const profile = buildProfile(library, genreHides(hiddenRows));
-    const rated = library.filter((g) => g.rating != null).length;
+    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
     const now = this.now();
     const nowSec = now.getTime() / 1000;
-    const showUnreleased = unreleased?.enabled ?? true;
 
     const items: BrowseItem[] = [];
     if (lookups && rated >= DISCOVER_MIN_RATED) {

@@ -1,6 +1,6 @@
-import type { LookupStatus } from "@zeta/shared";
+import type { IgdbCredentials, LookupStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
-import { IgdbProvider, type IgdbCredentials } from "./providers/igdb.ts";
+import { IgdbProvider } from "./providers/igdb.ts";
 import type { GameProvider } from "./providers/types.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 

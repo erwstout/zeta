@@ -175,8 +175,12 @@ export function isSafeScrim(value: string) {
 export function parseTheme(json: string): ZetaTheme {
   const raw: unknown = JSON.parse(json);
   if (!raw || typeof raw !== "object") throw new Error("Theme must be a JSON object");
+  // Narrowed field by field below: every value is still unknown here.
   const o = raw as Record<string, unknown>;
-  const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, string>) : undefined);
+  const obj = (v: unknown): Record<string, string> | undefined =>
+    v && typeof v === "object"
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
+      : undefined;
   return resolveTheme({
     name: typeof o.name === "string" ? o.name.slice(0, 80) : undefined,
     scheme: o.scheme === "light" || o.scheme === "dark" ? o.scheme : undefined,

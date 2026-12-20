@@ -2,6 +2,7 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
   type ApiErrorBody, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, type ImportJobSummary, type LibraryEntry, MAX_IMAGE_BYTES,
+  type SessionQuery,
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
@@ -124,13 +125,8 @@ export const entryQuery = (id: number) =>
     retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
   });
 
-export interface SessionFilter {
-  entryId?: number;
-  /** YYYY-MM-DD, inclusive. */
-  from?: string;
-  limit?: number;
-  offset?: number;
-}
+/** Play log filter: `from` is YYYY-MM-DD, inclusive. */
+export type SessionFilter = Partial<SessionQuery>;
 
 function fetchSessions(filter: SessionFilter) {
   // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.

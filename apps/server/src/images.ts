@@ -40,6 +40,13 @@ function ftypBrands(bytes: Uint8Array): string[] {
   return brands;
 }
 
+/** Writes a file in `dir`: to a temp file, then renamed, so a crash never leaves half a file under a real name. */
+export async function writeAtomic(dir: string, file: string, bytes: Uint8Array): Promise<void> {
+  const tmp = join(dir, `.${randomUUID()}.tmp`);
+  await writeFile(tmp, bytes);
+  await rename(tmp, file);
+}
+
 export class ImageError extends Error {}
 
 /** Game art on disk, under the data dir's images folder. */
@@ -59,16 +66,13 @@ export class ImageStore {
     const name = `${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}.${ext}`;
     const file = join(this.dir, name);
     if (!(await exists(file))) {
-      // Write then rename, so a crash never leaves half a file under a real name.
-      const tmp = join(this.dir, `.${randomUUID()}.tmp`);
-      await writeFile(tmp, bytes);
-      await rename(tmp, file);
+      await writeAtomic(this.dir, file, bytes);
     }
     return name;
   }
 
   /** Bytes and type of a stored image, or null for an unknown or invalid name. */
-  async read(name: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  async read(name: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {
     const match = NAME.exec(name);
     if (!match) return null;
     try {

@@ -1,4 +1,4 @@
-import type { NavDestination } from "@zeta/ui";
+import { type NavDestination, navItems } from "@zeta/ui";
 
 /** URL for each main nav destination. */
 export const navPaths = {
@@ -15,8 +15,9 @@ export function destinationFor(pathname: string): NavDestination | null {
   if (pathname === "/") return "home";
   // Imports are reached from Settings.
   if (pathname === "/import" || pathname.startsWith("/import/")) return "settings";
-  for (const [id, path] of Object.entries(navPaths)) {
-    if (path !== "/" && (pathname === path || pathname.startsWith(`${path}/`))) return id as NavDestination;
+  for (const { id } of navItems) {
+    const path = navPaths[id];
+    if (path !== "/" && (pathname === path || pathname.startsWith(`${path}/`))) return id;
   }
   return null;
 }

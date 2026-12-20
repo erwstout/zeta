@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, max } from "drizzle-orm";
-import { localIsoDate, type NewSession, type PlaySession, type SessionPatch } from "@zeta/shared";
+import { localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
@@ -42,7 +42,7 @@ function checkDate(playedOn: string) {
 
 export async function listSessions(
   db: Db,
-  { entryId, from, limit = 50, offset = 0 }: { entryId?: number; from?: string; limit?: number; offset?: number },
+  { entryId, from, limit = 50, offset = 0 }: Partial<SessionQuery>,
 ): Promise<PlaySession[]> {
   if (entryId !== undefined) {
     const entry = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();

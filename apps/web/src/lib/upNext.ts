@@ -79,8 +79,8 @@ export function useReorderUpNext() {
 /** Moves one item, returning a new array. */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item as T);
+  const moved = next.splice(from, 1);
+  next.splice(to, 0, ...moved);
   return next;
 }
 

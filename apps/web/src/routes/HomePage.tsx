@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
-import { Banner, Button, formatMinutes, GameRow, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
+import { Banner, Button, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { SessionList } from "../components/SessionList.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
-import { formatDate, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { upNextOrder, useStartGame } from "../lib/upNext.ts";
 
 /** Home: what I'm playing, a big "Log session", what's up next, recent log, quick stats. */
@@ -109,26 +110,12 @@ function QuickStats({ entries, playing }: { entries: LibraryEntry[]; playing: nu
 
 function RecentLog() {
   const recent = useQuery(timelineQuery({ limit: 5 }));
-  const actions = useAppActions();
   const navigate = useNavigate();
   return (
     <section aria-label="Recent sessions" className="flex flex-col gap-3">
       <SectionHeader title="Recent sessions" action={{ label: "See all", onClick: () => navigate({ to: "/log" }) }} />
       {recent.data?.length ? (
-        <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
-          {recent.data.map((s) => (
-            <li key={s.id}>
-              <GameRow
-                variant="session"
-                game={{ id: String(s.entryId), title: s.game.title, coverUrl: s.game.coverUrl, status: "playing" }}
-                minutes={s.minutes ?? undefined}
-                trailing={s.minutes == null ? <span className="text-muted">—</span> : undefined}
-                subtitle={[formatDate(s.playedOn), s.finished && "Finished", s.note].filter(Boolean).join(" · ")}
-                onPress={() => actions.logSession({ session: s })}
-              />
-            </li>
-          ))}
-        </ul>
+        <SessionList sessions={recent.data} showDate />
       ) : recent.isError ? (
         <Banner tone="warn" title="Couldn't load recent sessions">{recent.error.message}</Banner>
       ) : (

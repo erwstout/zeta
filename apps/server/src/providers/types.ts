@@ -81,7 +81,7 @@ export interface GameProvider {
   /** Main games in these series (IGDB collections), released or not. */
   inSeries(seriesIds: number[]): Promise<ProviderCandidate[]>;
   /** Downloads an image. */
-  image(imageId: string, size: ImageSize): Promise<Uint8Array>;
+  image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>>;
 }
 
 /** The provider could not be reached, or rejected us. */

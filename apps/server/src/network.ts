@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import type { HttpBindings } from "@hono/node-server";
 import type { Context, MiddlewareHandler } from "hono";
 
 /** How ZETA reads who is calling and which host they asked for. */
@@ -12,8 +13,6 @@ export interface NetworkOptions {
   allowedHosts?: string[];
 }
 
-type Incoming = { incoming?: { socket?: { remoteAddress?: string } } };
-
 /** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
 export function clientAddress(c: Context, trustProxy = false): string {
   if (trustProxy) {
@@ -21,7 +20,8 @@ export function clientAddress(c: Context, trustProxy = false): string {
     const hop = lastValue(c, "x-forwarded-for");
     if (hop) return hop;
   }
-  return (c.env as Incoming | undefined)?.incoming?.socket?.remoteAddress ?? "local";
+  // Node server bindings; absent in tests (app.request), hence Partial.
+  return (c.env as Partial<HttpBindings> | undefined)?.incoming?.socket.remoteAddress ?? "local";
 }
 
 /**

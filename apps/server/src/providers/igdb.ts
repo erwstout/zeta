@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizePlatforms, errorMessage, MAX_IMAGE_BYTES } from "@zeta/shared";
+import { errorMessage, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms } from "@zeta/shared";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
 } from "./types.ts";
@@ -39,11 +39,6 @@ const NOISE_DLC =
 
 /** IGDB image ids are short lowercase alphanumerics. */
 export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
-
-export interface IgdbCredentials {
-  clientId: string;
-  clientSecret: string;
-}
 
 /*
  * IGDB's answers, checked as they arrive: a row that doesn't fit is dropped
@@ -312,7 +307,7 @@ export class IgdbProvider implements GameProvider {
     return out;
   }
 
-  async image(imageId: string, size: ImageSize): Promise<Uint8Array> {
+  async image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>> {
     if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
     const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
     if (!res.ok) {

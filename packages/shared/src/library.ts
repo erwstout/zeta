@@ -8,7 +8,16 @@ export const isoDateSchema = z.iso.date();
 const title = z.string().trim().min(1, "Title is required").max(200);
 /** Stored under one canonical name ("PS5" → "PlayStation 5"). */
 const platform = z.string().trim().min(1).max(60).transform(normalizePlatform);
-const year = z.number().int().min(1950).max(2100);
+/** A game's release year. */
+export const releaseYearSchema = z.number().int().min(1950).max(2100);
+const year = releaseYearSchema;
+
+/** A year typed into a form: empty is fine (no year), anything else must be a real release year. */
+export function parseYearInput(text: string): { year: number | undefined; valid: boolean } {
+  if (text.trim() === "") return { year: undefined, valid: true };
+  const parsed = releaseYearSchema.safeParse(Number(text));
+  return parsed.success ? { year: parsed.data, valid: true } : { year: undefined, valid: false };
+}
 /** The longest play session, in minutes (10,000 hours). */
 export const MAX_SESSION_MINUTES = 600_000;
 const minutes = z.number().int().min(1).max(MAX_SESSION_MINUTES);
@@ -105,6 +114,7 @@ export const sessionQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
+export type SessionQuery = z.infer<typeof sessionQuerySchema>;
 
 const entryIdSchema = z.number().int().positive();
 
@@ -192,6 +202,8 @@ export const igdbSettingsSchema = z.object({
   clientId: z.string().trim().min(1).max(100),
   clientSecret: z.string().trim().min(1).max(200),
 });
+/** IGDB (Twitch app) credentials. */
+export type IgdbCredentials = z.infer<typeof igdbSettingsSchema>;
 
 export const lookupsSchema = z.object({ enabled: z.boolean() });
 

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
+import type { AppSettings, IgdbCredentials, LibraryViewSetting, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import type { Conn } from "./library.ts";
 import { settings } from "./db/schema.ts";
@@ -7,7 +7,7 @@ import { settings } from "./db/schema.ts";
 /** Known settings keys and their value types. */
 export interface SettingsMap {
   /** IGDB (Twitch app) credentials. */
-  igdb: { clientId: string; clientSecret: string };
+  igdb: IgdbCredentials;
   /** Lookups on/off. Off = fully offline. Missing = on. */
   lookups: { enabled: boolean };
   /** Login password (scrypt). Missing = login off. */
