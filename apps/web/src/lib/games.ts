@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, type ArtKind, keys, read, uploadArt } from "./api.ts";
@@ -59,14 +59,23 @@ export function useDeleteEntry(id: number) {
   });
 }
 
-/** Upload or remove a custom cover or hero. `progress` (0–1) follows the running upload. */
+/**
+ * Upload or remove a custom cover or hero. `progress` (0–1) follows the
+ * running upload, which is cancelled if the component goes away.
+ */
 export function useCustomArt(id: number, kind: ArtKind) {
   const updated = useEntryUpdated();
   const [progress, setProgress] = useState(0);
+  const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
   const upload = useMutation({
     mutationFn: (file: File) => {
       setProgress(0);
-      return uploadArt(id, kind, file, setProgress);
+      const controller = new AbortController();
+      running.current = controller;
+      return uploadArt(id, kind, file, { onProgress: setProgress, signal: controller.signal }).finally(() => {
+        if (running.current === controller) running.current = null;
+      });
     },
     onSuccess: updated,
   });
@@ -75,6 +84,15 @@ export function useCustomArt(id: number, kind: ArtKind) {
     onSuccess: updated,
   });
   return { upload, remove, progress };
+}
+
+/** Download an IGDB game's cover and hero again, dropping any uploads. */
+export function useRestoreArt(id: number) {
+  const updated = useEntryUpdated();
+  return useMutation({
+    mutationFn: () => read<LibraryEntry>(api.library[":id"].art.restore.$post({ param: { id: String(id) } })),
+    onSuccess: updated,
+  });
 }
 
 /** Today as YYYY-MM-DD in the browser's time zone. */

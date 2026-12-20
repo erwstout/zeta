@@ -4,6 +4,7 @@ import type {
   AppSettings, AuthStatus, BackupStatus, GameAddon, GameSearchResult, ImportJob, ImportJobSummary, LibraryEntry, LookupStatus,
   PlaySession, SteamStatus, FileImportSource,
 } from "@zeta/shared";
+import { MAX_IMAGE_BYTES } from "@zeta/shared";
 import { hc } from "hono/client";
 
 /**
@@ -146,11 +147,19 @@ export type ArtKind = "cover" | "hero";
  * client can't send a File, and fetch can't report upload progress.
  * `onProgress` gets 0–1.
  */
-export function uploadArt(id: number, kind: ArtKind, file: File, onProgress?: (fraction: number) => void): Promise<LibraryEntry> {
+export function uploadArt(
+  id: number,
+  kind: ArtKind,
+  file: File,
+  { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
+): Promise<LibraryEntry> {
+  // Same limit as the server: don't send a file it will refuse.
+  if (file.size > MAX_IMAGE_BYTES) return Promise.reject(new Error("Image is larger than 10 MB"));
   const form = new FormData();
   form.set("file", file);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.open("PUT", `${API_BASE}/library/${id}/${kind}`);
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);

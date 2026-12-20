@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { type EntryPatch, type GameStatus, type LibraryEntry, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
+import { type ArtKind, shownArt } from "./db/art.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { log } from "./log.ts";
@@ -67,8 +68,8 @@ function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: nu
       releaseYear: game.releaseYear,
       genres: game.genres,
       summary: game.summary,
-      coverUrl: imageUrl(game.customCoverPath ?? game.coverPath),
-      heroUrl: imageUrl(game.customHeroPath ?? game.heroPath),
+      coverUrl: imageUrl(shownArt(game, "cover")),
+      heroUrl: imageUrl(shownArt(game, "hero")),
       customCover: game.customCoverPath != null,
       customHero: game.customHeroPath != null,
       timeToBeat: ttb.rushed ?? ttb.normal ?? ttb.complete ? ttb : null,
@@ -220,7 +221,7 @@ export async function addFromProvider(
   );
 
   const ttb = details.timeToBeat;
-  const result = await db.transaction(async (tx): Promise<{ duplicateOf: number } | { id: number }> => {
+  const result = await db.transaction(async (tx): Promise<{ duplicateOf: number } | { id: number; replaced: (string | null)[] }> => {
     // Check again inside the transaction: another add of the same game may
     // have finished while we were downloading. Its game row and art stay as they are.
     const taken = await tx
@@ -231,7 +232,13 @@ export async function addFromProvider(
       .get();
     if (taken) return { duplicateOf: taken.entryId };
 
-    // A games row without an entry can be reused with fresh data.
+    // A games row without an entry can be reused with fresh data, and none
+    // of its old art (uploads included): those files are released below.
+    const old = await tx
+      .select({ a: games.coverPath, b: games.heroPath, c: games.customCoverPath, d: games.customHeroPath })
+      .from(games)
+      .where(and(eq(games.source, "igdb"), eq(games.sourceId, String(details.id))))
+      .get();
     const values = {
       source: "igdb" as const,
       sourceId: String(details.id),
@@ -241,6 +248,8 @@ export async function addFromProvider(
       summary: details.summary,
       coverPath,
       heroPath,
+      customCoverPath: null,
+      customHeroPath: null,
       ttbRushed: ttb?.rushed ?? null,
       ttbNormal: ttb?.normal ?? null,
       ttbComplete: ttb?.complete ?? null,
@@ -263,12 +272,13 @@ export async function addFromProvider(
       })
       .returning({ id: libraryEntries.id })
       .get();
-    return { id: entry.id };
+    return { id: entry.id, replaced: old ? [old.a, old.b, old.c, old.d] : [] };
   });
   if ("duplicateOf" in result) {
     await removeUnusedImages(db, images, [coverPath, heroPath]);
     throw new DuplicateError(await requireEntry(db, result.duplicateOf), true);
   }
+  await removeUnusedImages(db, images, result.replaced);
   return requireEntry(db, result.id);
 }
 
@@ -330,7 +340,7 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
   await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
 }
 
-export type ArtKind = "cover" | "hero";
+export type { ArtKind };
 const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;
 
 /** Shows an uploaded image as the game's cover or hero, in place of any earlier upload. */
@@ -350,9 +360,45 @@ export async function removeCustomArt(db: Db, images: ImageStore, id: number, ki
 
 async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind: ArtKind, name: string | null) {
   const column = customColumn[kind];
-  const old = await db.select({ path: games[column] }).from(games).where(eq(games.id, gameId)).get();
-  await db.update(games).set({ [column]: name }).where(eq(games.id, gameId)).run();
-  if (old?.path !== name) await removeUnusedImages(db, images, [old?.path]);
+  const old = await db.transaction(async (tx) => {
+    const row = await tx.select({ path: games[column] }).from(games).where(eq(games.id, gameId)).get();
+    await tx.update(games).set({ [column]: name }).where(eq(games.id, gameId)).run();
+    return row?.path;
+  });
+  if (old !== name) await removeUnusedImages(db, images, [old]);
+}
+
+/**
+ * Downloads the game's cover and hero from IGDB again and shows them, dropping
+ * any uploads. Brings back art an upload replaced before uploads were kept
+ * apart, and repairs art that failed to download when the game was added.
+ */
+export async function restoreProviderArt(db: Db, provider: GameProvider, images: ImageStore, id: number): Promise<LibraryEntry> {
+  const entry = await requireEntry(db, id);
+  if (entry.game.source !== "igdb" || !entry.game.sourceId) throw new LibraryError("Only games from IGDB have art to restore", 400);
+  const details = await provider.game(Number(entry.game.sourceId));
+  if (!details) throw new LibraryError("IGDB no longer has this game", 404);
+  const download = async (imageId: string | null, size: ImageSize) =>
+    imageId ? images.save(await provider.image(imageId, size)) : null;
+  const got = await Promise.allSettled([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
+  const failed = got.find((r) => r.status === "rejected");
+  if (failed) {
+    // All or nothing: don't leave half the art changed, or a saved file unused.
+    await removeUnusedImages(db, images, got.map((r) => (r.status === "fulfilled" ? r.value : null)));
+    throw failed.reason;
+  }
+  const [coverPath, heroPath] = got.map((r) => (r.status === "fulfilled" ? r.value : null));
+  const old = await db.transaction(async (tx) => {
+    const row = await tx
+      .select({ a: games.coverPath, b: games.heroPath, c: games.customCoverPath, d: games.customHeroPath })
+      .from(games)
+      .where(eq(games.id, entry.game.id))
+      .get();
+    await tx.update(games).set({ coverPath, heroPath, customCoverPath: null, customHeroPath: null }).where(eq(games.id, entry.game.id)).run();
+    return row;
+  });
+  if (old) await removeUnusedImages(db, images, [old.a, old.b, old.c, old.d]);
+  return requireEntry(db, id);
 }
 
 async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {

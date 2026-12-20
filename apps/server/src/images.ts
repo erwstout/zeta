@@ -3,8 +3,8 @@ import { mkdirSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-/** Largest image we accept, from an upload or the game database. */
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export { MAX_IMAGE_BYTES } from "@zeta/shared";
+import { MAX_IMAGE_BYTES } from "@zeta/shared";
 
 const types = {
   jpg: "image/jpeg",

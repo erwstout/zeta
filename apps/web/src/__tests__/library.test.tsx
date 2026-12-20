@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
@@ -159,25 +159,58 @@ describe("game page", () => {
 
   for (const kind of ["cover", "hero"] as const) {
     const name = kind === "cover" ? "cover" : "hero image";
-    it(`uploads a custom ${name} with progress, confirms it, and removes it`, async () => {
-      const api = fakeApi({ entries: [makeEntry({ id: 4, game: { title: "Hollow Knight" } })] });
+    const Name = `${name[0]!.toUpperCase()}${name.slice(1)}`;
+    const igdbArt = `/api/images/igdb-${kind}.png`;
+    it(`uploads a custom ${name} with progress, confirms it, and removing it brings IGDB's back`, async () => {
+      const api = fakeApi({
+        entries: [makeEntry({ id: 4, game: { title: "Hollow Knight", source: "igdb", sourceId: "14593", [`${kind}Url`]: igdbArt } })],
+      });
       const scrollTo = vi.fn();
       vi.stubGlobal("scrollTo", scrollTo);
       renderAt("/library/4");
-      const label = `${name[0]!.toUpperCase()}${name.slice(1)} file`;
-      await userEvent.upload(await screen.findByLabelText(label), new File(["png"], "art.png", { type: "image/png" }));
-      expect(await screen.findByText(`${name[0]!.toUpperCase()}${name.slice(1)} updated`)).toBeInTheDocument();
+      await userEvent.upload(await screen.findByLabelText(`${Name} file`), new File(["png"], "art.png", { type: "image/png" }));
+      expect(await screen.findByText(`${Name} updated`)).toBeInTheDocument();
       expect(api.requests).toContainEqual({ method: "PUT", path: `/api/library/4/${kind}`, body: { name: "art.png" } });
       expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+      expect(document.querySelector(`img[src="${igdbArt}"]`)).toBeNull();
 
       await userEvent.click(await screen.findByRole("button", { name: `Remove custom ${name}` }));
       expect(await screen.findByText(`Custom ${name} removed`)).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: `Remove custom ${name}` })).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: `Upload ${name}` })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Change ${name}` })).toBeInTheDocument();
+      expect(document.querySelector(`img[src="${igdbArt}"]`)).not.toBeNull();
     });
   }
 
-  it("shows upload progress", async () => {
+  it("refuses an image over 10 MB without uploading it", async () => {
+    const api = fakeApi({ entries: [makeEntry({ id: 6, game: { title: "Gris" } })] });
+    renderAt("/library/6");
+    const big = new File(["x"], "big.png", { type: "image/png" });
+    Object.defineProperty(big, "size", { value: 11 * 1024 * 1024 });
+    await userEvent.upload(await screen.findByLabelText("Cover file"), big);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Image is larger than 10 MB");
+    expect(api.requests.some((r) => r.method === "PUT")).toBe(false);
+  });
+
+  it("restores IGDB art for IGDB games only", async () => {
+    fakeApi({
+      entries: [
+        makeEntry({ id: 7, game: { title: "Hades", source: "igdb", sourceId: "113112", coverUrl: "/api/images/old.png" } }),
+        makeEntry({ id: 8, game: { title: "Mine" } }),
+      ],
+    });
+    vi.stubGlobal("scrollTo", vi.fn());
+    renderAt("/library/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Restore IGDB art" }));
+    expect(await screen.findByText("IGDB art restored")).toBeInTheDocument();
+    expect(document.querySelector('img[src="/api/images/igdb-cover.png"]')).not.toBeNull();
+    cleanup();
+    renderAt("/library/8");
+    expect(await screen.findByRole("button", { name: "Upload cover" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore IGDB art" })).not.toBeInTheDocument();
+  });
+
+  it("shows progress and Saving… while uploading", async () => {
     fakeApi({ entries: [makeEntry({ id: 5, game: { title: "Inside" } })] });
     vi.stubGlobal("scrollTo", vi.fn());
     // Hold the upload at its first progress report.
@@ -187,6 +220,7 @@ describe("game page", () => {
       class {
         upload = { onprogress: null as ((e: object) => void) | null };
         open() {}
+        abort() {}
         send() {
           this.upload.onprogress?.({ lengthComputable: true, loaded: 40, total: 100 });
           finish = () => this.upload.onprogress?.({ lengthComputable: true, loaded: 100, total: 100 });
@@ -196,6 +230,7 @@ describe("game page", () => {
     renderAt("/library/5");
     await userEvent.upload(await screen.findByLabelText("Cover file"), new File(["png"], "art.png", { type: "image/png" }));
     expect(await screen.findByText("Uploading cover… 40%")).toBeInTheDocument();
+    expect(screen.getByText("Uploading cover", { selector: "[role=status]" })).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Uploading cover" })).toHaveAttribute("aria-valuenow", "40");
     expect(screen.getByRole("button", { name: "Upload cover" })).toBeDisabled();
     act(finish);

@@ -12,7 +12,7 @@ import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { type ArtKind, entryQuery, timelineQuery } from "../lib/api.ts";
-import { formatDate, toSummary, useCustomArt, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
+import { formatDate, toSummary, useCustomArt, useDeleteEntry, useRestoreArt, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 /** One game: hero, status, my details, time to beat, notes, play log, about. */
@@ -93,6 +93,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
           <SectionHeader title="Manage" />
           <ArtButtons entry={entry} kind="cover" />
           <ArtButtons entry={entry} kind="hero" />
+          {entry.game.source === "igdb" && <RestoreArtButton entry={entry} />}
           <div>
             <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
           </div>
@@ -278,15 +279,44 @@ function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind }) {
           Remove custom {name}
         </Button>
       )}
+      {/* Announced once per phase; the bar carries the percentage. */}
+      <span role="status" className="sr-only">
+        {upload.isPending ? (progress < 1 ? `Uploading ${name}` : `Saving ${name}`) : ""}
+      </span>
       {upload.isPending && (
-        <div className="flex w-full flex-col gap-1.5" role="status">
-          <span className="text-small text-muted">
+        <div className="flex w-full flex-col gap-1.5">
+          <span aria-hidden className="text-small text-muted">
             {progress < 1 ? `Uploading ${name}… ${Math.round(progress * 100)}%` : `Saving ${name}…`}
           </span>
           <ProgressBar value={progress * 100} label={`Uploading ${name}`} />
         </div>
       )}
       {error && <p role="alert" className="w-full text-small text-status-dropped">{error.message}</p>}
+    </div>
+  );
+}
+
+/** For IGDB games: get IGDB's cover and hero back, e.g. after an old upload replaced them. */
+function RestoreArtButton({ entry }: { entry: LibraryEntry }) {
+  const restore = useRestoreArt(entry.id);
+  const toast = useToast();
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button
+        icon="refresh"
+        disabled={restore.isPending}
+        onClick={() =>
+          restore.mutate(undefined, {
+            onSuccess: () => {
+              toast({ text: "IGDB art restored" });
+              scrollToTop();
+            },
+          })
+        }
+      >
+        {restore.isPending ? "Restoring IGDB art…" : "Restore IGDB art"}
+      </Button>
+      {restore.isError && <p role="alert" className="w-full text-small text-status-dropped">{restore.error.message}</p>}
     </div>
   );
 }
