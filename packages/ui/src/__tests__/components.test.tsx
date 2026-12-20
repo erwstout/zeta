@@ -156,6 +156,15 @@ describe("organisms", () => {
     expect(screen.getByRole("button", { name: "Move Ashen Crown down" })).toBeDisabled();
   });
 
+  it("QueueCard keeps its buttons out of drag starts", () => {
+    render(<QueueCard game={games[2]!} position={1} total={2} onMove={() => {}} onStart={() => {}} onRemove={() => {}} handleRef={() => {}} />);
+    for (const name of ["Start", "Remove Ashen Crown from Up next", "Move Ashen Crown up", "Move Ashen Crown down"]) {
+      expect(screen.getByRole("button", { name }).closest("[data-drag-ignore]")).not.toBeNull();
+    }
+    // The title opens the game on a click but still drags.
+    expect(screen.getByRole("button", { name: /^Ashen Crown/ }).closest("[data-drag-ignore]")).toBeNull();
+  });
+
   it("LibraryGrid toggles selection in select mode", async () => {
     const onToggle = vi.fn();
     render(<LibraryGrid games={games} selecting selectedIds={new Set(["1"])} onToggleSelect={onToggle} />);

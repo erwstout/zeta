@@ -37,7 +37,8 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
     <div
       className={cn(
         "flex items-center gap-3 rounded-xl bg-surface p-3",
-        handleRef && "cursor-grab select-none active:cursor-grabbing",
+        // No iOS long-press callout on the cover: a long press starts the drag.
+        handleRef && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing",
         dragging && "shadow-float ring-2 ring-accent",
         className,
       )}
