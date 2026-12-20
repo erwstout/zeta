@@ -5,7 +5,8 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
   version: string;
 };
 
-// One self-contained file: the Docker image needs no node_modules.
+// Self-contained (no node_modules in the Docker image). Lazy imports, like the
+// password checker, become their own chunks in dist/ and load on first use.
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Banner, Button, TextInput, Wordmark } from "@zeta/ui";
+import { Banner, Button, PasswordInput, Wordmark } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { Field } from "../components/Field.tsx";
 import { api, keys, read } from "../lib/api.ts";
@@ -35,7 +35,7 @@ export function LoginScreen() {
         }}
       >
         <Field label="Password">
-          <TextInput type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required />
+          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus required />
         </Field>
         {login.isError && <Banner tone="warn">{login.error.message}</Banner>}
         <Button type="submit" variant="primary" block disabled={!password || login.isPending}>

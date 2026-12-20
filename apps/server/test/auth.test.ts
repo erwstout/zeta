@@ -1,3 +1,4 @@
+import type { AuthStatus } from "@zeta/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -95,28 +96,46 @@ describe("login", () => {
     const first = await enableLogin(app);
     const other = cookieOf(await app.request("/api/auth/login", json("POST", { password: "correct horse" })));
 
-    const wrong = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "nope" }, first));
+    const wrong = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "nope" }, first));
     expect(wrong.status).toBe(403);
-    const missing = await app.request("/api/auth/password", json("PUT", { password: "new password" }, first));
+    const missing = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk" }, first));
     expect(missing.status).toBe(403);
 
-    const changed = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "correct horse" }, first));
+    const changed = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, first));
     expect(changed.status).toBe(200);
     const fresh = cookieOf(changed);
     expect((await app.request("/api/library", { headers: { Cookie: other } })).status).toBe(401);
     expect((await app.request("/api/library", { headers: { Cookie: fresh } })).status).toBe(200);
-    expect((await app.request("/api/auth/login", json("POST", { password: "new password" }))).status).toBe(200);
+    expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }))).status).toBe(200);
   });
 
   it("can't change the password without a session", async () => {
     await enableLogin(app);
-    const res = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "correct horse" }));
+    const res = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }));
     expect(res.status).toBe(401);
   });
 
   it("rejects short passwords", async () => {
     const res = await app.request("/api/auth/password", json("PUT", { password: "short" }));
     expect(res.status).toBe(400);
+  });
+
+  it("rejects passwords that are easy to guess, with a reason", async () => {
+    const res = await app.request("/api/auth/password", json("PUT", { password: "password1" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/commonly used|heavily used/) });
+    expect(((await (await app.request("/api/auth")).json()) as AuthStatus).enabled).toBe(false);
+  });
+
+  it("refuses a weak new password before checking the current one", async () => {
+    const cookie = await enableLogin(app);
+    // A wrong current password with a weak new one: refused as weak, and no wrong-password try is used.
+    for (let i = 0; i < 6; i++) {
+      const res = await app.request("/api/auth/password", json("PUT", { password: "zeta2024!", currentPassword: "nope" }, cookie));
+      expect(res.status).toBe(400);
+    }
+    const ok = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, cookie));
+    expect(ok.status).toBe(200);
   });
 
   it("turns login off with the password", async () => {
@@ -230,14 +249,14 @@ describe("login", () => {
     const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
     const oldDevice = deviceOf(setup);
     const session = cookieOf(setup);
-    const changed = await app.request("/api/auth/password", json("PUT", { password: "new password", currentPassword: "correct horse" }, `${session}; ${oldDevice}`));
+    const changed = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, `${session}; ${oldDevice}`));
     expect(changed.status).toBe(200);
     const newDevice = deviceOf(changed);
     expect(newDevice).not.toBe(oldDevice);
     // Fill the shared limit: the old cookie no longer skips it, the fresh one does.
     expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
-    expect((await app.request("/api/auth/login", json("POST", { password: "new password" }, oldDevice))).status).toBe(429);
-    expect((await app.request("/api/auth/login", json("POST", { password: "new password" }, newDevice))).status).toBe(200);
+    expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }, oldDevice))).status).toBe(429);
+    expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }, newDevice))).status).toBe(200);
   });
 
   it("can be reset at startup (ZETA_RESET_LOGIN)", async () => {
@@ -253,7 +272,7 @@ describe("login", () => {
     const marker = join(mkdtempSync(join(tmpdir(), "zeta-reset-")), ".login-reset");
     await enableLogin(t.app);
     expect(await resetLoginOnce(t.database.db, true, marker)).toBe("reset");
-    await enableLogin(t.app, "new password");
+    await enableLogin(t.app, "violin ember dusk");
     // Restarted with the variable still set: the new password survives.
     expect(await resetLoginOnce(t.database.db, true, marker)).toBe("already-done");
     expect(await t.database.db.query.settings.findFirst()).toBeDefined();

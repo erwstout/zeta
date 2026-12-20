@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthStatus } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, TextInput, useToast } from "@zeta/ui";
+import { Banner, Button, PasswordInput, SectionHeader, SettingRow, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { Field } from "../Field.tsx";
 import { useNewPassword } from "../NewPassword.tsx";
@@ -79,7 +79,7 @@ export function LoginSettings() {
           >
             {mode !== "enable" && (
               <Field label="Current password">
-                <TextInput type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
+                <PasswordInput value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />
               </Field>
             )}
             {mode === "disable" ? (

@@ -8,6 +8,7 @@ import { Icon, icons, type IconName } from "../components/atoms/Icon";
 import { IconButton } from "../components/atoms/IconButton";
 import { Label } from "../components/atoms/Label";
 import { NumberBadge } from "../components/atoms/NumberBadge";
+import { PasswordInput } from "../components/atoms/PasswordInput";
 import { PageDots, ProgressBar } from "../components/atoms/ProgressBar";
 import { Radio, RadioGroup } from "../components/atoms/Radio";
 import { Select } from "../components/atoms/Select";
@@ -80,6 +81,7 @@ export const All: StoryObj = {
           <div className="flex w-full flex-col gap-2">
             <Label htmlFor="note" caps>Note</Label>
             <TextInput id="note" placeholder="e.g. Beat chapter 3" />
+            <PasswordInput aria-label="Password" defaultValue="violin ember dusk" />
             <Select aria-label="Platform" placeholder="Platform" options={[{ value: "pc", label: "PC" }, { value: "switch", label: "Switch" }]} />
             <Select size="sm" aria-label="Sort" defaultValue="recent" options={[{ value: "recent", label: "Recently played" }, { value: "az", label: "A–Z" }]} />
             <Textarea placeholder="Notes" />

@@ -134,6 +134,16 @@ export class AuthError extends Error {
   }
 }
 
+/**
+ * The strength checker's word lists cost ~40 MB of heap, for a path used about
+ * once a year: load them on the first password change, not at startup.
+ */
+let passwordModule: Promise<typeof import("@zeta/shared/password")> | undefined;
+const loadPasswordModule = () => (passwordModule ??= import("@zeta/shared/password"));
+
+/** A new password that's too easy to guess (400). */
+export class WeakPasswordError extends Error {}
+
 export class TooManyAttemptsError extends Error {
   readonly retryAfter: number;
 
@@ -219,8 +229,11 @@ export class Auth {
    * Turns login on, or changes the password. When login is on, the current
    * password is needed, every other session is signed out, and every other
    * device is forgotten (a leaked password may have made someone's device known).
+   * Weak passwords are refused first, so a retry doesn't use up a wrong-password try.
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
+    const weak = (await loadPasswordModule()).passwordProblem(password);
+    if (weak) throw new WeakPasswordError(weak);
     const login = await getSetting(this.db, "login");
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
     const hash = await hashPassword(password);

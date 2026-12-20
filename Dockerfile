@@ -31,7 +31,7 @@ ENV NODE_ENV=production \
     ZETA_WEB_DIR=/app/web
 WORKDIR /app
 
-# The server bundle has no node_modules: one JS file plus SQL migrations,
+# The server bundle has no node_modules: a few JS files plus SQL migrations,
 # and the built web app as static files.
 COPY --from=build /repo/apps/server/dist ./dist
 COPY --from=build /repo/apps/server/drizzle ./drizzle

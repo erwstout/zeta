@@ -9,6 +9,7 @@ import { GameCover } from "../components/molecules/GameCover";
 import { GameRow } from "../components/molecules/GameRow";
 import { MetaGrid, ScreenHeader, SectionHeader } from "../components/molecules/MetaGrid";
 import { OptionCard, StatusOption } from "../components/molecules/OptionCard";
+import { PasswordStrengthMeter } from "../components/molecules/PasswordStrengthMeter";
 import { SearchField } from "../components/molecules/SearchField";
 import { SettingRow } from "../components/molecules/SettingRow";
 import { StarRating } from "../components/molecules/StarRating";
@@ -72,6 +73,14 @@ export const All: StoryObj = {
         <Card title="SettingRow">
           <SettingRow title="Sync with Home Assistant" hint="Shows what you're playing on your dashboard" trailing={({ labelId }) => <Switch aria-labelledby={labelId} checked={sync} onCheckedChange={setSync} />} />
           <SettingRow title="Export library" hint="JSON, all your data" trailing={<Button size="sm">Export</Button>} />
+        </Card>
+        <Card title="PasswordStrengthMeter">
+          <div className="flex flex-col gap-4">
+            <PasswordStrengthMeter score={0} label="Very weak" hint="This is a heavily used password." />
+            <PasswordStrengthMeter score={2} label="Fair" hint="Add more words that are less common." />
+            <PasswordStrengthMeter score={3} label="Good" hint="About 3 years to crack." />
+            <PasswordStrengthMeter score={4} label="Strong" hint="Centuries to crack." />
+          </div>
         </Card>
         <Card title="OptionCard · StatusOption">
           <div role="radiogroup" aria-label="Start" className="flex flex-col gap-2">
