@@ -7,7 +7,7 @@ import {
 import { memo, useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, invalidateLibrary, keys, read } from "../lib/api.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 
@@ -40,7 +40,7 @@ export function ImportJobPage({ id }: { id: number }) {
     if (!status || importBusy(status)) return;
     void qc.invalidateQueries({ queryKey: keys.importJob(id), exact: true });
     if (status === "done") {
-      void qc.invalidateQueries({ queryKey: keys.library });
+      void invalidateLibrary(qc);
       void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
     }
   }, [status, id, qc]);
