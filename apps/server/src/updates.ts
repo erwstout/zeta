@@ -195,7 +195,7 @@ export class Updates {
         headers: { Accept: "application/vnd.github+json", "User-Agent": "ZETA" },
         signal: AbortSignal.timeout(15_000),
       });
-      if (res.status === 404) throw new Error("No releases found");
+      if (res.status === 404) throw new Error("No releases found (GitHub answered 404)");
       // Unauthenticated calls get 60 an hour per address.
       if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was reached; try again in an hour");
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
