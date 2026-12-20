@@ -53,7 +53,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         actions={<IconButton variant="overlay" icon="edit" label="Edit details" onClick={() => setSheet("edit")} />}
         overlap
         collapse
-        className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-2xl"
+        className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-[calc(var(--radius-2xl)*(1-var(--hero-p,0)))]"
       />
 
       <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">

@@ -68,7 +68,6 @@ export const GamePage: StoryObj = {
   ),
 };
 
-/** Desktop layout: the hero is a card with square bottom corners, so the sheet's corners sit on the art. */
 /** Scroll: the hero stays put, the sheet slides over it, and the title moves into the top bar. */
 export const GamePageCollapsing: StoryObj = {
   render: () => (
@@ -83,6 +82,7 @@ export const GamePageCollapsing: StoryObj = {
   ),
 };
 
+/** Desktop layout: the hero is a card with square bottom corners, so the sheet's corners sit on the art. */
 export const GamePageDesktop: StoryObj = {
   render: () => (
     <div className="mx-auto max-w-5xl p-10">
