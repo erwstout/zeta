@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0](https://github.com/erwstout/zeta/compare/v0.3.0...v0.4.0) (2026-12-20)
+
+### Features
+
+* **ui:** collapse the game hero into a top bar on scroll ([#25](https://github.com/erwstout/zeta/issues/25)) ([87a4c3d](https://github.com/erwstout/zeta/commit/87a4c3d31b68904d0ca076bcbf9ab5cce9f20573))
+
 ## [0.3.0](https://github.com/erwstout/zeta/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 ### Features
