@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
+/** rounded-t-2xl, squared off as a collapsing GameHero collapses (useHeroCollapse writes --hero-p). */
+const radius = "calc(var(--radius-2xl) * (1 - var(--hero-p, 0)))";
+
 export interface HeroSheetProps {
   children: ReactNode;
   className?: string;
@@ -12,9 +15,6 @@ export interface HeroSheetProps {
  * hero leaves room for it. Give the hero square bottom corners so the sheet's corners sit on the art.
  * Under a collapsing GameHero the corners square off as it collapses, so the sheet meets the bar flush.
  */
-/** rounded-t-2xl, squared off as a collapsing GameHero collapses (useHeroCollapse writes --hero-p). */
-const radius = "calc(var(--radius-2xl) * (1 - var(--hero-p, 0)))";
-
 export function HeroSheet({ children, className }: HeroSheetProps) {
   return (
     <div
