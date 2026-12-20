@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query
 import { keepPreviousData } from "@tanstack/react-query";
 import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick } from "@zeta/shared";
 import type { DiscoverSearch } from "./discoverFilter.ts";
-import { api, keys, read } from "./api.ts";
+import { api, invalidateLibrary, keys, read } from "./api.ts";
 
 /** Discover's rows. Polls while picks are being worked out. */
 export const discoverQuery = () =>
@@ -92,8 +92,8 @@ export function useAddPick() {
     onSuccess: (entry, { key }) => {
       qc.setQueryData(keys.entry(entry.id), entry);
       drop([key]);
-      void qc.invalidateQueries({ queryKey: keys.library });
-      void qc.invalidateQueries({ queryKey: keys.discoverBrowse });
+      // The new game may join the backlog row, so reload Discover too.
+      void invalidateLibrary(qc);
     },
   });
 }
