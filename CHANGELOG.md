@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.2](https://github.com/erwstout/zeta/compare/v0.6.1...v0.6.2) (2026-12-20)
+
+### Bug Fixes
+
+* **ui:** hide scrollbars app-wide ([#32](https://github.com/erwstout/zeta/issues/32)) ([4111b73](https://github.com/erwstout/zeta/commit/4111b735cafacf28691ce7e531728338f546d9a6))
+* **web:** drag Up next cards from anywhere, not just the grip ([#33](https://github.com/erwstout/zeta/issues/33)) ([438fbd4](https://github.com/erwstout/zeta/commit/438fbd4008549c94bec4f6a3bc82bc1276819597))
+
 ## [0.6.1](https://github.com/erwstout/zeta/compare/v0.6.0...v0.6.1) (2026-12-20)
 
 ### Bug Fixes
