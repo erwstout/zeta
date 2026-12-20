@@ -56,7 +56,7 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
           </button>
         )}
       </div>
-      <div role="group" aria-label="Released" className="-mx-5 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+      <div role="group" aria-label="Released" className="-mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:px-0">
         <Chip selected={filter.released == null} count={browse?.anyTime} onClick={() => setReleased(undefined)}>
           Any time
         </Chip>

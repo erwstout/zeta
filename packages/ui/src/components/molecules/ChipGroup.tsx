@@ -29,7 +29,7 @@ export function ChipGroup<V extends string = string>({ options, value, onChange,
       aria-label={rest["aria-label"]}
       className={cn(
         "flex gap-2",
-        wrap ? "flex-wrap" : "-mx-5 overflow-x-auto px-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        wrap ? "flex-wrap" : "-mx-5 overflow-x-auto px-5",
         className,
       )}
     >
