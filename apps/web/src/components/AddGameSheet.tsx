@@ -8,6 +8,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from "reac
 import { Field } from "./Field.tsx";
 import { OwnedList, useOwned } from "./Owned.tsx";
 import { api, ApiError, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
 
@@ -84,7 +85,7 @@ function SearchStep({ onPick, onManual, onClose }: { onPick: (hit: GameSearchRes
             <li key={hit.igdbId}>
               <GameRow
                 variant="picker"
-                game={{ id: String(hit.igdbId), title: hit.title, status: "backlog", coverUrl: hit.coverUrl }}
+                game={{ id: String(hit.igdbId), title: hit.title, status: "backlog", coverUrl: hit.coverUrl, artSeed: igdbArtSeed(hit.igdbId) }}
                 subtitle={[hit.releaseYear, hit.platforms.slice(0, 4).join(", ")].filter(Boolean).join(" · ")}
                 trailing={hit.inLibrary ? <span className="text-small font-semibold text-muted">In library</span> : undefined}
                 onPress={() => {
@@ -189,7 +190,7 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
     >
       <GameRow
         variant="picker"
-        game={{ id: String(hit.igdbId), title: hit.title, status, coverUrl: hit.coverUrl }}
+        game={{ id: String(hit.igdbId), title: hit.title, status, coverUrl: hit.coverUrl, artSeed: igdbArtSeed(hit.igdbId) }}
         subtitle={hit.releaseYear ?? undefined}
       />
       <StatusChips value={status} onChange={setStatus} />

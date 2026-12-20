@@ -9,6 +9,7 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 import { discoverBrowseQuery, discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
 import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
@@ -293,6 +294,7 @@ function toSummary(p: DiscoverPick): PickSummary {
     id: p.key,
     title: p.title,
     coverUrl: p.coverUrl,
+    artSeed: igdbArtSeed(p.igdbId),
     why: p.why,
     releaseYear: p.releaseYear,
     comingSoon: p.comingSoon,
@@ -352,6 +354,7 @@ function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHid
         <FeaturedPick
           title={best.title}
           coverUrl={best.coverUrl}
+          artSeed={igdbArtSeed(best.igdbId)}
           heroUrl={best.heroUrl}
           meta={[best.releaseYear ?? (best.comingSoon ? "Coming soon" : null), ...best.genres.slice(0, 3).map(genreLabel)].filter(Boolean).join(" · ")}
           why={best.why}

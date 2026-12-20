@@ -5,6 +5,7 @@ export * from "./theme/ThemeProvider";
 // Utils and types
 export { cn } from "./lib/utils";
 export { formatMinutes } from "./lib/format";
+export { placeholderArt } from "./lib/placeholderArt";
 export type { GameSummary } from "./types/game";
 
 // Atoms

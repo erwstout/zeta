@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { api, importBusy, importJobQuery, importStatusQuery, keys, read } from "../lib/api.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 
 const groups: { state: MatchState; title: string; hint: string }[] = [
@@ -258,7 +259,7 @@ const ItemRow = memo(function ItemRow({
   return (
     <li className={item.target.type === "skip" ? "flex flex-wrap items-center gap-3 py-3 opacity-60" : "flex flex-wrap items-center gap-3 py-3"}>
       {selecting && <Checkbox aria-label={`Select ${item.row.title}`} checked={selected} onCheckedChange={() => onToggle(item.index)} />}
-      <Art src={chosen?.coverUrl} title={item.row.title} shape="square" width={40} />
+      <Art src={chosen?.coverUrl} title={item.row.title} seed={chosen?.type === "igdb" ? igdbArtSeed(chosen.igdbId) : undefined} shape="square" width={40} />
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{item.row.title}</div>
         {details && <div className="truncate text-small text-muted">{details}</div>}

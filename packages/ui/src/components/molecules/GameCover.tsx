@@ -25,7 +25,7 @@ export function GameCover({ game, badge = "none", selected, showTitle = true, wi
   const body = (
     <>
       <span className={cn("relative block rounded-lg", selected && "ring-2 ring-accent ring-offset-2 ring-offset-bg")}>
-        <Art src={game.coverUrl} title={game.title} shape="cover" showTitle={!game.coverUrl && !showTitle} className="w-full" />
+        <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" showTitle={!game.coverUrl && !showTitle} className="w-full" />
         {badge === "queue" && game.queuePosition !== undefined && (
           <NumberBadge value={game.queuePosition} className="absolute left-2 top-2" />
         )}

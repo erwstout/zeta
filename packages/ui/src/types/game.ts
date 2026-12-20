@@ -7,6 +7,8 @@ export interface GameSummary {
   status: GameStatus;
   /** Cover art URL (3:4). */
   coverUrl?: string | null;
+  /** Picks the placeholder scene when there is no art: `igdb:<id>` when known, else the title is used. */
+  artSeed?: string;
   /** Wide hero art URL. Falls back to the cover. */
   heroUrl?: string | null;
   platform?: string;

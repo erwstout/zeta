@@ -16,9 +16,17 @@ import { StatusPill } from "../components/atoms/StatusPill";
 import { Switch } from "../components/atoms/Switch";
 import { TextInput, Textarea } from "../components/atoms/TextInput";
 import { Wordmark } from "../components/atoms/Wordmark";
+import { type PlaceholderPattern, placeholderPatternFor, placeholderPatternNames } from "../lib/placeholderArt";
 import { gameStatuses } from "../theme/tokens";
 
 const meta: Meta = { title: "Atoms" };
+
+/** A seed that lands on each scene, so the story can show them all through `Art`. */
+const sceneSeeds = {} as Record<PlaceholderPattern, string>;
+for (let i = 0; Object.keys(sceneSeeds).length < placeholderPatternNames.length; i++) {
+  const name = placeholderPatternFor(`scene ${i}`);
+  sceneSeeds[name] ??= `scene ${i}`;
+}
 export default meta;
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -93,6 +101,22 @@ export const All: StoryObj = {
           <Art title="Lumen Drift" shape="avatar" width={30} />
           <NumberBadge value={1} />
           <NumberBadge value={2} size="lg" />
+        </Section>
+        <Section title="Placeholder art (no cover)">
+          {placeholderPatternNames.map((n) => (
+            <span key={n} className="flex flex-col items-center gap-2 text-[11px] text-muted">
+              <Art title={n} seed={sceneSeeds[n]} width={96} showTitle />
+              <span className="flex items-end gap-2">
+                <Art title={n} seed={sceneSeeds[n]} shape="square" width={46} />
+                <Art title={n} seed={sceneSeeds[n]} width={28} />
+              </span>
+            </span>
+          ))}
+        </Section>
+        <Section title="Placeholder art · hero">
+          {(["synthwave", "quilt", "waves", "racer"] as const).map((n) => (
+            <Art key={n} title={n} seed={sceneSeeds[n]} shape="hero" className="h-40 w-full max-w-md rounded-lg" />
+          ))}
         </Section>
       </div>
     );

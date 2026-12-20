@@ -47,7 +47,7 @@ export function NowPlayingHero({
 
   return (
     <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-raised", className)}>
-      {game && <Art src={game.heroUrl ?? game.coverUrl} title={game.title} shape="hero" className="absolute inset-0 -z-10 size-full" />}
+      {game && <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" className="absolute inset-0 -z-10 size-full" />}
       <div className="scrim-hero absolute inset-0 -z-10" />
       <div className="flex items-center justify-between gap-3 px-5 pt-5">
         <Wordmark className="text-on-art" />
@@ -148,6 +148,7 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
       <Art
         src={game.heroUrl ?? game.coverUrl}
         title={game.title}
+        seed={game.artSeed}
         shape="hero"
         className="absolute inset-0 -z-10 size-full origin-top"
         style={collapsing ? collapseStyle.art : undefined}
@@ -159,7 +160,7 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
         {collapsing && (
           // The big title is the heading; this copy is for the eye only.
           <div aria-hidden className="flex min-w-0 flex-1 items-center gap-3" style={collapseStyle.barTitle}>
-            <Art src={game.coverUrl} title={game.title} shape="cover" width={28} className="shrink-0" />
+            <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={28} className="shrink-0" />
             <span className="truncate font-display text-heading font-extrabold uppercase">{game.title}</span>
           </div>
         )}
@@ -175,7 +176,7 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
           )}
           style={collapsing ? collapseStyle.title : undefined}
         >
-          <Art src={game.coverUrl} title={game.title} shape="cover" width={92} className="shadow-float" />
+          <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={92} className="shadow-float" />
           <div className="min-w-0 flex-1">
             <StatusPill status={game.status} onArt className="mb-2" />
             <h1 className="font-display text-display-l font-extrabold uppercase">{game.title}</h1>

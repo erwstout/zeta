@@ -39,7 +39,7 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
         </span>
       )}
       <NumberBadge size="lg" value={position} className="w-8 text-center" />
-      <Art src={game.coverUrl} title={game.title} shape="cover" width={52} className="shrink-0 rounded-sm" />
+      <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={52} className="shrink-0 rounded-sm" />
       {/* Title and actions stack so long titles keep their room on a phone. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="min-w-0 text-left">

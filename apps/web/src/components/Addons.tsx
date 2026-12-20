@@ -4,6 +4,7 @@ import type { GameAddon, LibraryEntry } from "@zeta/shared";
 import { Button, GameRow, SectionHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { addonsQuery, api, keys, lookupsQuery, read } from "../lib/api.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 
 const kindLabel = { expansion: "Expansion", dlc: "DLC" } as const;
 const SHOWN = 5;
@@ -55,7 +56,7 @@ function AddonRow({ addon, baseId }: { addon: GameAddon; baseId: number }) {
   return (
     <GameRow
       variant="picker"
-      game={{ id: String(addon.igdbId), title: addon.title, status: "backlog", coverUrl: addon.coverUrl }}
+      game={{ id: String(addon.igdbId), title: addon.title, status: "backlog", coverUrl: addon.coverUrl, artSeed: igdbArtSeed(addon.igdbId) }}
       subtitle={[kindLabel[addon.kind], addon.releaseYear].filter(Boolean).join(" · ")}
       trailing={
         addon.inLibrary ? (
