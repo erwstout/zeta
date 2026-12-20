@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { errorMessage, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms } from "@zeta/shared";
+import { errorMessage, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
 } from "./types.ts";
@@ -41,9 +40,16 @@ const NOISE_DLC =
 export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
 
 /*
- * IGDB's answers, checked as they arrive: a row that doesn't fit is dropped
- * (and logged), never passed on as a guess. Fields IGDB leaves out are optional.
+ * IGDB's answers, checked as they arrive. Only a game without an id and name
+ * is dropped (and counted in the log). Any other field that doesn't fit is
+ * left out, and a bad item in a list (a genre with no name) is skipped, so one
+ * odd value never hides a whole game.
  */
+const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
+/** A list that keeps only the items that fit. */
+const list = <T extends z.ZodType>(item: T) =>
+  opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
+
 const image = z.object({ image_id: z.string() });
 const named = z.object({ name: z.string() });
 const idNamed = z.object({ id: z.number(), name: z.string() });
@@ -51,36 +57,36 @@ const idNamed = z.object({ id: z.number(), name: z.string() });
 const rawGame = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: z.number().optional(),
-  game_type: z.number().optional(),
-  summary: z.string().optional(),
-  genres: z.array(named).optional(),
-  platforms: z.array(named).optional(),
-  cover: image.optional(),
-  artworks: z.array(image).optional(),
-  screenshots: z.array(image).optional(),
+  first_release_date: opt(z.number()),
+  game_type: opt(z.number()),
+  summary: opt(z.string()),
+  genres: list(named),
+  platforms: list(named),
+  cover: opt(image),
+  artworks: list(image),
+  screenshots: list(image),
 });
 
 const rawCandidate = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: z.number().optional(),
-  summary: z.string().optional(),
-  cover: image.optional(),
-  artworks: z.array(image).optional(),
-  genres: z.array(idNamed).optional(),
-  themes: z.array(idNamed).optional(),
-  involved_companies: z.array(z.object({ developer: z.boolean().optional(), company: idNamed.optional() })).optional(),
-  collections: z.array(idNamed).optional(),
-  similar_games: z.array(z.number()).optional(),
-  total_rating: z.number().optional(),
-  total_rating_count: z.number().optional(),
+  first_release_date: opt(z.number()),
+  summary: opt(z.string()),
+  cover: opt(image),
+  artworks: list(image),
+  genres: list(idNamed),
+  themes: list(idNamed),
+  involved_companies: list(z.object({ developer: opt(z.boolean()), company: opt(idNamed) })),
+  collections: list(idNamed),
+  similar_games: list(z.number()),
+  total_rating: opt(z.number()),
+  total_rating_count: opt(z.number()),
 });
 type RawCandidate = z.infer<typeof rawCandidate>;
 
-const rawTimeToBeat = z.object({ hastily: z.number().optional(), normally: z.number().optional(), completely: z.number().optional() });
+const rawTimeToBeat = z.object({ hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
 
-const rawExternalGame = z.object({ game: z.number().optional(), uid: z.string().optional() });
+const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
 
 const rawToken = z.object({ access_token: z.string().optional(), expires_in: z.number().optional() });
 type RawToken = z.infer<typeof rawToken>;

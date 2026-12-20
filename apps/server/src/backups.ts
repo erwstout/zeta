@@ -9,7 +9,6 @@ import { log } from "./log.ts";
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
 const DAY = 24 * 60 * 60 * 1000;
 
-
 /**
  * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
  *

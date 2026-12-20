@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick, } from "@zeta/shared";
+import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick } from "@zeta/shared";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, keys, read } from "./api.ts";
 

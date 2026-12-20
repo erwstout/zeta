@@ -95,7 +95,6 @@ export function useRestoreArt(id: number) {
   });
 }
 
-
 const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
 /**
@@ -105,8 +104,9 @@ const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric",
 export function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
   if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, dateFormat);
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, dateFormat);
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!ymd) return iso;
+  return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).toLocaleDateString(undefined, dateFormat);
 }
 
 /**
@@ -132,4 +132,3 @@ export function progressPercent(entry: LibraryEntry): number | undefined {
   if (!ttb || !entry.minutesPlayed) return undefined;
   return Math.min(100, Math.round((entry.minutesPlayed / ttb.minutes) * 100));
 }
-

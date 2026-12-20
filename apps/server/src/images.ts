@@ -12,6 +12,7 @@ const types = {
   avif: "image/avif",
 } as const;
 type Ext = keyof typeof types;
+const isExt = (ext: string | undefined): ext is Ext => ext !== undefined && Object.hasOwn(types, ext);
 
 /** Stored names are content hashes, so a name never points at changed bytes. */
 const NAME = /^[a-f0-9]{32}\.(jpg|png|gif|webp|avif)$/;
@@ -73,10 +74,10 @@ export class ImageStore {
 
   /** Bytes and type of a stored image, or null for an unknown or invalid name. */
   async read(name: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string } | null> {
-    const match = NAME.exec(name);
-    if (!match) return null;
+    const ext = NAME.exec(name)?.[1];
+    if (!isExt(ext)) return null;
     try {
-      return { bytes: await readFile(join(this.dir, name)), type: types[match[1] as Ext] };
+      return { bytes: await readFile(join(this.dir, name)), type: types[ext] };
     } catch {
       return null;
     }

@@ -1,13 +1,24 @@
 import type { LibraryEntry } from "./library.ts";
+import { z } from "./zod.ts";
 
 /** A caught value's message: thrown values aren't always Errors. */
 export const errorMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/** The JSON body of an API error answer (the server's handleError). */
-export interface ApiErrorBody {
-  error?: string;
-  /** 409 on add: the entry already in the library. */
-  duplicate?: LibraryEntry;
-  /** With `duplicate`: the same IGDB game, so "Add anyway" is not offered. */
-  exact?: boolean;
-}
+/**
+ * The JSON body of an API error answer (the server's handleError). Checked in
+ * the browser, since a proxy in front of ZETA can answer an error with any JSON.
+ * Fields that don't fit are left out.
+ */
+export const apiErrorBodySchema = z
+  .object({
+    error: z.string().optional().catch(undefined),
+    /** 409 on add: the entry already in the library. */
+    duplicate: z
+      .custom<LibraryEntry>((v) => typeof v === "object" && v !== null && "id" in v && "game" in v)
+      .optional()
+      .catch(undefined),
+    /** With `duplicate`: the same IGDB game, so "Add anyway" is not offered. */
+    exact: z.boolean().optional().catch(undefined),
+  })
+  .catch({});
+export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;

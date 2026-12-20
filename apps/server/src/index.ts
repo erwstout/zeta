@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { errorMessage } from "@zeta/shared";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";
@@ -10,7 +11,6 @@ import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
-import { errorMessage } from "@zeta/shared";
 
 const config = loadConfig();
 try {

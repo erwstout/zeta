@@ -18,10 +18,10 @@ export interface LibraryToolbarProps<S extends string = string> {
   /** Game counts per status, for the chips. */
   counts?: Partial<Record<StatusFilter, number>>;
   sort: S;
-  sortOptions: SelectOption<S>[];
+  sortOptions: readonly SelectOption<S>[];
   onSortChange: (s: S) => void;
   platform?: string;
-  platformOptions?: SelectOption[];
+  platformOptions?: readonly SelectOption[];
   onPlatformChange?: (p: string) => void;
   view: LibraryView;
   onViewChange: (v: LibraryView) => void;

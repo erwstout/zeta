@@ -14,14 +14,16 @@ export interface NetworkOptions {
 }
 
 /** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
-export function clientAddress(c: Context, trustProxy = false): string {
+/** The Node server's bindings. Absent under app.request (tests), hence Partial. */
+type NodeEnv = { Bindings: Partial<HttpBindings> };
+
+export function clientAddress(c: Context<NodeEnv>, trustProxy = false): string {
   if (trustProxy) {
     // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
     const hop = lastValue(c, "x-forwarded-for");
     if (hop) return hop;
   }
-  // Node server bindings; absent in tests (app.request), hence Partial.
-  return (c.env as Partial<HttpBindings> | undefined)?.incoming?.socket.remoteAddress ?? "local";
+  return c.env?.incoming?.socket.remoteAddress ?? "local";
 }
 
 /**

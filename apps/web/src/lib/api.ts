@@ -1,8 +1,8 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
-  type ApiErrorBody, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, type ImportJobSummary, type LibraryEntry, MAX_IMAGE_BYTES,
-  type SessionQuery,
+  type ApiErrorBody, apiErrorBodySchema, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, type ImportJobSummary, type LibraryEntry,
+  MAX_IMAGE_BYTES, type SessionQuery,
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
@@ -51,12 +51,12 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
 /**
  * The one place JSON from the server becomes a type: the body is typed by the
  * server's own Hono route (no hand-written response types), so it isn't checked
- * again here. Throws ApiError for anything but 2xx.
+ * again here. Error bodies are checked (apiErrorBodySchema). Throws ApiError for anything but 2xx.
  */
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
   const body: unknown = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, body && typeof body === "object" ? (body as ApiErrorBody) : {});
+  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(body));
   return body;
 }
 
@@ -189,7 +189,7 @@ export function uploadArt(
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(readRaw<(typeof api.library)[":id"]["cover"]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
+    xhr.onload = () => resolve(readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     xhr.onabort = () => reject(new Error("Upload cancelled"));
     xhr.send(form);

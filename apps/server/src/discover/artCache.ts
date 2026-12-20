@@ -1,6 +1,5 @@
-
 import { existsSync, mkdirSync } from "node:fs";
-import { readdir, readFile, rm, stat, } from "node:fs/promises";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { sniffImage, writeAtomic } from "../images.ts";
 import { log } from "../log.ts";

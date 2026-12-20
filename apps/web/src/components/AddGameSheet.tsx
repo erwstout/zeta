@@ -143,7 +143,7 @@ function useAddGame(onDone: () => void) {
 
 function DuplicateWarning({ error, onForce, onDone }: { error: unknown; onForce: () => void; onDone: () => void }) {
   const navigate = useNavigate();
-  if (!(error instanceof ApiError)) return error ? <Banner tone="warn" title="Couldn't add the game">{(error as Error).message}</Banner> : null;
+  if (!(error instanceof ApiError)) return error ? <Banner tone="warn" title="Couldn't add the game">{errorMessage(error)}</Banner> : null;
   const dup = error.body.duplicate;
   if (!dup) return <Banner tone="warn" title="Couldn't add the game">{error.message}</Banner>;
   return (

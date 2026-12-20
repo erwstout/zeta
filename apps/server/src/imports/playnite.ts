@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { type ImportRow, MAX_IMPORT_ROWS, normalizePlatform } from "@zeta/shared";
+import { type ImportRow, MAX_IMPORT_ROWS, normalizePlatform, z } from "@zeta/shared";
 import { ImportFileError, parseDate, setPlaytime } from "./csv.ts";
 
 /** A field that doesn't fit is left out; the rest of the game still imports. */

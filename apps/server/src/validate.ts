@@ -1,5 +1,5 @@
 import { validator } from "hono/validator";
-import type { z } from "zod";
+import type { z } from "@zeta/shared";
 
 /** Validates a JSON body with a Zod schema. Bad input gets a 400 with the issues. */
 export const jsonBody = <T extends z.ZodType>(schema: T) => validated("json", schema);

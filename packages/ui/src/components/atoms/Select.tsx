@@ -14,7 +14,7 @@ type RootProps = Omit<ComponentProps<typeof SelectPrimitive.Root>, "children" | 
 
 /** `T` is the options' value type: onValueChange only ever gets one of them. */
 export interface SelectProps<T extends string = string> extends RootProps {
-  options: SelectOption<T>[];
+  options: readonly SelectOption<T>[];
   value?: T;
   defaultValue?: T;
   onValueChange?: (value: T) => void;

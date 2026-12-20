@@ -1,5 +1,4 @@
-import { z } from "zod";
-import { errorMessage, type SteamKey } from "@zeta/shared";
+import { errorMessage, type SteamKey, z } from "@zeta/shared";
 import { ProviderError } from "./types.ts";
 
 const OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
