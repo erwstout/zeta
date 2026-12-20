@@ -196,6 +196,8 @@ export class Updates {
         signal: AbortSignal.timeout(15_000),
       });
       if (res.status === 404) throw new Error("No releases found (GitHub answered 404; the project may be private)");
+      // Unauthenticated calls get 60 an hour per address.
+      if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was reached; try again in an hour");
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
       const latest = parseRelease(await res.json());
       await setSetting(this.db, "updateCheck", { at, latest, error: null });

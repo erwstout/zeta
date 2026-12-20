@@ -131,6 +131,12 @@ describe("update checks", () => {
     expect(s.checkError).toMatch(/404/);
   });
 
+  it("explains GitHub's rate limit", async () => {
+    const { fetch } = fakeFetch({ github: () => new Response("", { status: 403 }) });
+    const { app } = await testApp({ fetch, version: "0.6.2" });
+    expect((await read(app.request("/api/updates/check", post))).checkError).toMatch(/rate limit/);
+  });
+
   it("retries a failed daily check after a few hours, not a day", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
