@@ -69,6 +69,20 @@ export const GamePage: StoryObj = {
 };
 
 /** Desktop layout: the hero is a card with square bottom corners, so the sheet's corners sit on the art. */
+/** Scroll: the hero stays put, the sheet slides over it, and the title moves into the top bar. */
+export const GamePageCollapsing: StoryObj = {
+  render: () => (
+    <div className="-m-5 max-w-xl">
+      <GameHero game={sampleGames[0]!} onBack={() => {}} overlap collapse />
+      <HeroSheet className="flex flex-col gap-4 px-5 pb-6">
+        {Array.from({ length: 30 }, (_, i) => `Details row ${i + 1}`).map((row) => (
+          <p key={row} className="text-muted">{row}</p>
+        ))}
+      </HeroSheet>
+    </div>
+  ),
+};
+
 export const GamePageDesktop: StoryObj = {
   render: () => (
     <div className="mx-auto max-w-5xl p-10">

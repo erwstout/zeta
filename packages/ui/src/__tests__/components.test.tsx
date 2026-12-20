@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
+  AppNav, Button, DurationStepper, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, QueueCard, Sheet, StarRating, StatusPill, Wordmark,
   formatMinutes, type GameSummary,
 } from "../index";
 
@@ -96,6 +96,13 @@ describe("organisms", () => {
     render(<HeroSheet className="px-5"><p>Details</p></HeroSheet>);
     const sheet = screen.getByText("Details").parentElement!;
     expect(sheet).toHaveClass("rounded-t-2xl", "-mt-sheet-overlap", "px-5");
+    expect(sheet.style.borderTopLeftRadius).toContain("--hero-p");
+  });
+
+  it("GameHero collapse pins the hero and keeps one title heading", () => {
+    const { container } = render(<GameHero game={games[0]!} overlap collapse />);
+    expect(container.querySelector("section")).toHaveClass("sticky", "top-0");
+    expect(screen.getAllByRole("heading", { name: "Hollow Tide" })).toHaveLength(1);
   });
 
   it("QueueCard disables moves past the ends", () => {
