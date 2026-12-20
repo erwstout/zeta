@@ -3,6 +3,7 @@ import { MAX_IMAGE_BYTES } from "../images.ts";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
 } from "./types.ts";
+import { log } from "../log.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const API_URL = "https://api.igdb.com/v4";
@@ -190,8 +191,15 @@ export class IgdbProvider implements GameProvider {
       this.query<RawTimeToBeat>("game_time_to_beats", `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
     ]);
     const g = games[0];
-    if (!g) return null;
+    if (!g) {
+      log.debug({ igdbId: id }, "IGDB game not found");
+      return null;
+    }
     const t = times[0];
+    log.debug(
+      { igdbId: g.id, cover: !!g.cover, artworks: g.artworks?.length ?? 0, screenshots: g.screenshots?.length ?? 0, timeToBeat: !!t },
+      `IGDB game "${g.name}"`,
+    );
     const timeToBeat = t
       ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) }
       : null;
@@ -278,16 +286,21 @@ export class IgdbProvider implements GameProvider {
   async image(imageId: string, size: ImageSize): Promise<Uint8Array> {
     if (!IMAGE_ID.test(imageId)) throw new ProviderError("Bad image id");
     const res = await this.request(`${IMAGE_URL}/${imageSizes[size]}/${imageId}.jpg`, {});
-    if (!res.ok) throw new ProviderError(`IGDB image failed (${res.status})`);
+    if (!res.ok) {
+      log.debug({ size, imageId, status: res.status }, "IGDB image failed");
+      throw new ProviderError(`IGDB image failed (${res.status})`);
+    }
     if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     const bytes = new Uint8Array(await res.arrayBuffer());
     if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
+    log.debug({ size, imageId, kb: Math.round(bytes.length / 1024) }, "IGDB image");
     return bytes;
   }
 
   private async query<T>(endpoint: string, body: string, retried = { auth: false, rate: false }): Promise<T[]> {
     const token = await this.accessToken();
     await this.waitTurn();
+    const start = performance.now();
     const res = await this.request(`${API_URL}/${endpoint}`, {
       method: "POST",
       headers: {
@@ -307,8 +320,13 @@ export class IgdbProvider implements GameProvider {
       await new Promise((r) => setTimeout(r, 1000));
       return this.query(endpoint, body, { ...retried, rate: true });
     }
-    if (!res.ok) throw new ProviderError(`IGDB request failed (${res.status})`);
-    return (await res.json()) as T[];
+    if (!res.ok) {
+      log.debug({ endpoint, status: res.status }, "IGDB query failed");
+      throw new ProviderError(`IGDB request failed (${res.status})`);
+    }
+    const rows = (await res.json()) as T[];
+    log.debug({ endpoint, results: rows.length, ms: Math.round(performance.now() - start) }, "IGDB query");
+    return rows;
   }
 
   /** Waits for this call's slot, so calls stay under IGDB's rate limit. */

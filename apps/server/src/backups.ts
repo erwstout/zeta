@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import type { BackupInfo, BackupStatus } from "@zeta/shared";
 import { LibraryError } from "./library.ts";
+import { log } from "./log.ts";
 
 /** One file per day: a manual backup later the same day replaces it. */
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
@@ -102,7 +103,7 @@ export class Backups {
       if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
       this.timer = setTimeout(() => {
         this.safeRun();
-        nightly?.().catch((err: Error) => console.error(`Nightly cleanup failed: ${err.message}`));
+        nightly?.().catch((err: Error) => log.error(`Nightly cleanup failed: ${err.message}`));
         schedule();
       }, next.getTime() - Date.now());
       this.timer.unref();
@@ -117,8 +118,8 @@ export class Backups {
 
   private safeRun() {
     this.run().then(
-      (b) => console.log(`Backup written: ${b.name}`),
-      (err: Error) => console.error(`Backup failed: ${err.message}`),
+      (b) => log.info(`Backup written: ${b.name}`),
+      (err: Error) => log.error(`Backup failed: ${err.message}`),
     );
   }
 }

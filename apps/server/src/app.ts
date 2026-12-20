@@ -18,6 +18,8 @@ import {
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
 import { version } from "./version.ts";
+import { pinoLogger } from "hono-pino";
+import { log } from "./log.ts";
 
 export interface AppOptions extends NetworkOptions {
   database: Database;
@@ -102,6 +104,21 @@ export function createApp(options: AppOptions) {
   if (discoverSchedule) discover.start();
   const app = new Hono();
   app.onError(handleError);
+  // One line per API call, at debug (errors at error). Method and path only:
+  // headers carry the session cookie and query strings can hold searches.
+  app.use(
+    "/api/*",
+    pinoLogger({
+      pino: log,
+      http: {
+        reqId: false,
+        onReqBindings: () => ({}),
+        onResBindings: () => ({}),
+        onResLevel: (c) => (c.res.status >= 500 ? "error" : "debug"),
+        onResMessage: (c) => `${c.req.method} ${c.req.path} ${c.res.status}`,
+      },
+    }),
+  );
   app.use(
     secureHeaders({
       // No third-party scripts, fonts or images: everything is served from here.
