@@ -674,6 +674,37 @@ describe("discover art cache", () => {
     expect(readdirSync(dir)).not.toContain("cover-gone.img");
   });
 
+  it("runs a warm asked for during a warm again, and skips owned games when picking heroes", async () => {
+    const dir = cacheDir();
+    const art = new ArtCache(dir);
+    const ctx = await setup(art);
+    await ratedLibrary(ctx.db);
+    const { provider, calls } = fakeProvider([...library, ...pool.map((c) => ({ ...c, heroImageId: `h${c.id}` }))]);
+    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW, art);
+    await discover.refresh();
+    // Own the best pick: its hero is no longer wanted.
+    const best = (await discover.browse({})).picks[0]!;
+    await addGame(ctx.db, best.title, { igdbId: best.igdbId! });
+    const first = discover.warmArt();
+    const second = discover.warmArt();
+    await Promise.all([first, second]);
+    expect(readdirSync(dir)).not.toContain(`hero-h${best.igdbId}.img`);
+    // The second ask made a second pass (which found nothing missing).
+    expect(calls.filter((c) => c.startsWith("image:")).length).toBeGreaterThan(0);
+  });
+
+  it("drops temp files a crash left behind, but not fresh ones", async () => {
+    const dir = cacheDir();
+    const art = new ArtCache(dir);
+    const fs = await import("node:fs/promises");
+    await fs.writeFile(join(dir, ".old.tmp"), JPEG);
+    await fs.utimes(join(dir, ".old.tmp"), new Date(0), new Date(0));
+    await fs.writeFile(join(dir, ".new.tmp"), JPEG);
+    const { provider } = fakeProvider([]);
+    await art.warm(provider, []);
+    expect(readdirSync(dir)).toEqual([".new.tmp"]);
+  });
+
   it("serves cached art even with lookups off", async () => {
     const { app, imagesDir } = await testApp();
     const dir = join(imagesDir, "..", "igdb-cache");
@@ -701,7 +732,7 @@ describe("discover filter counts", () => {
   it("writes a general why line from taste, then newness, then players", () => {
     const profile = new Map([["genre:Roguelike", 1]]);
     expect(generalWhy(candidate(1, "A", { genres: [ROGUE] }), profile, nowSec)).toBe("You like Roguelike");
-    expect(generalWhy(candidate(2, "B", { releaseDate: nowSec - 30 * 24 * 3600 }), profile, nowSec)).toBe("New this year");
+    expect(generalWhy(candidate(2, "B", { releaseDate: nowSec - 30 * 24 * 3600 }), profile, nowSec)).toBe("Out in the last year");
     expect(generalWhy(candidate(3, "C", { releaseDate: nowSec - 3 * YEAR, rating: 90 }), profile, nowSec)).toBe("Loved by players");
     expect(generalWhy(candidate(4, "D", { releaseDate: nowSec - 3 * YEAR, rating: 75 }), profile, nowSec)).toBe("Popular with players");
     expect(generalWhy(candidate(5, "E", { releaseDate: nowSec + YEAR }), profile, nowSec)).toMatch(/^Coming /);

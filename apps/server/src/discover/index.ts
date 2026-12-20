@@ -103,6 +103,8 @@ export class Discover {
   private readonly now: () => Date;
   private readonly art: ArtCache | null;
   private warming: Promise<void> | null = null;
+  /** A warm was asked for while one ran: run once more, with the newest pool. */
+  private warmAgain = false;
 
   constructor(
     db: Db,
@@ -122,7 +124,10 @@ export class Discover {
   /** Checks once soon after startup, then every hour, and refreshes picks older than a day. */
   start(firstCheckMs = 60_000): void {
     const check = () => {
-      this.refreshIfStale().catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`));
+      this.refreshIfStale()
+        .catch((err: Error) => log.error(`Discover refresh failed: ${err.message}`))
+        // Also catches up on art a restart or failed download left out (cheap when nothing is missing).
+        .then(() => (this.running ? undefined : this.warmArtInBackground()));
     };
     const first = setTimeout(check, firstCheckMs);
     const hourly = setInterval(check, 60 * 60 * 1000);
@@ -181,30 +186,16 @@ export class Discover {
    * browsing filters later fetches nothing from IGDB.
    */
   warmArt(): Promise<void> {
-    this.warming ??= (async () => {
+    if (this.warming) {
+      this.warmAgain = true;
+      return this.warming;
+    }
+    this.warming = (async () => {
       try {
-        const provider = await this.provider();
-        if (!provider || !this.art) return;
-        const [pool, picks] = await Promise.all([
-          this.db
-            .select({ cover: discoverPool.coverImageId, hero: discoverPool.heroImageId, year: discoverPool.releaseYear, genres: discoverPool.genres })
-            .from(discoverPool)
-            .orderBy(desc(discoverPool.score), asc(discoverPool.igdbId))
-            .all(),
-          this.db.select({ cover: discoverPicks.coverImageId }).from(discoverPicks).all(),
-        ]);
-        const wanted: ArtRef[] = [];
-        for (const p of [...pool, ...picks]) if (p.cover) wanted.push({ size: "cover", imageId: p.cover });
-        const heroes = new Set<string>();
-        const seen = new Set<string>();
-        for (const [i, p] of pool.entries()) {
-          if (!p.hero) continue;
-          const groups = [`year:${p.year}`, ...p.genres.map((g) => `genre:${g}`)];
-          if (i < HERO_TOP || groups.some((g) => !seen.has(g))) heroes.add(p.hero);
-          for (const g of groups) seen.add(g);
-        }
-        for (const imageId of heroes) wanted.push({ size: "hero", imageId });
-        await this.art.warm(provider, wanted);
+        do {
+          this.warmAgain = false;
+          await this.doWarmArt();
+        } while (this.warmAgain);
       } catch (err) {
         log.error(`Discover art caching failed: ${(err as Error).message}`);
       } finally {
@@ -212,6 +203,45 @@ export class Discover {
       }
     })();
     return this.warming;
+  }
+
+  private async doWarmArt(): Promise<void> {
+    const provider = await this.provider();
+    if (!provider || !this.art) return;
+    const [pool, picks, library, hiddenRows] = await Promise.all([
+      this.db
+        .select({
+          igdbId: discoverPool.igdbId,
+          title: discoverPool.title,
+          cover: discoverPool.coverImageId,
+          hero: discoverPool.heroImageId,
+          releaseYear: discoverPool.releaseYear,
+          genres: discoverPool.genres,
+        })
+        .from(discoverPool)
+        .orderBy(desc(discoverPool.score), asc(discoverPool.igdbId))
+        .all(),
+      this.db.select({ cover: discoverPicks.coverImageId }).from(discoverPicks).all(),
+      this.library(),
+      this.db.select({ key: discoverHidden.key }).from(discoverHidden).all(),
+    ]);
+    // Heroes go to games browse can still lead with: not owned, not hidden.
+    const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
+    const ownedByHand = handAdded(library);
+    const hidden = new Set(hiddenRows.map((h) => h.key));
+    const shown = pool.filter((p) => !owned.has(p.igdbId) && !ownedByHand(p) && !hidden.has(`igdb:${p.igdbId}`));
+    const wanted: ArtRef[] = [];
+    for (const p of [...pool, ...picks]) if (p.cover) wanted.push({ size: "cover", imageId: p.cover });
+    const heroes = new Set<string>();
+    const seen = new Set<string>();
+    for (const [i, p] of shown.entries()) {
+      if (!p.hero) continue;
+      const groups = [`year:${p.releaseYear}`, ...p.genres.map((g) => `genre:${g}`)];
+      if (i < HERO_TOP || groups.some((g) => !seen.has(g))) heroes.add(p.hero);
+      for (const g of groups) seen.add(g);
+    }
+    for (const imageId of heroes) wanted.push({ size: "hero", imageId });
+    await this.art.warm(provider, wanted);
   }
 
   private warmArtInBackground(): void {
@@ -822,7 +852,7 @@ export function generalWhy(c: ProviderCandidate, profile: Profile, nowSec: numbe
   }
   const likes = topLikes(c, profile);
   if (likes.length) return `You like ${likes.join(" and ")}`;
-  if (c.releaseDate != null && nowSec - c.releaseDate <= 365 * DAY_MS / 1000) return "New this year";
+  if (c.releaseDate != null && nowSec - c.releaseDate <= 365 * DAY_MS / 1000) return "Out in the last year";
   if (c.rating != null && c.rating >= 85 && c.ratingCount >= 20) return "Loved by players";
   return "Popular with players";
 }

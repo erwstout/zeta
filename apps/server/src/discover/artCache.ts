@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
-import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sniffImage } from "../images.ts";
 import { log } from "../log.ts";
@@ -14,6 +14,9 @@ export interface ArtRef {
   size: CachedSize;
   imageId: string;
 }
+
+/** A temp file older than this was left by a crash. */
+const STALE_TMP_MS = 60 * 60 * 1000;
 
 /** Downloads at once while warming. */
 const CONCURRENCY = 4;
@@ -92,7 +95,12 @@ export class ArtCache {
 
   private async prune(keep: Set<string>): Promise<void> {
     for (const name of await readdir(this.dir)) {
-      if (FILE.test(name) && !keep.has(name)) await rm(join(this.dir, name), { force: true });
+      const file = join(this.dir, name);
+      if (FILE.test(name) && !keep.has(name)) await rm(file, { force: true });
+      else if (name.endsWith(".tmp")) {
+        const age = Date.now() - ((await stat(file).catch(() => null))?.mtimeMs ?? Date.now());
+        if (age > STALE_TMP_MS) await rm(file, { force: true });
+      }
     }
   }
 }

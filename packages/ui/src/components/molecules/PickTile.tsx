@@ -27,10 +27,10 @@ export function PickTile({ pick, actionLabel, actionIcon = "queue", onAction, on
         </button>
         <span className="line-clamp-2 text-small text-muted">{pick.why}</span>
         <div className="mt-1 flex items-center gap-1.5">
-          <Button size="sm" variant="primary" icon={actionIcon} disabled={busy} onClick={() => onAction(pick)} className="min-h-9 px-3">
+          <Button size="sm" variant="primary" icon={actionIcon} disabled={busy} onClick={() => onAction(pick)} className="min-h-11 px-3">
             {actionLabel}
           </Button>
-          <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-9" onClick={() => onHide(pick)} />
+          <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-11" onClick={() => onHide(pick)} />
         </div>
       </div>
     </article>

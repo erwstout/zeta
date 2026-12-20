@@ -214,7 +214,8 @@ async function proxiedImage(c: Context, lookups: Lookups, size: "thumb" | "cover
   const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
   const provider = cached ? null : await lookups.provider();
   if (!cached && !provider) return c.json(lookupsOff, 409);
-  const bytes = cached ?? (art && size !== "thumb" ? await art.get(provider!, size, imageId) : await provider!.image(imageId, size));
+  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
+  const bytes = cached ?? (await provider!.image(imageId, size));
   return c.body(bytes as Uint8Array<ArrayBuffer>, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 
