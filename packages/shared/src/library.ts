@@ -57,6 +57,9 @@ export interface LibraryEntry {
     /** Served URLs (under /api/images), or null. */
     coverUrl: string | null;
     heroUrl: string | null;
+    /** The cover or hero shown is one the user uploaded (removing it brings back the game database's). */
+    customCover: boolean;
+    customHero: boolean;
     timeToBeat: TimeToBeat | null;
   };
 }

@@ -139,11 +139,27 @@ export const addonsQuery = (igdbId: number) =>
     staleTime: 10 * 60_000,
   });
 
-/** Uploads a cover image (multipart: the typed client can't send a File). */
-export async function uploadCover(id: number, file: File): Promise<LibraryEntry> {
+export type ArtKind = "cover" | "hero";
+
+/**
+ * Uploads a cover or hero image. Multipart through XMLHttpRequest: the typed
+ * client can't send a File, and fetch can't report upload progress.
+ * `onProgress` gets 0–1.
+ */
+export function uploadArt(id: number, kind: ArtKind, file: File, onProgress?: (fraction: number) => void): Promise<LibraryEntry> {
   const form = new FormData();
   form.set("file", file);
-  return read<LibraryEntry>(fetch(`${API_BASE}/library/${id}/cover`, { method: "PUT", body: form }));
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", `${API_BASE}/library/${id}/${kind}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => resolve(read<LibraryEntry>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
+    xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
+    xhr.onabort = () => reject(new Error("Upload cancelled"));
+    xhr.send(form);
+  });
 }
 
 export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read<SteamStatus>(api.steam.$get()) });

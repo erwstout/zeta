@@ -67,8 +67,10 @@ function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: nu
       releaseYear: game.releaseYear,
       genres: game.genres,
       summary: game.summary,
-      coverUrl: imageUrl(game.coverPath),
-      heroUrl: imageUrl(game.heroPath),
+      coverUrl: imageUrl(game.customCoverPath ?? game.coverPath),
+      heroUrl: imageUrl(game.customHeroPath ?? game.heroPath),
+      customCover: game.customCoverPath != null,
+      customHero: game.customHeroPath != null,
       timeToBeat: ttb.rushed ?? ttb.normal ?? ttb.complete ? ttb : null,
     },
   };
@@ -325,25 +327,32 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
   await db.delete(games).where(eq(games.id, entry.game.id)).run();
   // A Discover hide of this game would be left pointing at nothing.
   await db.delete(discoverHidden).where(eq(discoverHidden.key, `entry:${id}`)).run();
-  await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath]);
+  await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
 }
 
-/** Replaces the cover with an uploaded image. */
-export async function setCover(db: Db, images: ImageStore, id: number, bytes: Uint8Array): Promise<LibraryEntry> {
+export type ArtKind = "cover" | "hero";
+const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;
+
+/** Shows an uploaded image as the game's cover or hero, in place of any earlier upload. */
+export async function setCustomArt(db: Db, images: ImageStore, id: number, kind: ArtKind, bytes: Uint8Array): Promise<LibraryEntry> {
   const entry = await requireEntry(db, id);
   const name = await images.save(bytes);
-  const old = await db.select({ coverPath: games.coverPath }).from(games).where(eq(games.id, entry.game.id)).get();
-  await db.update(games).set({ coverPath: name }).where(eq(games.id, entry.game.id)).run();
-  if (old?.coverPath !== name) await removeUnusedImages(db, images, [old?.coverPath]);
+  await replaceCustomArt(db, images, entry.game.id, kind, name);
   return requireEntry(db, id);
 }
 
-export async function removeCover(db: Db, images: ImageStore, id: number): Promise<LibraryEntry> {
+/** Drops an uploaded cover or hero: the game database's art (if any) shows again. */
+export async function removeCustomArt(db: Db, images: ImageStore, id: number, kind: ArtKind): Promise<LibraryEntry> {
   const entry = await requireEntry(db, id);
-  const old = await db.select({ coverPath: games.coverPath }).from(games).where(eq(games.id, entry.game.id)).get();
-  await db.update(games).set({ coverPath: null }).where(eq(games.id, entry.game.id)).run();
-  await removeUnusedImages(db, images, [old?.coverPath]);
+  await replaceCustomArt(db, images, entry.game.id, kind, null);
   return requireEntry(db, id);
+}
+
+async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind: ArtKind, name: string | null) {
+  const column = customColumn[kind];
+  const old = await db.select({ path: games[column] }).from(games).where(eq(games.id, gameId)).get();
+  await db.update(games).set({ [column]: name }).where(eq(games.id, gameId)).run();
+  if (old?.path !== name) await removeUnusedImages(db, images, [old?.path]);
 }
 
 async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {
@@ -351,7 +360,9 @@ async function removeUnusedImages(db: Db, images: ImageStore, names: (string | n
     const used = await db
       .select({ id: games.id })
       .from(games)
-      .where(sql`${games.coverPath} = ${name} or ${games.heroPath} = ${name}`)
+      .where(
+        sql`${name} in (${games.coverPath}, ${games.heroPath}, ${games.customCoverPath}, ${games.customHeroPath})`,
+      )
       .get();
     if (!used) await images.remove(name);
   }

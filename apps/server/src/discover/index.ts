@@ -305,7 +305,7 @@ export class Discover {
       meta: game.discoverMeta ?? null,
       metaAt: game.discoverMetaAt,
       createdAt: entry.createdAt,
-      coverPath: game.coverPath,
+      coverPath: game.customCoverPath ?? game.coverPath,
       releaseYear: game.releaseYear,
       summary: game.summary,
       ttbMinutes: entry.customTtbMinutes ?? game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete,

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import type { ImportCandidate, ImportItem, ImportRow, ImportTarget } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { games, libraryEntries } from "../db/schema.ts";
+import { shownCoverPath } from "../db/art.ts";
 import { imageUrl } from "../images.ts";
 import { normalizeTitle } from "../library.ts";
 import type { GameProvider, ProviderSearchHit } from "../providers/types.ts";
@@ -35,7 +36,7 @@ export class LibraryIndex {
         releaseYear: games.releaseYear,
         source: games.source,
         sourceId: games.sourceId,
-        coverPath: games.coverPath,
+        coverPath: shownCoverPath,
       })
       .from(libraryEntries)
       .innerJoin(games, eq(games.id, libraryEntries.gameId))

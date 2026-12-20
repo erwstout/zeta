@@ -2,6 +2,7 @@ import { and, desc, eq, gte, max } from "drizzle-orm";
 import type { NewSession, PlaySession, SessionPatch } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
+import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
 import { type Conn, LibraryError, today } from "./library.ts";
 
@@ -20,7 +21,7 @@ const fields = {
   note: playSessions.note,
   finished: playSessions.finished,
   title: games.title,
-  coverPath: games.coverPath,
+  coverPath: shownCoverPath,
 };
 
 const toSession = ({ title, coverPath, ...s }: Omit<PlaySession, "game"> & { title: string; coverPath: string | null }): PlaySession => ({ ...s, game: { title, coverUrl: imageUrl(coverPath) } });

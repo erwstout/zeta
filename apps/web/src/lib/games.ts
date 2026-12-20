@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import type { EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
-import { api, keys, read, uploadCover } from "./api.ts";
+import { api, type ArtKind, keys, read, uploadArt } from "./api.ts";
 
 /** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
 export function toSummary(entry: LibraryEntry): GameSummary {
@@ -58,14 +59,22 @@ export function useDeleteEntry(id: number) {
   });
 }
 
-export function useCover(id: number) {
+/** Upload or remove a custom cover or hero. `progress` (0–1) follows the running upload. */
+export function useCustomArt(id: number, kind: ArtKind) {
   const updated = useEntryUpdated();
-  const upload = useMutation({ mutationFn: (file: File) => uploadCover(id, file), onSuccess: updated });
-  const remove = useMutation({
-    mutationFn: () => read<LibraryEntry>(api.library[":id"].cover.$delete({ param: { id: String(id) } })),
+  const [progress, setProgress] = useState(0);
+  const upload = useMutation({
+    mutationFn: (file: File) => {
+      setProgress(0);
+      return uploadArt(id, kind, file, setProgress);
+    },
     onSuccess: updated,
   });
-  return { upload, remove };
+  const remove = useMutation({
+    mutationFn: () => read<LibraryEntry>(api.library[":id"][kind].$delete({ param: { id: String(id) } })),
+    onSuccess: updated,
+  });
+  return { upload, remove, progress };
 }
 
 /** Today as YYYY-MM-DD in the browser's time zone. */

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
 import {
-  Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, SectionHeader, Sheet, StarRating, Textarea, useToast,
+  Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, ProgressBar, SectionHeader, Sheet, StarRating, Textarea, useToast,
 } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
 import { Addons } from "../components/Addons.tsx";
@@ -11,8 +11,8 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
-import { entryQuery, timelineQuery } from "../lib/api.ts";
-import { formatDate, toSummary, useCover, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
+import { type ArtKind, entryQuery, timelineQuery } from "../lib/api.ts";
+import { formatDate, toSummary, useCustomArt, useDeleteEntry, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 /** One game: hero, status, my details, time to beat, notes, play log, about. */
@@ -91,8 +91,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
 
         <section className="flex flex-col gap-3">
           <SectionHeader title="Manage" />
-          <div className="flex flex-wrap gap-2">
-            <CoverButtons entry={entry} />
+          <ArtButtons entry={entry} kind="cover" />
+          <ArtButtons entry={entry} kind="hero" />
+          <div>
             <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
           </div>
         </section>
@@ -221,32 +222,72 @@ function About({ entry }: { entry: LibraryEntry }) {
   );
 }
 
-function CoverButtons({ entry }: { entry: LibraryEntry }) {
-  const { upload, remove } = useCover(entry.id);
+const artNames = { cover: "cover", hero: "hero image" } as const;
+const artAccept = "image/jpeg,image/png,image/webp,image/avif,image/gif";
+
+/** Back to the top, where the hero and cover show the change. */
+function scrollToTop() {
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+}
+
+/** Upload, replace or remove my own cover or hero, with progress while it uploads. */
+function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind }) {
+  const { upload, remove, progress } = useCustomArt(entry.id, kind);
+  const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
+  const name = artNames[kind];
+  const Name = name[0]!.toUpperCase() + name.slice(1);
+  const custom = kind === "cover" ? entry.game.customCover : entry.game.customHero;
+  const hasArt = kind === "cover" ? entry.game.coverUrl : entry.game.heroUrl;
+  const busy = upload.isPending || remove.isPending;
   const error = upload.error ?? remove.error;
+  const done = (text: string) => () => {
+    toast({ text });
+    scrollToTop();
+  };
   return (
-    <>
+    <div className="flex flex-wrap gap-2">
       <input
         ref={input}
         type="file"
         hidden
-        accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
-        aria-label="Cover image"
+        accept={artAccept}
+        aria-label={`${Name} file`}
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) upload.mutate(file);
+          if (file) {
+            remove.reset();
+            upload.mutate(file, { onSuccess: done(`${Name} updated`) });
+          }
           e.target.value = "";
         }}
       />
-      <Button icon="import" disabled={upload.isPending} onClick={() => input.current?.click()}>
-        {upload.isPending ? "Uploading…" : entry.game.coverUrl ? "Change cover" : "Upload cover"}
+      <Button icon="import" disabled={busy} onClick={() => input.current?.click()}>
+        {hasArt ? `Change ${name}` : `Upload ${name}`}
       </Button>
-      {entry.game.coverUrl && entry.game.source === "manual" && (
-        <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove cover</Button>
+      {custom && (
+        <Button
+          icon="close"
+          disabled={busy}
+          onClick={() => {
+            upload.reset();
+            remove.mutate(undefined, { onSuccess: done(`Custom ${name} removed`) });
+          }}
+        >
+          Remove custom {name}
+        </Button>
+      )}
+      {upload.isPending && (
+        <div className="flex w-full flex-col gap-1.5" role="status">
+          <span className="text-small text-muted">
+            {progress < 1 ? `Uploading ${name}… ${Math.round(progress * 100)}%` : `Saving ${name}…`}
+          </span>
+          <ProgressBar value={progress * 100} label={`Uploading ${name}`} />
+        </div>
       )}
       {error && <p role="alert" className="w-full text-small text-status-dropped">{error.message}</p>}
-    </>
+    </div>
   );
 }
 

@@ -1,5 +1,5 @@
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
@@ -155,6 +155,51 @@ describe("game page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     expect(api.entries).toHaveLength(0);
+  });
+
+  for (const kind of ["cover", "hero"] as const) {
+    const name = kind === "cover" ? "cover" : "hero image";
+    it(`uploads a custom ${name} with progress, confirms it, and removes it`, async () => {
+      const api = fakeApi({ entries: [makeEntry({ id: 4, game: { title: "Hollow Knight" } })] });
+      const scrollTo = vi.fn();
+      vi.stubGlobal("scrollTo", scrollTo);
+      renderAt("/library/4");
+      const label = `${name[0]!.toUpperCase()}${name.slice(1)} file`;
+      await userEvent.upload(await screen.findByLabelText(label), new File(["png"], "art.png", { type: "image/png" }));
+      expect(await screen.findByText(`${name[0]!.toUpperCase()}${name.slice(1)} updated`)).toBeInTheDocument();
+      expect(api.requests).toContainEqual({ method: "PUT", path: `/api/library/4/${kind}`, body: { name: "art.png" } });
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+
+      await userEvent.click(await screen.findByRole("button", { name: `Remove custom ${name}` }));
+      expect(await screen.findByText(`Custom ${name} removed`)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: `Remove custom ${name}` })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Upload ${name}` })).toBeInTheDocument();
+    });
+  }
+
+  it("shows upload progress", async () => {
+    fakeApi({ entries: [makeEntry({ id: 5, game: { title: "Inside" } })] });
+    vi.stubGlobal("scrollTo", vi.fn());
+    // Hold the upload at its first progress report.
+    let finish = () => {};
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = { onprogress: null as ((e: object) => void) | null };
+        open() {}
+        send() {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 40, total: 100 });
+          finish = () => this.upload.onprogress?.({ lengthComputable: true, loaded: 100, total: 100 });
+        }
+      },
+    );
+    renderAt("/library/5");
+    await userEvent.upload(await screen.findByLabelText("Cover file"), new File(["png"], "art.png", { type: "image/png" }));
+    expect(await screen.findByText("Uploading cover… 40%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Uploading cover" })).toHaveAttribute("aria-valuenow", "40");
+    expect(screen.getByRole("button", { name: "Upload cover" })).toBeDisabled();
+    act(finish);
+    expect(await screen.findByText("Saving cover…")).toBeInTheDocument();
   });
 
   it("says when a game doesn't exist", async () => {

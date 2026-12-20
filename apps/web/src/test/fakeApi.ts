@@ -36,6 +36,8 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
       summary: null,
       coverUrl: null,
       heroUrl: null,
+      customCover: false,
+      customHero: false,
       timeToBeat: null,
       ...game,
     },
@@ -274,6 +276,18 @@ export function fakeApi({
     const q = p.match(/^\/api\/up-next\/(\d+)$/);
     if (q && method === "DELETE") return setQueue(queueIds().filter((id) => id !== Number(q[1])));
 
+    const art = p.match(/^\/api\/library\/(\d+)\/(cover|hero)$/);
+    if (art) {
+      const entry = find(art[1]!);
+      if (!entry) return Response.json({ error: "Game not found" }, { status: 404 });
+      const kind = art[2] as "cover" | "hero";
+      const upload = method === "PUT";
+      if (upload) state.requests.push({ method, path: p, body: { name: (form!.get("file") as File).name } });
+      const url = upload ? `/api/images/custom-${kind}.png` : null;
+      if (kind === "cover") Object.assign(entry.game, { coverUrl: url, customCover: upload });
+      else Object.assign(entry.game, { heroUrl: url, customHero: upload });
+      return Response.json(entry);
+    }
     const entrySessions = p.match(/^\/api\/library\/(\d+)\/sessions$/);
     if (entrySessions && method === "GET") return Response.json(state.sessions.filter((s) => s.entryId === Number(entrySessions[1])));
     if (entrySessions && method === "POST") {
@@ -329,5 +343,34 @@ export function fakeApi({
     return Response.json({ error: "Not found" }, { status: 404 });
   });
   vi.stubGlobal("fetch", fetch);
+  vi.stubGlobal("XMLHttpRequest", fakeXhr(fetch));
   return state;
+}
+
+/** Just enough XMLHttpRequest for uploads: goes through the fake fetch and reports progress at half and done. */
+function fakeXhr(fetchImpl: (input: string, init: RequestInit) => Promise<Response>) {
+  return class {
+    status = 0;
+    responseText = "";
+    upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private method = "GET";
+    private url = "";
+    open(method: string, url: string) {
+      this.method = method;
+      this.url = url;
+    }
+    send(body: FormData) {
+      void (async () => {
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 });
+        const res = await fetchImpl(this.url, { method: this.method, body });
+        this.upload.onprogress?.({ lengthComputable: true, loaded: 100, total: 100 });
+        this.status = res.status;
+        this.responseText = await res.text();
+        this.onload?.();
+      })();
+    }
+  };
 }

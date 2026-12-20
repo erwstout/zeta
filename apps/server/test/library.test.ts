@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { LibraryEntry } from "@zeta/shared";
 import { playSessions } from "../src/db/schema.ts";
 import { normalizeSavedPlatforms, normalizeTitle } from "../src/library.ts";
-import { libraryEntries } from "../src/db/schema.ts";
+import { games, libraryEntries } from "../src/db/schema.ts";
+import { eq } from "drizzle-orm";
 import { sniffImage } from "../src/images.ts";
 import { PNG, testApp } from "./helpers.ts";
 
@@ -144,6 +145,41 @@ describe("library", () => {
     expect(readdirSync(t.imagesDir)).toEqual([]);
     expect((await t.app.request(`/api/library/${body.id}`)).status).toBe(404);
   });
+
+  for (const kind of ["cover", "hero"] as const) {
+    it(`shows an uploaded ${kind} over the game database's, and brings that back on remove`, async () => {
+      const { body } = await add(t.app, { title: "Tunic" });
+      const upload = async (bytes: Uint8Array<ArrayBuffer>) => {
+        const form = new FormData();
+        form.set("file", new File([bytes], "art.png", { type: "image/png" }));
+        const res = await t.app.request(`/api/library/${body.id}/${kind}`, { method: "PUT", body: form });
+        expect(res.status).toBe(200);
+        return ((await res.json()) as LibraryEntry).game;
+      };
+      const url = kind === "cover" ? "coverUrl" : "heroUrl";
+      const custom = kind === "cover" ? "customCover" : "customHero";
+
+      // Stand in for art from IGDB: an upload moved to the game database's column.
+      const original = await upload(PNG);
+      const moved =
+        kind === "cover"
+          ? { coverPath: games.customCoverPath, customCoverPath: null }
+          : { heroPath: games.customHeroPath, customHeroPath: null };
+      await t.database.db.update(games).set(moved).where(eq(games.id, body.game.id)).run();
+
+      const mine = await upload(Uint8Array.from([...PNG, 1]));
+      expect(mine[url]).not.toBe(original[url]);
+      expect(mine[custom]).toBe(true);
+      expect(readdirSync(t.imagesDir)).toHaveLength(2);
+
+      const res = await t.app.request(`/api/library/${body.id}/${kind}`, { method: "DELETE" });
+      const { game } = (await res.json()) as LibraryEntry;
+      expect(game[url]).toBe(original[url]);
+      expect(game[custom]).toBe(false);
+      // The uploaded file is gone; the game database's stays.
+      expect(readdirSync(t.imagesDir)).toEqual([original[url]!.split("/").pop()]);
+    });
+  }
 
   it("refuses files that are not images", async () => {
     const { body } = await add(t.app, { title: "Tunic" });
