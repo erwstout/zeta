@@ -10,3 +10,9 @@ updates:
     - "/"
     schedule:
       interval: "weekly"
+    # Conventional Commits, so semantic-release can read them. Runtime bumps are
+    # "fix(deps)" so they ship a patch release; dev bumps are "chore(deps-dev)".
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"

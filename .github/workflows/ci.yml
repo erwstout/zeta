@@ -8,9 +8,10 @@ on:
   workflow_call:
 
 # A newer push to a PR cancels its older run. Never cancel on main or inside a
-# release (called from release.yml, where the event is the tag push).
+# release. github.workflow is "Release" when called from release.yml, so that
+# run doesn't queue behind (or get dropped by) the plain CI run on main.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

@@ -1,29 +1,61 @@
 name: Release
 
-# Push a version tag (git tag v0.1.0 && git push origin v0.1.0) to publish
-# ghcr.io/<owner>/zeta for amd64 and arm64, then a GitHub release with notes.
-# Tags with a dash (v0.2.0-rc.1) are prereleases: they don't move `latest`.
-# Only tag commits on main; `latest` only moves to the highest version.
+# semantic-release picks the version from Conventional Commits on main
+# (fix → patch, feat → minor; while 0.x a breaking change is also minor).
+# Order: ask for the next version (dry run) → CI → build, smoke-test and tag
+# the image → only then create the git tag, CHANGELOG.md and GitHub release.
+# Pushes with no fix/feat/perf commits release nothing.
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+    branches: [main]
+  workflow_dispatch:
 
-# One release per tag; never cancel a publish halfway.
+# One release at a time; never cancel a publish halfway.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    name: Next version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the dry run checks it may push the tag; first run seeds v0.0.0
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # semantic-release reads all tags and commits
+      - name: Seed v0.0.0 so the first release is 0.x, not 1.0.0
+        run: |
+          if [ -z "$(git tag --list 'v[0-9]*')" ]; then
+            git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
+            git push origin v0.0.0
+          fi
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/next-version.mjs
+
   ci:
     name: CI
+    needs: version
+    if: needs.version.outputs.version != ''
     uses: ./.github/workflows/ci.yml
 
   publish:
     name: Publish image
-    needs: ci
+    needs: [version, ci]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -33,28 +65,14 @@ jobs:
       attestations: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
-      image: ${{ steps.version.outputs.image }}
+      image: ${{ steps.image.outputs.image }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # tags and main, for the checks below
-      - name: Version, image name, and whether this is the newest release
-        id: version
-        run: |
-          # Only tag commits that are on main.
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::$GITHUB_REF_NAME is not on main. Tag a commit on main."
-            exit 1
-          fi
-          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          # `latest` only moves forward: a backport (v0.1.2 after v0.2.0) leaves it alone.
-          newest=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -v -- - | sort -V | tail -1)
-          if [[ "$GITHUB_REF_NAME" != *-* && "$GITHUB_REF_NAME" == "$newest" ]]; then
-            echo "latest=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "latest=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Image name
+        id: image
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4 # to run the arm64 image in the smoke test
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
@@ -62,58 +80,63 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Tags: 1.2.3, 1.2 and 1 (1.x only); latest when this is the newest release.
-      # Prereleases (-rc.1) only get their exact version.
+      # Tags: 1.2.3, 1.2, 1 (from 1.0 on) and latest. Releases only come from
+      # main, so each one is the newest.
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ${{ steps.version.outputs.image }}
+          images: ${{ steps.image.outputs.image }}
           flavor: latest=false
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref_name, 'v0.') }}
-            type=raw,value=latest,enable=${{ steps.version.outputs.latest }}
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}},value=${{ env.VERSION }},enable=${{ !startsWith(env.VERSION, '0.') }}
+            type=raw,value=latest
           labels: |
             org.opencontainers.image.title=ZETA
             org.opencontainers.image.description=A privacy-focused, self-hosted video game backlog tracker.
             org.opencontainers.image.licenses=MIT
       # Push by digest only: no tag points at the image until it passes the smoke test.
-      # No cache-to: a cache written from a tag can't be read by other refs. main's CI cache is.
+      # No cache-to: CI on main already writes the cache this reads.
       - id: push
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          outputs: type=image,name=${{ steps.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=${{ steps.image.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
-          build-args: ZETA_VERSION=${{ steps.version.outputs.version }}
+          build-args: ZETA_VERSION=${{ env.VERSION }}
           cache-from: type=gha
           sbom: true
           provenance: mode=max
       - name: Check both architectures were built
         env:
-          REF: ${{ steps.version.outputs.image }}@${{ steps.push.outputs.digest }}
+          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
         run: |
           docker buildx imagetools inspect "$REF" | tee manifest.txt
           grep -q 'linux/amd64' manifest.txt
           grep -q 'linux/arm64' manifest.txt
       - name: Smoke test amd64 and arm64
         env:
-          REF: ${{ steps.version.outputs.image }}@${{ steps.push.outputs.digest }}
-          VERSION: ${{ steps.version.outputs.version }}
+          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
         run: |
           .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/amd64
           .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/arm64
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ${{ steps.version.outputs.image }}
+          subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+      - name: Stop if main moved
+        run: |
+          # semantic-release only releases the tip of main. If a newer push landed,
+          # leave the tags alone: that push's run releases both.
+          tip=$(git ls-remote origin refs/heads/main | cut -f1)
+          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main moved to $tip. The next run releases."; exit 1; }
       - name: Tag the tested image
         env:
-          REF: ${{ steps.version.outputs.image }}@${{ steps.push.outputs.digest }}
+          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           args=()
@@ -125,23 +148,42 @@ jobs:
           [ "$tagged" = "${REF#*@}" ] || { echo "::error::$first points at $tagged, not ${REF#*@}"; exit 1; }
           echo "Tagged: $TAGS"
 
-  github-release:
-    name: GitHub release
-    needs: publish
+  release:
+    name: Tag, changelog and GitHub release
+    needs: [version, publish]
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # tag, CHANGELOG.md commit, GitHub release
+      issues: write # "released in" comments
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - name: Create the release with generated notes
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Commits CHANGELOG.md to main ([skip ci]), tags that commit and creates the release.
+      - run: pnpm exec semantic-release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Check the release matches the image
+        run: |
+          # If main moved since the dry run, semantic-release skips; the next push releases.
+          git fetch --tags --force origin
+          git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null \
+            || { echo "::error::No tag v$VERSION: main moved after the image was built. The next push to main will release."; exit 1; }
+      - name: Add the Docker image to the release notes
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
           DIGEST: ${{ needs.publish.outputs.digest }}
           IMAGE: ${{ needs.publish.outputs.image }}
         run: |
-          image=$IMAGE
-          notes=$(printf 'Docker image (amd64 + arm64):\n\n```sh\ndocker pull %s:%s\n```\n\nDigest: `%s`' "$image" "${TAG#v}" "$DIGEST")
-          prerelease=()
-          [[ "$TAG" == *-* ]] && prerelease=(--prerelease --latest=false)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
-            --title "ZETA ${TAG#v}" --notes "$notes" "${prerelease[@]}"
+          body=$(gh release view "v$VERSION" --json body -q .body)
+          image=$(printf 'Docker image (amd64 + arm64):\n\n```sh\ndocker pull %s:%s\n```\n\nDigest: `%s`' "$IMAGE" "$VERSION" "$DIGEST")
+          gh release edit "v$VERSION" --title "ZETA $VERSION" --notes "$(printf '%s\n\n%s' "$body" "$image")"
