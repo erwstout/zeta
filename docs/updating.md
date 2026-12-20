@@ -42,8 +42,6 @@ services:
       WATCHTOWER_HTTP_API_TOKEN: change-me-to-a-long-random-token
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      # While the ZETA image is private, let Watchtower use your registry login:
-      # - ~/.docker/config.json:/config.json:ro
 ```
 
 Then run `docker compose up -d`. In Settings → Updates, **Update to …** now does the whole update. The page reloads on the new version when ZETA is back, usually in a minute or two.
