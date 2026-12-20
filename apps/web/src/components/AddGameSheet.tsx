@@ -7,7 +7,7 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
 import { OwnedList, useOwned } from "./Owned.tsx";
-import { api, ApiError, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
+import { api, ApiError, invalidateLibrary, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
@@ -131,7 +131,7 @@ function useAddGame(onDone: () => void) {
     },
     onSuccess: (entry) => {
       qc.setQueryData(keys.entry(entry.id), entry);
-      void qc.invalidateQueries({ queryKey: keys.library });
+      void invalidateLibrary(qc);
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
       toast({
         text: `Added ${entry.game.title}`,

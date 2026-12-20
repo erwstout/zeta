@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { GameAddon, LibraryEntry } from "@zeta/shared";
 import { Button, GameRow, SectionHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
-import { addonsQuery, api, keys, lookupsQuery, read } from "../lib/api.ts";
+import { addonsQuery, api, invalidateLibrary, keys, lookupsQuery, read } from "../lib/api.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 
 const kindLabel = { expansion: "Expansion", dlc: "DLC" } as const;
@@ -48,7 +48,7 @@ function AddonRow({ addon, baseId }: { addon: GameAddon; baseId: number }) {
     mutationFn: () => read(api.library.$post({ json: { source: "igdb", igdbId: addon.igdbId, status: "backlog", force: true } })),
     onSuccess: (entry) => {
       void qc.invalidateQueries({ queryKey: keys.addons(baseId) });
-      void qc.invalidateQueries({ queryKey: keys.library });
+      void invalidateLibrary(qc);
       toast({ text: `Added ${entry.game.title} to your backlog` });
     },
     onError: (err) => toast({ text: `Couldn't add: ${err.message}` }),

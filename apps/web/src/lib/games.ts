@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ArtKind, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
-import { api, keys, read, uploadArt } from "./api.ts";
+import { api, invalidateDiscover, invalidateLibrary, keys, read, uploadArt } from "./api.ts";
 
 /** Seed for a game's placeholder scene: its IGDB id, so remakes that share a title still differ. */
 export const igdbArtSeed = (igdbId: number | null | undefined) => (igdbId == null ? undefined : `igdb:${igdbId}`);
@@ -31,6 +31,8 @@ function useEntryUpdated() {
   return (entry: LibraryEntry) => {
     qc.setQueryData(keys.entry(entry.id), entry);
     qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));
+    // A new rating or status changes Discover (e.g. "rate 3 more games").
+    void invalidateDiscover(qc);
   };
 }
 
@@ -46,7 +48,7 @@ export function useBulkStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { ids: number[]; status: GameStatus }) => read(api.library.$patch({ json: body })),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.library }),
+    onSettled: () => invalidateLibrary(qc),
   });
 }
 
@@ -57,6 +59,7 @@ export function useDeleteEntry(id: number) {
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
+      void invalidateDiscover(qc);
       // Search results mark games "In library": refresh them.
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
     },

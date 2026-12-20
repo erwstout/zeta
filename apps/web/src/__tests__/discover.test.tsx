@@ -139,6 +139,23 @@ describe("discover", () => {
     expect(screen.getAllByText("Nothing to discover yet")).not.toHaveLength(0);
   });
 
+  it("drops the rating nudge after I rate games elsewhere, without a reload", async () => {
+    const api = fakeApi({ entries: [tunic], discover: { ...full, rows: full.rows.slice(0, 1), rated: 4 } });
+    const router = renderAt("/discover");
+    expect(await screen.findByText("Rate 1 more game to unlock new picks")).toBeInTheDocument();
+
+    await router.navigate({ to: "/library/$entryId", params: { entryId: "2" } });
+    const rating = await screen.findByRole("slider", { name: "My rating" });
+    api.discover.rated = 5; // what the server counts once this rating saves
+    rating.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(api.requests).toContainEqual(expect.objectContaining({ method: "PATCH", path: "/api/library/2" })));
+
+    await userEvent.click((await screen.findAllByRole("link", { name: "Discover" }))[0]!);
+    await screen.findByRole("region", { name: "From your backlog" });
+    await waitFor(() => expect(screen.queryByText(/to unlock new picks/)).not.toBeInTheDocument());
+  });
+
   it("lists hidden picks in Settings, restores them, and saves the unreleased switch", async () => {
     const api = fakeApi({
       hidden: [{ key: "igdb:9", title: "Doom", reason: "genre", genre: "Shooter", hiddenAt: "2026-12-19T09:00:00.000Z" }],

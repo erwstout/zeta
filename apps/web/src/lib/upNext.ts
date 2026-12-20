@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LibraryEntry } from "@zeta/shared";
 import { useRef } from "react";
-import { api, keys, libraryQuery, read } from "./api.ts";
+import { api, invalidateDiscover, invalidateLibrary, keys, libraryQuery, read } from "./api.ts";
 
 /** The queued entries of a library list, in Up next order. */
 export const upNextOrder = (list: LibraryEntry[]): LibraryEntry[] =>
@@ -32,6 +32,8 @@ function useApplyOrder() {
       // Only single game pages: ["library", id].
       if (key.length === 2 && entry && !Array.isArray(entry)) qc.setQueryData(key, withPlace(entry));
     }
+    // Queued games leave Discover's backlog picks.
+    void invalidateDiscover(qc);
   };
 }
 
@@ -72,7 +74,7 @@ export function useReorderUpNext() {
     onSuccess: ({ ids }, _vars, context) => {
       if (context?.seq === lastSent.current) apply(ids);
     },
-    onError: () => qc.invalidateQueries({ queryKey: keys.library }),
+    onError: () => invalidateLibrary(qc),
   });
 }
 
@@ -91,7 +93,7 @@ export function useStartGame() {
     mutationFn: (id: number) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "playing" } })),
     onSuccess: (entry) => {
       qc.setQueryData(keys.entry(entry.id), entry);
-      return qc.invalidateQueries({ queryKey: keys.library, exact: true });
+      return Promise.all([qc.invalidateQueries({ queryKey: keys.library, exact: true }), invalidateDiscover(qc)]);
     },
   });
 }
