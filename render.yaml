@@ -1,0 +1,25 @@
+# One-click demo of ZETA on Render: https://render.com/deploy?repo=https://github.com/erwstout/zeta
+# A paid instance with a small disk, so the library survives restarts and deploys.
+services:
+  - type: web
+    name: zeta-demo
+    runtime: docker
+    plan: starter # free instances have no disk: data would vanish on every restart
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass # redeploy when main is green
+    disk:
+      name: zeta-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: TZ
+        value: Etc/UTC
+      # Render's proxy sits in front of the app.
+      - key: ZETA_TRUST_PROXY
+        value: "1"
+      # A public demo: answer on the onrender.com name while login is off.
+      # Turn login on in Settings if visitors shouldn't change things.
+      - key: ZETA_ALLOWED_HOSTS
+        value: "*"

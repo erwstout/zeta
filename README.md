@@ -45,6 +45,12 @@ While the image is private (the repo is private), log in first with a GitHub tok
 
 **Build from source** instead: `docker compose up -d --build` with the `build: .` line in `docker-compose.yml`, or `docker build -t zeta .`.
 
+### Hosted demo (Render)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/erwstout/zeta)
+
+For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile). Login starts off and the demo answers on any host name, so turn login on in Settings if visitors shouldn't change things. Your IGDB key, once added, is used for every visitor's searches.
+
 ### Settings and use
 
 | Env var | Default | What |
