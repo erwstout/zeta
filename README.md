@@ -37,8 +37,6 @@ docker run -d --name zeta --restart unless-stopped \
 
 Then open `http://<your-server>:8080` and follow the setup.
 
-While the image is private (the repo is private), log in first with a GitHub token that has `read:packages`: `echo <token> | docker login ghcr.io -u <github-user> --password-stdin`.
-
 **Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back. Settings → Updates shows when a new version is out (checked on request, or daily if you turn that on). With an optional [Watchtower](https://github.com/nicholas-fedor/watchtower) helper, ZETA can back up and update itself from there: see [docs/updating.md](docs/updating.md).
 
 **Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade.
@@ -49,7 +47,7 @@ While the image is private (the repo is private), log in first with a GitHub tok
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/erwstout/zeta)
 
-For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile). Render needs access to this repo on GitHub while it's private.
+For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile).
 
 - **Set a password in Settings right after the first deploy.** Login starts off and the demo answers on any host name, so until then anyone with the URL could set one and lock you out. If that happens, add `ZETA_RESET_LOGIN=1` in Render's Environment, redeploy, set your password, then remove the variable.
 - Share the password with people you want to show it to.
