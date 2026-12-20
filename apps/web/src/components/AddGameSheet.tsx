@@ -7,7 +7,7 @@ import {
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
 import { OwnedList, useOwned } from "./Owned.tsx";
-import { api, ApiError, keys, lookupsQuery, read, searchQuery, uploadCover } from "../lib/api.ts";
+import { api, ApiError, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
 
@@ -121,7 +121,7 @@ function useAddGame(onDone: () => void) {
       let entry = await read<LibraryEntry>(api.library.$post({ json: game }));
       if (cover) {
         try {
-          entry = await uploadCover(entry.id, cover);
+          entry = await uploadArt(entry.id, "cover", cover);
         } catch (err) {
           toast({ text: `Added, but the cover failed: ${(err as Error).message}` });
         }

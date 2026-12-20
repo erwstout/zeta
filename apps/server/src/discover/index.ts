@@ -6,6 +6,7 @@ import {
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { discoverHidden, discoverPicks, discoverPool, games, libraryEntries, playSessions, upNext } from "../db/schema.ts";
+import { shownArt } from "../db/art.ts";
 import { imageUrl } from "../images.ts";
 import { LibraryError, normalizeTitle } from "../library.ts";
 import type { GameProvider, ProviderCandidate } from "../providers/types.ts";
@@ -409,8 +410,8 @@ export class Discover {
       meta: game.discoverMeta ?? null,
       metaAt: game.discoverMetaAt,
       createdAt: entry.createdAt,
-      coverPath: game.coverPath,
-      heroPath: game.heroPath,
+      coverPath: shownArt(game, "cover"),
+      heroPath: shownArt(game, "hero"),
       releaseYear: game.releaseYear,
       summary: game.summary,
       ttbMinutes: entry.customTtbMinutes ?? game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete,

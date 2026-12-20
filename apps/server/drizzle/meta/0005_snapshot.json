@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ba583883-955b-417b-b279-7a9be81bd3b7",
+  "id": "e41b7997-0719-443d-a3a4-effbff0e0b41",
   "prevId": "1d587bcf-2ab4-4d3d-be2d-491589efab9f",
   "tables": {
     "auth_sessions": {
@@ -188,103 +188,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "discover_pool": {
-      "name": "discover_pool",
-      "columns": {
-        "igdb_id": {
-          "name": "igdb_id",
-          "type": "integer",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "release_year": {
-          "name": "release_year",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "release_date": {
-          "name": "release_date",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "rating_count": {
-          "name": "rating_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 0
-        },
-        "cover_image_id": {
-          "name": "cover_image_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "hero_image_id": {
-          "name": "hero_image_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "genres": {
-          "name": "genres",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'[]'"
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "score": {
-          "name": "score",
-          "type": "real",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "discover_pool_score_idx": {
-          "name": "discover_pool_score_idx",
-          "columns": [
-            "score"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
     "games": {
       "name": "games",
       "columns": {
@@ -348,6 +251,20 @@
         },
         "hero_path": {
           "name": "hero_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "custom_cover_path": {
+          "name": "custom_cover_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "custom_hero_path": {
+          "name": "custom_hero_path",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

@@ -1,6 +1,8 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
+import { eq } from "drizzle-orm";
+import { games } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -178,6 +180,66 @@ describe("lookups", () => {
     const res = await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }));
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ exact: false });
+  });
+
+  it("restores IGDB art over an old upload that replaced it", async () => {
+    const { app, database, imagesDir } = await setup();
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    const igdbUrl = entry.game.coverUrl;
+    // Before uploads were kept apart, an upload overwrote the IGDB cover and its file.
+    const form = new FormData();
+    form.set("file", new File([Uint8Array.from([...PNG, 1])], "mine.png", { type: "image/png" }));
+    await app.request(`/api/library/${entry.id}/cover`, { method: "PUT", body: form });
+    await database.db
+      .update(games)
+      .set({ coverPath: games.customCoverPath, heroPath: games.customCoverPath, customCoverPath: null })
+      .where(eq(games.id, entry.game.id))
+      .run();
+    expect(readdirSync(imagesDir)).toHaveLength(2);
+
+    const res = await app.request(`/api/library/${entry.id}/art/restore`, { method: "POST" });
+    expect(res.status).toBe(200);
+    const { game } = (await res.json()) as LibraryEntry;
+    expect(game).toMatchObject({ coverUrl: igdbUrl, heroUrl: igdbUrl, customCover: false, customHero: false });
+    expect(readdirSync(imagesDir)).toEqual([igdbUrl!.split("/").pop()]);
+  });
+
+  it("keeps uploads, and art IGDB no longer has, when restoring", async () => {
+    const fake = fakeIgdb();
+    const { app, database, imagesDir } = await setup(fake);
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    const form = new FormData();
+    form.set("file", new File([Uint8Array.from([...PNG, 2])], "hero.png", { type: "image/png" }));
+    const withHero = (await (await app.request(`/api/library/${entry.id}/hero`, { method: "PUT", body: form })).json()) as LibraryEntry;
+
+    // IGDB has dropped the game's artwork (the hero source); the cover is still there.
+    const real = vi.mocked(fake.fetch).getMockImplementation()!;
+    vi.mocked(fake.fetch).mockImplementation(async (input, init) => {
+      if (String(input) === "https://api.igdb.com/v4/games") return Response.json([{ ...HADES, artworks: undefined }]);
+      return real(input, init);
+    });
+    const res = await app.request(`/api/library/${entry.id}/art/restore`, { method: "POST" });
+    const { game } = (await res.json()) as LibraryEntry;
+    expect(game).toMatchObject({ coverUrl: entry.game.coverUrl, heroUrl: withHero.game.heroUrl, customHero: true });
+    const row = await database.db.select({ heroPath: games.heroPath }).from(games).where(eq(games.id, entry.game.id)).get();
+    expect(row?.heroPath).not.toBeNull();
+    expect(readdirSync(imagesDir)).toHaveLength(2);
+  });
+
+  it("only restores art for IGDB games, and needs lookups on", async () => {
+    const { app } = await setup();
+    const manual = (await (await app.request("/api/library", json("POST", { source: "manual", title: "Mine" }))).json()) as LibraryEntry;
+    expect((await app.request(`/api/library/${manual.id}/art/restore`, { method: "POST" })).status).toBe(400);
+    const igdb = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
+    expect((await app.request(`/api/library/${igdb.id}/art/restore`, { method: "POST" })).status).toBe(409);
+  });
+
+  it("drops a reused game row's old uploads", async () => {
+    const { app, database } = await setup();
+    await database.db.insert(games).values({ source: "igdb", sourceId: "113112", title: "Hades", customCoverPath: `${"0".repeat(32)}.png` }).run();
+    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+    expect(entry.game).toMatchObject({ customCover: false, customHero: false });
   });
 
   it("reports IGDB being down as a 502", async () => {
