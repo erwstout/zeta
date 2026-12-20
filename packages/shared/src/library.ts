@@ -57,6 +57,9 @@ export interface LibraryEntry {
     /** Served URLs (under /api/images), or null. */
     coverUrl: string | null;
     heroUrl: string | null;
+    /** The cover or hero shown is one the user uploaded (removing it brings back the game database's). */
+    customCover: boolean;
+    customHero: boolean;
     timeToBeat: TimeToBeat | null;
   };
 }
@@ -201,3 +204,7 @@ export interface LookupStatus {
   /** Configured and enabled: search can be used. */
   available: boolean;
 }
+
+/** Largest image the server accepts, from an upload or the game database. */
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const IMAGE_TOO_LARGE = `Image is larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`;

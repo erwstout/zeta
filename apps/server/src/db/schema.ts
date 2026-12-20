@@ -26,9 +26,12 @@ export const games = sqliteTable(
     releaseYear: integer("release_year"),
     genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     summary: text("summary"),
-    /** Paths under the data dir's images folder. */
+    /** Paths under the data dir's images folder. Art from the game database (or none). */
     coverPath: text("cover_path"),
     heroPath: text("hero_path"),
+    /** Art the user uploaded. Shown instead of the art above; removing it brings that back. */
+    customCoverPath: text("custom_cover_path"),
+    customHeroPath: text("custom_hero_path"),
     /** Time to beat from the game database, in minutes. */
     ttbRushed: integer("ttb_rushed"),
     ttbNormal: integer("ttb_normal"),

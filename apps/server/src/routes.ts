@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import type { BlankEnv } from "hono/types";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -6,7 +7,7 @@ import {
   bulkStatusSchema, disableLoginSchema, entryPatchSchema, type GameAddon, type GameSearchResult, igdbSettingsSchema, lookupsSchema, newGameSchema,
   loginSchema, newSessionSchema, sessionPatchSchema, sessionQuerySchema, setPasswordSchema, settingsPatchSchema,
   upNextAddSchema, upNextOrderSchema, importChoicesSchema, fileImportSourceSchema, MAX_IMPORT_BYTES, steamEnabledSchema,
-  steamKeySchema, hidePickSchema, pickKeySchema,
+  steamKeySchema, hidePickSchema, pickKeySchema, IMAGE_TOO_LARGE,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import { type Auth, AuthError, TooManyAttemptsError } from "./auth.ts";
@@ -15,7 +16,7 @@ import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore, MAX_IMAGE_BYTES } from "./images.ts";
 import {
   addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
-  listEntries, patchEntry, removeCover, setCover,
+  type ArtKind, listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
@@ -72,6 +73,18 @@ const lookupsOff = { error: "Game lookups are off or no IGDB key is set" } as co
 
 /** Library: list, add, edit, bulk status, delete, cover upload. */
 export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
+  const imageLimit = bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: IMAGE_TOO_LARGE }, 413) });
+  type ArtContext = Context<BlankEnv, `/:id/${ArtKind}`>;
+  const uploadArt = (kind: ArtKind) => async (c: ArtContext) => {
+    const body = await c.req.parseBody();
+    const file = body.file;
+    if (!(file instanceof File)) return c.json({ error: "Send the image as the form field “file”" }, 400);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return c.json(await setCustomArt(db, images, entryId(c.req.param("id")), kind, bytes));
+  };
+  const removeArt = (kind: ArtKind) => async (c: ArtContext) =>
+    c.json(await removeCustomArt(db, images, entryId(c.req.param("id")), kind));
+
   return new Hono()
     .get("/", async (c) => c.json(await listEntries(db)))
     .post("/", jsonBody(newGameSchema), async (c) => {
@@ -100,18 +113,15 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
     .post("/:id/sessions", jsonBody(newSessionSchema), async (c) =>
       c.json(await createSession(db, entryId(c.req.param("id")), c.req.valid("json")), 201),
     )
-    .put(
-      "/:id/cover",
-      bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: "Image is larger than 10 MB" }, 413) }),
-      async (c) => {
-        const body = await c.req.parseBody();
-        const file = body.file;
-        if (!(file instanceof File)) return c.json({ error: "Send the image as the form field “file”" }, 400);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        return c.json(await setCover(db, images, entryId(c.req.param("id")), bytes));
-      },
-    )
-    .delete("/:id/cover", async (c) => c.json(await removeCover(db, images, entryId(c.req.param("id")))));
+    .put("/:id/cover", imageLimit, uploadArt("cover"))
+    .delete("/:id/cover", removeArt("cover"))
+    .put("/:id/hero", imageLimit, uploadArt("hero"))
+    .delete("/:id/hero", removeArt("hero"))
+    .post("/:id/art/restore", async (c) => {
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      return c.json(await restoreProviderArt(db, provider, images, entryId(c.req.param("id"))));
+    });
 }
 
 /** Play log across all games: timeline, edit, delete. Logging goes through /library/:id/sessions. */
