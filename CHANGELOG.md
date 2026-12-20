@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.1](https://github.com/erwstout/zeta/compare/v0.5.0...v0.5.1) (2026-12-20)
+
+### Bug Fixes
+
+* **security:** harden proxy trust, login limits, file permissions and CI pins ([#30](https://github.com/erwstout/zeta/issues/30)) ([34b6c1f](https://github.com/erwstout/zeta/commit/34b6c1fdcf2c6e9508c9a5de34d29f2bab1b74bd))
+
 ## [0.5.0](https://github.com/erwstout/zeta/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 ### Features
