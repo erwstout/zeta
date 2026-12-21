@@ -118,6 +118,53 @@ describe("play log", () => {
       expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-06", finishCounts: false });
     });
 
+    it("keeps the choice when it is corrected while a later finish is current", async () => {
+      const first = await finish("2026-12-05");
+      await leaveOut();
+      const later = await finish("2026-12-10");
+      await edit(first.id, { playedOn: "2026-12-04" });
+      await edit(later.id, { finished: false });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-04", finishCounts: false });
+    });
+
+    it("keeps the choice when it moves behind another finish and back", async () => {
+      await finish("2026-12-05");
+      const later = await finish("2026-12-10");
+      await leaveOut();
+      await edit(later.id, { playedOn: "2026-12-01" });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: true });
+      await edit(later.id, { playedOn: "2026-12-08" });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-08", finishCounts: false });
+    });
+
+    it("forgets the choice once the finish is undone", async () => {
+      await finish("2026-12-05");
+      const mistake = await finish("2026-12-10");
+      await leaveOut();
+      await edit(mistake.id, { finished: false });
+      await finish("2026-12-10");
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-10", finishCounts: true });
+    });
+
+    it("forgets the choice of a deleted finish", async () => {
+      const first = await finish("2026-12-05");
+      await leaveOut();
+      const later = await finish("2026-12-10");
+      await send(app, "DELETE", `/api/sessions/${first.id}`);
+      await finish("2026-12-05");
+      await edit(later.id, { finished: false });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: true });
+    });
+
+    it("stays out when its only session is unticked or deleted", async () => {
+      const only = await finish("2026-12-05");
+      await leaveOut();
+      await edit(only.id, { finished: false });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: false });
+      await send(app, "DELETE", `/api/sessions/${only.id}`);
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: false });
+    });
+
     it("counts a replay dated before it", async () => {
       await finish("2026-12-10");
       await leaveOut();
