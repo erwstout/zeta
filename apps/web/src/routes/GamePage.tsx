@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ArtKind, LibraryEntry } from "@zeta/shared";
 import {
-  Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, ProgressBar, SectionHeader, Sheet, StarRating, Textarea, useToast,
+  Banner, Button, formatMinutes, GameHero, HeroSheet, Icon, IconButton, MetaGrid, ProgressBar, SectionHeader, Sheet, StarRating, Textarea, useToast,
 } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
 import { Addons } from "../components/Addons.tsx";
@@ -189,15 +189,21 @@ function Played({ entry }: { entry: LibraryEntry }) {
   );
 }
 
+/** Sessions shown on the game page; the rest are on the Log page. */
+const RECENT_SESSIONS = 10;
+
 function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: () => void }) {
   const { id, earlier } = entry;
-  const sessions = useQuery(timelineQuery({ entryId: id, limit: 10 }));
+  const sessions = useQuery(timelineQuery({ entryId: id, limit: RECENT_SESSIONS }));
   const actions = useAppActions();
   const navigate = useNavigate();
   const hasSessions = !!sessions.data?.length;
+  const seeAll = () => navigate({ to: "/log", search: { game: id } });
+  // Only the latest sessions show: say so before "Before ZETA", so the history doesn't seem to start there.
+  const more = sessions.data?.length === RECENT_SESSIONS;
   return (
     <section className="flex flex-col gap-3">
-      <SectionHeader title="Play log" action={hasSessions ? { label: "See all", onClick: () => navigate({ to: "/log", search: { game: id } }) } : undefined} />
+      <SectionHeader title="Play log" action={hasSessions ? { label: "See all", onClick: seeAll } : undefined} />
       {sessions.isError ? (
         <Banner tone="warn" title="Couldn't load the play log">{sessions.error.message}</Banner>
       ) : hasSessions || earlier ? (
@@ -218,6 +224,14 @@ function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: () => v
               </button>
             </li>
           ))}
+          {more && earlier && (
+            <li>
+              <button type="button" onClick={seeAll} className="flex min-h-11 w-full items-center gap-1 py-2 text-left text-small font-semibold text-muted">
+                Older sessions
+                <Icon name="chevron-right" size={16} />
+              </button>
+            </li>
+          )}
           {/* Where the history starts: earlier playtime, set apart from real sessions. */}
           {earlier && (
             <li className="-mx-4 border-dashed bg-[repeating-linear-gradient(135deg,transparent_0_8px,var(--color-line)_8px_9px)] px-4">
@@ -239,7 +253,7 @@ function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: () => v
       ) : (
         <p className="rounded-xl bg-surface p-4 text-muted">{sessions.isPending ? "Loading…" : "No sessions logged yet."}</p>
       )}
-      {!earlier && !sessions.isPending && (
+      {!earlier && entry.status !== "wishlist" && !sessions.isPending && (
         <Button size="sm" variant="ghost" icon="plus" className="self-start" onClick={onEarlier}>
           Played before ZETA? Add earlier hours
         </Button>

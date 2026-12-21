@@ -394,8 +394,9 @@ export function fakeApi({
       entry.minutesPlayed -= entry.earlier?.minutes ?? 0;
       if (method === "DELETE") entry.earlier = null;
       else {
-        const b = body as { minutes: number; until: string; startedOn?: string | null };
-        entry.earlier = { minutes: b.minutes, until: b.until };
+        const b = body as { minutes: number; until?: string; startedOn?: string | null };
+        // Like the server: blank counts up to the day before the first logged session (simplified: today).
+        entry.earlier = { minutes: b.minutes, until: b.until ?? "2026-12-21" };
         if (b.startedOn !== undefined) entry.startedOn = b.startedOn;
       }
       entry.minutesPlayed += entry.earlier?.minutes ?? 0;

@@ -1,8 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { type LibraryEntry, localIsoDate, MAX_SESSION_MINUTES } from "@zeta/shared";
+import { type LibraryEntry, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import { Banner, Button, Chip, formatMinutes, HoursInput, Sheet, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
-import { timelineQuery } from "../lib/api.ts";
 import { loggedMinutes, useEarlierPlaytime } from "../lib/games.ts";
 import { Field } from "./Field.tsx";
 
@@ -26,22 +24,12 @@ export function EarlierPlaytimeSheet({ entry, open, onOpenChange }: EarlierPlayt
   );
 }
 
-/** The day before a date, YYYY-MM-DD. */
-function dayBefore(iso: string) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
-
 function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }) {
   const toast = useToast();
   const { save, remove } = useEarlierPlaytime(entry.id);
-  // Up to the day before the first logged session, so the two don't overlap.
-  const sessions = useQuery(timelineQuery({ entryId: entry.id, limit: 500 }));
-  const firstLogged = sessions.data?.at(-1)?.playedOn;
   const [minutes, setMinutes] = useState(entry.earlier?.minutes ?? 0);
-  const [until, setUntil] = useState<string | null>(entry.earlier?.until ?? null);
-  const untilShown = until ?? (firstLogged ? dayBefore(firstLogged) : localIsoDate());
+  // Left blank, the server counts up to the day before the first logged session (or today).
+  const [until, setUntil] = useState(entry.earlier?.until ?? "");
   const [startedOn, setStartedOn] = useState(entry.startedOn ?? "");
 
   // Steam's counter also holds the hours logged here: leave those out.
@@ -50,12 +38,12 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
 
   const error = save.error ?? remove.error;
   const busy = save.isPending || remove.isPending;
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(untilShown);
+  const validDate = until === "" || /^\d{4}-\d{2}-\d{2}$/.test(until);
   const submit = () => {
     if (minutes <= 0 || !validDate) return;
     const started = startedOn || null;
     save.mutate(
-      { minutes, until: untilShown, ...(started !== entry.startedOn && { startedOn: started }) },
+      { minutes, ...(until && { until }), ...(started !== entry.startedOn && { startedOn: started }) },
       {
         onSuccess: () => {
           onDone();
@@ -78,7 +66,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
           label="Hours played before ZETA"
           minutes={minutes}
           onChange={setMinutes}
-          max={MAX_SESSION_MINUTES}
+          max={MAX_EARLIER_MINUTES}
           extra={
             fromSteam > 0 && (
               <Chip selected={minutes === fromSteam} onClick={() => setMinutes(fromSteam)}>
@@ -96,7 +84,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Counted up to">
-          <TextInput type="date" value={untilShown} max={localIsoDate()} required onChange={(e) => setUntil(e.target.value)} />
+          <TextInput type="date" value={until} max={localIsoDate()} onChange={(e) => setUntil(e.target.value)} />
         </Field>
         <Field label="Started (optional)">
           <TextInput type="date" value={startedOn} max={localIsoDate()} onChange={(e) => setStartedOn(e.target.value)} />
@@ -104,6 +92,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
       </div>
 
       <p className="text-small text-muted">
+        {!until && "Left blank, it's counted up to the day before your first logged session. "}
         Adds to Played and time to beat. It isn't a session, so it stays out of the play log and "this week".
       </p>
 

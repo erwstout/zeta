@@ -21,6 +21,9 @@ export function parseYearInput(text: string): { year: number | undefined; valid:
 /** The longest play session, in minutes (10,000 hours). */
 export const MAX_SESSION_MINUTES = 600_000;
 const minutes = z.number().int().min(1).max(MAX_SESSION_MINUTES);
+/** The most earlier playtime a game can have, in minutes (10,000 hours, like a session). */
+export const MAX_EARLIER_MINUTES = MAX_SESSION_MINUTES;
+const earlierMinutes = z.number().int().min(1).max(MAX_EARLIER_MINUTES);
 
 /** Time to beat from the game database, in minutes. Any part may be missing. */
 export const timeToBeatSchema = z.object({
@@ -136,10 +139,14 @@ export interface EarlierPlaytime {
   until: string;
 }
 
-/** Set earlier playtime. `startedOn` also sets the game's Started date (null clears it). */
+/**
+ * Set earlier playtime. Without `until`, it is counted up to the day before
+ * the game's first logged session, or today. `startedOn` also sets the
+ * game's Started date (null clears it).
+ */
 export const earlierPlaytimeSchema = z.object({
-  minutes,
-  until: isoDateSchema,
+  minutes: earlierMinutes,
+  until: isoDateSchema.optional(),
   startedOn: isoDateSchema.nullable().optional(),
 });
 export type EarlierPlaytimeInput = z.infer<typeof earlierPlaytimeSchema>;
@@ -151,8 +158,8 @@ const entryFields = {
   storefront: z.string().trim().min(1).max(60).optional(),
   /** Add even if a game with this title is already in the library. */
   force: z.boolean().optional(),
-  /** Minutes already played before ZETA, saved as earlier playtime up to today. */
-  earlierMinutes: minutes.optional(),
+  /** Minutes already played before ZETA, saved as earlier playtime up to today. Not for the wishlist. */
+  earlierMinutes: earlierMinutes.optional(),
 };
 
 /** Add a game by hand. Works with lookups off. */

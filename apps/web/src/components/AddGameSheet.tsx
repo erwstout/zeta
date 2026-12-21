@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { errorMessage, type GameSearchResult, type GameStatus, MAX_SESSION_MINUTES, type NewGame, parseYearInput } from "@zeta/shared";
+import { errorMessage, type GameSearchResult, type GameStatus, MAX_EARLIER_MINUTES, type NewGame, parseYearInput } from "@zeta/shared";
 import {
   Banner, Button, ChipGroup, GameRow, SearchField, Select, Sheet, statusOptions, TextInput, useToast,
 } from "@zeta/ui";
@@ -294,7 +294,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
 function parseEarlierHours(text: string, status: GameStatus): { minutes: number | undefined; valid: boolean } {
   if (status === "wishlist" || text.trim() === "") return { minutes: undefined, valid: true };
   const minutes = Math.round(Number(text.replace(",", ".")) * 60);
-  return Number.isFinite(minutes) && minutes >= 1 && minutes <= MAX_SESSION_MINUTES ? { minutes, valid: true } : { minutes: undefined, valid: false };
+  return Number.isFinite(minutes) && minutes >= 1 && minutes <= MAX_EARLIER_MINUTES ? { minutes, valid: true } : { minutes: undefined, valid: false };
 }
 
 /** "Already played some?": saved as earlier playtime, not a session. Hidden for the wishlist. */

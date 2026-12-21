@@ -24,7 +24,8 @@ const hoursText = (minutes: number) => (minutes > 0 ? String(+(minutes / 60).toF
 /**
  * Big hours entry for long totals (dozens or hundreds of hours), where a
  * 15-minute stepper is too slow: type the hours, or step by one, or tap a
- * preset. Parts of an hour are fine ("1.5").
+ * preset. Parts of an hour are fine ("1.5"). Typed text that isn't valid
+ * (or is over `max`) shows red and reports 0 minutes.
  */
 export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INFINITY, presets = [600, 1500, 3000, 6000], extra, className }: HoursInputProps) {
   const [text, setText] = useState(hoursText(minutes));
@@ -35,7 +36,8 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
     typed.current = minutes;
   }, [minutes]);
   const set = (m: number) => onChange(Math.min(max, Math.max(0, m)));
-  const step = (by: number) => set(Math.round(minutes / 60 + by) * 60);
+  // To the next whole hour that way: 1.5h steps to 2h or 1h.
+  const step = (by: 1 | -1) => set((by > 0 ? Math.floor(minutes / 60) + 1 : Math.ceil(minutes / 60) - 1) * 60);
   const parsed = Number(text.replace(",", "."));
   const invalid = text.trim() !== "" && (!Number.isFinite(parsed) || parsed < 0 || parsed * 60 > max);
 
@@ -52,9 +54,10 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
             aria-invalid={invalid || undefined}
             onChange={(e) => {
               setText(e.target.value);
+              // Anything that isn't a usable number of hours, too many included, is 0: never a silently capped value.
               const n = Number(e.target.value.replace(",", "."));
               const m = Number.isFinite(n) && n > 0 ? Math.round(n * 60) : 0;
-              typed.current = Math.min(max, m);
+              typed.current = m <= max ? m : 0;
               onChange(typed.current);
             }}
             className="w-[5ch] min-w-0 bg-transparent text-right font-display text-display-l font-extrabold tabular-nums text-fg outline-none placeholder:text-muted aria-[invalid=true]:text-status-dropped"

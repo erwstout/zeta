@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { errorMessage, type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_SESSION_MINUTES } from "@zeta/shared";
+import { errorMessage, type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
@@ -71,26 +71,39 @@ const addInput = (row: ImportRow, source: ImportSource) => ({
   storefront: row.storefront ?? (source === "steam" ? "Steam" : undefined),
 });
 
+/** What became of a file's playtime. */
+type Playtime = "none" | "added" | "capped";
+
+const maxHours = `${(MAX_EARLIER_MINUTES / 60).toLocaleString("en-US")}h`;
+const CAPPED_NOTE = `Its playtime was over ${maxHours}, so ${maxHours} was kept`;
+
 /**
  * Playtime from another tracker (Playnite) becomes earlier playtime, counted
  * up to the last time played: hours from before ZETA, not a made-up session.
- * Only for a game with no earlier playtime and no play log yet: my own hours
- * are never doubled, and importing again doesn't add it twice.
+ * Only for a played game (not the wishlist) with no earlier playtime and no
+ * play log yet: my own hours are never doubled, and importing again doesn't
+ * add it twice.
  */
-async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<boolean> {
-  if (!minutes) return false;
-  const entry = await db.select({ earlier: libraryEntries.earlierMinutes }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
-  if (!entry || entry.earlier != null) return false;
+async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<Playtime> {
+  if (!minutes) return "none";
+  const entry = await db
+    .select({ status: libraryEntries.status, earlier: libraryEntries.earlierMinutes })
+    .from(libraryEntries)
+    .where(eq(libraryEntries.id, entryId))
+    .get();
+  if (!entry || entry.earlier != null || entry.status === "wishlist") return "none";
   const logged = await db.select({ id: playSessions.id }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
-  if (logged) return false;
+  if (logged) return "none";
   const until = row.lastPlayedOn && row.lastPlayedOn <= localIsoDate() ? row.lastPlayedOn : localIsoDate();
   await db
     .update(libraryEntries)
-    .set({ earlierMinutes: Math.min(minutes, MAX_SESSION_MINUTES), earlierUntil: until })
+    .set({ earlierMinutes: Math.min(minutes, MAX_EARLIER_MINUTES), earlierUntil: until })
     .where(eq(libraryEntries.id, entryId))
     .run();
-  return true;
+  return minutes > MAX_EARLIER_MINUTES ? "capped" : "added";
 }
+
+const joinNotes = (...notes: (string | undefined)[]) => notes.filter(Boolean).join(". ") || undefined;
 
 /**
  * Links Steam, then adds the file's playtime. When the Steam link is refused,
@@ -100,12 +113,12 @@ async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = ro
  */
 async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const { note, refused } = await linkSteam(db, entryId, row);
-  await addPlaytime(db, entryId, row);
-  if (!refused || !row.steamMinutes) return note ? { note } : {};
-  if (source !== "steam" && (await addPlaytime(db, entryId, row, row.steamMinutes))) {
-    return { note: `${note}. Its playtime was added as earlier playtime instead` };
-  }
-  return { note: `${note}. Its Steam playtime wasn't added` };
+  const own = await addPlaytime(db, entryId, row);
+  const capped = own === "capped" ? CAPPED_NOTE : undefined;
+  if (!refused || !row.steamMinutes) return { note: joinNotes(note, capped) };
+  const steam = source !== "steam" ? await addPlaytime(db, entryId, row, row.steamMinutes) : "none";
+  if (steam === "none") return { note: joinNotes(note, "Its Steam playtime wasn't added", capped) };
+  return { note: joinNotes(note, "Its playtime was added as earlier playtime instead", steam === "capped" ? CAPPED_NOTE : capped) };
 }
 
 /**

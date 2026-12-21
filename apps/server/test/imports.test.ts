@@ -601,7 +601,7 @@ describe("Playnite import", () => {
     );
     expect(done.items[0]!.result).toMatchObject({
       outcome: "merged",
-      note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added as earlier playtime instead",
+      note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added as earlier playtime instead. Its playtime was over 10,000h, so 10,000h was kept",
     });
     expect((await library(app)).find((g) => g.id === hades.id)).toMatchObject({ earlier: { minutes: 600_000 }, minutesPlayed: 600_000 });
   });

@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
-import type { EarlierPlaytimeInput, LibraryEntry } from "@zeta/shared";
+import { eq, min } from "drizzle-orm";
+import { type EarlierPlaytimeInput, type LibraryEntry, localIsoDate } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
-import { libraryEntries } from "./db/schema.ts";
-import { LibraryError, requireEntry } from "./library.ts";
+import { libraryEntries, playSessions } from "./db/schema.ts";
+import { checkEarlierStatus, checkStartFinish, type Conn, LibraryError, requireEntry } from "./library.ts";
 import { checkDate } from "./sessions.ts";
 
 /**
@@ -12,23 +12,44 @@ import { checkDate } from "./sessions.ts";
  * Setting it never changes the game's status.
  */
 
+/** The day before a date, YYYY-MM-DD. */
+function dayBefore(iso: string) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Default "counted up to": the day before the first logged session, so the two don't overlap, or today. */
+async function defaultUntil(tx: Conn, entryId: number): Promise<string> {
+  const row = await tx.select({ first: min(playSessions.playedOn) }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
+  return row?.first ? dayBefore(row.first) : localIsoDate();
+}
+
 export async function setEarlier(db: Db, id: number, { minutes, until, startedOn }: EarlierPlaytimeInput): Promise<LibraryEntry> {
-  checkDate(until);
+  if (until) checkDate(until);
   if (startedOn) checkDate(startedOn);
-  const current = await requireEntry(db, id);
-  const started = startedOn !== undefined ? startedOn : current.startedOn;
-  // "Counted up to" may be before Started: adding a game as Playing dates its start today.
-  if (started && current.finishedOn && current.finishedOn < started) throw new LibraryError("Finish date is before the start date", 400);
-  await db
-    .update(libraryEntries)
-    .set({ earlierMinutes: minutes, earlierUntil: until, ...(startedOn !== undefined && { startedOn }) })
-    .where(eq(libraryEntries.id, id))
-    .run();
+  await db.transaction(async (tx) => {
+    const current = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, id)).get();
+    if (!current) throw new LibraryError("Game not found", 404);
+    checkEarlierStatus(current.status, minutes);
+    // "Counted up to" may be before Started: adding a game as Playing dates its start today.
+    checkStartFinish(startedOn !== undefined ? startedOn : current.startedOn, current.finishedOn);
+    await tx
+      .update(libraryEntries)
+      .set({ earlierMinutes: minutes, earlierUntil: until ?? (await defaultUntil(tx, id)), ...(startedOn !== undefined && { startedOn }) })
+      .where(eq(libraryEntries.id, id))
+      .run();
+  });
   return requireEntry(db, id);
 }
 
 export async function clearEarlier(db: Db, id: number): Promise<LibraryEntry> {
-  await requireEntry(db, id);
-  await db.update(libraryEntries).set({ earlierMinutes: null, earlierUntil: null }).where(eq(libraryEntries.id, id)).run();
+  const res = await db
+    .update(libraryEntries)
+    .set({ earlierMinutes: null, earlierUntil: null })
+    .where(eq(libraryEntries.id, id))
+    .returning({ id: libraryEntries.id })
+    .all();
+  if (!res.length) throw new LibraryError("Game not found", 404);
   return requireEntry(db, id);
 }

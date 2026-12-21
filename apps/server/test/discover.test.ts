@@ -3,7 +3,7 @@ import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
 import type { Db } from "../src/db/client.ts";
 import { Discover, generalWhy } from "../src/discover/index.ts";
-import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
+import { buildProfile, GENRE_HIDE_PENALTY, playedMinutes, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
 import type { GameMeta } from "../src/discover/types.ts";
 import type { GameProvider, ProviderCandidate } from "../src/providers/types.ts";
 import { setSetting } from "../src/settings.ts";
@@ -160,6 +160,14 @@ describe("discover scoring", () => {
     expect(weightOf({ rating: null, status: "completed", minutes: 0 })).toBe(0.5);
     expect(weightOf({ rating: null, status: "dropped", minutes: 600 })).toBe(-0.5);
     expect(weightOf({ rating: null, status: "playing", minutes: 6000 })).toBeGreaterThan(0.3);
+  });
+
+  it("counts played minutes from the log, earlier playtime and Steam without doubling", () => {
+    expect(playedMinutes({ logged: 0, earlier: null, steam: 1500 })).toBe(1500); // Steam only
+    expect(playedMinutes({ logged: 0, earlier: 6480, steam: null })).toBe(6480); // earlier only
+    expect(playedMinutes({ logged: 120, earlier: 6480, steam: null })).toBe(6600); // earlier + log add up
+    // Steam's 112h already holds the 3h logged here: not 108 + 3 + 112.
+    expect(playedMinutes({ logged: 180, earlier: 6480, steam: 6720 })).toBe(6720);
   });
 
   it("builds a profile where the top feature is 1, and genre hides lower a genre", () => {

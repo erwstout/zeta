@@ -152,12 +152,10 @@ describe("game page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "From Steam: 109h" }));
     await userEvent.clear(within(dialog).getByRole("textbox", { name: "Hours played before ZETA" }));
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Hours played before ZETA" }), "108");
-    // Counted up to the day before the first logged session.
-    expect(within(dialog).getByLabelText("Counted up to")).toHaveValue("2026-12-18");
+    // Left blank: the server counts up to the day before the first logged session.
+    expect(within(dialog).getByLabelText("Counted up to")).toHaveValue("");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(api.requests).toContainEqual({ method: "PUT", path: "/api/library/9/earlier", body: { minutes: 108 * 60, until: "2026-12-18" } }),
-    );
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PUT", path: "/api/library/9/earlier", body: { minutes: 108 * 60 } }));
     expect(await screen.findByText("108h earlier + 3h logged")).toBeInTheDocument();
     expect(screen.getByText("111h")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit earlier playtime" })).toHaveTextContent(/Before ZETA/);
@@ -167,6 +165,13 @@ describe("game page", () => {
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Edit earlier playtime" })).not.toBeInTheDocument());
     expect(screen.queryByText(/earlier \+/)).not.toBeInTheDocument();
+  });
+
+  it("offers no earlier hours for a wishlist game", async () => {
+    fakeApi({ entries: [makeEntry({ id: 10, status: "wishlist", game: { title: "Silksong" } })] });
+    renderAt("/library/10");
+    expect(await screen.findByText("No sessions logged yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add earlier hours/ })).not.toBeInTheDocument();
   });
 
   it("changes status", async () => {

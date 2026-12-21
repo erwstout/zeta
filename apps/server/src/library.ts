@@ -171,6 +171,7 @@ export function datesFor(status: GameStatus, current: { startedOn: string | null
 }
 
 export async function addManual(db: Db, input: EntryInput & { title: string; releaseYear?: number }): Promise<LibraryEntry> {
+  checkEarlierStatus(input.status, input.earlierMinutes);
   if (!input.force) {
     const existing = await findByTitle(db, input.title);
     if (existing) throw new DuplicateError(existing, false);
@@ -198,6 +199,7 @@ export async function addFromProvider(
   images: ImageStore,
   input: EntryInput & { igdbId: number },
 ): Promise<LibraryEntry> {
+  checkEarlierStatus(input.status, input.earlierMinutes);
   const already = (await entryIdForIgdb(db, [input.igdbId])).get(input.igdbId);
   if (already) throw new DuplicateError(await requireEntry(db, already), true);
 
@@ -281,6 +283,16 @@ export async function addFromProvider(
   return requireEntry(db, result.id);
 }
 
+/** A game can't be finished before it was started. */
+export function checkStartFinish(startedOn: string | null, finishedOn: string | null) {
+  if (startedOn && finishedOn && finishedOn < startedOn) throw new LibraryError("Finish date is before the start date", 400);
+}
+
+/** Decided: a wishlist game isn't played yet, so it has no earlier playtime. */
+export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | null | undefined) {
+  if (earlierMinutes && status === "wishlist") throw new LibraryError("A wishlist game has no earlier playtime", 400);
+}
+
 export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
   const current = await requireEntry(db, id);
   const { title, releaseYear, ...entryPatch } = patch;
@@ -294,9 +306,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
   }
   const startedOn = entryPatch.startedOn !== undefined ? entryPatch.startedOn : current.startedOn;
   const finishedOn = entryPatch.finishedOn !== undefined ? entryPatch.finishedOn : current.finishedOn;
-  if (startedOn && finishedOn && finishedOn < startedOn) {
-    throw new LibraryError("Finish date is before the start date", 400);
-  }
+  checkStartFinish(startedOn, finishedOn);
 
   const statusDates = entryPatch.status && entryPatch.status !== current.status ? datesFor(entryPatch.status, { startedOn, finishedOn }) : {};
   await db.transaction(async (tx) => {

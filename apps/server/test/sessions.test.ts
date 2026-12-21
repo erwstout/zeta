@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { LibraryEntry, PlaySession } from "@zeta/shared";
+import { type LibraryEntry, localIsoDate, type PlaySession } from "@zeta/shared";
 import { testApp } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof testApp>>["app"];
@@ -161,5 +161,30 @@ describe("earlier playtime", () => {
   it("can be given when adding a game", async () => {
     const res = await send(app, "POST", "/api/library", { source: "manual", title: "Hades", status: "playing", earlierMinutes: 1500 });
     expect(await res.json()).toMatchObject({ minutesPlayed: 1500, earlier: { minutes: 1500 } });
+  });
+});
+
+describe("earlier playtime defaults and rules", () => {
+  let app: App;
+  beforeEach(async () => {
+    app = (await testApp()).app;
+  });
+
+  it("counts up to the day before the first logged session, or today", async () => {
+    const game = await add(app, "Hades", "playing");
+    await log(app, game, { playedOn: "2026-12-10", minutes: 60 });
+    await log(app, game, { playedOn: "2026-12-04", minutes: 60 });
+    const res = await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 600 });
+    expect(await res.json()).toMatchObject({ earlier: { minutes: 600, until: "2026-12-03" } });
+    const fresh = await add(app, "Tunic", "playing");
+    const body = (await (await send(app, "PUT", `/api/library/${fresh}/earlier`, { minutes: 600 })).json()) as LibraryEntry;
+    expect(body.earlier?.until).toBe(localIsoDate());
+  });
+
+  it("refuses earlier playtime for a wishlist game", async () => {
+    const wish = await add(app, "Silksong", "wishlist");
+    expect((await send(app, "PUT", `/api/library/${wish}/earlier`, { minutes: 60 })).status).toBe(400);
+    const res = await send(app, "POST", "/api/library", { source: "manual", title: "Hollow", status: "wishlist", earlierMinutes: 60 });
+    expect(res.status).toBe(400);
   });
 });
