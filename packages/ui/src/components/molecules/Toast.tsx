@@ -55,7 +55,16 @@ export function Toast({ text, action, duration, open, onOpenChange }: ToastProps
       <ToastPrimitive.Description className="flex-1 text-body font-semibold">{text}</ToastPrimitive.Description>
       {action && (
         <ToastPrimitive.Action altText={action.label} asChild>
-          <button type="button" onClick={action.onClick} className="min-h-11 px-2 font-bold text-bg underline-offset-4 hover:underline">
+          <button
+            type="button"
+            onClick={(e) => {
+              // Radix keeps focus in the toast area after a press, which pauses the
+              // next toast for good. Let go of it for taps and clicks, not the keyboard.
+              if (e.detail > 0) e.currentTarget.blur();
+              action.onClick();
+            }}
+            className="min-h-11 px-2 font-bold text-bg underline-offset-4 hover:underline"
+          >
             {action.label}
           </button>
         </ToastPrimitive.Action>
