@@ -92,7 +92,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
       </div>
 
       <p className="text-small text-muted">
-        {!until && "Left blank, it's counted up to the day before your first logged session. "}
+        {!until && "Left blank, it's counted up to the day before your first logged session, or today if there are none. "}
         Adds to Played and time to beat. It isn't a session, so it stays out of the play log and "this week".
       </p>
 

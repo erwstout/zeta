@@ -187,4 +187,12 @@ describe("earlier playtime defaults and rules", () => {
     const res = await send(app, "POST", "/api/library", { source: "manual", title: "Hollow", status: "wishlist", earlierMinutes: 60 });
     expect(res.status).toBe(400);
   });
+
+  it("still edits earlier playtime a game had before it moved to the wishlist", async () => {
+    const game = await add(app, "Hades", "playing");
+    await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 60 });
+    await send(app, "PATCH", `/api/library/${game}`, { status: "wishlist" });
+    const res = await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 120 });
+    expect(await res.json()).toMatchObject({ status: "wishlist", earlier: { minutes: 120 } });
+  });
 });

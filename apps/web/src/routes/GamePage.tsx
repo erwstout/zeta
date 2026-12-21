@@ -194,13 +194,15 @@ const RECENT_SESSIONS = 10;
 
 function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: () => void }) {
   const { id, earlier } = entry;
-  const sessions = useQuery(timelineQuery({ entryId: id, limit: RECENT_SESSIONS }));
+  // One more than shown, to know whether older sessions exist.
+  const sessions = useQuery(timelineQuery({ entryId: id, limit: RECENT_SESSIONS + 1 }));
+  const shown = sessions.data?.slice(0, RECENT_SESSIONS);
   const actions = useAppActions();
   const navigate = useNavigate();
-  const hasSessions = !!sessions.data?.length;
+  const hasSessions = !!shown?.length;
   const seeAll = () => navigate({ to: "/log", search: { game: id } });
   // Only the latest sessions show: say so before "Before ZETA", so the history doesn't seem to start there.
-  const more = sessions.data?.length === RECENT_SESSIONS;
+  const more = (sessions.data?.length ?? 0) > RECENT_SESSIONS;
   return (
     <section className="flex flex-col gap-3">
       <SectionHeader title="Play log" action={hasSessions ? { label: "See all", onClick: seeAll } : undefined} />
@@ -208,7 +210,7 @@ function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: () => v
         <Banner tone="warn" title="Couldn't load the play log">{sessions.error.message}</Banner>
       ) : hasSessions || earlier ? (
         <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-surface px-4">
-          {sessions.data?.map((s) => (
+          {shown?.map((s) => (
             <li key={s.id}>
               <button
                 type="button"

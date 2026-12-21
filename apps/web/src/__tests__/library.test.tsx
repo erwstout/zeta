@@ -167,6 +167,21 @@ describe("game page", () => {
     expect(screen.queryByText(/earlier \+/)).not.toBeInTheDocument();
   });
 
+  it("says older sessions exist before Before ZETA only when there are some", async () => {
+    const sessions = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: i + 1, entryId: 11, playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`, minutes: 60, note: null, finished: false, game: { title: "GTA", coverUrl: null } }));
+    const gta = makeEntry({ id: 11, status: "playing", earlier: { minutes: 6480, until: "2026-10-31" }, game: { title: "GTA" } });
+    fakeApi({ entries: [gta], sessions: sessions(10) });
+    renderAt("/library/11");
+    expect(await screen.findByRole("button", { name: "Edit earlier playtime" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Older sessions/ })).not.toBeInTheDocument();
+    cleanup();
+    fakeApi({ entries: [gta], sessions: sessions(11) });
+    renderAt("/library/11");
+    expect(await screen.findByRole("button", { name: /Older sessions/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Edit session/ })).toHaveLength(10);
+  });
+
   it("offers no earlier hours for a wishlist game", async () => {
     fakeApi({ entries: [makeEntry({ id: 10, status: "wishlist", game: { title: "Silksong" } })] });
     renderAt("/library/10");

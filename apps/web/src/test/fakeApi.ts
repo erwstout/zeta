@@ -2,6 +2,7 @@ import type {
   AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
+import { localIsoDate } from "@zeta/shared";
 import { vi } from "vitest";
 
 let nextId = 100;
@@ -347,7 +348,7 @@ export function fakeApi({
         status: b.status,
         platforms: b.platform ? [b.platform] : [],
         storefront: b.storefront ?? null,
-        ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: "2026-12-21" }, minutesPlayed: b.earlierMinutes }),
+        ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: localIsoDate() }, minutesPlayed: b.earlierMinutes }),
         game: { title, source: b.source as "manual" },
       });
       state.entries.unshift(entry);
@@ -396,7 +397,7 @@ export function fakeApi({
       else {
         const b = body as { minutes: number; until?: string; startedOn?: string | null };
         // Like the server: blank counts up to the day before the first logged session (simplified: today).
-        entry.earlier = { minutes: b.minutes, until: b.until ?? "2026-12-21" };
+        entry.earlier = { minutes: b.minutes, until: b.until ?? localIsoDate() };
         if (b.startedOn !== undefined) entry.startedOn = b.startedOn;
       }
       entry.minutesPlayed += entry.earlier?.minutes ?? 0;

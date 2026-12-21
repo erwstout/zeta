@@ -31,7 +31,8 @@ export async function setEarlier(db: Db, id: number, { minutes, until, startedOn
   await db.transaction(async (tx) => {
     const current = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, id)).get();
     if (!current) throw new LibraryError("Game not found", 404);
-    checkEarlierStatus(current.status, minutes);
+    // A game moved to the wishlist keeps the earlier playtime it had, and it can still be edited.
+    if (current.earlierMinutes == null) checkEarlierStatus(current.status, minutes);
     // "Counted up to" may be before Started: adding a game as Playing dates its start today.
     checkStartFinish(startedOn !== undefined ? startedOn : current.startedOn, current.finishedOn);
     await tx
@@ -43,6 +44,7 @@ export async function setEarlier(db: Db, id: number, { minutes, until, startedOn
   return requireEntry(db, id);
 }
 
+/** Removes earlier playtime. The update's row count says whether the game exists; the answer is the full entry. */
 export async function clearEarlier(db: Db, id: number): Promise<LibraryEntry> {
   const res = await db
     .update(libraryEntries)
