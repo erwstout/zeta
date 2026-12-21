@@ -6,7 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
   type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, importChoicesSchema, loginSchema,
-  lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
+  earlierPlaytimeSchema, lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
   setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
@@ -28,6 +28,7 @@ import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
+import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
 import { jsonBody, queryParams } from "./validate.ts";
@@ -120,6 +121,10 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
     .post("/:id/sessions", jsonBody(newSessionSchema), async (c) =>
       c.json(await createSession(db, entryId(c.req.param("id")), c.req.valid("json")), 201),
     )
+    .put("/:id/earlier", jsonBody(earlierPlaytimeSchema), async (c) =>
+      c.json(await setEarlier(db, entryId(c.req.param("id")), c.req.valid("json"))),
+    )
+    .delete("/:id/earlier", async (c) => c.json(await clearEarlier(db, entryId(c.req.param("id")))))
     .put("/:id/cover", imageLimit, uploadArt("cover"))
     .delete("/:id/cover", removeArt("cover"))
     .put("/:id/hero", imageLimit, uploadArt("hero"))

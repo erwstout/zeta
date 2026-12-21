@@ -34,7 +34,7 @@ const joined = (db: Conn) =>
     .innerJoin(games, eq(games.id, libraryEntries.gameId));
 
 /** A browser ahead of the server's clock may log "tomorrow", nothing later. */
-function checkDate(playedOn: string) {
+export function checkDate(playedOn: string) {
   const tomorrow = new Date(`${localIsoDate()}T00:00:00Z`);
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   if (playedOn > tomorrow.toISOString().slice(0, 10)) throw new LibraryError("That date is in the future", 400);

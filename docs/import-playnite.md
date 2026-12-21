@@ -50,7 +50,7 @@ Library Exporter Advanced names the columns in Playnite's language. ZETA reads t
 | Platforms | Platform (the first one) |
 | Sources | Store |
 | Completion Status | Status: Not Played and Plan to Play → Backlog, Playing → Playing, On Hold → Paused, Beaten and Completed → Completed, Abandoned → Dropped, Played → Backlog (it only means started at some point; change it in bulk on the review screen if you like) |
-| Time Played | Steam games: Steam playtime. Others: one play log entry called "Imported playtime", dated Last Played, only if the game has no play log yet |
+| Time Played | Steam games: Steam playtime. Others: earlier playtime (hours from before ZETA, not a play session), counted up to Last Played, only if the game has no play log or earlier playtime yet |
 | Game Id (for Steam games) | Steam link, so a later Steam import merges into the same game |
 | Release Date | Year, to tell remakes apart |
 | User Score | Rating |

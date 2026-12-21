@@ -72,25 +72,29 @@ const addInput = (row: ImportRow, source: ImportSource) => ({
 });
 
 /**
- * Playtime from another tracker (Playnite) becomes one play session, dated
- * the last time played, so it counts toward "Played". Only for a game with
- * no play log yet: my own sessions are never doubled, and importing again
- * doesn't add it twice. Capped like any session.
+ * Playtime from another tracker (Playnite) becomes earlier playtime, counted
+ * up to the last time played: hours from before ZETA, not a made-up session.
+ * Only for a game with no earlier playtime and no play log yet: my own hours
+ * are never doubled, and importing again doesn't add it twice.
  */
 async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<boolean> {
   if (!minutes) return false;
+  const entry = await db.select({ earlier: libraryEntries.earlierMinutes }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
+  if (!entry || entry.earlier != null) return false;
   const logged = await db.select({ id: playSessions.id }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
   if (logged) return false;
+  const until = row.lastPlayedOn && row.lastPlayedOn <= localIsoDate() ? row.lastPlayedOn : localIsoDate();
   await db
-    .insert(playSessions)
-    .values({ entryId, playedOn: row.lastPlayedOn ?? localIsoDate(), minutes: Math.min(minutes, MAX_SESSION_MINUTES), note: "Imported playtime" })
+    .update(libraryEntries)
+    .set({ earlierMinutes: Math.min(minutes, MAX_SESSION_MINUTES), earlierUntil: until })
+    .where(eq(libraryEntries.id, entryId))
     .run();
   return true;
 }
 
 /**
  * Links Steam, then adds the file's playtime. When the Steam link is refused,
- * a file's Steam playtime becomes an imported session instead of being lost
+ * a file's Steam playtime becomes earlier playtime instead of being lost
  * (a Steam import keeps its playtime apart from the play log, so it only
  * says so).
  */
@@ -99,7 +103,7 @@ async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: 
   await addPlaytime(db, entryId, row);
   if (!refused || !row.steamMinutes) return note ? { note } : {};
   if (source !== "steam" && (await addPlaytime(db, entryId, row, row.steamMinutes))) {
-    return { note: `${note}. Its playtime was added to the play log instead` };
+    return { note: `${note}. Its playtime was added as earlier playtime instead` };
   }
   return { note: `${note}. Its Steam playtime wasn't added` };
 }

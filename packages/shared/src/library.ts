@@ -47,8 +47,10 @@ export interface LibraryEntry {
   finishedOn: string | null;
   /** My own estimate, only allowed when the game database has none. */
   customTtbMinutes: number | null;
-  /** Total minutes from the play log. */
+  /** Total minutes played: earlier playtime plus the play log. */
   minutesPlayed: number;
+  /** Hours played before ZETA, or null. Counts in minutesPlayed but is not a session. */
+  earlier: EarlierPlaytime | null;
   /** Place in the Up next queue (1 = next), or null when not queued. */
   upNextPosition: number | null;
   /** Linked Steam game, from a Steam import. Playtime is Steam's, kept apart from the play log. */
@@ -127,6 +129,21 @@ export const upNextOrderSchema = z.object({ ids: z.array(entryIdSchema).max(5000
 /** Past this many, the app nudges: a long queue stops being a plan. */
 export const UP_NEXT_NUDGE = 7;
 
+/** Playtime from before ZETA: one total, counted up to a day. Not a session. */
+export interface EarlierPlaytime {
+  minutes: number;
+  /** The day it is counted up to. */
+  until: string;
+}
+
+/** Set earlier playtime. `startedOn` also sets the game's Started date (null clears it). */
+export const earlierPlaytimeSchema = z.object({
+  minutes,
+  until: isoDateSchema,
+  startedOn: isoDateSchema.nullable().optional(),
+});
+export type EarlierPlaytimeInput = z.infer<typeof earlierPlaytimeSchema>;
+
 const entryFields = {
   status: gameStatusSchema.default("backlog"),
   platform: platform.optional(),
@@ -134,6 +151,8 @@ const entryFields = {
   storefront: z.string().trim().min(1).max(60).optional(),
   /** Add even if a game with this title is already in the library. */
   force: z.boolean().optional(),
+  /** Minutes already played before ZETA, saved as earlier playtime up to today. */
+  earlierMinutes: minutes.optional(),
 };
 
 /** Add a game by hand. Works with lookups off. */

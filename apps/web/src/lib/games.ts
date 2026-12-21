@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ArtKind, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
+import type { ArtKind, EarlierPlaytimeInput, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, invalidateDiscover, invalidateLibrary, keys, read, uploadArt } from "./api.ts";
 
@@ -25,6 +25,9 @@ export function toSummary(entry: LibraryEntry): GameSummary {
   };
 }
 
+/** Minutes from the play log alone: Played less earlier playtime. */
+export const loggedMinutes = (entry: LibraryEntry) => entry.minutesPlayed - (entry.earlier?.minutes ?? 0);
+
 /** Keeps the cache in step after an entry changes. */
 function useEntryUpdated() {
   const qc = useQueryClient();
@@ -42,6 +45,21 @@ export function usePatchEntry(id: number) {
     mutationFn: (patch: EntryPatch) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: patch })),
     onSuccess: updated,
   });
+}
+
+/** Set or remove earlier playtime: hours played before ZETA, not a session. */
+export function useEarlierPlaytime(id: number) {
+  const updated = useEntryUpdated();
+  const param = { id: String(id) };
+  const save = useMutation({
+    mutationFn: (body: EarlierPlaytimeInput) => read(api.library[":id"].earlier.$put({ param, json: body })),
+    onSuccess: updated,
+  });
+  const remove = useMutation({
+    mutationFn: () => read(api.library[":id"].earlier.$delete({ param })),
+    onSuccess: updated,
+  });
+  return { save, remove };
 }
 
 export function useBulkStatus() {

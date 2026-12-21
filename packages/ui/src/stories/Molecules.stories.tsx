@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Button } from "../components/atoms/Button";
+import { Chip } from "../components/atoms/Chip";
 import { Switch } from "../components/atoms/Switch";
 import { Banner } from "../components/molecules/Banner";
 import { ChipGroup } from "../components/molecules/ChipGroup";
 import { DurationStepper } from "../components/molecules/DurationStepper";
+import { HoursInput } from "../components/molecules/HoursInput";
 import { GameCover } from "../components/molecules/GameCover";
 import { GameRow } from "../components/molecules/GameRow";
 import { MetaGrid, ScreenHeader, SectionHeader } from "../components/molecules/MetaGrid";
@@ -33,6 +35,7 @@ export const All: StoryObj = {
   render: function Render() {
     const [rating, setRating] = useState(3.5);
     const [mins, setMins] = useState(90);
+    const [hours, setHours] = useState(108 * 60);
     const [q, setQ] = useState("");
     const [chip, setChip] = useState("all");
     const [opt, setOpt] = useState("fresh");
@@ -61,6 +64,7 @@ export const All: StoryObj = {
         </Card>
         <Card title="StarRating"><StarRating value={rating} onChange={setRating} /><StarRating value={4.5} size={18} /></Card>
         <Card title="DurationStepper"><DurationStepper minutes={mins} onChange={setMins} /></Card>
+        <Card title="HoursInput"><HoursInput label="Hours" minutes={hours} onChange={setHours} extra={<Chip onClick={() => setHours(6720)}>Use Steam's 112h</Chip>} /></Card>
         <Card title="ChipGroup · SearchField">
           <SearchField value={q} onChange={setQ} />
           <ChipGroup aria-label="Filter" value={chip} onChange={setChip} options={["all", ...gameStatuses].map((s) => ({ value: s, label: s, count: 3 }))} />

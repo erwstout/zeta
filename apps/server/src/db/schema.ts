@@ -70,6 +70,10 @@ export const libraryEntries = sqliteTable(
     steamAppId: integer("steam_app_id"),
     /** Steam's playtime in minutes, as of the last Steam import. Kept apart from the play log. */
     steamMinutes: integer("steam_minutes"),
+    /** Earlier playtime: minutes played before ZETA, one total that is not a session. */
+    earlierMinutes: integer("earlier_minutes"),
+    /** The day earlier playtime is counted up to. Set whenever earlierMinutes is. */
+    earlierUntil: text("earlier_until"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

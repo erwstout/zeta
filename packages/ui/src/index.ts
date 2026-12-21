@@ -32,6 +32,7 @@ export * from "./components/atoms/Wordmark";
 export * from "./components/molecules/Banner";
 export * from "./components/molecules/ChipGroup";
 export * from "./components/molecules/DurationStepper";
+export * from "./components/molecules/HoursInput";
 export * from "./components/molecules/GameCover";
 export * from "./components/molecules/GameRow";
 export * from "./components/molecules/GenreTile";

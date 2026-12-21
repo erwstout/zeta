@@ -492,7 +492,8 @@ export class Discover {
       title: game.title,
       status: entry.status,
       rating: entry.rating,
-      minutes: (logged.get(entry.id) ?? 0) + (entry.steamMinutes ?? 0),
+      // Steam's counter already holds hours that may also be in ZETA, so take the larger.
+      minutes: Math.max((logged.get(entry.id) ?? 0) + (entry.earlierMinutes ?? 0), entry.steamMinutes ?? 0),
       genres: game.genres,
       meta: game.discoverMeta ?? null,
       metaAt: game.discoverMetaAt,
