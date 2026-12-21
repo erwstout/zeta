@@ -117,6 +117,17 @@ export function starsLabel(rating: number): string {
   return `${stars} star${stars === 1 ? "" : "s"}`;
 }
 
+/**
+ * Minutes played, for scoring. Steam's counter may already hold hours logged
+ * or entered as earlier playtime in ZETA, so take the larger of the two
+ * rather than adding them. This undercounts hours split across platforms
+ * (100h on PlayStation as earlier playtime plus 20h on Steam gives 100h):
+ * fine for a taste weight, which flattens big totals anyway.
+ */
+export function playedMinutes({ logged, earlier, steam }: { logged: number; earlier: number | null; steam: number | null }): number {
+  return Math.max(logged + (earlier ?? 0), steam ?? 0);
+}
+
 /** "About 6 hours to beat", from minutes. */
 export function ttbLabel(minutes: number): string {
   if (minutes < 60) return "Under an hour to beat";

@@ -40,7 +40,8 @@ export async function upNextPositions(db: Conn): Promise<Map<number, number>> {
 const columns = { entry: libraryEntries, game: games };
 type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$inferSelect };
 
-function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: number | null): LibraryEntry {
+/** `minutesLogged` is the play log's total: earlier playtime is added here. */
+function toEntry({ entry, game }: Row, minutesLogged: number, upNextPosition: number | null): LibraryEntry {
   const ttb = { rushed: game.ttbRushed, normal: game.ttbNormal, complete: game.ttbComplete };
   return {
     id: entry.id,
@@ -52,7 +53,8 @@ function toEntry({ entry, game }: Row, minutesPlayed: number, upNextPosition: nu
     startedOn: entry.startedOn,
     finishedOn: entry.finishedOn,
     customTtbMinutes: entry.customTtbMinutes,
-    minutesPlayed,
+    minutesPlayed: minutesLogged + (entry.earlierMinutes ?? 0),
+    earlier: entry.earlierMinutes != null && entry.earlierUntil != null ? { minutes: entry.earlierMinutes, until: entry.earlierUntil } : null,
     upNextPosition,
     steam: entry.steamAppId != null ? { appId: entry.steamAppId, minutes: entry.steamMinutes } : null,
     createdAt: entry.createdAt,
@@ -129,12 +131,14 @@ export async function findByTitle(db: Db, title: string): Promise<LibraryEntry |
 }
 
 /** The library row for a game just added, with its start/finish dates set by status. */
-const newEntry = (gameId: number, status: GameStatus, platform: string | undefined, storefront: string | undefined) => ({
+const newEntry = (gameId: number, { status, storefront, earlierMinutes }: EntryInput, platform: string | undefined) => ({
   gameId,
   status,
   platforms: platform ? [platform] : [],
   storefront: storefront ?? null,
   ...datesFor(status, { startedOn: null, finishedOn: null }),
+  // Hours already played when adding: earlier playtime, counted up to today.
+  ...(earlierMinutes && { earlierMinutes, earlierUntil: localIsoDate() }),
 });
 
 /** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
@@ -155,6 +159,7 @@ interface EntryInput {
   platform?: string;
   storefront?: string;
   force?: boolean;
+  earlierMinutes?: number;
 }
 
 /** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
@@ -166,6 +171,7 @@ export function datesFor(status: GameStatus, current: { startedOn: string | null
 }
 
 export async function addManual(db: Db, input: EntryInput & { title: string; releaseYear?: number }): Promise<LibraryEntry> {
+  checkEarlierStatus(input.status, input.earlierMinutes);
   if (!input.force) {
     const existing = await findByTitle(db, input.title);
     if (existing) throw new DuplicateError(existing, false);
@@ -174,7 +180,7 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
     const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
     const entry = await tx
       .insert(libraryEntries)
-      .values(newEntry(game.id, input.status, input.platform, input.storefront))
+      .values(newEntry(game.id, input, input.platform))
       .returning({ id: libraryEntries.id })
       .get();
     return entry.id;
@@ -193,6 +199,7 @@ export async function addFromProvider(
   images: ImageStore,
   input: EntryInput & { igdbId: number },
 ): Promise<LibraryEntry> {
+  checkEarlierStatus(input.status, input.earlierMinutes);
   const already = (await entryIdForIgdb(db, [input.igdbId])).get(input.igdbId);
   if (already) throw new DuplicateError(await requireEntry(db, already), true);
 
@@ -263,7 +270,7 @@ export async function addFromProvider(
     const platform = input.platform ?? (details.platforms.length === 1 ? details.platforms[0] : undefined);
     const entry = await tx
       .insert(libraryEntries)
-      .values(newEntry(game.id, input.status, platform, input.storefront))
+      .values(newEntry(game.id, input, platform))
       .returning({ id: libraryEntries.id })
       .get();
     return { id: entry.id, replaced: old ? [old.a, old.b, old.c, old.d] : [] };
@@ -274,6 +281,16 @@ export async function addFromProvider(
   }
   await removeUnusedImages(db, images, result.replaced);
   return requireEntry(db, result.id);
+}
+
+/** A game can't be finished before it was started. */
+export function checkStartFinish(startedOn: string | null, finishedOn: string | null) {
+  if (startedOn && finishedOn && finishedOn < startedOn) throw new LibraryError("Finish date is before the start date", 400);
+}
+
+/** Decided: a wishlist game isn't played yet, so it has no earlier playtime. */
+export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | null | undefined) {
+  if (earlierMinutes && status === "wishlist") throw new LibraryError("A wishlist game has no earlier playtime", 400);
 }
 
 export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
@@ -289,9 +306,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
   }
   const startedOn = entryPatch.startedOn !== undefined ? entryPatch.startedOn : current.startedOn;
   const finishedOn = entryPatch.finishedOn !== undefined ? entryPatch.finishedOn : current.finishedOn;
-  if (startedOn && finishedOn && finishedOn < startedOn) {
-    throw new LibraryError("Finish date is before the start date", 400);
-  }
+  checkStartFinish(startedOn, finishedOn);
 
   const statusDates = entryPatch.status && entryPatch.status !== current.status ? datesFor(entryPatch.status, { startedOn, finishedOn }) : {};
   await db.transaction(async (tx) => {

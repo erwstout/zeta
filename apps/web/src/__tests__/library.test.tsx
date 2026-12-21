@@ -139,6 +139,56 @@ describe("game page", () => {
     expect(await screen.findByText("8h 30m")).toBeInTheDocument();
   });
 
+  it("backfills earlier playtime without logging a session", async () => {
+    const gta = makeEntry({ id: 9, status: "playing", minutesPlayed: 180, steam: { appId: 271590, minutes: 112 * 60 }, game: { title: "Grand Theft Auto V" } });
+    const api = fakeApi({
+      entries: [gta],
+      sessions: [{ id: 1, entryId: 9, playedOn: "2026-12-19", minutes: 180, note: null, finished: false, game: { title: "Grand Theft Auto V", coverUrl: null } }],
+    });
+    renderAt("/library/9");
+    await userEvent.click(await screen.findByRole("button", { name: /Add earlier hours/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Earlier playtime" });
+    // Steam's 112h, less the 3h already logged here.
+    await userEvent.click(within(dialog).getByRole("button", { name: "From Steam: 109h" }));
+    await userEvent.clear(within(dialog).getByRole("textbox", { name: "Hours played before ZETA" }));
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Hours played before ZETA" }), "108");
+    // Left blank: the server counts up to the day before the first logged session.
+    expect(within(dialog).getByLabelText("Counted up to")).toHaveValue("");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PUT", path: "/api/library/9/earlier", body: { minutes: 108 * 60 } }));
+    expect(await screen.findByText("108h earlier + 3h logged")).toBeInTheDocument();
+    expect(screen.getByText("111h")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit earlier playtime" })).toHaveTextContent(/Before ZETA/);
+    expect(api.sessions).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit earlier playtime" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Edit earlier playtime" })).not.toBeInTheDocument());
+    expect(screen.queryByText(/earlier \+/)).not.toBeInTheDocument();
+  });
+
+  it("says older sessions exist before Before ZETA only when there are some", async () => {
+    const sessions = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ id: i + 1, entryId: 11, playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`, minutes: 60, note: null, finished: false, game: { title: "GTA", coverUrl: null } }));
+    const gta = makeEntry({ id: 11, status: "playing", earlier: { minutes: 6480, until: "2026-10-31" }, game: { title: "GTA" } });
+    fakeApi({ entries: [gta], sessions: sessions(10) });
+    renderAt("/library/11");
+    expect(await screen.findByRole("button", { name: "Edit earlier playtime" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Older sessions/ })).not.toBeInTheDocument();
+    cleanup();
+    fakeApi({ entries: [gta], sessions: sessions(11) });
+    renderAt("/library/11");
+    expect(await screen.findByRole("button", { name: /Older sessions/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Edit session/ })).toHaveLength(10);
+  });
+
+  it("offers no earlier hours for a wishlist game", async () => {
+    fakeApi({ entries: [makeEntry({ id: 10, status: "wishlist", game: { title: "Silksong" } })] });
+    renderAt("/library/10");
+    expect(await screen.findByText("No sessions logged yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add earlier hours/ })).not.toBeInTheDocument();
+  });
+
   it("changes status", async () => {
     const api = fakeApi({ entries: [tunic] });
     renderAt("/library/3");
@@ -287,6 +337,19 @@ describe("add game", () => {
       expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 7, status: "playing", force: false } }),
     );
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
+  });
+
+  it("takes hours already played when adding, except for the wishlist", async () => {
+    const api = fakeApi();
+    renderAt("/library");
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Title"), "Grand Theft Auto V");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Wishlist" }));
+    expect(within(dialog).queryByLabelText(/Already played some/)).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Playing" }));
+    await userEvent.type(within(dialog).getByLabelText(/Already played some/), "108");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+    await waitFor(() => expect(api.requests.find((r) => r.method === "POST" && r.path === "/api/library")?.body).toMatchObject({ status: "playing", earlierMinutes: 108 * 60 }));
   });
 
   it("picks the one platform I own", async () => {

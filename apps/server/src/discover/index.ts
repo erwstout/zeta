@@ -12,7 +12,7 @@ import { LibraryError, normalizeTitle } from "../library.ts";
 import type { GameProvider, ProviderCandidate } from "../providers/types.ts";
 import { getSetting, setSetting } from "../settings.ts";
 import {
-  buildProfile, featuresOf, type LibraryGame, type Profile, quality, shortName, starsLabel, tasteScore, topLikes, ttbLabel, weightOf,
+  buildProfile, featuresOf, type LibraryGame, playedMinutes, type Profile, quality, shortName, starsLabel, tasteScore, topLikes, ttbLabel, weightOf,
 } from "./score.ts";
 import { log } from "../log.ts";
 import type { ArtCache, ArtRef } from "./artCache.ts";
@@ -492,7 +492,7 @@ export class Discover {
       title: game.title,
       status: entry.status,
       rating: entry.rating,
-      minutes: (logged.get(entry.id) ?? 0) + (entry.steamMinutes ?? 0),
+      minutes: playedMinutes({ logged: logged.get(entry.id) ?? 0, earlier: entry.earlierMinutes, steam: entry.steamMinutes }),
       genres: game.genres,
       meta: game.discoverMeta ?? null,
       metaAt: game.discoverMetaAt,

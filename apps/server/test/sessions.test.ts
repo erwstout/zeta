@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { LibraryEntry, PlaySession } from "@zeta/shared";
+import { type LibraryEntry, localIsoDate, type PlaySession } from "@zeta/shared";
 import { testApp } from "./helpers.ts";
 
 type App = Awaited<ReturnType<typeof testApp>>["app"];
@@ -117,5 +117,82 @@ describe("play log", () => {
     expect((await send(app, "DELETE", `/api/sessions/${s.id}`)).status).toBe(204);
     expect((await send(app, "DELETE", `/api/sessions/${s.id}`)).status).toBe(404);
     expect(await entry(app, game)).toMatchObject({ status: "completed", minutesPlayed: 0 });
+  });
+});
+
+describe("earlier playtime", () => {
+  let app: App;
+  let game: number;
+  beforeEach(async () => {
+    app = (await testApp()).app;
+    game = await add(app, "Grand Theft Auto V", "playing");
+  });
+  const put = (body: unknown) => send(app, "PUT", `/api/library/${game}/earlier`, body);
+
+  it("counts toward Played without becoming a session", async () => {
+    await log(app, game, { playedOn: "2026-12-19", minutes: 90 });
+    const res = await put({ minutes: 108 * 60, until: "2026-12-18" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ minutesPlayed: 108 * 60 + 90, earlier: { minutes: 108 * 60, until: "2026-12-18" }, status: "playing" });
+    const sessions = (await (await app.request(`/api/library/${game}/sessions`)).json()) as PlaySession[];
+    expect(sessions.map((s) => s.minutes)).toEqual([90]);
+    const timeline = (await (await app.request("/api/sessions")).json()) as PlaySession[];
+    expect(timeline).toHaveLength(1);
+  });
+
+  it("sets the start date when asked, and checks the dates", async () => {
+    expect((await (await put({ minutes: 60, until: "2026-12-18", startedOn: "2015-04-14" })).json()) as LibraryEntry).toMatchObject({
+      startedOn: "2015-04-14",
+    });
+    expect((await put({ minutes: 60, until: "2026-12-18", startedOn: "2999-01-01" })).status).toBe(400);
+    expect((await put({ minutes: 60, until: "2999-01-01" })).status).toBe(400);
+    expect((await put({ minutes: 0, until: "2026-12-18" })).status).toBe(400);
+    // Leaving startedOn out keeps it.
+    expect((await (await put({ minutes: 90, until: "2026-12-18" })).json()) as LibraryEntry).toMatchObject({ startedOn: "2015-04-14" });
+  });
+
+  it("is removed with DELETE, and 404s for a missing game", async () => {
+    await put({ minutes: 600, until: "2026-12-18" });
+    const res = await send(app, "DELETE", `/api/library/${game}/earlier`);
+    expect(await res.json()).toMatchObject({ earlier: null, minutesPlayed: 0 });
+    expect((await send(app, "PUT", "/api/library/999/earlier", { minutes: 60, until: "2026-12-18" })).status).toBe(404);
+  });
+
+  it("can be given when adding a game", async () => {
+    const res = await send(app, "POST", "/api/library", { source: "manual", title: "Hades", status: "playing", earlierMinutes: 1500 });
+    expect(await res.json()).toMatchObject({ minutesPlayed: 1500, earlier: { minutes: 1500 } });
+  });
+});
+
+describe("earlier playtime defaults and rules", () => {
+  let app: App;
+  beforeEach(async () => {
+    app = (await testApp()).app;
+  });
+
+  it("counts up to the day before the first logged session, or today", async () => {
+    const game = await add(app, "Hades", "playing");
+    await log(app, game, { playedOn: "2026-12-10", minutes: 60 });
+    await log(app, game, { playedOn: "2026-12-04", minutes: 60 });
+    const res = await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 600 });
+    expect(await res.json()).toMatchObject({ earlier: { minutes: 600, until: "2026-12-03" } });
+    const fresh = await add(app, "Tunic", "playing");
+    const body = (await (await send(app, "PUT", `/api/library/${fresh}/earlier`, { minutes: 600 })).json()) as LibraryEntry;
+    expect(body.earlier?.until).toBe(localIsoDate());
+  });
+
+  it("refuses earlier playtime for a wishlist game", async () => {
+    const wish = await add(app, "Silksong", "wishlist");
+    expect((await send(app, "PUT", `/api/library/${wish}/earlier`, { minutes: 60 })).status).toBe(400);
+    const res = await send(app, "POST", "/api/library", { source: "manual", title: "Hollow", status: "wishlist", earlierMinutes: 60 });
+    expect(res.status).toBe(400);
+  });
+
+  it("still edits earlier playtime a game had before it moved to the wishlist", async () => {
+    const game = await add(app, "Hades", "playing");
+    await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 60 });
+    await send(app, "PATCH", `/api/library/${game}`, { status: "wishlist" });
+    const res = await send(app, "PUT", `/api/library/${game}/earlier`, { minutes: 120 });
+    expect(await res.json()).toMatchObject({ status: "wishlist", earlier: { minutes: 120 } });
   });
 });

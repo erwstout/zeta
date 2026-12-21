@@ -2,6 +2,7 @@ import type {
   AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
+import { localIsoDate } from "@zeta/shared";
 import { vi } from "vitest";
 
 let nextId = 100;
@@ -21,6 +22,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
     finishedOn: null,
     customTtbMinutes: null,
     minutesPlayed: 0,
+    earlier: null,
     upNextPosition: null,
     steam: null,
     createdAt: "2026-12-01T10:00:00.000Z",
@@ -335,12 +337,20 @@ export function fakeApi({
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
-      const b = body as { source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean };
+      const b = body as {
+        source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean; earlierMinutes?: number;
+      };
       const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
       const title = b.title ?? [...searchResults, ...addons, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
-      const entry = makeEntry({ status: b.status, platforms: b.platform ? [b.platform] : [], storefront: b.storefront ?? null, game: { title, source: b.source as "manual" } });
+      const entry = makeEntry({
+        status: b.status,
+        platforms: b.platform ? [b.platform] : [],
+        storefront: b.storefront ?? null,
+        ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: localIsoDate() }, minutesPlayed: b.earlierMinutes }),
+        game: { title, source: b.source as "manual" },
+      });
       state.entries.unshift(entry);
       // Like the server: a game in the library is no longer a pick.
       if (b.igdbId) for (const r of state.discover.rows) r.picks = r.picks.filter((pk) => pk.igdbId !== b.igdbId);
@@ -376,6 +386,21 @@ export function fakeApi({
       const url = upload ? `/api/images/custom-${kind}.png` : original[kind];
       if (kind === "cover") Object.assign(entry.game, { coverUrl: url, customCover: upload });
       else Object.assign(entry.game, { heroUrl: url, customHero: upload });
+      return Response.json(entry);
+    }
+    const earlier = p.match(/^\/api\/library\/(\d+)\/earlier$/);
+    if (earlier) {
+      const entry = find(earlier[1]!);
+      if (!entry) return Response.json({ error: "Game not found" }, { status: 404 });
+      entry.minutesPlayed -= entry.earlier?.minutes ?? 0;
+      if (method === "DELETE") entry.earlier = null;
+      else {
+        const b = body as { minutes: number; until?: string; startedOn?: string | null };
+        // Like the server: blank counts up to the day before the first logged session (simplified: today).
+        entry.earlier = { minutes: b.minutes, until: b.until ?? localIsoDate() };
+        if (b.startedOn !== undefined) entry.startedOn = b.startedOn;
+      }
+      entry.minutesPlayed += entry.earlier?.minutes ?? 0;
       return Response.json(entry);
     }
     const restore = p.match(/^\/api\/library\/(\d+)\/art\/restore$/);

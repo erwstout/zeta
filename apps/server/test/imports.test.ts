@@ -536,7 +536,7 @@ describe("Playnite import", () => {
     expect(() => rowsFromPlayniteJson('{"a":1}')).toThrow(/list of games/);
   });
 
-  it("imports with the same merge rules, keeps stores, and logs other playtime once", async () => {
+  it("imports with the same merge rules, keeps stores, and keeps other playtime as earlier playtime once", async () => {
     const { app } = await setup({ igdb: false });
     const celeste = await addGame(app, { source: "manual", title: "Celeste", platform: "PC" });
     const up = async () => {
@@ -553,10 +553,14 @@ describe("Playnite import", () => {
     expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "merged", "added", "added"]);
     const games = await library(app);
     expect(games.find((g) => g.game.title === "Hades")).toMatchObject({ storefront: "Steam", steam: { appId: 1145360, minutes: 1500 }, minutesPlayed: 0 });
-    // Merged: status kept, store filled, playtime logged once.
-    expect(games.find((g) => g.id === celeste.id)).toMatchObject({ status: "backlog", storefront: "Epic", minutesPlayed: 120 });
-    const sessions = (await (await app.request(`/api/library/${celeste.id}/sessions`)).json()) as { playedOn: string; note: string }[];
-    expect(sessions).toMatchObject([{ playedOn: "2024-01-03", note: "Imported playtime" }]);
+    // Merged: status kept, store filled, playtime kept as earlier playtime, not a session.
+    expect(games.find((g) => g.id === celeste.id)).toMatchObject({
+      status: "backlog",
+      storefront: "Epic",
+      minutesPlayed: 120,
+      earlier: { minutes: 120, until: "2024-01-03" },
+    });
+    expect(await (await app.request(`/api/library/${celeste.id}/sessions`)).json()).toEqual([]);
 
     // Importing again doesn't add the playtime twice, and matches everything.
     await up();
@@ -584,7 +588,7 @@ describe("Playnite import", () => {
     expect((await library(app)).find((g) => g.id === hades.id)).toMatchObject({ steam: { appId: 1145360, minutes: 1500 } });
   });
 
-  it("logs Steam playtime as a session when the Steam link is refused, capped like any session", async () => {
+  it("keeps Steam playtime as earlier playtime when the Steam link is refused, capped", async () => {
     const { app } = await setup({ igdb: false });
     const hades = await addGame(app, { source: "manual", title: "Hades", platform: "PC" });
     // Linked to one Steam app; the file has another (a re-release) for the same game.
@@ -597,10 +601,9 @@ describe("Playnite import", () => {
     );
     expect(done.items[0]!.result).toMatchObject({
       outcome: "merged",
-      note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added to the play log instead",
+      note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added as earlier playtime instead. Its playtime was over 10,000h, so 10,000h was kept",
     });
-    const sessions = (await (await app.request(`/api/library/${hades.id}/sessions`)).json()) as { minutes: number }[];
-    expect(sessions).toMatchObject([{ minutes: 600_000 }]);
+    expect((await library(app)).find((g) => g.id === hades.id)).toMatchObject({ earlier: { minutes: 600_000 }, minutesPlayed: 600_000 });
   });
 
   it("reads a JSON upload when Playnite is picked", async () => {

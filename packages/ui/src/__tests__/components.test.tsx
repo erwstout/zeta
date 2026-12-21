@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
+  AppNav, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
   StarRating, StatusPill, Wordmark,
   formatMinutes, type GameSummary,
 } from "../index";
@@ -101,6 +101,42 @@ describe("molecules", () => {
     expect(screen.getByRole("button", { name: /Less time/ })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: /More time/ }));
     expect(onChange).toHaveBeenCalledWith(15);
+  });
+});
+
+describe("HoursInput", () => {
+  it("takes typed hours, steps by one and picks presets", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<HoursInput label="Hours" minutes={0} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: "One hour less" })).toBeDisabled();
+    await userEvent.type(screen.getByRole("textbox", { name: "Hours" }), "1.5");
+    expect(onChange).toHaveBeenLastCalledWith(90);
+    rerender(<HoursInput label="Hours" minutes={90} onChange={onChange} />);
+    // Typing isn't overwritten by its own value coming back.
+    expect(screen.getByRole("textbox", { name: "Hours" })).toHaveValue("1.5");
+    await userEvent.click(screen.getByRole("button", { name: "One hour more" }));
+    expect(onChange).toHaveBeenLastCalledWith(120);
+    await userEvent.click(screen.getByRole("button", { name: "25h" }));
+    expect(onChange).toHaveBeenLastCalledWith(1500);
+    rerender(<HoursInput label="Hours" minutes={1500} onChange={onChange} />);
+    expect(screen.getByRole("textbox", { name: "Hours" })).toHaveValue("25");
+  });
+
+  it("steps to the next whole hour", async () => {
+    const onChange = vi.fn();
+    render(<HoursInput label="Hours" minutes={90} onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "One hour more" }));
+    expect(onChange).toHaveBeenLastCalledWith(120);
+    await userEvent.click(screen.getByRole("button", { name: "One hour less" }));
+    expect(onChange).toHaveBeenLastCalledWith(60);
+  });
+
+  it("reports 0, not a capped value, for too many hours", async () => {
+    const onChange = vi.fn();
+    render(<HoursInput label="Hours" minutes={0} max={600} onChange={onChange} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Hours" }), "20");
+    expect(onChange).toHaveBeenLastCalledWith(0);
+    expect(screen.getByRole("textbox", { name: "Hours" })).toHaveAttribute("aria-invalid", "true");
   });
 });
 

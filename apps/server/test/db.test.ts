@@ -119,6 +119,19 @@ function migrationsWith(dir: string, tag: string, statements: string[]): string 
   return out;
 }
 
+/** Copies the real migrations up to and including `tag`, leaving out later ones. */
+function migrationsUpTo(dir: string, tag: string): string {
+  const out = join(dir, "migrations-old");
+  cpSync(migrationsDir, out, { recursive: true });
+  const journalFile = join(out, "meta", "_journal.json");
+  const journal = JSON.parse(readFileSync(journalFile, "utf8")) as { entries: { tag: string }[] };
+  const at = journal.entries.findIndex((e) => e.tag === tag);
+  for (const e of journal.entries.slice(at + 1)) rmSync(join(out, `${e.tag}.sql`));
+  journal.entries = journal.entries.slice(0, at + 1);
+  writeFileSync(journalFile, JSON.stringify(journal));
+  return out;
+}
+
 /** The table's current CREATE TABLE statement (after all migrations), under a new name. */
 function createTableSql(sqlite: DatabaseSync, table: string, as: string): string {
   const row = sqlite.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) as { sql: string };
@@ -174,6 +187,37 @@ describe("migrations", () => {
     const { db, sqlite } = database;
     expect(await db.select().from(libraryEntries)).toHaveLength(1);
     expect(sqlite.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    database.close();
+  });
+});
+
+describe("earlier playtime migration", () => {
+  let dir: string;
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("turns imported playtime sessions into earlier playtime and keeps real sessions", async () => {
+    dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
+    const database = openDatabase(join(dir, "zeta.db"));
+    await runMigrations(database, migrationsUpTo(dir, "0006_discover_pool"));
+    const run = (sql: string) => database.sqlite.exec(sql);
+    run("INSERT INTO games (id, title) VALUES (1, 'Celeste'), (2, 'Hades'), (3, 'Tunic')");
+    run("INSERT INTO library_entries (id, game_id) VALUES (1, 1), (2, 2), (3, 3)");
+    run(`INSERT INTO play_sessions (entry_id, played_on, minutes, note, finished) VALUES
+      (1, '2024-01-03', 120, 'Imported playtime', 0),
+      (1, '2026-12-10', 30, 'Mine', 0),
+      (2, '2025-05-01', 900000, 'Imported playtime', 0),
+      (3, '2026-12-01', 60, 'Imported playtime', 1)`);
+
+    await runMigrations(database, migrationsDir);
+    const entries = await database.db.select().from(libraryEntries).orderBy(asc(libraryEntries.id));
+    expect(entries.map((e) => [e.earlierMinutes, e.earlierUntil])).toEqual([
+      [120, "2024-01-03"],
+      [600_000, "2025-05-01"],
+      // A finished session was edited by hand: it stays a session.
+      [null, null],
+    ]);
+    const sessions = await database.db.select().from(playSessions).orderBy(asc(playSessions.id));
+    expect(sessions.map((s) => s.note)).toEqual(["Mine", "Imported playtime"]);
     database.close();
   });
 });

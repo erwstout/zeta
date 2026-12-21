@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { errorMessage, type GameSearchResult, type GameStatus, type NewGame, parseYearInput } from "@zeta/shared";
+import { errorMessage, type GameSearchResult, type GameStatus, MAX_EARLIER_MINUTES, type NewGame, parseYearInput } from "@zeta/shared";
 import {
   Banner, Button, ChipGroup, GameRow, SearchField, Select, Sheet, statusOptions, TextInput, useToast,
 } from "@zeta/ui";
@@ -176,9 +176,15 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
   const platforms = [...hit.platforms.filter((p) => owned.includes(p)), ...hit.platforms.filter((p) => !owned.includes(p))];
   const mine = hit.platforms.filter((p) => owned.includes(p));
   const [platform, setPlatform] = useState(hit.platforms.length === 1 ? hit.platforms[0]! : mine.length === 1 ? mine[0]! : "");
+  const [hours, setHours] = useState("");
+  const earlier = parseEarlierHours(hours, status);
   const add = useAddGame(onDone);
-  const submit = (force = false) =>
-    add.mutate({ game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, storefront: storefront.trim() || undefined, force } });
+  const submit = (force = false) => {
+    if (!earlier.valid) return;
+    add.mutate({
+      game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, storefront: storefront.trim() || undefined, earlierMinutes: earlier.minutes, force },
+    });
+  };
 
   return (
     <form
@@ -200,10 +206,11 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
         </Field>
       )}
       <StoreField value={storefront} onChange={setStorefront} listId={storeList} options={ownedAll.storefronts} />
+      <EarlierHoursField value={hours} onChange={setHours} status={status} valid={earlier.valid} />
       <DuplicateWarning error={add.error} onForce={() => submit(true)} onDone={onDone} />
       <div className="flex gap-2">
         <Button type="button" onClick={onBack}>Back</Button>
-        <Button type="submit" variant="primary" className="flex-1" disabled={add.isPending}>
+        <Button type="submit" variant="primary" className="flex-1" disabled={add.isPending || !earlier.valid}>
           {add.isPending ? "Adding…" : "Add to library"}
         </Button>
       </div>
@@ -222,14 +229,25 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
   const [storefront, setStorefront] = useState("");
   const storeList = useId();
   const [cover, setCover] = useState<File | null>(null);
+  const [hours, setHours] = useState("");
+  const earlier = parseEarlierHours(hours, status);
   const add = useAddGame(onDone);
 
   const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const submit = (e?: FormEvent, force = false) => {
     e?.preventDefault();
-    if (!title.trim() || !yearValid) return;
+    if (!title.trim() || !yearValid || !earlier.valid) return;
     add.mutate({
-      game: { source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, storefront: storefront.trim() || undefined, status, force },
+      game: {
+        source: "manual",
+        title: title.trim(),
+        releaseYear,
+        platform: platform.trim() || undefined,
+        storefront: storefront.trim() || undefined,
+        status,
+        earlierMinutes: earlier.minutes,
+        force,
+      },
       cover,
     });
   };
@@ -251,6 +269,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
       </div>
       <StoreField value={storefront} onChange={setStorefront} listId={storeList} options={ownedAll.storefronts} />
       <StatusChips value={status} onChange={setStatus} />
+      <EarlierHoursField value={hours} onChange={setHours} status={status} valid={earlier.valid} />
       <Field label="Cover (optional)">
         <input
           type="file"
@@ -262,7 +281,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
       <DuplicateWarning error={add.error} onForce={() => submit(undefined, true)} onDone={onDone} />
       <div className="flex gap-2">
         {onBack && <Button type="button" onClick={onBack}>Back</Button>}
-        <Button type="submit" variant="primary" className="flex-1" disabled={!title.trim() || !yearValid || add.isPending}>
+        <Button type="submit" variant="primary" className="flex-1" disabled={!title.trim() || !yearValid || !earlier.valid || add.isPending}>
           {add.isPending ? "Adding…" : "Add to library"}
         </Button>
       </div>
@@ -271,6 +290,24 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
 }
 
 /** Store or format, with my storefronts (Settings) as suggestions. */
+/** Hours typed when adding; a wishlist game has none. Empty is fine. */
+function parseEarlierHours(text: string, status: GameStatus): { minutes: number | undefined; valid: boolean } {
+  if (status === "wishlist" || text.trim() === "") return { minutes: undefined, valid: true };
+  const minutes = Math.round(Number(text.replace(",", ".")) * 60);
+  return Number.isFinite(minutes) && minutes >= 1 && minutes <= MAX_EARLIER_MINUTES ? { minutes, valid: true } : { minutes: undefined, valid: false };
+}
+
+/** "Already played some?": saved as earlier playtime, not a session. Hidden for the wishlist. */
+function EarlierHoursField({ value, onChange, status, valid }: { value: string; onChange: (v: string) => void; status: GameStatus; valid: boolean }) {
+  if (status === "wishlist") return null;
+  return (
+    <Field label="Already played some? (optional)">
+      <TextInput inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!valid} placeholder="Hours, e.g. 108" />
+      <span className="text-small text-muted">Saved as earlier playtime, not a session.</span>
+    </Field>
+  );
+}
+
 function StoreField({ value, onChange, listId, options }: { value: string; onChange: (v: string) => void; listId: string; options: string[] }) {
   return (
     <Field label="Store or format (optional)">

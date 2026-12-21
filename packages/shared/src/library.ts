@@ -21,6 +21,9 @@ export function parseYearInput(text: string): { year: number | undefined; valid:
 /** The longest play session, in minutes (10,000 hours). */
 export const MAX_SESSION_MINUTES = 600_000;
 const minutes = z.number().int().min(1).max(MAX_SESSION_MINUTES);
+/** The most earlier playtime a game can have, in minutes (10,000 hours, like a session). */
+export const MAX_EARLIER_MINUTES = MAX_SESSION_MINUTES;
+const earlierMinutes = z.number().int().min(1).max(MAX_EARLIER_MINUTES);
 
 /** Time to beat from the game database, in minutes. Any part may be missing. */
 export const timeToBeatSchema = z.object({
@@ -47,8 +50,10 @@ export interface LibraryEntry {
   finishedOn: string | null;
   /** My own estimate, only allowed when the game database has none. */
   customTtbMinutes: number | null;
-  /** Total minutes from the play log. */
+  /** Total minutes played: earlier playtime plus the play log. */
   minutesPlayed: number;
+  /** Hours played before ZETA, or null. Counts in minutesPlayed but is not a session. */
+  earlier: EarlierPlaytime | null;
   /** Place in the Up next queue (1 = next), or null when not queued. */
   upNextPosition: number | null;
   /** Linked Steam game, from a Steam import. Playtime is Steam's, kept apart from the play log. */
@@ -127,6 +132,25 @@ export const upNextOrderSchema = z.object({ ids: z.array(entryIdSchema).max(5000
 /** Past this many, the app nudges: a long queue stops being a plan. */
 export const UP_NEXT_NUDGE = 7;
 
+/** Playtime from before ZETA: one total, counted up to a day. Not a session. */
+export interface EarlierPlaytime {
+  minutes: number;
+  /** The day it is counted up to. */
+  until: string;
+}
+
+/**
+ * Set earlier playtime. Without `until`, it is counted up to the day before
+ * the game's first logged session, or today. `startedOn` also sets the
+ * game's Started date (null clears it).
+ */
+export const earlierPlaytimeSchema = z.object({
+  minutes: earlierMinutes,
+  until: isoDateSchema.optional(),
+  startedOn: isoDateSchema.nullable().optional(),
+});
+export type EarlierPlaytimeInput = z.infer<typeof earlierPlaytimeSchema>;
+
 const entryFields = {
   status: gameStatusSchema.default("backlog"),
   platform: platform.optional(),
@@ -134,6 +158,8 @@ const entryFields = {
   storefront: z.string().trim().min(1).max(60).optional(),
   /** Add even if a game with this title is already in the library. */
   force: z.boolean().optional(),
+  /** Minutes already played before ZETA, saved as earlier playtime up to today. Not for the wishlist. */
+  earlierMinutes: earlierMinutes.optional(),
 };
 
 /** Add a game by hand. Works with lookups off. */
