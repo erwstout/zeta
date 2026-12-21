@@ -8,7 +8,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useState } from "reac
 import { Field } from "./Field.tsx";
 import { OwnedList, useOwned } from "./Owned.tsx";
 import { api, ApiError, invalidateLibrary, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
-import { igdbArtSeed } from "../lib/games.ts";
+import { igdbArtSeed, useCompletedToast } from "../lib/games.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
 
@@ -116,6 +116,7 @@ function StatusChips({ value, onChange }: { value: GameStatus; onChange: (s: Gam
 function useAddGame(onDone: () => void) {
   const qc = useQueryClient();
   const toast = useToast();
+  const completedToast = useCompletedToast();
   const navigate = useNavigate();
   return useMutation({
     mutationFn: async ({ game, cover }: { game: NewGame; cover?: File | null }) => {
@@ -133,10 +134,13 @@ function useAddGame(onDone: () => void) {
       qc.setQueryData(keys.entry(entry.id), entry);
       void invalidateLibrary(qc);
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
-      toast({
-        text: `Added ${entry.game.title}`,
-        action: { label: "View", onClick: () => void navigate({ to: "/library/$entryId", params: { entryId: String(entry.id) } }) },
-      });
+      if (entry.status === "completed") completedToast(`Added ${entry.game.title} as completed`, [entry]);
+      else {
+        toast({
+          text: `Added ${entry.game.title}`,
+          action: { label: "View", onClick: () => void navigate({ to: "/library/$entryId", params: { entryId: String(entry.id) } }) },
+        });
+      }
       onDone();
     },
   });

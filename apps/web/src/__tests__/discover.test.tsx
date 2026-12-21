@@ -103,6 +103,8 @@ describe("discover", () => {
     await waitFor(() =>
       expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 201, status: "completed" } }),
     );
+    expect(await screen.findByText("Added Dead Cells as completed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Don't count" })).toBeInTheDocument();
   });
 
   it("adds a game that isn't out yet to the wishlist", async () => {

@@ -20,6 +20,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
     notes: null,
     startedOn: null,
     finishedOn: null,
+    finishCounts: true,
     customTtbMinutes: null,
     minutesPlayed: 0,
     earlier: null,
@@ -348,6 +349,7 @@ export function fakeApi({
         status: b.status,
         platforms: b.platform ? [b.platform] : [],
         storefront: b.storefront ?? null,
+        finishedOn: b.status === "completed" ? localIsoDate() : null,
         ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: localIsoDate() }, minutesPlayed: b.earlierMinutes }),
         game: { title, source: b.source as "manual" },
       });
@@ -358,9 +360,13 @@ export function fakeApi({
       return Response.json(entry, { status: 201 });
     }
     if (p === "/api/library" && method === "PATCH") {
-      const b = body as { ids: number[]; status: LibraryEntry["status"] };
-      for (const e of state.entries) if (b.ids.includes(e.id)) e.status = b.status;
-      return Response.json({ updated: b.ids.length });
+      const { ids, ...patch } = body as { ids: number[]; status?: LibraryEntry["status"]; finishCounts?: boolean };
+      for (const e of state.entries) {
+        if (!ids.includes(e.id)) continue;
+        Object.assign(e, patch);
+        if (patch.status === "completed") e.finishedOn ??= localIsoDate();
+      }
+      return Response.json({ updated: ids.length });
     }
     if (p === "/api/up-next" && method === "GET") return Response.json({ ids: queueIds() });
     if (p === "/api/up-next" && method === "POST") {
@@ -422,7 +428,7 @@ export function fakeApi({
       const session: PlaySession = { id: nextSession++, entryId: entry.id, ...b, game: { title: entry.game.title, coverUrl: null } };
       state.sessions.unshift(session);
       entry.minutesPlayed += b.minutes ?? 0;
-      if (b.finished) entry.status = "completed";
+      if (b.finished) Object.assign(entry, { status: "completed", finishedOn: b.playedOn, finishCounts: true });
       else if (entry.status === "backlog" || entry.status === "paused") entry.status = "playing";
       if (entry.status === "playing" || entry.status === "completed") entry.upNextPosition = null;
       return Response.json(session, { status: 201 });
@@ -460,6 +466,7 @@ export function fakeApi({
       if (method === "PATCH") {
         const { title, releaseYear, ...rest } = body as Record<string, unknown>;
         Object.assign(entry, rest, { updatedAt: new Date().toISOString() });
+        if (rest.status === "completed") entry.finishedOn ??= localIsoDate();
         if (rest.status === "playing" || rest.status === "completed" || rest.status === "dropped") entry.upNextPosition = null;
         if (title !== undefined) entry.game.title = title as string;
         if (releaseYear !== undefined) entry.game.releaseYear = releaseYear as number | null;

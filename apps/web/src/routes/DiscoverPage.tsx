@@ -9,7 +9,7 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
-import { igdbArtSeed } from "../lib/games.ts";
+import { igdbArtSeed, useCompletedToast } from "../lib/games.ts";
 import { discoverBrowseQuery, discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
 import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
@@ -108,6 +108,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   const toast = useToast();
   const qc = useQueryClient();
   const addPick = useAddPick();
+  const completedToast = useCompletedToast();
   const hide = useHidePick();
   const unhide = useUnhidePick();
   const queue = useAddToUpNext();
@@ -137,13 +138,12 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       {
         onSuccess: (entry) => {
           setViewing((v) => ({ ...v, open: false }));
+          if (status === "completed") {
+            completedToast(`Added ${entry.game.title} as completed`, [entry]);
+            return;
+          }
           toast({
-            text:
-              status === "completed"
-                ? `Added ${entry.game.title} as completed`
-                : status === "wishlist"
-                  ? `Added ${entry.game.title} to your wishlist`
-                  : `Added ${entry.game.title} to your backlog`,
+            text: `Added ${entry.game.title} to your ${status}`,
             action: { label: "Open", onClick: () => void openEntry(entry.id) },
           });
         },

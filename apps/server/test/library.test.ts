@@ -109,6 +109,33 @@ describe("library", () => {
     expect(list.every((e) => e.status === "dropped")).toBe(true);
   });
 
+  it("leaves a finish out of the yearly total, one game or many", async () => {
+    const a = (await add(t.app, { title: "A", status: "completed" })).body;
+    const b = (await add(t.app, { title: "B" })).body;
+    expect(a.finishCounts).toBe(true);
+    const one = await t.app.request(`/api/library/${a.id}`, json("PATCH", { finishCounts: false }));
+    // Only the count changes: it stays completed, with its date.
+    expect(await one.json()).toMatchObject({ status: "completed", finishedOn: a.finishedOn, finishCounts: false });
+    // A is already left out.
+    const many = await t.app.request("/api/library", json("PATCH", { ids: [a.id, b.id], finishCounts: false }));
+    expect(await many.json()).toEqual({ updated: 1 });
+    expect((await t.app.request("/api/library", json("PATCH", { ids: [a.id] }))).status).toBe(400);
+  });
+
+  it("counts a new finish again, unless told not to", async () => {
+    const { body } = await add(t.app, { title: "A", status: "completed" });
+    const patch = async (p: object) => (await (await t.app.request(`/api/library/${body.id}`, json("PATCH", p))).json()) as LibraryEntry;
+    await patch({ finishCounts: false });
+    // Same finish date: still the finish I left out.
+    await patch({ status: "playing" });
+    expect(await patch({ status: "completed" })).toMatchObject({ finishCounts: false });
+    // No date left, so completing it is a new finish.
+    await patch({ status: "playing", finishedOn: null });
+    expect(await patch({ status: "completed" })).toMatchObject({ finishCounts: true });
+    await patch({ status: "playing", finishedOn: null });
+    expect(await patch({ status: "completed", finishCounts: false })).toMatchObject({ finishCounts: false });
+  });
+
   it("totals play time and lists sessions", async () => {
     const { body } = await add(t.app, { title: "Balatro" });
     await t.database.db.insert(playSessions).values([

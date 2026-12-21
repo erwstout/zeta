@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type ArtKind, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
+import { type ArtKind, type BulkPatch, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
@@ -52,6 +52,7 @@ function toEntry({ entry, game }: Row, minutesLogged: number, upNextPosition: nu
     notes: entry.notes,
     startedOn: entry.startedOn,
     finishedOn: entry.finishedOn,
+    finishCounts: entry.finishCounts,
     customTtbMinutes: entry.customTtbMinutes,
     minutesPlayed: minutesLogged + (entry.earlierMinutes ?? 0),
     earlier: entry.earlierMinutes != null && entry.earlierUntil != null ? { minutes: entry.earlierMinutes, until: entry.earlierUntil } : null,
@@ -162,11 +163,14 @@ interface EntryInput {
   earlierMinutes?: number;
 }
 
-/** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
+/** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date (a new finish, so it counts). */
 export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
-  const out: { startedOn?: string; finishedOn?: string } = {};
+  const out: { startedOn?: string; finishedOn?: string; finishCounts?: boolean } = {};
   if (status === "playing" && !current.startedOn) out.startedOn = localIsoDate();
-  if (status === "completed" && !current.finishedOn) out.finishedOn = localIsoDate();
+  if (status === "completed" && !current.finishedOn) {
+    out.finishedOn = localIsoDate();
+    out.finishCounts = true;
+  }
   return out;
 }
 
@@ -313,28 +317,32 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
     if (title !== undefined || releaseYear !== undefined) {
       await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
     }
-    const set = { ...entryPatch, ...statusDates };
+    // An explicit finishCounts wins over the reset a new finish brings.
+    const set = { ...entryPatch, ...statusDates, ...(entryPatch.finishCounts !== undefined && { finishCounts: entryPatch.finishCounts }) };
     if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, id)).run();
     if (entryPatch.status && leavesUpNext(entryPatch.status)) await tx.delete(upNext).where(eq(upNext.entryId, id)).run();
   });
   return requireEntry(db, id);
 }
 
-/** Sets one status on many games. Returns how many changed. */
-export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Promise<number> {
+/** Changes many games at once. Returns how many changed. */
+export async function patchEntries(db: Db, { ids, status, finishCounts }: BulkPatch): Promise<number> {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
     let changed = 0;
     for (const row of rows) {
-      if (row.status === status) continue;
+      const set: Partial<typeof libraryEntries.$inferInsert> = {};
+      if (status && status !== row.status) Object.assign(set, { status }, datesFor(status, row));
+      if (finishCounts !== undefined && finishCounts !== row.finishCounts) set.finishCounts = finishCounts;
+      if (!Object.keys(set).length) continue;
       changed++;
       await tx
         .update(libraryEntries)
-        .set({ status, ...datesFor(status, row) })
+        .set(set)
         .where(eq(libraryEntries.id, row.id))
         .run();
     }
-    if (leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
+    if (status && leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
     return changed;
   });
 }

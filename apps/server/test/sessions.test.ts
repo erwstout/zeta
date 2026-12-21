@@ -69,6 +69,18 @@ describe("play log", () => {
     expect((await entry(app, game)).finishedOn).toBe("2026-12-08");
   });
 
+  it("counts a later finish again after one was left out", async () => {
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    await send(app, "PATCH", `/api/library/${game}`, { finishCounts: false });
+    // An older or same-day finish, or plain play, isn't a new one.
+    await log(app, game, { playedOn: "2026-12-01", finished: true });
+    await log(app, game, { playedOn: "2026-12-05", finished: true });
+    await log(app, game, { playedOn: "2026-12-08" });
+    expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: false });
+    await log(app, game, { playedOn: "2026-12-10", finished: true });
+    expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-10", finishCounts: true });
+  });
+
   it("falls back to the other finished session when one is unticked", async () => {
     await log(app, game, { playedOn: "2026-12-05", finished: true });
     const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });

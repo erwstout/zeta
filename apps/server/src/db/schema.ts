@@ -64,6 +64,8 @@ export const libraryEntries = sqliteTable(
     notes: text("notes"),
     startedOn: text("started_on"),
     finishedOn: text("finished_on"),
+    /** Whether this finish counts in the yearly "Finished in" total. */
+    finishCounts: integer("finish_counts", { mode: "boolean" }).notNull().default(true),
     /** My own time to beat, in minutes. Only allowed when the game has none from the database. */
     customTtbMinutes: integer("custom_ttb_minutes"),
     /** Linked Steam app, from a Steam import. One entry per app. */

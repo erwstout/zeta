@@ -74,7 +74,10 @@ async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finis
     set.status = "completed";
     // A fresh finish, or a replay's, is dated by this session. An older session
     // ticked "finished" later on doesn't pull a completed game's date back.
-    if (entry.status !== "completed" || !entry.finishedOn || playedOn > entry.finishedOn) set.finishedOn = playedOn;
+    const later = !entry.finishedOn || playedOn > entry.finishedOn;
+    if (entry.status !== "completed" || later) set.finishedOn = playedOn;
+    // A later finish is a new one: it counts, even if the last one was left out.
+    if (later) set.finishCounts = true;
   } else if (start && (entry.status === "backlog" || entry.status === "paused" || entry.status === "wishlist")) {
     set.status = "playing";
   }

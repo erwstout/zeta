@@ -48,6 +48,8 @@ export interface LibraryEntry {
   notes: string | null;
   startedOn: string | null;
   finishedOn: string | null;
+  /** Whether the finish counts in the yearly "Finished in" total. */
+  finishCounts: boolean;
   /** My own estimate, only allowed when the game database has none. */
   customTtbMinutes: number | null;
   /** Total minutes played: earlier playtime plus the play log. */
@@ -190,6 +192,7 @@ export const entryPatchSchema = z
     notes: z.string().max(10_000).nullable(),
     startedOn: isoDateSchema.nullable(),
     finishedOn: isoDateSchema.nullable(),
+    finishCounts: z.boolean(),
     customTtbMinutes: minutes.nullable(),
     title,
     releaseYear: year.nullable(),
@@ -197,10 +200,15 @@ export const entryPatchSchema = z
   .partial();
 export type EntryPatch = z.infer<typeof entryPatchSchema>;
 
-export const bulkStatusSchema = z.object({
-  ids: z.array(z.number().int().positive()).min(1).max(5000),
-  status: gameStatusSchema,
-});
+/** Change many games at once: their status, or whether their finish counts in the yearly total. */
+export const bulkPatchSchema = z
+  .object({
+    ids: z.array(z.number().int().positive()).min(1).max(5000),
+    status: gameStatusSchema.optional(),
+    finishCounts: z.boolean().optional(),
+  })
+  .refine((b) => b.status !== undefined || b.finishCounts !== undefined, "Nothing to change");
+export type BulkPatch = z.infer<typeof bulkPatchSchema>;
 
 /** One IGDB search hit. `coverUrl` is proxied through the server. */
 export interface GameSearchResult {

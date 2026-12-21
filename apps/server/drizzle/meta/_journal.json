@@ -57,6 +57,13 @@
       "when": 1797816909717,
       "tag": "0007_earlier_playtime",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797893433633,
+      "tag": "0008_finish_counts",
+      "breakpoints": true
     }
   ]
 }

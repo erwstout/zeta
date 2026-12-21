@@ -1,5 +1,5 @@
 import { type EntryPatch, type LibraryEntry, parseYearInput } from "@zeta/shared";
-import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
+import { Banner, Button, Checkbox, Sheet, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
 import { Field } from "./Field.tsx";
 import { OwnedChips, OwnedList, useOwned } from "./Owned.tsx";
@@ -23,6 +23,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const [storefront, setStorefront] = useState(entry.storefront ?? "");
   const [startedOn, setStartedOn] = useState(entry.startedOn ?? "");
   const [finishedOn, setFinishedOn] = useState(entry.finishedOn ?? "");
+  const [finishCounts, setFinishCounts] = useState(entry.finishCounts);
   const patch = usePatchEntry(entry.id);
   const owned = useOwned();
   const storeList = useId();
@@ -32,6 +33,8 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
 
   const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const datesValid = !startedOn || !finishedOn || finishedOn >= startedOn;
+  // Only a completed game with a finish date can be in a yearly total.
+  const canCount = entry.status === "completed" && !!finishedOn;
   const valid = (!manual || title.trim()) && yearValid && datesValid;
 
   return (
@@ -45,6 +48,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
           storefront: storefront.trim() || null,
           startedOn: startedOn || null,
           finishedOn: finishedOn || null,
+          ...(canCount && { finishCounts }),
           ...(manual && { title: title.trim(), releaseYear: releaseYear ?? null }),
         };
         patch.mutate(body, { onSuccess: onDone });
@@ -76,6 +80,13 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
           <TextInput type="date" value={finishedOn} onChange={(e) => setFinishedOn(e.target.value)} aria-invalid={!datesValid} />
         </Field>
       </div>
+      {canCount && (
+        // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control
+        <label className="flex min-h-11 cursor-pointer items-center gap-3">
+          <Checkbox checked={finishCounts} onCheckedChange={(v) => setFinishCounts(v === true)} />
+          <span className="font-semibold">Count in yearly finished total</span>
+        </label>
+      )}
       {!datesValid && <p role="alert" className="text-small text-status-dropped">Finish date is before the start date.</p>}
       {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
       <Button type="submit" variant="primary" block disabled={!valid || patch.isPending}>
