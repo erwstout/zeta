@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0](https://github.com/erwstout/zeta/compare/v0.7.0...v0.8.0) (2026-12-21)
+
+### Features
+
+* earlier playtime for hours played before ZETA ([#36](https://github.com/erwstout/zeta/issues/36)) ([7a911a3](https://github.com/erwstout/zeta/commit/7a911a33105e20a6dee92046b118050a2b53fec1))
+
 ## [0.7.0](https://github.com/erwstout/zeta/compare/v0.6.2...v0.7.0) (2026-12-20)
 
 ### Features
