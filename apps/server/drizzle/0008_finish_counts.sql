@@ -1,1 +1,0 @@
-ALTER TABLE `library_entries` ADD `finish_counts` integer DEFAULT true NOT NULL;

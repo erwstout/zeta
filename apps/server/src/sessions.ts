@@ -4,7 +4,7 @@ import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
-import { type Conn, LibraryError } from "./library.ts";
+import { type Conn, LibraryError, withFinish } from "./library.ts";
 
 /**
  * The play log. Logging a session also moves the game along: a backlog or
@@ -74,10 +74,8 @@ async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finis
     set.status = "completed";
     // A fresh finish, or a replay's, is dated by this session. An older session
     // ticked "finished" later on doesn't pull a completed game's date back.
-    const later = !entry.finishedOn || playedOn > entry.finishedOn;
-    if (entry.status !== "completed" || later) set.finishedOn = playedOn;
-    // A later finish is a new one: it counts, even if the last one was left out.
-    if (later) set.finishCounts = true;
+    // Being left out of the yearly total is kept by date, so a finish on another day counts.
+    if (entry.status !== "completed" || !entry.finishedOn || playedOn > entry.finishedOn) set.finishedOn = playedOn;
   } else if (start && (entry.status === "backlog" || entry.status === "paused" || entry.status === "wishlist")) {
     set.status = "playing";
   }
@@ -129,11 +127,15 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
     if (finishBefore) {
       const finishAfter = await latestFinish(tx, current.entryId);
       if (finishAfter && finishAfter !== finishBefore) {
-        await tx
-          .update(libraryEntries)
-          .set({ finishedOn: finishAfter })
-          .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, finishBefore)))
-          .run();
+        const ours = and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, finishBefore));
+        const entry = await tx.select({ uncounted: libraryEntries.uncountedFinishes }).from(libraryEntries).where(ours).get();
+        if (entry) {
+          // Moving the finish itself takes along its choice not to count. Falling back
+          // to another finish uses the choice made for that one.
+          const movedOut = current.playedOn === finishBefore && playedOn === finishAfter && patch.finished !== false && entry.uncounted.includes(finishBefore);
+          const uncountedFinishes = movedOut ? withFinish(withFinish(entry.uncounted, finishBefore, true), finishAfter, false) : entry.uncounted;
+          await tx.update(libraryEntries).set({ finishedOn: finishAfter, uncountedFinishes }).where(ours).run();
+        }
       }
     }
   });

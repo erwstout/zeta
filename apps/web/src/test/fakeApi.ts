@@ -428,7 +428,14 @@ export function fakeApi({
       const session: PlaySession = { id: nextSession++, entryId: entry.id, ...b, game: { title: entry.game.title, coverUrl: null } };
       state.sessions.unshift(session);
       entry.minutesPlayed += b.minutes ?? 0;
-      if (b.finished) Object.assign(entry, { status: "completed", finishedOn: b.playedOn, finishCounts: true });
+      if (b.finished) {
+        // Like the server: an older finish doesn't pull a completed game's date back, and a finish on another day counts.
+        if (entry.status !== "completed" || !entry.finishedOn || b.playedOn > entry.finishedOn) {
+          if (b.playedOn !== entry.finishedOn) entry.finishCounts = true;
+          entry.finishedOn = b.playedOn;
+        }
+        entry.status = "completed";
+      }
       else if (entry.status === "backlog" || entry.status === "paused") entry.status = "playing";
       if (entry.status === "playing" || entry.status === "completed") entry.upNextPosition = null;
       return Response.json(session, { status: 201 });

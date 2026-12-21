@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "0543ff76-b4fd-4f8f-8c76-8987a41e4040",
+  "id": "8120a04a-ba03-4114-82a1-a4e5a9abaa07",
   "prevId": "5aaed8e4-98bd-4ac8-9f8f-f3d5156c02f5",
   "tables": {
     "auth_sessions": {
@@ -609,13 +609,13 @@
           "notNull": false,
           "autoincrement": false
         },
-        "finish_counts": {
-          "name": "finish_counts",
-          "type": "integer",
+        "uncounted_finishes": {
+          "name": "uncounted_finishes",
+          "type": "text",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false,
-          "default": true
+          "default": "'[]'"
         },
         "custom_ttb_minutes": {
           "name": "custom_ttb_minutes",

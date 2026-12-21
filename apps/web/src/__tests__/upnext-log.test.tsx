@@ -232,21 +232,45 @@ describe("finished this year", () => {
     await userEvent.click(screen.getByRole("button", { name: "Don't count" }));
     expect(await screen.findByText(`Not counted in “Finished in ${year}”`)).toBeInTheDocument();
     expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [1], finishCounts: false } });
-    expect(await screen.findByText("Not counted")).toBeInTheDocument();
+    expect(await screen.findByText("Not in yearly total")).toBeInTheDocument();
     await router.navigate({ to: "/" });
     await stat(0);
   });
 
-  it("offers it after logging the finish, and counts the game if ignored", async () => {
-    fakeApi({ entries: [hades] });
-    renderAt("/");
-    const hero = await screen.findByRole("region", { name: "Now playing" });
-    await userEvent.click(within(hero).getByRole("button", { name: "Log session" }));
+  const logFinish = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Log session" }));
     const sheet = await screen.findByRole("dialog", { name: "Log session" });
     await userEvent.click(within(sheet).getByRole("checkbox"));
     await userEvent.click(within(sheet).getByRole("button", { name: "Log session" }));
-    expect(await screen.findByRole("button", { name: "Don't count" })).toBeInTheDocument();
+    expect(await screen.findByText("Marked Hades completed")).toBeInTheDocument();
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+  };
+
+  it("counts a logged finish if the toast is ignored", async () => {
+    fakeApi({ entries: [hades] });
+    const router = renderAt("/library/1");
+    await logFinish();
+    expect(screen.getByRole("button", { name: "Don't count" })).toBeInTheDocument();
+    await router.navigate({ to: "/" });
     await stat(1);
+  });
+
+  it("leaves a logged finish out, after the sheet is gone", async () => {
+    const api = fakeApi({ entries: [hades] });
+    const router = renderAt("/library/1");
+    await logFinish();
+    await userEvent.click(screen.getByRole("button", { name: "Don't count" }));
+    expect(await screen.findByText(`Not counted in “Finished in ${year}”`)).toBeInTheDocument();
+    expect(api.entries[0]!.finishCounts).toBe(false);
+    await router.navigate({ to: "/" });
+    await stat(0);
+  });
+
+  it("doesn't offer it when the game already counted this year", async () => {
+    fakeApi({ entries: [{ ...hades, status: "completed", finishedOn: today }] });
+    renderAt("/library/1");
+    await logFinish();
+    expect(screen.queryByRole("button", { name: "Don't count" })).not.toBeInTheDocument();
   });
 
   it("doesn't offer it for a finish in another year", async () => {
@@ -275,13 +299,13 @@ describe("finished this year", () => {
   it("changes it later in Edit details", async () => {
     const api = fakeApi({ entries: [makeEntry({ id: 8, status: "completed", finishedOn: today, finishCounts: false, game: { title: "Braid" } })] });
     renderAt("/library/8");
-    expect(await screen.findByText("Not counted")).toBeInTheDocument();
+    expect(await screen.findByText("Not in yearly total")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Edit details" }));
     const box = await screen.findByRole("checkbox", { name: "Count in yearly finished total" });
     expect(box).not.toBeChecked();
     await userEvent.click(box);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.queryByText("Not counted")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText("Not in yearly total")).not.toBeInTheDocument());
     expect(api.entries[0]!.finishCounts).toBe(true);
   });
 });

@@ -81,6 +81,52 @@ describe("play log", () => {
     expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-10", finishCounts: true });
   });
 
+  describe("a finish left out of the yearly total", () => {
+    const finish = async (playedOn: string) => (await log(app, game, { playedOn, finished: true })).body;
+    const leaveOut = () => send(app, "PATCH", `/api/library/${game}`, { finishCounts: false });
+    const edit = (id: number, body: object) => send(app, "PATCH", `/api/sessions/${id}`, body);
+
+    it("stays out after a later finish is undone", async () => {
+      await finish("2026-12-05");
+      await leaveOut();
+      const mistake = await finish("2026-12-10");
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-10", finishCounts: true });
+      await edit(mistake.id, { finished: false });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: false });
+    });
+
+    it("doesn't take an earlier, counted finish with it", async () => {
+      await finish("2026-12-05");
+      const later = await finish("2026-12-10");
+      await leaveOut();
+      await edit(later.id, { finished: false });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: true });
+    });
+
+    it("counts when another finish is moved past it", async () => {
+      const older = await finish("2026-12-01");
+      await finish("2026-12-05");
+      await leaveOut();
+      await edit(older.id, { playedOn: "2026-12-20" });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-20", finishCounts: true });
+    });
+
+    it("keeps the choice when its own date is corrected", async () => {
+      const only = await finish("2026-12-05");
+      await leaveOut();
+      await edit(only.id, { playedOn: "2026-12-06" });
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-06", finishCounts: false });
+    });
+
+    it("counts a replay dated before it", async () => {
+      await finish("2026-12-10");
+      await leaveOut();
+      await send(app, "PATCH", `/api/library/${game}`, { status: "playing" });
+      await finish("2026-12-08");
+      expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-08", finishCounts: true });
+    });
+  });
+
   it("falls back to the other finished session when one is unticked", async () => {
     await log(app, game, { playedOn: "2026-12-05", finished: true });
     const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });

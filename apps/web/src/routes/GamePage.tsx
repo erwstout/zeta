@@ -205,7 +205,7 @@ function Finished({ entry }: { entry: LibraryEntry }) {
     <>
       {formatDate(entry.finishedOn)}
       {entry.status === "completed" && entry.finishedOn && !entry.finishCounts && (
-        <span className="block truncate text-small font-normal text-muted">Not counted</span>
+        <span className="block truncate text-small font-normal text-muted">Not in yearly total</span>
       )}
     </>
   );

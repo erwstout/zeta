@@ -22,3 +22,12 @@ it("closes a toast raised from another toast's action", async () => {
   await userEvent.hover(document.body);
   await waitFor(() => expect(screen.queryByText("Done")).not.toBeInTheDocument());
 });
+
+it("keeps focus in the toast area when the action is pressed with the keyboard", async () => {
+  render(<ToastProvider duration={100}><Demo /></ToastProvider>);
+  await userEvent.click(screen.getByRole("button", { name: "Ask" }));
+  screen.getByRole("button", { name: "Do it" }).focus();
+  await userEvent.keyboard("{Enter}");
+  expect(await screen.findByText("Done")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: /Notifications/ })).toContainElement(document.activeElement as HTMLElement);
+});

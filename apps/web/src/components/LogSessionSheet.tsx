@@ -5,7 +5,7 @@ import {
 } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
-import { toSummary, useCachedEntries, useCompletedToast } from "../lib/games.ts";
+import { countsAsFinished, toSummary, useCachedEntries, useCompletedToast } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
 import { Field } from "./Field.tsx";
 
@@ -63,10 +63,12 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
 
   const save = () => {
     if (!gameId || !validDate) return;
+    // Only a finish that adds to this year's total can be left out from the toast.
+    const adds = game && !countsAsFinished(game);
     const body = { playedOn, minutes: minutes > 0 ? minutes : null, note: note.trim() || null, finished };
     const done = () => {
       onOpenChange(false);
-      if (finished && !session?.finished) completedToast(`Marked ${title} completed`, cachedEntries([gameId]));
+      if (finished && !session?.finished) completedToast(`Marked ${title} completed`, adds ? cachedEntries([gameId]) : []);
       else if (session) toast({ text: "Session updated" });
       else toast({ text: body.minutes ? `Logged ${formatMinutes(body.minutes)} of ${title}` : `Logged a session of ${title}` });
     };
