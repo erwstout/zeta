@@ -1,4 +1,4 @@
-import { count, inArray, sql } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import type { Conn } from "./db/client.ts";
 import { playSessions } from "./db/schema.ts";
 
@@ -15,7 +15,8 @@ export const playDays = (db: Conn, ids?: number[]) =>
       entryId: playSessions.entryId,
       playedOn: playSessions.playedOn,
       minutes: sql<number>`max(${total(0)}, ${total(1)})`.as("day_minutes"),
-      sessions: count().as("day_sessions"),
+      // Likewise, my session and Steam's are one.
+      sessions: sql<number>`max(sum(${playSessions.fromSteam} = 0), sum(${playSessions.fromSteam} = 1))`.as("day_sessions"),
       // Steam knows how long that day was, so nothing is missing.
       untimed: sql<number>`case when ${total(1)} > 0 then 0 else count(*) - count(${playSessions.minutes}) end`.as("day_untimed"),
     })

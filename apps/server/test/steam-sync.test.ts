@@ -214,11 +214,34 @@ describe("Steam playtime sync", () => {
     const stats = await t.call<PlaytimeStats>("/api/stats/playtime");
     expect(stats.months.reduce((sum, m) => sum + m.minutes, 0)).toBe(60);
     expect(stats.months.reduce((sum, m) => sum + m.untimed, 0)).toBe(0);
+    expect(stats.months.reduce((sum, m) => sum + m.sessions, 0)).toBe(2);
 
     // Off: what was played stays in the log, and in Played.
     await t.setSync(false);
     expect(await sessions()).toHaveLength(4);
     expect((await t.entry()).minutesPlayed).toBe(60);
+  });
+
+  it("takes no old hours for new play when Steam hid them at first", async () => {
+    const t = await setup("completed", null);
+    t.hades.playtime_forever = 0;
+    await t.setSync(true);
+    t.hades.playtime_forever = 5000;
+    await t.syncNow();
+    expect(await t.call<PlaySession[]>("/api/sessions")).toEqual([]);
+    expect((await t.entry()).minutesPlayed).toBe(5000);
+    t.hades.playtime_forever = 5030;
+    await t.syncNow();
+    expect(await t.call<PlaySession[]>("/api/sessions")).toMatchObject([{ minutes: 30 }]);
+  });
+
+  it("fills in a missing start date without moving the game", async () => {
+    const t = await setup("playing");
+    await t.app.request(`/api/library/${t.id}`, json("PATCH", { startedOn: null }));
+    await t.setSync(true);
+    t.hades.playtime_forever = 130;
+    expect((await t.syncNow()).sync.moved).toBeNull();
+    expect(await t.entry()).toMatchObject({ status: "playing", startedOn: localIsoDate() });
   });
 
   it("logs play even when a status picked later keeps the game where it is, and at most a day of it", async () => {
@@ -303,6 +326,8 @@ describe("Steam playtime sync", () => {
 
   it("reads hours for a game Steam sends without a name, and hours alone don't count as an edit", async () => {
     const t = await setup("completed");
+    // With a start date, there is none to fill in.
+    await t.app.request(`/api/library/${t.id}`, json("PATCH", { startedOn: "2020-01-01" }));
     await t.setSync(true);
     const before = (await t.entry()).updatedAt;
     delete t.hades.name;
