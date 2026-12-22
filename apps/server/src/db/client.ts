@@ -197,16 +197,17 @@ export function openDatabase(file: string): Database {
  * `foreign_key_check` makes sure the migrated data is still consistent.
  *
  * `beforeUpgrade` runs first when an existing database is about to change (not
- * for a new one, or when nothing is pending). If it fails, nothing is migrated.
+ * for a new one, or when nothing is pending), with the number of migrations it
+ * already has. If it fails, nothing is migrated.
  */
-export async function runMigrations(database: Database, migrationsFolder: string, beforeUpgrade?: () => Promise<void>): Promise<void> {
+export async function runMigrations(database: Database, migrationsFolder: string, beforeUpgrade?: (applied: number) => Promise<void>): Promise<void> {
   const { sqlite } = database;
   await migrate(
     database.db,
     async (queries) => {
       if (queries.length === 0) return;
-      const existing = sqlite.prepare("SELECT 1 FROM __drizzle_migrations LIMIT 1").get();
-      if (existing) await beforeUpgrade?.();
+      const applied = Number(sqlite.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get()?.n);
+      if (applied > 0) await beforeUpgrade?.(applied);
       sqlite.exec("PRAGMA foreign_keys = OFF");
       try {
         sqlite.exec("BEGIN");

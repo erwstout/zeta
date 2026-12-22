@@ -183,8 +183,8 @@ describe("migrations", () => {
     const file = join(dir, "zeta.db");
     const database = openDatabase(file);
     const backups = new Backups(file, join(dir, "backups"));
-    const before = vi.fn(async () => {
-      await backups.runBeforeUpgrade("9.9.9");
+    const before = vi.fn(async (applied: number) => {
+      await backups.runBeforeUpgrade("9.9.9", applied);
     });
     await runMigrations(database, migrationsUpTo(dir, "0006_discover_pool"), before);
     expect(before).not.toHaveBeenCalled(); // a new database
@@ -196,7 +196,7 @@ describe("migrations", () => {
     database.close();
 
     // The copy has the data in the old layout, and upgrades like any database.
-    const copy = openDatabase(join(dir, "backups", "zeta-before-9.9.9.db"));
+    const copy = openDatabase(join(dir, "backups", "zeta-before-9.9.9-db7.db"));
     const columns = () => copy.sqlite.prepare("SELECT name FROM pragma_table_info('library_entries')").all().map((r) => r.name);
     expect(columns()).not.toContain("earlier_minutes");
     await runMigrations(copy, migrationsDir);

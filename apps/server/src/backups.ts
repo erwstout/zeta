@@ -8,8 +8,8 @@ import { DAY } from "./time.ts";
 
 /** One file per day: a manual backup later the same day replaces it. */
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
-/** One file per version upgraded to. Kept apart, so nightly backups never push it out. */
-const UPGRADE_NAME = /^zeta-before-.+\.db$/;
+/** From before an upgrade, e.g. zeta-before-0.13.0-db9.db. Kept apart, so nightly backups never push it out. */
+const UPGRADE_NAME = /^zeta-before-[\w.-]+-db\d+\.db$/;
 const KEEP_UPGRADES = 3;
 
 /**
@@ -70,24 +70,37 @@ export class Backups {
 
   /**
    * Backs up before `version` changes the database's layout, which the version
-   * before it may not be able to read. Named after the version, so a restart
-   * loop replaces one file instead of pushing out the others.
+   * before it may not be able to read. `applied` is how many migrations the
+   * copy has: source builds all share one version, and this tells them apart.
+   * The name stays the same across restarts, so a restart loop replaces one
+   * file instead of pushing out the others.
    */
-  async runBeforeUpgrade(version: string): Promise<BackupInfo> {
-    const made = await this.copyTo(`zeta-before-${version.replace(/[^\w.-]/g, "-")}.db`);
+  async runBeforeUpgrade(version: string, applied: number): Promise<BackupInfo> {
+    const made = await this.copyTo(`zeta-before-${version.replace(/[^\w.-]/g, "-")}-db${applied}.db`);
     // By date: version names don't sort as text (0.9.0 and 0.10.0).
     const old = this.files(UPGRADE_NAME)
       .filter((b) => b.name !== made.name)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(KEEP_UPGRADES - 1);
-    for (const b of old) rmSync(join(this.dir, b.name), { force: true });
+    this.remove(old);
     return made;
   }
 
   private async write(now: Date): Promise<BackupInfo> {
     const made = await this.copyTo(`zeta-${localIsoDate(now)}.db`);
-    for (const old of this.list().slice(this.keep)) rmSync(join(this.dir, old.name), { force: true });
+    this.remove(this.list().slice(this.keep));
     return made;
+  }
+
+  /** Deletes old backups. A file that won't go is only a warning: the new backup is written. */
+  private remove(old: BackupInfo[]): void {
+    for (const { name } of old) {
+      try {
+        rmSync(join(this.dir, name), { force: true });
+      } catch (err) {
+        log.warn(`Couldn't delete the old backup ${name}: ${errorMessage(err)}`);
+      }
+    }
   }
 
   /** Copies the database to `name` in the backups folder, replacing that file. */

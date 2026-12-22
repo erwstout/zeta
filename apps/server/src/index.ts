@@ -32,10 +32,10 @@ if (!config.trustProxy && config.trustedProxies.length) {
 for (const file of restrictSecretFiles(config.dbFile, config.backupsDir)) log.warn(`Couldn't make ${file} private (owner-only)`);
 const database = openDatabase(config.dbFile);
 const backups = new Backups(config.dbFile, config.backupsDir);
-await runMigrations(database, config.migrationsDir, async () => {
+await runMigrations(database, config.migrationsDir, async (applied) => {
   // However the new version got here (docker compose pull, Watchtower), leave a way back.
   try {
-    const b = await backups.runBeforeUpgrade(version);
+    const b = await backups.runBeforeUpgrade(version, applied);
     log.info(`Backup before upgrading the database written: ${b.name}`);
   } catch (err) {
     log.fatal(

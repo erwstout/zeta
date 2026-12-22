@@ -11,7 +11,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Your data stays in its volume, and the database is upgraded on start. When an upgrade changes the database, ZETA first writes a backup to `/data/backups`, named after the new version (for example `zeta-before-0.13.0.db`). It keeps the last 3 of these. If that backup can't be written, ZETA stops without changing anything and the log says why. With `docker run`, pull `ghcr.io/erwstout/zeta:latest`, then remove and re-create the container with the same options.
+Your data stays in its volume, and the database is upgraded on start. When an upgrade changes the database, ZETA first writes a backup to `/data/backups`, named after the new version (for example `zeta-before-0.13.0-db9.db`, where `db9` numbers the database layout inside). It keeps the last 3 of these. If that backup can't be written, ZETA stops without changing anything and the log says why. With `docker run`, pull `ghcr.io/erwstout/zeta:latest`, then remove and re-create the container with the same options.
 
 If your compose file pins a version (for example `ghcr.io/erwstout/zeta:0.6.2`), change it to the new one first.
 
@@ -54,8 +54,25 @@ Good to know:
 
 ## Go back to the version you had
 
-1. Stop ZETA.
-2. In `/data/backups`, look for `zeta-before-<version>.db` files for versions newer than the one you're going back to. If there are none, the database didn't change: keep `zeta.db` as it is. Otherwise take the one with the lowest version, delete `/data/zeta.db-wal` and `/data/zeta.db-shm`, then copy it over `/data/zeta.db`.
-3. Start the older version, for example with `image: ghcr.io/erwstout/zeta:0.12.0` in `docker-compose.yml`.
+Anything you added after the upgrade isn't in the backup, so it's lost if you put one back.
 
-Anything you added after the upgrade isn't in the backup.
+1. Stop ZETA: `docker compose stop zeta`.
+2. In `/data/backups`, find the `zeta-before-…` files for versions newer than the one you're going back to, and pick the lowest of those versions. To list the folder while ZETA is stopped:
+
+   ```sh
+   docker compose run --rm --entrypoint ls zeta -l /data/backups
+   ```
+
+3. Put that file back, using its name in place of the one here:
+
+   ```sh
+   docker compose run --rm --entrypoint sh zeta -c "cp /data/backups/zeta-before-0.13.0-db9.db /data/zeta.db && rm -f /data/zeta.db-wal /data/zeta.db-shm"
+   ```
+
+4. Set the older version in `docker-compose.yml`, for example `image: ghcr.io/erwstout/zeta:0.12.0`, and run `docker compose up -d`.
+
+Good to know:
+
+- Only the last 3 of these files are kept, and versions up to 0.12.0 didn't write them. To go back further than your oldest one, put back a nightly backup (`zeta-YYYY-MM-DD.db`) from before that upgrade instead.
+- If every upgrade since the older version was to a version after 0.12.0 and none left a file, the database didn't change: skip steps 2 and 3.
+- Built from source? Every build has the same version, so pick by date and `db` number: the oldest file from after you last ran the older build.
