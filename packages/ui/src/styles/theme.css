@@ -66,6 +66,7 @@
 
   --animate-sheet-up: zeta-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-fade-in: zeta-fade-in 160ms ease-out;
+  --animate-reel-land: zeta-reel-land 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes zeta-sheet-up {
@@ -74,6 +75,18 @@
 @keyframes zeta-fade-in {
   from { opacity: 0; }
 }
+/* A ring that bursts out from the cover a reel lands on. */
+@keyframes zeta-reel-land {
+  from { transform: scale(0.9); opacity: 1; }
+  to { transform: scale(1.45); opacity: 0; }
+}
+
+/* Screen height matters as much as width: a phone on its side is wide enough for `md`, but very short. */
+/* tall: from here, a sticky filter bar, the Random pick card and the phone nav with its Add button all fit. */
+@custom-variant tall (@media (min-height: 664px));
+@custom-variant squat (@media (max-height: 450px));
+/* Wide and tall: room for desktop-size art. */
+@custom-variant roomy (@media (min-width: 48rem) and (min-height: 700px));
 
 @utility scrim-hero {
   background: var(--zeta-scrim-hero);

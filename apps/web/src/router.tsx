@@ -129,6 +129,8 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
       },
     },
   });
+  // Lives only here, so it must not expire while I'm on another page.
+  client.setQueryDefaults(keys.randomPick, { gcTime: Infinity });
   return client;
 }
 

@@ -7,6 +7,7 @@ import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
+import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
 import { igdbArtSeed } from "../lib/games.ts";
@@ -70,6 +71,7 @@ export function DiscoverPage() {
         browse={browse.data ?? null}
         onChange={(next) => void navigate({ to: "/discover", search: { released: next.released, genre: next.genre } })}
       />
+      {!filtered && <RandomPickSection />}
       {discover.isPending ? (
         <p className="text-muted">Loading…</p>
       ) : discover.isError ? (
