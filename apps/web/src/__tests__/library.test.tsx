@@ -271,8 +271,30 @@ describe("game page", () => {
     expect(await screen.findByText("8h 30m")).toBeInTheDocument();
   });
 
+  it("shows Steam's hours as Played when they count, unless I entered more", async () => {
+    const steam = { appId: 1, minutes: 600, counted: true };
+    fakeApi({
+      entries: [
+        makeEntry({ id: 21, status: "playing", minutesPlayed: 600, minutesLogged: 60, steam, game: { title: "Hades" } }),
+        makeEntry({ id: 22, status: "playing", minutesPlayed: 700, steam, game: { title: "Celeste" } }),
+      ],
+    });
+    const router = renderAt("/library/21");
+    expect(await screen.findByText("From Steam")).toBeInTheDocument();
+    expect(screen.queryByText("On Steam")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add earlier hours/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log session" }));
+    expect(await screen.findByText(/Your Steam hours already count for this game/)).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await router.navigate({ to: "/library/$entryId", params: { entryId: "22" } });
+    expect(await screen.findByText("11h 40m")).toBeInTheDocument();
+    expect(screen.getByText("On Steam")).toBeInTheDocument();
+    expect(screen.queryByText("From Steam")).not.toBeInTheDocument();
+  });
+
   it("backfills earlier playtime without logging a session", async () => {
-    const gta = makeEntry({ id: 9, status: "playing", minutesPlayed: 180, steam: { appId: 271590, minutes: 112 * 60 }, game: { title: "Grand Theft Auto V" } });
+    const gta = makeEntry({ id: 9, status: "playing", minutesPlayed: 180, steam: { appId: 271590, minutes: 112 * 60, counted: false }, game: { title: "Grand Theft Auto V" } });
     const api = fakeApi({
       entries: [gta],
       sessions: [{ id: 1, entryId: 9, playedOn: "2026-12-19", minutes: 180, note: null, finished: false, game: { title: "Grand Theft Auto V", coverUrl: null } }],

@@ -250,7 +250,7 @@ describe("Steam import", () => {
     await settled(app, again.id);
     const after = await library(app);
     expect(after).toHaveLength(4);
-    expect(after.find((g) => g.id === hades.id)!.steam).toEqual({ appId: 1145360, minutes: 1600 });
+    expect(after.find((g) => g.id === hades.id)!.steam).toEqual({ appId: 1145360, minutes: 1600, counted: false });
     owned[0]!.playtime_forever = 1500;
   });
 
@@ -268,7 +268,7 @@ describe("Steam import", () => {
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     const done = await settled(app, job.id);
     expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/link wasn't changed. Its Steam playtime wasn't added/) });
-    expect((await library(app))[0]!.steam).toEqual({ appId: 1145360, minutes: 100 });
+    expect((await library(app))[0]!.steam).toEqual({ appId: 1145360, minutes: 100, counted: false });
   });
 
   it("turning Steam import off removes the saved key", async () => {

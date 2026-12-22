@@ -5,7 +5,7 @@ import {
 } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
-import { toSummary } from "../lib/games.ts";
+import { countedSteamMinutes, toSummary } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
 import { Field } from "./Field.tsx";
 import { PartFailed } from "./QueryView.tsx";
@@ -101,7 +101,10 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
 
       <Field label="Time played" group>
         <DurationStepper minutes={minutes} onChange={(m) => setMinutes(Math.min(MAX_DAY_MINUTES, m))} />
-        <span className="text-small text-muted">Leave at 0m if you didn't keep track.</span>
+        <span className="text-small text-muted">
+          Leave at 0m if you didn't keep track.
+          {game && countedSteamMinutes(game) > 0 && " Your Steam hours already count for this game, so time played on Steam doesn't need logging."}
+        </span>
       </Field>
 
       <Field label="Note">

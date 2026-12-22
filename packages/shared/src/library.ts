@@ -60,14 +60,22 @@ export interface LibraryEntry {
   finishCounts: boolean;
   /** My own estimate, only allowed when the game database has none. */
   customTtbMinutes: number | null;
-  /** Total minutes played: earlier playtime plus the play log. */
+  /**
+   * Total minutes played: earlier playtime plus the play log, or Steam's hours
+   * when they count (see steam.counted) and are more. Never the two added up.
+   */
   minutesPlayed: number;
+  /** Minutes in the play log alone. */
+  minutesLogged: number;
   /** Hours played before ZETA, or null. Counts in minutesPlayed but is not a session. */
   earlier: EarlierPlaytime | null;
   /** Place in the Up next queue (1 = next), or null when not queued. */
   upNextPosition: number | null;
-  /** Linked Steam game, from a Steam import. Playtime is Steam's, kept apart from the play log. */
-  steam: { appId: number; minutes: number | null } | null;
+  /**
+   * Linked Steam game. Playtime is Steam's, kept apart from the play log.
+   * `counted`: playtime sync is on, so these hours count toward minutesPlayed.
+   */
+  steam: { appId: number; minutes: number | null; counted: boolean } | null;
   createdAt: string;
   updatedAt: string;
   game: {

@@ -10,7 +10,7 @@ import { Section } from "../components/Section.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery, playtimeQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
-import { toSummary } from "../lib/games.ts";
+import { countedSteamMinutes, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { backlogStats, type Period, periodStats, type RankedGroup, type Stats, statYears } from "../lib/stats.ts";
 
@@ -43,7 +43,7 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
   const period: Period = year ?? thisYear;
   const stats = periodStats(entries, playtime, period);
 
-  if (!playtime.months.length && !entries.some((e) => e.earlier || e.status === "completed")) {
+  if (!playtime.months.length && !entries.some((e) => e.earlier || countedSteamMinutes(e) || e.status === "completed")) {
     return (
       <EmptyState icon="stats" title="No stats yet">
         <p>Your playtime and finished games show here once you log a session.</p>
@@ -81,6 +81,9 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
           <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>Log a session</Button>
         </EmptyState>
       )}
+      {period !== "all" && entries.some((e) => countedSteamMinutes(e) > 0) && (
+        <p className="text-small text-muted">Steam doesn't say which days you played, so its hours only count in All time.</p>
+      )}
       <div className="flex flex-col gap-8 pt-2">
         {(stats.bars.some((b) => b.value > 0) || stats.games.length > 0) && (
           <div className="grid gap-8 lg:grid-cols-2">
@@ -112,6 +115,7 @@ function Headline({ stats, period }: { stats: Stats; period: Period }) {
   // What the big number leaves out, or takes in from elsewhere.
   const notes = [
     stats.earlierMinutes > 0 && `Includes ${bigTime(stats.earlierMinutes)} from before ZETA.`,
+    stats.steamMinutes > 0 && `Includes ${bigTime(stats.steamMinutes)} from Steam.`,
     stats.untimed > 0 && `${plural(stats.untimed, "session has", "sessions have")} no time logged.`,
   ].filter(Boolean);
   return (

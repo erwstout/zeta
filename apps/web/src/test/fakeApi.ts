@@ -23,6 +23,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
     finishCounts: true,
     customTtbMinutes: null,
     minutesPlayed: 0,
+    minutesLogged: (over.minutesPlayed ?? 0) - (over.earlier?.minutes ?? 0),
     earlier: null,
     upNextPosition: null,
     steam: null,
@@ -446,6 +447,7 @@ export function fakeApi({
       const session: PlaySession = { id: nextSession++, entryId: entry.id, ...b, game: { title: entry.game.title, coverUrl: null } };
       state.sessions.unshift(session);
       entry.minutesPlayed += b.minutes ?? 0;
+      entry.minutesLogged += b.minutes ?? 0;
       if (b.finished) {
         // Like the server: an older finish doesn't pull a completed game's date back, and a finish on another day counts.
         if (entry.status !== "completed" || !entry.finishedOn || b.playedOn > entry.finishedOn) {

@@ -56,6 +56,18 @@ describe("periodStats", () => {
     expect(s.bars.map((b) => [b.label, b.value])).toEqual([["2025", 200], ["2026", 500]]);
   });
 
+  it("counts Steam's hours in all time only, and never on top of my own", () => {
+    const steam = (minutes: number) => ({ appId: minutes, minutes, counted: true });
+    const mixed = [
+      { ...hades, steam: steam(750) }, // 600 logged + 100 earlier: Steam has 50 more
+      { ...tunic, steam: steam(80) }, // 100 logged: mine is more
+      makeEntry({ id: 6, steam: steam(30) }),
+      makeEntry({ id: 7, steam: { ...steam(40), counted: false } }),
+    ];
+    expect(periodStats(mixed, playtime, "all")).toMatchObject({ minutes: 880, earlierMinutes: 100, steamMinutes: 80, gamesPlayed: 3 });
+    expect(periodStats(mixed, playtime, 2026)).toMatchObject({ minutes: 500, steamMinutes: 0 });
+  });
+
   it("shows months for all time when it is all in one year", () => {
     const s = periodStats(entries, { ...playtime, months: playtime.months.slice(1) }, "all");
     expect(s.barsBy).toBe("month");

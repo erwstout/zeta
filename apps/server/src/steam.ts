@@ -24,7 +24,8 @@ function playedOn(at: Date | null): string {
  *
  * The sync reads my hours from Steam every few hours, for games already
  * linked to a Steam app. A backlog, paused or wishlist game with new hours
- * moves to Playing. It never adds games (Import does, with a review) and
+ * moves to Playing. While sync is on, the hours count as the game's playtime
+ * (see playedMinutes). It never adds games (Import does, with a review) and
  * never writes to the play log.
  */
 export class Steam {
