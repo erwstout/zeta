@@ -38,6 +38,14 @@ health=$(curl -fsS http://localhost:8080/api/health)
 echo "$health"
 page=$(curl -fsS http://localhost:8080/library)
 grep -q '<div id="root">' <<< "$page" || { echo "web app not served"; exit 1; }
+# The main bundle must come compressed, and unpack to exactly the plain file.
+bundle="http://localhost:8080$(grep -o '/assets/index-[^"]*\.js' <<< "$page" | head -n 1)"
+for encoding in br gzip; do
+  headers=$(curl -fsS -o /dev/null -D - -H "Accept-Encoding: $encoding" "$bundle")
+  grep -qi "^content-encoding: $encoding" <<< "$headers" || { echo "$bundle not served as $encoding"; exit 1; }
+done
+[ "$(curl -fsS "$bundle" | sha256sum)" = "$(curl -fsS -H 'Accept-Encoding: gzip' "$bundle" | gunzip | sha256sum)" ] \
+  || { echo "compressed bundle differs from the plain one"; exit 1; }
 if [ -n "$expected" ]; then
   grep -q "\"version\":\"$expected\"" <<< "$health" || { echo "expected version $expected"; exit 1; }
 fi
