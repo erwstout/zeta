@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type ArtKind, type BulkPatch, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
+import { type ArtKind, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
@@ -141,15 +141,19 @@ export async function findByTitle(db: Db, title: string): Promise<LibraryEntry |
 }
 
 /** The library row for a game just added, with its start/finish dates set by status. */
-const newEntry = (gameId: number, { status, storefront, earlierMinutes }: EntryInput, platform: string | undefined) => ({
-  gameId,
-  status,
-  platforms: platform ? [platform] : [],
-  storefront: storefront ?? null,
-  ...datesFor(status, { startedOn: null, finishedOn: null }),
-  // Hours already played when adding: earlier playtime, counted up to today.
-  ...(earlierMinutes && { earlierMinutes, earlierUntil: localIsoDate() }),
-});
+const newEntry = (gameId: number, { status, storefront, earlierMinutes, finishCounts: counts }: EntryInput, platform: string | undefined) => {
+  const dates = datesFor(status, { startedOn: null, finishedOn: null });
+  return {
+    gameId,
+    status,
+    platforms: platform ? [platform] : [],
+    storefront: storefront ?? null,
+    ...dates,
+    ...(dates.finishedOn && counts === false && { uncountedFinishes: [dates.finishedOn] }),
+    // Hours already played when adding: earlier playtime, counted up to today.
+    ...(earlierMinutes && { earlierMinutes, earlierUntil: localIsoDate() }),
+  };
+};
 
 /** Thrown with the existing entry so the app can offer "View" or "Add anyway". */
 export class DuplicateError extends LibraryError {
@@ -170,6 +174,7 @@ interface EntryInput {
   storefront?: string;
   force?: boolean;
   earlierMinutes?: number;
+  finishCounts?: boolean;
 }
 
 /** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
@@ -341,28 +346,21 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
   return requireEntry(db, id);
 }
 
-/** Changes many games at once. Returns how many changed. */
-export async function patchEntries(db: Db, { ids, status, finishCounts: counts }: BulkPatch): Promise<number> {
+/** Sets one status on many games. Returns how many changed. */
+export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Promise<number> {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
     let changed = 0;
     for (const row of rows) {
-      const set: Partial<typeof libraryEntries.$inferInsert> = {};
-      if (status && status !== row.status) Object.assign(set, { status }, datesFor(status, row));
-      // Without a finish date there is nothing to count or leave out.
-      const after = { ...row, ...set };
-      if (counts !== undefined && after.finishedOn && counts !== finishCounts(after)) {
-        set.uncountedFinishes = withFinish(row.uncountedFinishes, after.finishedOn, counts);
-      }
-      if (!Object.keys(set).length) continue;
+      if (row.status === status) continue;
       changed++;
       await tx
         .update(libraryEntries)
-        .set(set)
+        .set({ status, ...datesFor(status, row) })
         .where(eq(libraryEntries.id, row.id))
         .run();
     }
-    if (status && leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
+    if (leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
     return changed;
   });
 }

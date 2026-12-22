@@ -1,7 +1,8 @@
 import { type EntryPatch, type LibraryEntry, parseYearInput } from "@zeta/shared";
-import { Banner, Button, Checkbox, Sheet, TextInput } from "@zeta/ui";
+import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
 import { Field } from "./Field.tsx";
+import { IgnoreInYearSwitch } from "./IgnoreInYearSwitch.tsx";
 import { OwnedChips, OwnedList, useOwned } from "./Owned.tsx";
 import { usePatchEntry } from "../lib/games.ts";
 
@@ -80,13 +81,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
           <TextInput type="date" value={finishedOn} onChange={(e) => setFinishedOn(e.target.value)} aria-invalid={!datesValid} />
         </Field>
       </div>
-      {canCount && (
-        // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control
-        <label className="flex min-h-11 cursor-pointer items-center gap-3">
-          <Checkbox checked={finishCounts} onCheckedChange={(v) => setFinishCounts(v === true)} />
-          <span className="font-semibold">Count in yearly finished total</span>
-        </label>
-      )}
+      {canCount && <IgnoreInYearSwitch checked={!finishCounts} onChange={(ignore) => setFinishCounts(!ignore)} />}
       {!datesValid && <p role="alert" className="text-small text-status-dropped">Finish date is before the start date.</p>}
       {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
       <Button type="submit" variant="primary" block disabled={!valid || patch.isPending}>

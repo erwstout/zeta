@@ -339,6 +339,29 @@ describe("add game", () => {
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
   });
 
+  it("sends the yearly stats switch only for a game added as completed", async () => {
+    const hit = (igdbId: number, title: string) => ({ igdbId, title, releaseYear: 2019, platforms: [], coverUrl: null, inLibrary: null });
+    const api = fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds"), hit(8, "Tunic")] });
+    renderAt("/");
+    const addAs = async (title: string, thenStatus?: string) => {
+      const dialog = await openAdd();
+      await userEvent.type(await within(dialog).findByRole("searchbox"), "game");
+      await userEvent.click(await within(dialog).findByRole("button", { name: new RegExp(title) }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Completed" }));
+      await userEvent.click(within(dialog).getByRole("switch", { name: /Completed this year/ }));
+      if (thenStatus) await userEvent.click(within(dialog).getByRole("button", { name: thenStatus }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+      expect(await screen.findByText(`Added ${title}`)).toBeInTheDocument();
+      await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    };
+    await addAs("Outer Wilds");
+    await addAs("Tunic", "Backlog");
+    expect(api.requests.filter((r) => r.method === "POST" && r.path === "/api/library").map((r) => r.body)).toEqual([
+      { source: "igdb", igdbId: 7, status: "completed", finishCounts: false, force: false },
+      { source: "igdb", igdbId: 8, status: "backlog", force: false },
+    ]);
+  });
+
   it("takes hours already played when adding, except for the wishlist", async () => {
     const api = fakeApi();
     renderAt("/library");

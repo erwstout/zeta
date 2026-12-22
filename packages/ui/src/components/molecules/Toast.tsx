@@ -5,8 +5,6 @@ interface ToastMessage {
   id: number;
   text: string;
   action?: { label: string; onClick: () => void };
-  /** How long to show it, in ms. Left out: the provider's. */
-  duration?: number;
 }
 
 const ToastContext = createContext<((t: Omit<ToastMessage, "id">) => void) | null>(null);
@@ -21,7 +19,7 @@ export function ToastProvider({ children, duration = 4000 }: { children: ReactNo
       <ToastPrimitive.Provider duration={duration} swipeDirection="down">
         {children}
         {current && (
-          <Toast key={current.id} text={current.text} action={current.action} duration={current.duration} onOpenChange={(o) => !o && setCurrent(null)} />
+          <Toast key={current.id} text={current.text} action={current.action} onOpenChange={(o) => !o && setCurrent(null)} />
         )}
         <ToastPrimitive.Viewport className="fixed inset-x-0 bottom-24 z-[60] mx-auto flex w-full max-w-md flex-col px-5 outline-none md:bottom-6" />
       </ToastPrimitive.Provider>
@@ -39,15 +37,13 @@ export function useToast() {
 export interface ToastProps {
   text: string;
   action?: { label: string; onClick: () => void };
-  duration?: number;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }
 
-export function Toast({ text, action, duration, open, onOpenChange }: ToastProps) {
+export function Toast({ text, action, open, onOpenChange }: ToastProps) {
   return (
     <ToastPrimitive.Root
-      duration={duration}
       open={open}
       onOpenChange={onOpenChange}
       className="flex min-h-14 items-center gap-3 rounded-xl bg-fg px-4 py-2 text-bg shadow-float animate-sheet-up"

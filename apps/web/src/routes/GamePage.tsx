@@ -13,7 +13,7 @@ import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { entryQuery, timelineQuery } from "../lib/api.ts";
-import { formatDate, loggedMinutes, toSummary, useCompletedToast, useCustomArt, useDeleteEntry, useRestoreArt, usePatchEntry } from "../lib/games.ts";
+import { formatDate, loggedMinutes, toSummary, useCustomArt, useDeleteEntry, useRestoreArt, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 /** One game: hero, status, my details, time to beat, notes, play log, about. */
@@ -40,7 +40,6 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const canGoBack = useCanGoBack();
   const navigate = useNavigate();
   const toast = useToast();
-  const completedToast = useCompletedToast();
   const patch = usePatchEntry(entry.id);
   const actions = useAppActions();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | "earlier" | null>(null);
@@ -107,16 +106,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         open={sheet === "status"}
         onOpenChange={(o) => setSheet(o ? "status" : null)}
         value={entry.status}
-        onPick={(status) =>
-          patch.mutate(
-            { status },
-            {
-              onSuccess: (saved) => {
-                if (status === "completed" && entry.status !== "completed") completedToast(`Marked ${saved.game.title} completed`, [saved]);
-              },
-            },
-          )
-        }
+        onPick={(status) => patch.mutate({ status })}
       />
       <EarlierPlaytimeSheet entry={entry} open={sheet === "earlier"} onOpenChange={(o) => setSheet(o ? "earlier" : null)} />
       <EditGameSheet entry={entry} open={sheet === "edit"} onOpenChange={(o) => setSheet(o ? "edit" : null)} />
@@ -199,13 +189,13 @@ function Played({ entry }: { entry: LibraryEntry }) {
   );
 }
 
-/** Finish date, and whether it's left out of the yearly finished total. */
+/** Finish date, and whether it's left out of the yearly finished stat. */
 function Finished({ entry }: { entry: LibraryEntry }) {
   return (
     <>
       {formatDate(entry.finishedOn)}
       {entry.status === "completed" && entry.finishedOn && !entry.finishCounts && (
-        <span className="block truncate text-small font-normal text-muted">Not in yearly total</span>
+        <span className="block truncate text-small font-normal text-muted">Ignored in yearly stats</span>
       )}
     </>
   );
