@@ -13,7 +13,7 @@ export interface PickRowProps extends Omit<PickCardProps, "pick" | "busy" | "wid
   className?: string;
 }
 
-/** A Discover row: a header and a side-scrolling list of pick cards. */
+/** A row of picks (Discover, related games): a header and a side-scrolling list of pick cards. */
 export function PickRow({ title, hint, picks, busyIds, className, ...card }: PickRowProps) {
   return (
     <section aria-label={title} className={cn("flex flex-col gap-3", className)}>

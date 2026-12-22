@@ -228,6 +228,20 @@ export interface GameAddon {
   inLibrary: number | null;
 }
 
+/** A game related to one in my library, for the row on its page. The web app works out which ones I own. */
+export interface RelatedGame {
+  igdbId: number;
+  title: string;
+  /** In the same series, or listed by IGDB as similar. */
+  relation: "series" | "similar";
+  releaseYear: number | null;
+  /** Not out yet. */
+  comingSoon: boolean;
+  genres: string[];
+  summary: string | null;
+  coverUrl: string | null;
+}
+
 /** IGDB credentials (a Twitch app). The secret is write-only. */
 export const igdbSettingsSchema = z.object({
   clientId: z.string().trim().min(1).max(100),

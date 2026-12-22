@@ -7,11 +7,12 @@ export interface PickSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAdd: (pick: DiscoverPick) => void;
-  onHide: (pick: DiscoverPick) => void;
+  /** Leave out for no Hide button. */
+  onHide?: (pick: DiscoverPick) => void;
   adding?: boolean;
 }
 
-/** A suggested game that isn't in the library yet: art, details, why, Add and Hide. Games not out yet go on the wishlist. */
+/** A suggested game that isn't in the library yet: art, details, why, Add and (on Discover) Hide. Games not out yet go on the wishlist. */
 export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: PickSheetProps) {
   if (!pick) return null;
   return (
@@ -25,15 +26,17 @@ export function PickSheet({ pick, open, onOpenChange, onAdd, onHide, adding }: P
           <Button variant="primary" icon={pick.comingSoon ? "star" : "plus"} className="flex-1" disabled={adding} onClick={() => onAdd(pick)}>
             {pick.comingSoon ? "Add to wishlist" : "Add to backlog"}
           </Button>
-          <Button
-            icon="hide"
-            onClick={() => {
-              onOpenChange(false);
-              onHide(pick);
-            }}
-          >
-            Hide
-          </Button>
+          {onHide && (
+            <Button
+              icon="hide"
+              onClick={() => {
+                onOpenChange(false);
+                onHide(pick);
+              }}
+            >
+              Hide
+            </Button>
+          )}
         </div>
       }
     >

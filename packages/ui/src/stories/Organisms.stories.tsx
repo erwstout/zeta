@@ -187,6 +187,14 @@ export const DiscoverRows: StoryObj = {
       <div className="flex max-w-3xl flex-col gap-8">
         <PickRow title="From your backlog" picks={picks.slice(0, 4)} actionLabel="Up next" actionIcon="queue" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} />
         <PickRow title="Series and studios" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} busyIds={new Set([picks[0]?.id ?? ""])} />
+        {/* On a game's page: no Hide, and a quieter button for games I own. */}
+        <PickRow
+          title="Related games"
+          picks={picks.map((p, i) => ({ ...p, why: "Same series · 2020", ...(i === 1 && { actionLabel: "In library", actionIcon: "check" as const, actionVariant: "ghost" as const }) }))}
+          actionLabel="Add"
+          onAction={() => {}}
+          onOpen={() => {}}
+        />
       </div>
     );
   },
