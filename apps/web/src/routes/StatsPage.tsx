@@ -19,7 +19,8 @@ const bigTime = (minutes: number) => (minutes >= 6000 ? `${Math.round(minutes / 
 export function StatsPage() {
   const library = useQuery(libraryQuery());
   const playtime = useQuery(playtimeQuery());
-  const failed = library.error ?? playtime.error;
+  // A failed refresh keeps what is already on screen.
+  const failed = (!library.data && library.error) || (!playtime.data && playtime.error);
   return (
     <Page title="Stats">
       {failed ? (
@@ -92,8 +93,8 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
             {stats.games.length > 0 && <Breakdown key={period} stats={stats} />}
           </div>
         )}
-        <Finished entries={stats.finished} period={period} />
-        <BacklogNow entries={entries} stats={stats} period={period} />
+        <Finished key={`finished-${period}`} entries={stats.finished} period={period} />
+        <BacklogNow entries={entries} />
       </div>
     </>
   );
@@ -206,23 +207,24 @@ function Breakdown({ stats }: { stats: Stats }) {
   );
 }
 
-/** Covers shown before "See all". */
+/** Covers shown before "Show all". */
 const SHELF = 24;
 
 /** Finished games as a shelf of covers: the count you can see. */
 function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period }) {
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
   const title = period === "all" ? "Finished" : `Finished in ${period}`;
   return (
     <Section
       title={entries.length ? `${title} · ${entries.length}` : title}
-      action={entries.length > SHELF ? { label: "See all", onClick: () => navigate({ to: "/library", search: { status: "completed" } }) } : undefined}
+      action={entries.length > SHELF ? { label: open ? "Show less" : "Show all", onClick: () => setOpen(!open) } : undefined}
     >
       {entries.length === 0 ? (
         <p className="text-muted">No finished games{period === "all" ? " yet" : ` in ${period}`}.</p>
       ) : (
         <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:gap-4 md:px-0">
-          {entries.slice(0, SHELF).map((e) => (
+          {entries.slice(0, open ? undefined : SHELF).map((e) => (
             <li key={e.id} className="shrink-0">
               <GameCover
                 game={toSummary(e)}
@@ -238,12 +240,11 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
   );
 }
 
-/** The backlog today, whatever the period, and which way it moved in it. */
-function BacklogNow({ entries, stats, period }: { entries: LibraryEntry[]; stats: Stats; period: Period }) {
+/** The backlog today, whatever the period. */
+function BacklogNow({ entries }: { entries: LibraryEntry[] }) {
   const navigate = useNavigate();
   const { count, timed, minutesLeft } = backlogStats(entries);
   const time = timed > 0 && `About ${bigTime(minutesLeft)} to beat ${timed === count ? (count === 1 ? "it" : "them all") : `the ${timed} with a time to beat`}.`;
-  const moved = period !== "all" && (stats.added > 0 || stats.finished.length > 0) && `In ${period} you added ${plural(stats.added, "game")} and finished ${stats.finished.length}.`;
   return (
     <Section
       title="Backlog now"
@@ -252,7 +253,7 @@ function BacklogNow({ entries, stats, period }: { entries: LibraryEntry[]; stats
       <div className="flex items-center gap-5 rounded-xl bg-surface p-4 md:p-5">
         <div className="shrink-0 font-display text-display-xl font-extrabold tabular-nums">{count.toLocaleString()}</div>
         <p className="text-muted">
-          {count === 0 ? "Your backlog is clear." : `${count === 1 ? "Game" : "Games"} waiting.`} {[time, moved].filter(Boolean).join(" ")}
+          {count === 0 ? "Your backlog is clear." : `${count === 1 ? "Game" : "Games"} waiting.`} {time}
         </p>
       </div>
     </Section>

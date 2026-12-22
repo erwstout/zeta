@@ -48,7 +48,7 @@ const playtime: PlaytimeStats = {
 describe("periodStats", () => {
   it("counts one year's sessions, without earlier playtime", () => {
     const s = periodStats(entries, playtime, 2026);
-    expect(s).toMatchObject({ minutes: 500, sessions: 6, untimed: 1, days: 5, gamesPlayed: 2, earlierMinutes: 0, barsBy: "month", added: 3 });
+    expect(s).toMatchObject({ minutes: 500, sessions: 6, untimed: 1, days: 5, gamesPlayed: 2, earlierMinutes: 0, barsBy: "month" });
     expect(s.bars.map((b) => b.value)).toEqual([0, 0, 400, 100, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(s.games.map((g) => [g.entry.id, g.minutes])).toEqual([[1, 400], [2, 100]]);
   });
@@ -80,6 +80,21 @@ describe("periodStats", () => {
 it("lists years with sessions or finishes, and always this one", () => {
   expect(statYears(entries, playtime, 2027)).toEqual([2027, 2026, 2025]);
   expect(statYears([], { months: [], days: [] }, 2026)).toEqual([2026]);
+});
+
+it("gives mistyped years no chip, bar or link, but counts them in all time", () => {
+  const typo = makeEntry({ id: 6, status: "completed", finishedOn: "2206-01-01" });
+  const odd = {
+    months: [...playtime.months, { entryId: 1, month: "0202-05", minutes: 10, sessions: 1, untimed: 0 }],
+    days: [{ year: 202, days: 1 }, ...playtime.days],
+  };
+  const years = statYears([...entries, typo], odd, 2026);
+  expect(years).toEqual([2026, 2025]);
+  for (const year of years) expect(validateStatsSearch({ year })).toEqual({ year });
+  expect(validateStatsSearch({ year: 2206 }).year).toBeUndefined();
+  const s = periodStats(entries, odd, "all");
+  expect(s.bars).toHaveLength(2);
+  expect(s.minutes).toBe(810);
 });
 
 it("takes time already played off the backlog's time to beat", () => {
@@ -140,6 +155,16 @@ describe("stats page", () => {
     expect(await screen.findByText("No stats yet")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Log a session" }));
     expect(await screen.findByRole("dialog", { name: "Log session" })).toBeInTheDocument();
+  });
+
+  it("shows every finished game of the year in place", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => makeEntry({ id: 200 + i, status: "completed", finishedOn: "2026-02-01" }));
+    fakeApi({ entries: many });
+    renderAt("/stats");
+    const shelf = await screen.findByRole("region", { name: "Finished in 2026 · 30" });
+    expect(within(shelf).getAllByRole("listitem")).toHaveLength(24);
+    await userEvent.click(within(shelf).getByRole("button", { name: "Show all" }));
+    expect(within(shelf).getAllByRole("listitem")).toHaveLength(30);
   });
 
   it("says so when a year is empty", async () => {

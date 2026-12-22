@@ -19,6 +19,15 @@ it("starts on the tallest bar and moves by click and arrow keys", async () => {
   expect(screen.getByText("5h")).toBeInTheDocument();
 });
 
+it("follows the arrow keys with the mouse on the chart, and leaves Alt+Left to the browser", async () => {
+  render(<BarChart title="Playtime" bars={bars} format={(v) => `${v}h`} />);
+  await userEvent.click(screen.getByRole("button", { name: "January: 5h" }));
+  await userEvent.keyboard("{ArrowRight}");
+  expect(screen.getByText("20h")).toBeInTheDocument();
+  await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+  expect(screen.getByRole("button", { name: "February: 20h" })).toHaveFocus();
+});
+
 it("draws no bar for zero", () => {
   const { container } = render(<BarChart title="Playtime" bars={bars} format={String} />);
   expect(container.querySelectorAll("[data-bar]")).toHaveLength(2);

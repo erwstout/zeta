@@ -6,9 +6,15 @@ import { optionalParam } from "./search.ts";
 /** A calendar year, or everything. */
 export type Period = number | "all";
 
+/**
+ * Years worth a chip, a bar or a link. Dates can be mistyped (0202, 2206):
+ * those count in all time, but don't get a year of their own.
+ */
+const inRange = (year: number) => Number.isInteger(year) && year >= 1970 && year <= new Date().getFullYear() + 1;
+
 const statsSearchSchema = z.object({
   /** Left out: this year. */
-  year: optionalParam(z.union([z.literal("all"), z.coerce.number().int().min(1950).max(2100)])),
+  year: optionalParam(z.union([z.literal("all"), z.coerce.number().refine(inRange)])),
 });
 export type StatsSearch = z.infer<typeof statsSearchSchema>;
 
@@ -45,18 +51,16 @@ export interface Stats {
   genres: RankedGroup[];
   /** Latest finish first. */
   finished: LibraryEntry[];
-  /** Games that joined the library, wishlist left out. */
-  added: number;
 }
 
 const yearOf = (month: string) => Number(month.slice(0, 4));
 
 /** Years to pick from, newest first: this one, and any with a session or a counted finish. */
 export function statYears(entries: LibraryEntry[], playtime: PlaytimeStats, thisYear = new Date().getFullYear()): number[] {
-  const years = new Set([thisYear, ...playtime.days.map((d) => d.year)]);
+  const years = new Set([thisYear, ...playtime.days.map((d) => d.year).filter(inRange)]);
   for (const e of entries) {
     const year = Number(e.finishedOn?.slice(0, 4));
-    if (year && countsAsFinished(e, year)) years.add(year);
+    if (inRange(year) && countsAsFinished(e, year)) years.add(year);
   }
   return [...years].sort((a, b) => b - a);
 }
@@ -85,7 +89,7 @@ function monthBars(months: PlaytimeStats["months"], year: number): Bar[] {
   });
 }
 
-/** One bar per year, gaps included. Past a dozen, the labels shorten to fit. */
+/** One bar per year, gaps included. From seven years on, the labels shorten to fit. */
 function yearBars(months: PlaytimeStats["months"], first: number, last: number): Bar[] {
   const totals = new Map<number, number>();
   for (const m of months) totals.set(yearOf(m.month), (totals.get(yearOf(m.month)) ?? 0) + m.minutes);
@@ -116,7 +120,7 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
     .flatMap(([id, minutes]) => (minutes > 0 ? [{ entry: byId.get(id)!, minutes }] : []))
     .sort((a, b) => b.minutes - a.minutes || a.entry.game.title.localeCompare(b.entry.game.title));
 
-  const played = months.map((m) => yearOf(m.month));
+  const played = months.map((m) => yearOf(m.month)).filter(inRange);
   const [first, last] = [Math.min(...played), Math.max(...played)];
   // All time within a single year would be one lonely bar: show its months.
   const barYear = all ? (first === last ? first : null) : period;
@@ -128,7 +132,7 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
     days: playtime.days.reduce((sum, d) => sum + (all || d.year === period ? d.days : 0), 0),
     gamesPlayed: minutesById.size,
     earlierMinutes,
-    bars: months.length === 0 ? [] : barYear !== null ? monthBars(months, barYear) : yearBars(months, first, last),
+    bars: played.length === 0 ? [] : barYear !== null ? monthBars(months, barYear) : yearBars(months, first, last),
     barsBy: barYear !== null ? "month" : "year",
     games,
     platforms: groupBy(games, (e) => e.platforms),
@@ -137,7 +141,6 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
     finished: entries
       .filter((e) => (all ? e.status === "completed" : countsAsFinished(e, period)))
       .sort((a, b) => (b.finishedOn ?? "").localeCompare(a.finishedOn ?? "") || b.id - a.id),
-    added: entries.filter((e) => e.status !== "wishlist" && (all || new Date(e.createdAt).getFullYear() === period)).length,
   };
 }
 
