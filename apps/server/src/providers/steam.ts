@@ -8,9 +8,12 @@ const TIMEOUT_MS = 30_000;
 /** A game in my Steam library. */
 export interface SteamOwnedGame {
   appId: number;
-  title: string;
+  /** Null when Steam leaves it out. */
+  title: string | null;
   /** Total playtime in minutes. */
   minutes: number;
+  /** When I last played it, or null when Steam doesn't say. */
+  lastPlayedAt: Date | null;
 }
 
 /** Steam's answer, checked as it arrives. A game that doesn't fit is skipped. */
@@ -25,13 +28,19 @@ const rawOwnedGames = z.object({
 
 const rawOwnedGame = z.object({
   appid: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).nullable().catch(null),
   playtime_forever: z.number().optional(),
+  /** Unix seconds. 0 = never. Steam only sends it to the profile's owner. */
+  rtime_last_played: z.number().int().optional().catch(undefined),
 });
+
+/** Before Steam existed (it answers 0 or a day in 1970 for "unknown"). */
+const TOO_OLD = Date.UTC(2003, 0, 1) / 1000;
+const lastPlayed = (seconds: number | undefined) => (seconds && seconds > TOO_OLD ? new Date(seconds * 1000) : null);
 
 /**
  * The official Steam Web API, with my own key. Only called when Steam import
- * is switched on and I start an import. The key goes in the query string
+ * is switched on: when I save the key, start an import, or sync playtime. The key goes in the query string
  * (Steam's API requires it), so URLs are never logged.
  */
 export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamOwnedGame[]> {
@@ -62,6 +71,8 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
   }
   return (body.response.games ?? []).flatMap((item) => {
     const g = rawOwnedGame.safeParse(item);
-    return g.success ? [{ appId: g.data.appid, title: g.data.name, minutes: Math.max(0, Math.round(g.data.playtime_forever ?? 0)) }] : [];
+    if (!g.success) return [];
+    const { appid, name, playtime_forever, rtime_last_played } = g.data;
+    return [{ appId: appid, title: name, minutes: Math.max(0, Math.round(playtime_forever ?? 0)), lastPlayedAt: lastPlayed(rtime_last_played) }];
   });
 }

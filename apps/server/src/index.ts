@@ -9,6 +9,7 @@ import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
+import { Steam } from "./steam.ts";
 import { Updates } from "./updates.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
@@ -66,6 +67,10 @@ const updates = new Updates({ db: database.db, backups, version, watchtower: con
 // Daily check, only when turned on in Settings.
 updates.startSchedule();
 
+const steam = new Steam(database.db);
+// Playtime sync, only when turned on in Settings.
+steam.startSchedule();
+
 const app = createApp({
   database,
   imagesDir: config.imagesDir,
@@ -73,6 +78,7 @@ const app = createApp({
   backups,
   discoverSchedule: true,
   updates,
+  steam,
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
   allowedHosts: config.allowedHosts,
@@ -85,6 +91,7 @@ function shutdown(signal: string) {
   log.info(`${signal} received, shutting down`);
   backups.stop();
   updates.stop();
+  steam.stop();
   server.close(() => {
     database.close();
     process.exit(0);

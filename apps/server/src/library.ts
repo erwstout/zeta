@@ -135,6 +135,7 @@ const newEntry = (gameId: number, { status, storefront, earlierMinutes, finishCo
   return {
     gameId,
     status,
+    statusSetAt: new Date().toISOString(),
     platforms: platform ? [platform] : [],
     storefront: storefront ?? null,
     ...dates,
@@ -170,11 +171,16 @@ interface EntryInput {
   finishCounts?: boolean;
 }
 
-/** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
+/**
+ * Dates that follow a status: starting a game sets its start date, finishing it
+ * sets its finish date. Replaying a game with only a finish date sets neither:
+ * it can't have started after it was finished.
+ */
 export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
-  if (status === "playing" && !current.startedOn) out.startedOn = localIsoDate();
-  if (status === "completed" && !current.finishedOn) out.finishedOn = localIsoDate();
+  const today = localIsoDate();
+  if (status === "playing" && !current.startedOn && (!current.finishedOn || today <= current.finishedOn)) out.startedOn = today;
+  if (status === "completed" && !current.finishedOn) out.finishedOn = today;
   return out;
 }
 
@@ -322,6 +328,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
       await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
     }
     const set: Partial<typeof libraryEntries.$inferInsert> = { ...entryPatch, ...statusDates };
+    if (entryPatch.status && entryPatch.status !== current.status) set.statusSetAt = new Date().toISOString();
     const finish = set.finishedOn !== undefined ? set.finishedOn : current.finishedOn;
     const moved = finish !== current.finishedOn;
     if (moved || counts !== undefined) {
@@ -349,7 +356,7 @@ export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Pro
       changed++;
       await tx
         .update(libraryEntries)
-        .set({ status, ...datesFor(status, row) })
+        .set({ status, statusSetAt: new Date().toISOString(), ...datesFor(status, row) })
         .where(eq(libraryEntries.id, row.id))
         .run();
     }

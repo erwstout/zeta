@@ -41,8 +41,8 @@ export function SettingsPage() {
           <dt className="text-muted">Privacy</dt>
           <dd>
             No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are
-            IGDB game lookups while they are on, Steam only when you turn on Steam import and run it, and GitHub only
-            when you check for updates.
+            IGDB game lookups while they are on, Steam only when you turn on Steam import (when you run it, or every few
+            hours with playtime sync on), and GitHub only when you check for updates.
           </dd>
         </dl>
       </Section>

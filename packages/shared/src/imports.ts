@@ -16,6 +16,22 @@ export type SteamKey = z.infer<typeof steamKeySchema>;
 
 export const steamEnabledSchema = z.object({ enabled: z.boolean() });
 
+/** Hours between playtime syncs. */
+export const STEAM_SYNC_HOURS = 6;
+
+export const steamSyncSchema = z.object({ enabled: z.boolean() });
+
+/** The scheduled playtime sync. Off by default, apart from Steam import itself. */
+export interface SteamSyncStatus {
+  enabled: boolean;
+  /** When the hours were last read from Steam, or null. */
+  syncedAt: string | null;
+  /** Why the last try failed, if it did. */
+  error: string | null;
+  /** The last games a sync moved to Playing. */
+  moved: { at: string; titles: string[] } | null;
+}
+
 /** Steam import settings. Off by default. The key itself is never sent back. */
 export interface SteamStatus {
   /** Switched on (after the privacy warning). */
@@ -23,6 +39,7 @@ export interface SteamStatus {
   /** A key and SteamID are saved. */
   configured: boolean;
   steamId: string | null;
+  sync: SteamSyncStatus;
 }
 
 /** One game read from an import, before matching. */

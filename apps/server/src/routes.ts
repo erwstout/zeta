@@ -7,7 +7,7 @@ import {
   type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
   type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, IMPORT_TOO_LARGE, importChoicesSchema, loginSchema,
   earlierPlaytimeSchema, lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
-  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
+  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, steamSyncSchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
@@ -20,6 +20,7 @@ import {
   addFromProvider, addManual, bulkStatus, deleteEntry, entryIdForIgdb, listEntries, patchEntry, removeCustomArt, requireEntry, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
+import type { Steam } from "./steam.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { type ImageSize, ProviderError } from "./providers/types.ts";
@@ -43,6 +44,7 @@ export interface RouteDeps {
   auth: Auth;
   backups: Backups;
   imports: Imports;
+  steam: Steam;
   discover: Discover;
   /** Discover's IGDB covers and heroes, kept on disk. */
   art: ArtCache;
@@ -323,13 +325,15 @@ export function updateRoutes({ updates }: RouteDeps) {
     .post("/apply", async (c) => c.json(await updates.start(), 202));
 }
 
-/** Steam import settings: off by default, my own key + SteamID. */
-export function steamRoutes({ imports }: RouteDeps) {
+/** Steam settings: import and playtime sync (each off by default), my own key + SteamID. */
+export function steamRoutes({ steam }: RouteDeps) {
   return new Hono()
-    .get("/", async (c) => c.json(await imports.steamStatus()))
-    .put("/enabled", jsonBody(steamEnabledSchema), async (c) => c.json(await imports.setSteamEnabled(c.req.valid("json").enabled)))
-    .put("/key", jsonBody(steamKeySchema), async (c) => c.json(await imports.saveSteamKey(c.req.valid("json"))))
-    .delete("/key", async (c) => c.json(await imports.clearSteamKey()));
+    .get("/", async (c) => c.json(await steam.status()))
+    .put("/enabled", jsonBody(steamEnabledSchema), async (c) => c.json(await steam.setEnabled(c.req.valid("json").enabled)))
+    .put("/key", jsonBody(steamKeySchema), async (c) => c.json(await steam.saveKey(c.req.valid("json"))))
+    .delete("/key", async (c) => c.json(await steam.clearKey()))
+    .put("/sync", jsonBody(steamSyncSchema), async (c) => c.json(await steam.setSync(c.req.valid("json").enabled)))
+    .post("/sync", async (c) => c.json(await steam.syncNow()));
 }
 
 /** Imports: start (Steam or a file), review, change choices, apply, discard. */

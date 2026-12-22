@@ -57,6 +57,8 @@ export const libraryEntries = sqliteTable(
       .notNull()
       .references(() => games.id, { onDelete: "cascade" }),
     status: text("status", { enum: gameStatuses }).notNull().default("backlog"),
+    /** When I last picked the status, on adding or later. Null = not since this was recorded. The Steam sync doesn't undo a later choice. */
+    statusSetAt: text("status_set_at"),
     platforms: text("platforms", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     storefront: text("storefront"),
     /** Half stars, 1 to 10. */
@@ -73,8 +75,13 @@ export const libraryEntries = sqliteTable(
     customTtbMinutes: integer("custom_ttb_minutes"),
     /** Linked Steam app, from a Steam import. One entry per app. */
     steamAppId: integer("steam_app_id"),
-    /** Steam's playtime in minutes, as of the last Steam import. Kept apart from the play log. */
+    /** Steam's playtime in minutes, as of the last Steam import or sync. Kept apart from the play log. */
     steamMinutes: integer("steam_minutes"),
+    /**
+     * Steam's playtime at the last sync that saw this game, for spotting new play.
+     * Only the sync writes it: steamMinutes also grows with an import. Null = not synced yet.
+     */
+    steamSyncedMinutes: integer("steam_synced_minutes"),
     /** Earlier playtime: minutes played before ZETA, one total that is not a session. */
     earlierMinutes: integer("earlier_minutes"),
     /** The day earlier playtime is counted up to. Set whenever earlierMinutes is. */

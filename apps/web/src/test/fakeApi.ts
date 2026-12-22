@@ -64,7 +64,7 @@ export function fakeApi({
   settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
-  steam = { enabled: false, configured: false, steamId: null } as SteamStatus,
+  steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,
   /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
   importItems = [] as ImportItem[],
   jobs = [] as ImportJob[],
@@ -86,7 +86,7 @@ export function fakeApi({
     settings: structuredClone(settings),
     password,
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
-    steam: { ...steam },
+    steam: structuredClone(steam),
     jobs: jobs.map((j) => structuredClone(j)),
     discover: structuredClone(discover),
     hidden: hidden.map((h) => structuredClone(h)),
@@ -235,6 +235,11 @@ export function fakeApi({
     }
     if (p === "/api/steam/key" && method === "PUT") {
       state.steam = { ...state.steam, configured: true, steamId: (body as { steamId: string }).steamId };
+      return Response.json(state.steam);
+    }
+    if (p === "/api/steam/sync") {
+      if (method === "PUT") state.steam.sync.enabled = (body as { enabled: boolean }).enabled;
+      if (state.steam.sync.enabled) Object.assign(state.steam.sync, { syncedAt: "2026-12-22T20:00:00.000Z", error: null });
       return Response.json(state.steam);
     }
     if (p === "/api/imports" && method === "GET") return Response.json(state.jobs.map(summary));
