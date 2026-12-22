@@ -82,7 +82,8 @@
 }
 
 /* Screen height matters as much as width: a phone on its side is wide enough for `md`, but very short. */
-@custom-variant tall (@media (min-height: 640px));
+/* tall: from here, a sticky filter bar, the Random pick card and the phone nav with its Add button all fit. */
+@custom-variant tall (@media (min-height: 664px));
 @custom-variant squat (@media (max-height: 450px));
 /* Wide and tall: room for desktop-size art. */
 @custom-variant roomy (@media (min-width: 48rem) and (min-height: 700px));
