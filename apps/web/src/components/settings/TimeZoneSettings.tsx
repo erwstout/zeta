@@ -1,6 +1,6 @@
 import { localTimeZone } from "@zeta/shared";
 import { Banner, Button, SettingRow } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { browserTimeZone, timeIn, timeZoneCity } from "../../lib/timeZone.ts";
 import { Rows, Section } from "../Section.tsx";
 import { TimeZoneSelect } from "../TimeZoneSelect.tsx";
@@ -11,6 +11,11 @@ export function TimeZoneSettings() {
   const { settings, save } = useSettings();
   // Saved with a button: on a computer, typing in the list picks every zone on the way.
   const [picked, setPicked] = useState<string | null>(null);
+  const select = useRef<HTMLSelectElement>(null);
+  // The pressed button is gone after a save: keep the keyboard's place.
+  useEffect(() => {
+    if (save.isSuccess) select.current?.focus();
+  }, [save.isSuccess]);
   const device = localTimeZone();
   const saved = settings.data && browserTimeZone(settings.data.timeZone);
   const shown = picked ?? saved;
@@ -28,6 +33,7 @@ export function TimeZoneSettings() {
             shown && (
               <div className="flex flex-col items-start gap-3">
                 <TimeZoneSelect
+                  ref={select}
                   aria-labelledby={labelId}
                   aria-describedby={hintId}
                   value={shown}

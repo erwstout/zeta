@@ -211,6 +211,7 @@ describe("settings", () => {
     expect(sent(state, "PATCH", "/api/settings")).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Save time zone" })).not.toBeInTheDocument());
+    await waitFor(() => expect(select).toHaveFocus());
     await userEvent.click(screen.getByRole("button", { name: /Use this device's/ }));
     await waitFor(() => expect(select).toHaveValue(localTimeZone()));
     expect(sent(state, "PATCH", "/api/settings")).toEqual([{ timeZone: "Asia/Tokyo" }, { timeZone: localTimeZone() }]);

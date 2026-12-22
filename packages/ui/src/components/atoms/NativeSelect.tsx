@@ -1,4 +1,4 @@
-import type { SelectHTMLAttributes } from "react";
+import type { Ref, SelectHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
 import { Icon } from "./Icon";
 import type { SelectOption } from "./Select";
@@ -8,6 +8,7 @@ export interface NativeSelectProps extends Omit<SelectHTMLAttributes<HTMLSelectE
   groups: readonly { label: string; options: readonly SelectOption[] }[];
   value: string;
   onValueChange: (value: string) => void;
+  ref?: Ref<HTMLSelectElement>;
 }
 
 /** The browser's own picker, for very long grouped lists: phones show it full size and typing jumps to a match. Use Select for short lists. */
