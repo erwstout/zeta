@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.12.0](https://github.com/erwstout/zeta/compare/v0.11.0...v0.12.0) (2026-12-22)
+
+### Features
+
+* **web:** related games row on the game page ([#41](https://github.com/erwstout/zeta/issues/41)) ([7f53070](https://github.com/erwstout/zeta/commit/7f5307096c03372688f940ec5e9398ca42f8738e))
+
 ## [0.11.0](https://github.com/erwstout/zeta/compare/v0.10.0...v0.11.0) (2026-12-22)
 
 ### Features
