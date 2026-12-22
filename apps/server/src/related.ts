@@ -51,19 +51,16 @@ export class RelatedGames {
     const nowSec = this.now().getTime() / 1000;
     const seriesIds = new Set(meta.series.map((s) => s.id));
     const [inSeries, similar] = await Promise.all([
-      seriesIds.size ? provider.seriesHighlights([...seriesIds], MAX_SERIES + 1) : { rated: [], unrated: [] },
+      seriesIds.size ? provider.seriesHighlights([...seriesIds], MAX_SERIES + 1, nowSec) : { rated: [], next: null, unrated: [] },
       provider.discoverMeta(meta.similar, true),
     ]);
 
     const notSelf = (c: ProviderCandidate) => c.id !== igdbId;
-    const rated = inSeries.rated.filter(notSelf);
     const unrated = inSeries.unrated.filter(notSelf);
-    // A game that isn't out has no ratings yet: the next one keeps a place among the well-known ones.
-    const next = unrated
-      .filter((c) => !isReleased(c, nowSec))
-      .sort((a, b) => (a.releaseDate ?? Number.MAX_SAFE_INTEGER) - (b.releaseDate ?? Number.MAX_SAFE_INTEGER))
-      .slice(0, 1);
-    const series = [...rated.slice(0, MAX_SERIES - next.length), ...next, ...unrated.filter((c) => !next.includes(c))].slice(0, MAX_SERIES);
+    // Few have rated a game that isn't out: the next one (dated, else announced) keeps a place among the well-known ones.
+    const next = [...(inSeries.next ? [inSeries.next] : []), ...unrated.filter((c) => c.releaseDate == null && !isReleased(c, nowSec))].filter(notSelf).slice(0, 1);
+    const rated = inSeries.rated.filter((c) => notSelf(c) && c.id !== next[0]?.id);
+    const series = [...rated.slice(0, MAX_SERIES - next.length), ...next, ...unrated.filter((c) => c.id !== next[0]?.id)].slice(0, MAX_SERIES);
 
     const rank = new Map(meta.similar.map((id, i) => [id, i]));
     const others = similar

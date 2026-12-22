@@ -13,13 +13,14 @@ const rated = (id: number, total_rating_count = 100): Raw => ({ id, name: `Game 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
 
 /** A fake IGDB that knows one game (id 5), its series and its similar games. */
-async function setup({ base = {}, known = true, ratedInSeries = [] as Raw[], unrated = [] as Raw[], similar = [] as Raw[] } = {}) {
+async function setup({ base = {}, known = true, ratedInSeries = [] as Raw[], next = [] as Raw[], unrated = [] as Raw[], similar = [] as Raw[] } = {}) {
   const bodies: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     if (String(input).startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5_000_000 });
     const body = String(init?.body);
     bodies.push(body);
     if (body.includes("total_rating_count > 0")) return Response.json(ratedInSeries);
+    if (body.includes("sort first_release_date asc; limit 1;")) return Response.json(next);
     if (body.includes("total_rating_count = null")) return Response.json(unrated);
     if (body.includes("where id = (5);")) return Response.json(known ? [{ id: 5, name: "The game", ...base }] : []);
     return Response.json(similar);
@@ -37,6 +38,7 @@ describe("related games", () => {
     const { bodies, related } = await setup({
       base: { ...series, similar_games: [61, 60, 51] },
       ratedInSeries: [rated(5, 999), { ...rated(51, 900), cover: { image_id: "co51" } }],
+      next: [{ id: 50, name: "Sequel", first_release_date: FUTURE }],
       unrated: [{ id: 50, name: "Sequel", first_release_date: FUTURE }],
       similar: [{ ...rated(51), ...series }, rated(60), rated(61)],
     });
@@ -61,12 +63,18 @@ describe("related games", () => {
       unrated: [
         { id: 192, name: "No date" },
         { id: 191, name: "Later", first_release_date: FUTURE + 1 },
-        { id: 190, name: "Next", first_release_date: FUTURE },
       ],
+      // Early access: rated, but not out.
+      next: [{ ...rated(190, 3), first_release_date: FUTURE }],
       similar: range(200, 15).map((id) => rated(id)),
     });
     const ids = (await related()).map((g) => g.igdbId);
     expect(ids).toEqual([...range(100, 7), 190, ...range(200, 10)]);
+  });
+
+  it("keeps the place for an announced game when none has a date", async () => {
+    const { related } = await setup({ base: series, ratedInSeries: range(100, 9).map((id) => rated(id)), unrated: [{ id: 192, name: "Announced" }] });
+    expect((await related()).map((g) => g.igdbId)).toEqual([...range(100, 7), 192]);
   });
 
   it("keeps the answer for a while instead of asking IGDB on every visit", async () => {

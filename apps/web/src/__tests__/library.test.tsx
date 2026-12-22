@@ -207,10 +207,29 @@ describe("game page", () => {
       await waitFor(() => expect(screen.queryByText("The remake.")).not.toBeInTheDocument());
     });
 
+    it("keeps the row when reloading the library fails", async () => {
+      fakeApi({ entries: [hades], lookups: on, related });
+      renderAt("/library/1");
+      const section = await row();
+      const real = globalThis.fetch;
+      let failed = 0;
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if ((init?.method ?? "GET") !== "GET" || !url.endsWith("/api/library")) return real(input, init);
+        failed++;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      });
+      await userEvent.click(within(within(section).getByRole("article", { name: "Hades II" })).getByRole("button", { name: "Add" }));
+      await waitFor(() => expect(failed).toBeGreaterThan(0));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(within(await row()).getByRole("button", { name: "In library" })).toBeInTheDocument();
+    });
+
     it("links a game that was added in another tab", async () => {
       const api = fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 601, title: "Bastion" })] });
       renderAt("/library/1");
-      const add = within(await row()).getByRole("button", { name: "Add" });
+      await userEvent.click(within(within(await row()).getByRole("article", { name: "Bastion" })).getAllByRole("button")[0]!);
+      const add = await screen.findByRole("button", { name: "Add to backlog" });
       const bastion = makeEntry({ id: 61, game: { title: "Bastion", source: "igdb", sourceId: "601" } });
       api.entries.push(bastion);
       const real = globalThis.fetch;
@@ -220,6 +239,7 @@ describe("game page", () => {
       await userEvent.click(add);
       expect(await within(await row()).findByRole("button", { name: "In library" })).toBeInTheDocument();
       expect(screen.queryByText("Add anyway")).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Add to backlog" })).not.toBeInTheDocument());
     });
 
     it("doesn't ask for related games again after logging a session", async () => {

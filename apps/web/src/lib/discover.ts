@@ -105,9 +105,9 @@ function useAddPick() {
 
 /**
  * Adding picks from cards and sheets: says what happened, and knows which
- * picks are busy. `onAdded` gets the added pick's key (to close its sheet).
+ * picks are busy. `onOwned` gets the key of a pick that is now in the library (to close its sheet).
  */
-export function useAddPicks(onAdded: (key: string) => void) {
+export function useAddPicks(onOwned: (key: string) => void) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -130,7 +130,7 @@ export function useAddPicks(onAdded: (key: string) => void) {
     try {
       // Not mutate() callbacks: those only run for the latest add, and several can run at once.
       const entry = await addPick.mutateAsync({ igdbId: pick.igdbId, key, status, force });
-      onAdded(key);
+      onOwned(key);
       toast({
         text: `Added ${entry.game.title} ${status === "completed" ? "as completed" : `to your ${status}`}`,
         action: { label: "Open", onClick: () => openEntry(entry.id) },
@@ -140,6 +140,7 @@ export function useAddPicks(onAdded: (key: string) => void) {
       if (dup && err instanceof ApiError && err.body.exact) {
         // Added elsewhere (another tab or device): catch up.
         void invalidateLibrary(qc);
+        onOwned(key);
         toast({ text: err.message, action: { label: "Open", onClick: () => openEntry(dup.id) } });
       } else {
         // Remakes often share a title with a game I own: let me add them anyway.

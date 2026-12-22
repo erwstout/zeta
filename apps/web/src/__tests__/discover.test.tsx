@@ -72,6 +72,28 @@ describe("discover", () => {
     expect(api.requests).toContainEqual({ method: "POST", path: "/api/up-next", body: { entryId: 2 } });
   });
 
+  it("frees both cards when two quick Up next taps fail", async () => {
+    const celeste = makeEntry({ id: 3, status: "backlog", game: { title: "Celeste" } });
+    const backlogRow = { ...full.rows[0]!, picks: [...full.rows[0]!.picks, pick({ key: "entry:3", entryId: 3, title: "Celeste", why: "About 8 hours to beat" })] };
+    fakeApi({ entries: [tunic, celeste], discover: { ...full, rows: [backlogRow] } });
+    const real = globalThis.fetch;
+    const waiting: (() => void)[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== "POST") return real(input, init);
+      await new Promise<void>((r) => waiting.push(r));
+      return Response.json({ error: "Queue is stuck" }, { status: 500 });
+    });
+    renderAt("/discover");
+    const buttons = within(await screen.findByRole("region", { name: "From your backlog" })).getAllByRole("button", { name: "Up next" });
+    for (const b of buttons) await userEvent.click(b);
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    for (const b of buttons) expect(b).toBeDisabled();
+    for (const go of waiting) go();
+    await waitFor(() => {
+      for (const b of buttons) expect(b).toBeEnabled();
+    });
+  });
+
   it("opens a new game's details and hides it with a genre reason", async () => {
     const api = fakeApi({ entries: [tunic], discover: full });
     renderAt("/discover");

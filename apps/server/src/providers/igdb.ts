@@ -1,6 +1,6 @@
 import { errorMessage, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
-  type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
+  type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError, type SeriesHighlights,
 } from "./types.ts";
 import { log } from "../log.ts";
 
@@ -315,16 +315,17 @@ export class IgdbProvider implements GameProvider {
     return out;
   }
 
-  async seriesHighlights(seriesIds: number[], limit: number): Promise<{ rated: ProviderCandidate[]; unrated: ProviderCandidate[] }> {
+  async seriesHighlights(seriesIds: number[], limit: number, now: number): Promise<SeriesHighlights> {
     const ids = safeIds(seriesIds).sort((a, b) => a - b);
-    if (!ids.length) return { rated: [], unrated: [] };
+    if (!ids.length) return { rated: [], next: null, unrated: [] };
     const where = `collections = (${ids.join(",")}) & ${MAIN_ONLY}`;
     // Asked for apart, so how IGDB sorts games without ratings doesn't matter.
-    const [rated, unrated] = await Promise.all([
+    const [rated, next, unrated] = await Promise.all([
       this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & total_rating_count > 0; sort total_rating_count desc; limit ${limit};`),
+      this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & first_release_date > ${Math.floor(now)}; sort first_release_date asc; limit 1;`),
       this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & total_rating_count = null; sort first_release_date desc; limit ${UNRATED_IN_SERIES};`),
     ]);
-    return { rated: rated.map(toCandidate), unrated: unrated.map(toCandidate) };
+    return { rated: rated.map(toCandidate), next: next[0] ? toCandidate(next[0]) : null, unrated: unrated.map(toCandidate) };
   }
 
   async image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>> {

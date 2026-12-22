@@ -47,6 +47,12 @@ export interface ProviderCandidate extends GameMeta {
   ratingCount: number;
 }
 
+export interface SeriesHighlights {
+  rated: ProviderCandidate[];
+  next: ProviderCandidate | null;
+  unrated: ProviderCandidate[];
+}
+
 export type ImageSize = "thumb" | "cover" | "hero";
 
 /**
@@ -82,9 +88,9 @@ export interface GameProvider {
   inSeries(seriesIds: number[]): Promise<ProviderCandidate[]>;
   /**
    * The best-known games of these series, most rated first (`limit` of them),
-   * and some that nobody has rated: not out yet, or little known.
+   * the next one coming after `now` (unix seconds), and some that nobody has rated.
    */
-  seriesHighlights(seriesIds: number[], limit: number): Promise<{ rated: ProviderCandidate[]; unrated: ProviderCandidate[] }>;
+  seriesHighlights(seriesIds: number[], limit: number, now: number): Promise<SeriesHighlights>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>>;
 }

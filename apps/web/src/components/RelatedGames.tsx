@@ -18,7 +18,8 @@ export function RelatedGames({ entry }: { entry: LibraryEntry }) {
   const related = useQuery({ ...relatedQuery(igdbId ?? 0), enabled: available });
   const library = useQuery({ ...libraryQuery(), enabled: available });
 
-  if (!available || related.isError || library.isError) return null;
+  // Only when there is nothing to show: a failed reload keeps the row it had.
+  if (!available || related.isLoadingError || library.isLoadingError) return null;
   // Hold the row's space while loading, so Manage below doesn't jump.
   if (related.isPending || library.isPending) return <div aria-hidden className="h-[337px]" />;
   if (!related.data.length) return null;
