@@ -133,7 +133,7 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
     games,
     platforms: groupBy(games, (e) => e.platforms),
     genres: groupBy(games, (e) => e.game.genres),
-    // "Don't count" is about yearly totals, so all time has every completed game.
+    // Ignoring a game is about yearly stats, so all time has every completed game.
     finished: entries
       .filter((e) => (all ? e.status === "completed" : countsAsFinished(e, period)))
       .sort((a, b) => (b.finishedOn ?? "").localeCompare(a.finishedOn ?? "") || b.id - a.id),
