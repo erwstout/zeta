@@ -81,6 +81,12 @@
   to { transform: scale(1.45); opacity: 0; }
 }
 
+/* Screen height matters as much as width: a phone on its side is wide enough for `md`, but very short. */
+@custom-variant tall (@media (min-height: 640px));
+@custom-variant squat (@media (max-height: 450px));
+/* Wide and tall: room for desktop-size art. */
+@custom-variant roomy (@media (min-width: 48rem) and (min-height: 700px));
+
 @utility scrim-hero {
   background: var(--zeta-scrim-hero);
 }

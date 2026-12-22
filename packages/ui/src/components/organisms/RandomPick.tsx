@@ -6,6 +6,9 @@ import { Art } from "../atoms/Art";
 import { Button } from "../atoms/Button";
 import { CoverReel } from "../molecules/CoverReel";
 
+/** After landing, taps don't count for this long: a late tap on Spin would hit the button that took its place. */
+const SETTLE_MS = 600;
+
 export interface RandomPickResult extends ReelGame {
   heroUrl?: string | null;
   /** e.g. "Backlog · PlayStation 5 · ~25h to beat". */
@@ -36,6 +39,8 @@ export interface RandomPickProps {
  */
 export function RandomPick({ run, count, result, onSpin, onLanded, onOpen, actions, className }: RandomPickProps) {
   const root = useRef<HTMLDivElement>(null);
+  const landedAt = useRef(Number.NEGATIVE_INFINITY);
+  const settling = () => performance.now() - landedAt.current < SETTLE_MS;
   const spinning = run.start !== run.end;
   const [passing, setPassing] = useState<{ run: ReelRun; index: number } | null>(null);
   const showing = run.covers[passing?.run === run ? passing.index : run.start];
@@ -50,7 +55,13 @@ export function RandomPick({ run, count, result, onSpin, onLanded, onOpen, actio
 
   return (
     // Always on dark art, whatever the theme, so text here is on-art.
-    <div ref={root} className={cn("relative isolate overflow-clip rounded-2xl bg-shade text-on-art", className)}>
+    <div
+      ref={root}
+      className={cn("relative isolate overflow-clip rounded-2xl bg-shade text-on-art", className)}
+      onClickCapture={(e) => {
+        if (settling()) e.stopPropagation();
+      }}
+    >
       {back && (
         <div key={`${back.id}-${!!result}`} aria-hidden className={cn("absolute inset-0 -z-10 animate-fade-in transition-opacity duration-500", spinning && "opacity-40")}>
           {result?.heroUrl ? (
@@ -66,10 +77,13 @@ export function RandomPick({ run, count, result, onSpin, onLanded, onOpen, actio
       <CoverReel
         run={run}
         landed={!!result}
-        onLanded={onLanded}
+        onLanded={() => {
+          landedAt.current = performance.now();
+          onLanded();
+        }}
         onPass={(index) => setPassing({ run, index })}
-        onFlick={spin}
-        onTap={() => (result ? onOpen(result) : spin())}
+        onFlick={() => !settling() && spin()}
+        onTap={() => !settling() && (result ? onOpen(result) : spin())}
         className="mt-2"
       />
 

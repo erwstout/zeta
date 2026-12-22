@@ -4,7 +4,8 @@ import userEvent from "@testing-library/user-event";
 import type { LibraryEntry } from "@zeta/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.tsx";
-import { pickPool, pickRandom } from "../lib/randomPick.ts";
+import { keys } from "../lib/api.ts";
+import { pickPool, pickRandom, type RandomPickState } from "../lib/randomPick.ts";
 import { createAppRouter, createQueryClient } from "../router.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 
@@ -60,6 +61,18 @@ describe("pickRandom", () => {
     for (let i = 1; i < order.length; i++) expect(order[i]).not.toBe(order[i - 1]);
   });
 
+  it("starts a new round for its own pool only", () => {
+    const [a, b] = [library.slice(0, 2), library.slice(2, 4)];
+    // Tunic had its turn; then Paused and Finished (3, 4) run out and start over.
+    const next = pickRandom(b, [1, 3, 4], () => 0)!;
+    expect(next.entry.id).toBe(3);
+    expect(next.seen).toEqual([1, 3]);
+    // The backlog still owes Celeste its turn.
+    expect(pickRandom(a, next.seen, () => 0)?.entry.id).toBe(2);
+    // The last of *this* pool can't open its new round, whatever was picked elsewhere since.
+    expect(pickRandom(a, [1, 2, 3], () => 0.999)?.entry.id).toBe(1);
+  });
+
   it("reaches both ends of the list, and copes with one game and none", () => {
     expect(pickRandom(pool, [], () => 0)?.entry.id).toBe(1);
     expect(pickRandom(pool, [], () => 0.999)?.entry.id).toBe(4);
@@ -83,6 +96,8 @@ describe("random pick on Discover", () => {
     return router;
   }
   const section = () => screen.findByRole("region", { name: "Random pick" });
+  /** Taps right after landing are ignored on purpose. */
+  const settle = () => new Promise((r) => setTimeout(r, 650));
   const first = () => vi.spyOn(Math, "random").mockReturnValue(0);
 
   it("spins the backlog, then starts the pick", async () => {
@@ -93,6 +108,7 @@ describe("random pick on Discover", () => {
     await userEvent.click(within(s).getByRole("button", { name: "Spin 2 games" }));
     expect(await within(s).findByRole("heading", { name: "Tunic" })).toBeInTheDocument();
     expect(within(s).getByRole("status")).toHaveTextContent("Picked Tunic");
+    await settle();
     await userEvent.click(within(s).getByRole("button", { name: "Play it" }));
     expect(await screen.findByText("Now playing Tunic")).toBeInTheDocument();
     expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library/1", body: { status: "playing" } });
@@ -106,7 +122,9 @@ describe("random pick on Discover", () => {
     renderDiscover();
     const s = await section();
     await userEvent.click(within(s).getByRole("button", { name: "Spin 2 games" }));
-    await userEvent.click(await within(s).findByRole("button", { name: "Up next" }));
+    const upNext = await within(s).findByRole("button", { name: "Up next" });
+    await settle();
+    await userEvent.click(upNext);
     expect(await screen.findByText("Added Tunic to Up next")).toBeInTheDocument();
     expect(api.requests).toContainEqual({ method: "POST", path: "/api/up-next", body: { entryId: 1 } });
     expect(await within(s).findByText("Number 1 in Up next")).toBeInTheDocument();
@@ -125,13 +143,34 @@ describe("random pick on Discover", () => {
     expect(within(s).queryByRole("button", { name: "Play it" })).not.toBeInTheDocument();
   });
 
+  it("costs a game no turn when a filter change cuts its spin short", async () => {
+    vi.stubGlobal("matchMedia", undefined); // Full-length spins.
+    first();
+    fakeApi({ entries: library.slice(0, 3) });
+    const queryClient = createQueryClient({ retry: false });
+    const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: ["/discover"] }) });
+    render(<App router={router} queryClient={queryClient} />);
+    const s = await section();
+    await userEvent.click(within(s).getByRole("button", { name: "Spin 2 games" }));
+    expect(within(s).getByRole("button", { name: "Spinning…" })).toBeInTheDocument();
+    await userEvent.click(within(s).getByRole("button", { name: /^Paused/ }));
+    expect(within(s).getByRole("button", { name: "Spin 1 game" })).toBeInTheDocument();
+    expect(queryClient.getQueryData<RandomPickState>(keys.randomPick)).toMatchObject({ seen: [], entryId: null });
+  });
+
+  it("keeps the last pick for as long as the app is open", () => {
+    expect(createQueryClient().getQueryDefaults(keys.randomPick).gcTime).toBe(Infinity);
+  });
+
   it("still shows the pick after a visit to its page", async () => {
     first();
     fakeApi({ entries: library });
     const router = renderDiscover();
     const s = await section();
     await userEvent.click(within(s).getByRole("button", { name: "Spin 2 games" }));
-    await userEvent.click(await within(s).findByRole("button", { name: "Tunic" }));
+    const title = await within(s).findByRole("button", { name: "Tunic" });
+    await settle();
+    await userEvent.click(title);
     await waitFor(() => expect(router.state.location.pathname).toBe("/library/1"));
     await router.navigate({ to: "/discover" });
     expect(await within(await section()).findByRole("heading", { name: "Tunic" })).toBeInTheDocument();

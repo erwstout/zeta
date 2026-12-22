@@ -74,6 +74,7 @@ export function CoverReel({ run, landed, onLanded, onPass, onFlick, onTap, class
   }, [run]);
 
   const onPointerUp = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
     const from = down.current;
     down.current = null;
     if (!from) return;
@@ -88,8 +89,10 @@ export function CoverReel({ run, landed, onLanded, onPass, onFlick, onTap, class
       aria-hidden
       data-testid="cover-reel"
       // pan-y: scrolling the page past the reel still works; sideways is ours.
-      className={cn("relative h-[190px] cursor-pointer touch-pan-y select-none overflow-clip md:h-[300px]", className)}
+      className={cn("relative h-[190px] squat:h-[150px] cursor-pointer touch-pan-y select-none overflow-clip roomy:h-[300px]", className)}
       onPointerDown={(e) => {
+        // Only the main button, and the first finger.
+        if (e.button !== 0 || !e.isPrimary) return;
         down.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerUp={onPointerUp}
@@ -104,7 +107,7 @@ export function CoverReel({ run, landed, onLanded, onPass, onFlick, onTap, class
             // The same game can ride by more than once, and covers never move within a run.
             // biome-ignore lint/suspicious/noArrayIndexKey: the position is the identity
             key={i}
-            className="absolute inset-0 m-auto h-fit w-[130px] will-change-transform md:w-[206px]"
+            className="absolute inset-0 m-auto h-fit w-[130px] squat:w-[100px] will-change-transform roomy:w-[206px]"
           >
             <Art src={g.coverUrl} title={g.title} seed={g.artSeed} shape="cover" showTitle className="w-full shadow-float" />
             {landed && i === run.end && (

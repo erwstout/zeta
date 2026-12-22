@@ -13,8 +13,10 @@ import { useAddToUpNext, useRemoveFromUpNext, useStartGame } from "../lib/upNext
 export function RandomPickSection() {
   const library = useQuery(libraryQuery());
   const hidden = useQuery(hiddenPicksQuery());
+  // Nothing to pick, whatever is hidden: don't hold space for it.
+  if (library.data && !pickPool(library.data, { source: "all", length: "any" }).pool.length) return null;
   // Hold the space while loading, so the rows below don't jump.
-  if (library.isPending || hidden.isPending) return <div aria-hidden className="h-[468px] md:h-[578px]" />;
+  if (library.isPending || hidden.isPending) return <div aria-hidden className="h-[468px] roomy:h-[578px]" />;
   // Discover shows its own error; without the hidden list, spin everything.
   if (library.isError) return null;
   const hiddenKeys = new Set(hidden.data?.map((h) => h.key));
@@ -34,6 +36,7 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
         source: "backlog",
         length: "any",
         seen: [],
+        seenOnLanding: [],
         run: restingReel(pickPool(spinnable, { source: "backlog", length: "any" }).pool.map(toSummary)),
         entryId: null,
       },
@@ -57,7 +60,7 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
     if (!next) return;
     // Loads the wide art during the spin, so it is there when the reel lands.
     if (next.entry.game.heroUrl) new Image().src = next.entry.game.heroUrl;
-    setState({ ...state, seen: next.seen, entryId: next.entry.id, run: spinReel(pool.map(toSummary), toSummary(next.entry), state.run) });
+    setState({ ...state, seenOnLanding: next.seen, entryId: next.entry.id, run: spinReel(pool.map(toSummary), toSummary(next.entry), state.run) });
   };
   const open = (id: number) => void navigate({ to: "/library/$entryId", params: { entryId: String(id) } });
   const onError = (err: Error) => toast({ text: err.message });
@@ -87,7 +90,7 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
         count={pool.length}
         result={picked ? { ...toSummary(picked), meta: pickMeta(picked), note: pickNote(picked) } : null}
         onSpin={spin}
-        onLanded={() => rest({ ...state, run: landedReel(state.run) })}
+        onLanded={() => rest({ ...state, seen: state.seenOnLanding, run: landedReel(state.run) })}
         onOpen={(g) => open(Number(g.id))}
         actions={
           picked &&
@@ -103,8 +106,9 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
             <Button size="sm" variant="primary" onClick={() => open(picked.id)}>Open game</Button>
           ))
         }
-        // A spin scrolls the card clear of the filter bar above and, on phones, the nav and Add button below.
-        className="scroll-mt-[168px] scroll-mb-[150px] md:scroll-mt-32 md:scroll-mb-4"
+        // A spin scrolls the card clear of the filter bar above (it only sticks on tall screens) and, on phones,
+        // the nav and Add button below. A phone on its side only has room to clear the nav.
+        className="scroll-mt-2 scroll-mb-[150px] tall:scroll-mt-[168px] squat:scroll-mt-0 squat:scroll-mb-[62px] md:scroll-mb-4"
       />
       {sources.length > 1 && (
         <ChipGroup

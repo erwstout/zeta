@@ -65,8 +65,11 @@ export function pickRandom(pool: LibraryEntry[], seen: readonly number[], rng: R
   let round = seen;
   let fresh = pool.filter((e) => !round.includes(e.id));
   if (!fresh.length) {
-    round = [];
-    fresh = pool.length > 1 ? pool.filter((e) => e.id !== seen.at(-1)) : pool;
+    // A new round for this pool only: other filters keep their turns.
+    const ids = new Set(pool.map((e) => e.id));
+    const last = seen.filter((id) => ids.has(id)).at(-1);
+    round = seen.filter((id) => !ids.has(id));
+    fresh = pool.length > 1 ? pool.filter((e) => e.id !== last) : pool;
   }
   const entry = fresh[Math.floor(rng() * fresh.length)];
   return entry ? { entry, seen: [...round, entry.id] } : null;
@@ -76,7 +79,10 @@ export function pickRandom(pool: LibraryEntry[], seen: readonly number[], rng: R
 export interface RandomPickState {
   source: PickSource;
   length: PickLength;
+  /** Games that had their turn, oldest first. */
   seen: number[];
+  /** `seen` once the current spin lands. A spin cut short by a filter change costs no turn. */
+  seenOnLanding: number[];
   run: ReelRun;
   /** The game the reel is heading for, or landed on. */
   entryId: number | null;

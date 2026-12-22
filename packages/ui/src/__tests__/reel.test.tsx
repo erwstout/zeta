@@ -35,16 +35,19 @@ describe("reel", () => {
 describe("RandomPick", () => {
   const rest = restingReel(games);
   const base = { count: 6, result: null, onLanded: () => {}, onOpen: () => {} };
-  const flick = (dx: number, dy = 0) => {
+  const flick = (dx: number, dy = 0, over: PointerEventInit = {}) => {
     const reel = screen.getByTestId("cover-reel");
-    fireEvent(reel, new MouseEvent("pointerdown", { bubbles: true, clientX: 200, clientY: 100 }));
-    fireEvent(reel, new MouseEvent("pointerup", { bubbles: true, clientX: 200 + dx, clientY: 100 + dy }));
+    const init = { bubbles: true, isPrimary: true, button: 0, ...over };
+    fireEvent(reel, new PointerEvent("pointerdown", { ...init, clientX: 200, clientY: 100 }));
+    fireEvent(reel, new PointerEvent("pointerup", { ...init, clientX: 200 + dx, clientY: 100 + dy }));
   };
 
   it("spins on a flick or a tap, but not on a scroll", () => {
     const onSpin = vi.fn();
     render(<RandomPick {...base} run={rest} onSpin={onSpin} />);
     flick(10, 90);
+    flick(0, 0, { button: 2 });
+    flick(-80, 0, { isPrimary: false });
     expect(onSpin).not.toHaveBeenCalled();
     flick(-80, 5);
     flick(1, 1);
@@ -61,6 +64,29 @@ describe("RandomPick", () => {
     expect(onSpin).not.toHaveBeenCalled();
     flick(80);
     expect(onSpin).toHaveBeenCalledOnce();
+  });
+
+  it("ignores taps right after landing, so a late tap on Spin can't start a game", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const onPlay = vi.fn();
+    const onOpen = vi.fn();
+    const onSpin = vi.fn();
+    const props = { ...base, onSpin, onOpen, actions: <button type="button" onClick={onPlay}>Play it</button> };
+    const run = spinReel(games, games[0]!, rest);
+    const onLanded = vi.fn();
+    const { rerender } = render(<RandomPick {...props} run={run} onLanded={onLanded} />);
+    await waitFor(() => expect(onLanded).toHaveBeenCalled());
+    rerender(<RandomPick {...props} run={landedReel(run)} result={games[0]!} />);
+    const tapAll = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Play it" }));
+      flick(0);
+      fireEvent.click(screen.getByRole("button", { name: "Spin again" }));
+    };
+    tapAll();
+    expect([onPlay, onOpen, onSpin].map((f) => f.mock.calls.length)).toEqual([0, 0, 0]);
+    await new Promise((r) => setTimeout(r, 650));
+    tapAll();
+    expect([onPlay, onOpen, onSpin].map((f) => f.mock.calls.length)).toEqual([1, 1, 1]);
   });
 
   it("ignores more spins while spinning, and lands at once with reduced motion", async () => {

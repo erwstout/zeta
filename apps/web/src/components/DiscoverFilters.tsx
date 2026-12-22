@@ -1,5 +1,5 @@
 import type { DiscoverBrowse, Released, ReleasedRange } from "@zeta/shared";
-import { Chip, FilterPill, GenreTile, Sheet, YearTile } from "@zeta/ui";
+import { Chip, cn, FilterPill, GenreTile, Sheet, YearTile } from "@zeta/ui";
 import { useState } from "react";
 import { type DiscoverSearch, genreLabel, rangeLabels, releasedLabel } from "../lib/discoverFilter.ts";
 
@@ -28,10 +28,11 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
   const any = filter.released != null || filter.genre != null;
 
   return (
-    // Sticky, so the pills and Clear all stay in reach down long results.
+    // Sticky, so the pills and Clear all stay in reach down long results. With no filter on, a short
+    // screen has no room to spare for it.
     <section
       aria-label="Filters"
-      className="sticky top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10"
+      className={cn("top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10", any ? "sticky" : "tall:sticky")}
     >
       <div className="flex flex-wrap items-center gap-2">
         <FilterPill
