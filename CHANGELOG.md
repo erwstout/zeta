@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.0](https://github.com/erwstout/zeta/compare/v0.15.0...v0.16.0) (2026-12-22)
+
+### Features
+
+* log new Steam play by day while playtime sync is on ([#50](https://github.com/erwstout/zeta/issues/50)) ([8f712cd](https://github.com/erwstout/zeta/commit/8f712cd1a9ac22764887525c4e7512cbb3c0d969))
+
 ## [0.15.0](https://github.com/erwstout/zeta/compare/v0.14.1...v0.15.0) (2026-12-22)
 
 ### Features
