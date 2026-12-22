@@ -79,8 +79,12 @@ export class Steam {
     return this.syncNow();
   }
 
+  /** Also turns sync off: a key added later doesn't start it again on its own. */
   async clearKey(): Promise<SteamStatus> {
-    await deleteSetting(this.db, "steam");
+    await this.db.transaction(async (tx) => {
+      await deleteSetting(tx, "steam");
+      await forgetSync(tx);
+    });
     return this.status();
   }
 
@@ -184,7 +188,7 @@ async function forgetSync(tx: Conn): Promise<void> {
 
 /**
  * Saves new hours on linked games. With `move`, a game not started yet (or
- * paused) that gained hours goes to Playing, unless I picked its status after
+ * paused) that gained hours since the last sync goes to Playing, unless I picked its status after
  * I last played. Hours never go down, as in an import. Returns the titles moved.
  */
 async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Promise<string[]> {
@@ -194,6 +198,8 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
       id: libraryEntries.id,
       appId: libraryEntries.steamAppId,
       minutes: libraryEntries.steamMinutes,
+      synced: libraryEntries.steamSyncedMinutes,
+      updatedAt: libraryEntries.updatedAt,
       status: libraryEntries.status,
       statusSetAt: libraryEntries.statusSetAt,
       title: games.title,
@@ -205,10 +211,18 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
   const moved: string[] = [];
   for (const entry of linked) {
     const game = byApp.get(entry.appId!);
-    if (!game || (entry.minutes != null && game.minutes <= entry.minutes)) continue;
-    await tx.update(libraryEntries).set({ steamMinutes: game.minutes }).where(eq(libraryEntries.id, entry.id)).run();
-    // No hours saved before: nothing to compare with, so it isn't known to be new play.
-    if (!move || entry.minutes == null || !startsWhenPlayed(entry.status)) continue;
+    if (!game) continue;
+    const steamMinutes = Math.max(game.minutes, entry.minutes ?? 0);
+    if (steamMinutes !== entry.minutes || game.minutes !== entry.synced) {
+      // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
+      await tx
+        .update(libraryEntries)
+        .set({ steamMinutes, steamSyncedMinutes: game.minutes, updatedAt: entry.updatedAt })
+        .where(eq(libraryEntries.id, entry.id))
+        .run();
+    }
+    // A game no sync has seen yet has nothing to compare with, so its hours aren't known to be new play.
+    if (!move || entry.synced == null || game.minutes <= entry.synced || !startsWhenPlayed(entry.status)) continue;
     if (entry.statusSetAt && game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt) continue;
     await applyToEntry(tx, entry.id, playedOn(game.lastPlayedAt), { finished: false, start: true });
     moved.push(entry.title);

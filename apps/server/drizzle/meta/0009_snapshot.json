@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "825ef80e-fa77-4741-8131-1844e4ec7404",
+  "id": "81ce1656-5b3b-49bf-bba1-5c2f605e816d",
   "prevId": "8120a04a-ba03-4114-82a1-a4e5a9abaa07",
   "tables": {
     "auth_sessions": {
@@ -640,6 +640,13 @@
         },
         "steam_minutes": {
           "name": "steam_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "steam_synced_minutes": {
+          "name": "steam_synced_minutes",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ImportItem } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -79,6 +79,21 @@ describe("Steam settings", () => {
     state.steam.sync.moved = { at: "2026-12-22T20:00:00.000Z", titles: ["Hades", "Celeste", "Doom", "Tunic", "Hollow Knight"] };
     await userEvent.click(syncNow);
     expect(await screen.findByText(/Moved to Playing on .*: Hades, Celeste, Doom and 2 more\./)).toBeInTheDocument();
+  });
+
+  it("drops an old error once a sync works", async () => {
+    const state = fakeApi({
+      steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: { ...syncOff, enabled: true } },
+    });
+    renderAt("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Sync playtime" });
+    state.down = true;
+    await userEvent.click(toggle);
+    expect(await screen.findByText("Steam sync failed")).toBeInTheDocument();
+    state.down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
+    await waitFor(() => expect(screen.queryByText("Steam sync failed")).not.toBeInTheDocument());
+    expect(sent(state, "POST", "/api/steam/sync")).toHaveLength(1);
   });
 
   it("shows why the last sync failed", async () => {

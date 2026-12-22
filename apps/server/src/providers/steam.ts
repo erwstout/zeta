@@ -8,7 +8,8 @@ const TIMEOUT_MS = 30_000;
 /** A game in my Steam library. */
 export interface SteamOwnedGame {
   appId: number;
-  title: string;
+  /** Null when Steam leaves it out. */
+  title: string | null;
   /** Total playtime in minutes. */
   minutes: number;
   /** When I last played it, or null when Steam doesn't say. */
@@ -27,7 +28,7 @@ const rawOwnedGames = z.object({
 
 const rawOwnedGame = z.object({
   appid: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  name: z.string().trim().min(1),
+  name: z.string().trim().min(1).nullable().catch(null),
   playtime_forever: z.number().optional(),
   /** Unix seconds. 0 = never. Steam only sends it to the profile's owner. */
   rtime_last_played: z.number().int().optional().catch(undefined),

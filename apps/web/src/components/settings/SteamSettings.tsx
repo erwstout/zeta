@@ -117,7 +117,11 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
             aria-describedby={hintId}
             checked={toggle.isPending ? toggle.variables : sync.enabled}
             disabled={toggle.isPending}
-            onCheckedChange={(on) => toggle.mutate(on)}
+            // Each clears the other's error, so an old one doesn't outlive its cause.
+            onCheckedChange={(on) => {
+              run.reset();
+              toggle.mutate(on);
+            }}
           />
         )}
       />
@@ -135,7 +139,15 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
             </>
           }
           trailing={
-            <Button size="sm" icon="refresh" disabled={run.isPending || toggle.isPending} onClick={() => run.mutate()}>
+            <Button
+              size="sm"
+              icon="refresh"
+              disabled={run.isPending || toggle.isPending}
+              onClick={() => {
+                toggle.reset();
+                run.mutate();
+              }}
+            >
               {run.isPending ? "Syncing…" : "Sync now"}
             </Button>
           }
@@ -164,6 +176,8 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
     mutationFn: () => read(api.steam.key.$put({ json: { apiKey: apiKey.trim(), steamId: steamId.trim() } })),
     onSuccess: (s) => {
       qc.setQueryData(keys.steam, s);
+      // With sync on, saving a key syncs too.
+      if (s.sync.enabled) void invalidateLibrary(qc);
       setApiKey("");
       onSaved();
     },

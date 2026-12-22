@@ -135,6 +135,7 @@ const newEntry = (gameId: number, { status, storefront, earlierMinutes, finishCo
   return {
     gameId,
     status,
+    statusSetAt: new Date().toISOString(),
     platforms: platform ? [platform] : [],
     storefront: storefront ?? null,
     ...dates,

@@ -70,8 +70,6 @@ export async function applyToEntry(tx: Conn, entryId: number, playedOn: string, 
   const entry = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
   if (!entry) return;
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
-  // You played on this day, so you'd started by then.
-  if (!entry.startedOn || playedOn < entry.startedOn) set.startedOn = playedOn;
   if (finished) {
     set.status = "completed";
     // A fresh finish, or a replay's, is dated by this session. An older session
@@ -81,6 +79,10 @@ export async function applyToEntry(tx: Conn, entryId: number, playedOn: string, 
   } else if (start && startsWhenPlayed(entry.status)) {
     set.status = "playing";
   }
+  // You played on this day, so you'd started by then. A replay of a game with
+  // only a finish date says nothing about when it was started.
+  const finishedOn = set.finishedOn ?? entry.finishedOn;
+  if ((!entry.startedOn || playedOn < entry.startedOn) && (!finishedOn || playedOn <= finishedOn)) set.startedOn = playedOn;
   if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();
   if (set.status) await tx.delete(upNext).where(eq(upNext.entryId, entryId)).run();
 }

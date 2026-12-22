@@ -17,7 +17,7 @@ const HADES = 1145360;
 
 interface Owned {
   appid: number;
-  name: string;
+  name?: string;
   playtime_forever: number;
   rtime_last_played?: number;
 }
@@ -41,7 +41,7 @@ async function setup(status: LibraryEntry["status"] = "backlog", minutes: number
   await app.request("/api/steam/key", json("PUT", KEY));
   fetch.mockClear();
   return {
-    app, steam, fetch, answer, id, hades: steamGames[0]!, steamGames, call,
+    app, database, steam, fetch, answer, id, hades: steamGames[0]!, steamGames, call,
     entry: () => call<LibraryEntry>(`/api/library/${id}`),
     setSync: (enabled: boolean) => call<SteamStatus>("/api/steam/sync", json("PUT", { enabled })),
     syncNow: () => call<SteamStatus>("/api/steam/sync", { method: "POST" }),
@@ -77,7 +77,7 @@ describe("Steam playtime sync", () => {
     await t.syncNow();
     expect((await t.entry()).status).toBe("backlog");
 
-    const played = Date.now() - 1000;
+    const played = Date.now() + 1000;
     Object.assign(t.hades, { playtime_forever: 360, rtime_last_played: unix(played) });
     expect((await t.syncNow()).sync.moved?.titles).toEqual(["Hades"]);
     expect(await t.entry()).toMatchObject({
@@ -142,6 +142,64 @@ describe("Steam playtime sync", () => {
     t.hades.playtime_forever = 1000;
     await t.setSync(true);
     expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 1000 } });
+  });
+
+  it("notices play that an import saw first", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    t.hades.playtime_forever = 400;
+    // What an import does to a linked game.
+    await t.database.db.update(libraryEntries).set({ steamMinutes: 400 }).where(eq(libraryEntries.id, t.id)).run();
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ status: "playing", steam: { minutes: 400 } });
+  });
+
+  it("catches up a game linked while sync is on, then watches it", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    const { id } = await t.call<LibraryEntry>("/api/library", json("POST", { source: "manual", title: "Celeste" }));
+    await t.database.db.update(libraryEntries).set({ steamAppId: 504230, steamMinutes: 100 }).where(eq(libraryEntries.id, id)).run();
+    const celeste: Owned = { appid: 504230, name: "Celeste", playtime_forever: 400 };
+    t.steamGames.push(celeste);
+    await t.syncNow();
+    const get = () => t.call<LibraryEntry>(`/api/library/${id}`);
+    expect(await get()).toMatchObject({ status: "backlog", startedOn: null, steam: { minutes: 400 } });
+    celeste.playtime_forever = 430;
+    await t.syncNow();
+    expect((await get()).status).toBe("playing");
+  });
+
+  it("leaves a game with only a finish date editable", async () => {
+    const t = await setup();
+    await t.app.request(`/api/library/${t.id}`, json("PATCH", { finishedOn: "2020-05-01" }));
+    await t.setSync(true);
+    t.hades.playtime_forever = 200;
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ status: "playing", startedOn: null, finishedOn: "2020-05-01" });
+    expect((await t.app.request(`/api/library/${t.id}`, json("PATCH", { rating: 8 }))).status).toBe(200);
+  });
+
+  it("goes off when the key is removed, and catches up when it's back", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    const removed = await t.call<SteamStatus>("/api/steam/key", { method: "DELETE" });
+    expect(removed).toMatchObject({ configured: false, sync: { enabled: false, syncedAt: null } });
+    t.hades.playtime_forever = 700;
+    await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect((await t.entry()).steam?.minutes).toBe(100);
+    await t.setSync(true);
+    expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 700 } });
+  });
+
+  it("reads hours for a game Steam sends without a name, and hours alone don't count as an edit", async () => {
+    const t = await setup("completed");
+    await t.setSync(true);
+    const before = (await t.entry()).updatedAt;
+    delete t.hades.name;
+    t.hades.playtime_forever = 250;
+    await new Promise((r) => setTimeout(r, 5));
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ updatedAt: before, steam: { minutes: 250 } });
   });
 
   it("runs every 6 hours, and an hour after a failure", async () => {
