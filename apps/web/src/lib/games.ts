@@ -110,6 +110,8 @@ export function useDeleteEntry(id: number) {
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
+      // Its sessions went with it.
+      void qc.invalidateQueries({ queryKey: keys.allSessions });
       void invalidateDiscover(qc);
       // Search results mark games "In library": refresh them.
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
