@@ -1,6 +1,6 @@
 import type {
   AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
-  PlaySession, PlaytimeStats, ReleaseInfo, SteamStatus, UpdateStatus,
+  PlaySession, PlaytimeStats, RelatedGame, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
 import { localIsoDate } from "@zeta/shared";
 import { vi } from "vitest";
@@ -58,6 +58,7 @@ export function fakeApi({
   lookups = { configured: false, enabled: true, available: false } as LookupStatus,
   searchResults = [] as GameSearchResult[],
   addons = [] as GameAddon[],
+  related = [] as RelatedGame[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
   settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } as AppSettings,
@@ -336,13 +337,17 @@ export function fakeApi({
     }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
+    if (p.startsWith("/api/lookups/related/")) {
+      const owned = (g: RelatedGame) => state.entries.find((e) => e.game.source === "igdb" && e.game.sourceId === String(g.igdbId))?.id;
+      return Response.json(related.map((g) => ({ ...g, inLibrary: g.inLibrary ?? owned(g) ?? null })));
+    }
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as {
         source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean; earlierMinutes?: number; finishCounts?: boolean;
       };
       const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
-      const title = b.title ?? [...searchResults, ...addons, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
+      const title = b.title ?? [...searchResults, ...addons, ...related, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
       const entry = makeEntry({
@@ -352,7 +357,7 @@ export function fakeApi({
         finishedOn: b.status === "completed" ? localIsoDate() : null,
         finishCounts: b.finishCounts ?? true,
         ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: localIsoDate() }, minutesPlayed: b.earlierMinutes }),
-        game: { title, source: b.source as "manual" },
+        game: { title, source: b.source as LibraryEntry["game"]["source"], sourceId: b.igdbId ? String(b.igdbId) : null },
       });
       state.entries.unshift(entry);
       // Like the server: a game in the library is no longer a pick.

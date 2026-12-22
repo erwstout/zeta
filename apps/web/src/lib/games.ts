@@ -86,6 +86,7 @@ export function useDeleteEntry(id: number) {
       void invalidateDiscover(qc);
       // Search results mark games "In library": refresh them.
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
+      void qc.invalidateQueries({ queryKey: keys.allRelated });
     },
   });
 }

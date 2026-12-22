@@ -9,6 +9,7 @@ import { Addons } from "../components/Addons.tsx";
 import { EarlierPlaytimeSheet } from "../components/EarlierPlaytimeSheet.tsx";
 import { EditGameSheet } from "../components/EditGameSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { RelatedGames } from "../components/RelatedGames.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
@@ -16,7 +17,7 @@ import { entryQuery, timelineQuery } from "../lib/api.ts";
 import { formatDate, loggedMinutes, toSummary, useCustomArt, useDeleteEntry, useRestoreArt, usePatchEntry } from "../lib/games.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
-/** One game: hero, status, my details, time to beat, notes, play log, about. */
+/** One game: hero, status, my details, time to beat, notes, play log, about, related games. */
 export function GamePage({ id }: { id: number }) {
   const entry = useQuery(entryQuery(id));
   const title = entry.data?.game.title;
@@ -89,6 +90,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         <Notes entry={entry} />
         <PlayLog entry={entry} onEarlier={() => setSheet("earlier")} />
         <About entry={entry} />
+        <RelatedGames entry={entry} />
         <Addons entry={entry} />
 
         <section className="flex flex-col gap-3">

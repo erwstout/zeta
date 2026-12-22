@@ -19,6 +19,8 @@ export interface PickSummary {
   /** This pick's own action, in place of the row's (e.g. "Add to wishlist" for a game not out yet). */
   actionLabel?: string;
   actionIcon?: IconName;
+  /** "ghost" for a quieter action (e.g. "In library"). */
+  actionVariant?: "primary" | "ghost";
 }
 
 export interface PickCardProps {
@@ -28,7 +30,8 @@ export interface PickCardProps {
   actionIcon?: IconName;
   onAction: (pick: PickSummary) => void;
   onOpen: (pick: PickSummary) => void;
-  onHide: (pick: PickSummary) => void;
+  /** Leave out for no Hide button. */
+  onHide?: (pick: PickSummary) => void;
   /** The action is running: its button is disabled. */
   busy?: boolean;
   /** Width in px, or "fill" to fill a grid cell. */
@@ -36,7 +39,7 @@ export interface PickCardProps {
   className?: string;
 }
 
-/** One Discover pick: art, title, why, the main action and Hide. Tap the art or title to open. */
+/** One Discover pick: art, title, why, the main action and (optional) Hide. Tap the art or title to open. */
 export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onOpen, onHide, busy, width = 148, className }: PickCardProps) {
   return (
     <article
@@ -62,7 +65,7 @@ export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onO
       <div className="flex items-center gap-2">
         <Button
           size="sm"
-          variant="primary"
+          variant={pick.actionVariant ?? "primary"}
           icon={pick.actionIcon ?? actionIcon}
           disabled={busy}
           onClick={() => onAction(pick)}
@@ -70,7 +73,7 @@ export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onO
         >
           <span className="truncate">{pick.actionLabel ?? actionLabel}</span>
         </Button>
-        <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-9 shrink-0" onClick={() => onHide(pick)} />
+        {onHide && <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-9 shrink-0" onClick={() => onHide(pick)} />}
       </div>
     </article>
   );

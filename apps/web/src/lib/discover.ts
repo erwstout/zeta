@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { keepPreviousData } from "@tanstack/react-query";
-import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick } from "@zeta/shared";
+import type { DiscoverBrowse, DiscoverState, GameStatus, HidePick, RelatedGame } from "@zeta/shared";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, invalidateLibrary, keys, read } from "./api.ts";
 
@@ -82,16 +82,20 @@ export function useUnhidePick() {
   });
 }
 
-/** Adds a suggested game from IGDB, with its art. */
+/** Adds a suggested game from IGDB, with its art. `force` adds it even when a game with its title is in the library. */
 export function useAddPick() {
   const qc = useQueryClient();
   const drop = useDropPicks();
   return useMutation({
-    mutationFn: ({ igdbId, status = "backlog" }: { igdbId: number; key: string; status?: GameStatus }) =>
-      read(api.library.$post({ json: { source: "igdb", igdbId, status } })),
-    onSuccess: (entry, { key }) => {
+    mutationFn: ({ igdbId, status = "backlog", force }: { igdbId: number; key: string; status?: GameStatus; force?: boolean }) =>
+      read(api.library.$post({ json: { source: "igdb", igdbId, status, ...(force && { force }) } })),
+    onSuccess: (entry, { key, igdbId }) => {
       qc.setQueryData(keys.entry(entry.id), entry);
       drop([key]);
+      // Related games show it as added right away.
+      qc.setQueriesData<RelatedGame[]>({ queryKey: keys.allRelated }, (list) =>
+        list?.map((g) => (g.igdbId === igdbId ? { ...g, inLibrary: entry.id } : g)),
+      );
       // The new game may join the backlog row, so reload Discover too.
       void invalidateLibrary(qc);
     },

@@ -28,6 +28,7 @@ import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
+import { relatedGames } from "./related.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { playtimeStats } from "./stats.ts";
@@ -215,8 +216,14 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       }));
       return c.json(out);
     })
+    .get("/related/:igdbId", async (c) => {
+      const igdbId = entryId(c.req.param("igdbId"));
+      const provider = await lookups.provider();
+      if (!provider) return c.json(lookupsOff, 409);
+      return c.json(await relatedGames(db, provider, igdbId));
+    })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
-    // Bigger covers, for Discover's pick cards. Kept on disk.
+    // Bigger covers, for pick cards. Discover's are kept on disk.
     .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
     // Wide art, for Discover's "Best match" hero. Kept on disk.
     .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art));

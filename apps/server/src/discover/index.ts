@@ -865,7 +865,7 @@ export function generalWhy(c: ProviderCandidate, profile: Profile, nowSec: numbe
  * Out yet: a past release date, or (with no date) ratings from players.
  * An old game IGDB has no date for isn't "Coming soon".
  */
-function isReleased(g: { releaseDate: number | null; ratingCount: number }, nowSec: number): boolean {
+export function isReleased(g: { releaseDate: number | null; ratingCount: number }, nowSec: number): boolean {
   return g.releaseDate != null ? g.releaseDate <= nowSec : g.ratingCount > 0;
 }
 

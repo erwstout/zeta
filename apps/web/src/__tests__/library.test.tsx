@@ -2,6 +2,7 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RelatedGame } from "@zeta/shared";
 import { App } from "../App.tsx";
 import { createAppRouter, createQueryClient } from "../router.tsx";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
@@ -127,6 +128,70 @@ describe("game page", () => {
     await waitFor(() =>
       expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 901, status: "backlog", force: true } }),
     );
+  });
+
+  describe("related games", () => {
+    const on = { configured: true, enabled: true, available: true };
+    const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({
+      relation: "similar", releaseYear: 2018, comingSoon: false, genres: [], summary: null, coverUrl: null, inLibrary: null, ...over,
+    });
+    const related = [
+      game({ igdbId: 501, title: "Hades II", relation: "series", releaseYear: 2025 }),
+      game({ igdbId: 502, title: "Dead Cells", summary: "A roguevania.", inLibrary: 7 }),
+      game({ igdbId: 503, title: "Hades Next", releaseYear: null, comingSoon: true }),
+    ];
+    const row = () => screen.findByRole("region", { name: "Related games" });
+
+    it("shows them under About, and adds one", async () => {
+      const api = fakeApi({ entries: [hades], lookups: on, related });
+      renderAt("/library/1");
+      const section = within(await row());
+      const about = screen.getByRole("heading", { name: "About" });
+      expect(about.compareDocumentPosition(await row()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(section.getByText("Same series · 2025")).toBeInTheDocument();
+      expect(section.queryByRole("button", { name: /Hide/ })).not.toBeInTheDocument();
+      await userEvent.click(within(section.getByRole("article", { name: "Hades II" })).getByRole("button", { name: "Add" }));
+      expect(await within(section.getByRole("article", { name: "Hades II" })).findByRole("button", { name: "In library" })).toBeInTheDocument();
+      expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 501, status: "backlog" } });
+    });
+
+    it("opens a game I own, and puts one that isn't out on the wishlist", async () => {
+      const api = fakeApi({ entries: [hades, makeEntry({ id: 7, game: { title: "Dead Cells" } })], lookups: on, related });
+      const router = renderAt("/library/1");
+      const section = within(await row());
+      await userEvent.click(within(section.getByRole("article", { name: "Hades Next" })).getByRole("button", { name: "Wishlist" }));
+      await waitFor(() =>
+        expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 503, status: "wishlist" } }),
+      );
+      await userEvent.click(within(section.getByRole("article", { name: "Dead Cells" })).getByRole("button", { name: "In library" }));
+      await waitFor(() => expect(router.state.location.pathname).toBe("/library/7"));
+    });
+
+    it("offers to add a remake with the same title anyway", async () => {
+      const api = fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 600, title: "Hades" })] });
+      renderAt("/library/1");
+      await userEvent.click(within(await row()).getByRole("button", { name: "Add" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Add anyway" }));
+      await waitFor(() =>
+        expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 600, status: "backlog", force: true } }),
+      );
+    });
+
+    it("stays away while lookups are off, and for games added by hand", async () => {
+      const off = fakeApi({ entries: [hades], lookups: { configured: true, enabled: false, available: false }, related });
+      renderAt("/library/1");
+      expect(await screen.findByText("Manage")).toBeInTheDocument();
+      await waitFor(() => expect(off.requests.some((r) => r.path === "/api/lookups")).toBe(true));
+      expect(screen.queryByText("Related games")).not.toBeInTheDocument();
+      cleanup();
+
+      const byHand = fakeApi({ entries: [celeste], lookups: on, related });
+      renderAt("/library/2");
+      expect(await screen.findByText("Manage")).toBeInTheDocument();
+      await waitFor(() => expect(byHand.requests.some((r) => r.path === "/api/lookups")).toBe(true));
+      expect(screen.queryByText("Related games")).not.toBeInTheDocument();
+      expect([...off.requests, ...byHand.requests].some((r) => r.path.includes("/related/"))).toBe(false);
+    });
   });
 
   it("lets me add my own estimate when IGDB has none", async () => {
