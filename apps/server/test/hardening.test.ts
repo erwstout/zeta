@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { Writable } from "node:stream";
 import { eq } from "drizzle-orm";
 import type { AuthStatus } from "@zeta/shared";
@@ -11,7 +12,7 @@ import { ImageStore } from "../src/images.ts";
 import { logOptions } from "../src/log.ts";
 import { IgdbProvider } from "../src/providers/igdb.ts";
 import { ProviderError } from "../src/providers/types.ts";
-import { setSetting } from "../src/settings.ts";
+import { getSetting, setSetting } from "../src/settings.ts";
 import { testApp, testDatabase } from "./helpers.ts";
 
 const json = (method: string, body: unknown, cookie = ""): RequestInit => ({
@@ -72,6 +73,42 @@ describe("password change", () => {
     }
   });
 
+  /** Holds the database from just after `requests` start (they are hashing), so both queue behind it in order. */
+  const overlap = async (database: Awaited<ReturnType<typeof testDatabase>>, requests: () => (Response | Promise<Response>)[]) => {
+    const started = requests();
+    await new Promise((r) => setTimeout(r, 15));
+    await database.db.transaction(() => new Promise((r) => setTimeout(r, 600)));
+    return Promise.all(started);
+  };
+
+  it("doesn't trust a device that logged in with the old password during the change", async () => {
+    const { app, database } = await testApp();
+    const password = "violin ember dusk";
+    const cookie = cookies(await app.request("/api/auth/password", json("PUT", { password })));
+    const [login] = await overlap(database, () => [
+      app.request("/api/auth/login", json("POST", { password })),
+      app.request("/api/auth/password", json("PUT", { password: "copper maple tide", currentPassword: password }, cookie)),
+    ]);
+    expect(login?.status).toBe(200);
+    const [id = "", signature] = /zeta_device=([^;]+)/.exec(cookies(login!))?.[1]?.split(".") ?? [];
+    const key = (await getSetting(database.db, "deviceKey"))?.key ?? "";
+    expect(signature).toBeTruthy();
+    expect(createHmac("sha256", key).update(id).digest("base64url")).not.toBe(signature);
+  });
+
+  it("isn't undone by turning login off with the old password meanwhile", async () => {
+    const { app, database } = await testApp();
+    const password = "violin ember dusk";
+    const cookie = cookies(await app.request("/api/auth/password", json("PUT", { password })));
+    const checked = await getSetting(database.db, "login");
+    const off = app.request("/api/auth/password", json("DELETE", { password }, cookie));
+    await new Promise((r) => setTimeout(r, 15));
+    // The change lands while the old password is still being checked.
+    await setSetting(database.db, "login", { hash: `${checked?.hash}changed` });
+    expect((await off).status).toBe(403);
+    expect(await getSetting(database.db, "login")).not.toBeNull();
+  });
+
   it("lets only one of two first passwords win", async () => {
     const { app } = await testApp();
     const set = (password: string) => app.request("/api/auth/password", json("PUT", { password }));
@@ -104,6 +141,7 @@ describe("failed queries", () => {
     });
     pino({ ...logOptions, level: "error" }, out).error({ err: await failure() }, "Unhandled error");
     expect(lines.join("")).toContain("no such table: settings");
+    expect(lines.join("")).toContain("insert into");
     expect(lines.join("")).not.toContain("s3cret");
   });
 });
@@ -129,6 +167,47 @@ describe("transactions", () => {
       }),
     ).rejects.toThrow("outer");
     expect(await titles()).toEqual(["outer"]);
+  });
+
+  it("take turns when nested ones start together: only the failed one is undone", async () => {
+    for (const failing of [0, 1]) {
+      const { db } = await testDatabase();
+      const part = (n: number) =>
+        db.transaction(async (tx) => {
+          await tx.insert(games).values({ title: `part ${n}` }).run();
+          await new Promise((r) => setTimeout(r, n === 0 ? 10 : 1));
+          if (n === failing) throw new Error("part failed");
+        });
+      const results = await db.transaction(() => Promise.allSettled([part(0), part(1)]));
+      expect(results.map((r) => r.status)).toEqual(failing ? ["fulfilled", "rejected"] : ["rejected", "fulfilled"]);
+      expect((await db.select().from(games).all()).map((g) => g.title)).toEqual([`part ${1 - failing}`]);
+    }
+  });
+
+  it("keep the real error when SQLite rolls back by itself", async () => {
+    const { db, sqlite } = await testDatabase();
+    sqlite.exec("CREATE TRIGGER full BEFORE INSERT ON games BEGIN SELECT RAISE(ROLLBACK, 'disk is full'); END");
+    const add = () => db.transaction((tx) => tx.insert(games).values({ title: "x" }).run());
+    for (const attempt of [add, () => db.transaction(add)]) {
+      expect(errorMessage(await attempt().catch((err: unknown) => err))).toBe("disk is full");
+    }
+  });
+
+  it("an IGDB game whose imported details fail is reported as added, with a note", async () => {
+    const { db, sqlite } = await testDatabase();
+    const { imagesDir } = await testApp();
+    sqlite.exec("CREATE TRIGGER no_steam BEFORE UPDATE OF steam_app_id ON library_entries BEGIN SELECT RAISE(ABORT, 'disk trouble'); END");
+    const provider = new IgdbProvider(
+      { clientId: "a", clientSecret: "b" },
+      async (input) => {
+        if (String(input).startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "t", expires_in: 5000 });
+        return Response.json(String(input).endsWith("/games") ? [{ id: 1, name: "Hades" }] : []);
+      },
+      0,
+    );
+    const item = { index: 0, row: { title: "Hades", steamAppId: 1145360 }, state: "auto" as const, reason: null, target: { type: "igdb" as const, igdbId: 1 }, candidates: [] };
+    const [added] = await applyItems(db, [item], { source: "csv", provider, images: new ImageStore(imagesDir) });
+    expect(added?.result).toEqual({ outcome: "added", entryId: 1, note: "Added, but its details from the import weren't saved: disk trouble" });
   });
 
   it("an import that fails partway through a game saves none of it", async () => {

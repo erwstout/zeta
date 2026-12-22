@@ -1,4 +1,5 @@
 import { pino } from "pino";
+import { DrizzleQueryError } from "drizzle-orm";
 import { withoutQueryValues } from "./errors.ts";
 
 /**
@@ -18,7 +19,13 @@ export const logOptions = {
   base: null,
   timestamp: pino.stdTimeFunctions.isoTime,
   // A failed query's error lists its values, which can be keys, the password hash or notes.
-  serializers: { err: (err: unknown) => pino.stdSerializers.err(withoutQueryValues(err) as Error) },
+  // Its SQL has only placeholders, so that stays: it says which query failed.
+  serializers: {
+    err: (err: unknown) => ({
+      ...pino.stdSerializers.err(withoutQueryValues(err) as Error),
+      ...(err instanceof DrizzleQueryError && { query: err.query }),
+    }),
+  },
 } satisfies pino.LoggerOptions;
 
 export const log = pino(logOptions);

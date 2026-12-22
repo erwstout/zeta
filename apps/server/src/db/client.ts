@@ -10,6 +10,15 @@ export type Db = SqliteRemoteDatabase<typeof schema>;
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
+/** The transaction (or savepoint) the current async context runs in. */
+interface OpenTransaction {
+  /** The lock's owner. */
+  id: symbol;
+  tx?: Transaction;
+  /** Settles when the last nested transaction has ended: SQLite's savepoints are a stack, so siblings take turns. */
+  nested: Promise<void>;
+}
+
 /** The database, or an open transaction: functions that take this work inside or outside one. */
 export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
 
@@ -35,6 +44,8 @@ const STATEMENT_CACHE_SIZE = 200;
  *
  * `db.transaction()` inside a transaction joins it as a savepoint, so functions
  * that open their own can be combined into one bigger all-or-nothing step.
+ * Nested ones started together run one after another. Don't write with the
+ * outer transaction while one runs: undoing it would undo that write too.
  */
 export function openDatabase(file: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -79,14 +90,14 @@ export function openDatabase(file: string): Database {
 
   // Transaction lock. The owner's queries (tracked through async context) go
   // straight through; everyone else waits for the transaction to finish.
-  const context = new AsyncLocalStorage<{ id: symbol; tx?: Transaction }>();
+  const context = new AsyncLocalStorage<OpenTransaction>();
   const isOwner = () => owner !== null && context.getStore()?.id === owner;
   let owner: symbol | null = null;
   let released: Promise<void> = Promise.resolve();
   const waitTurn = async () => {
     while (owner && !isOwner()) await released;
   };
-  const withLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+  const withLock = async <T>(fn: (id: symbol) => Promise<T>): Promise<T> => {
     // Inline wait, so taking the lock happens in the same tick as the check.
     while (owner) await released;
     const me = Symbol("transaction");
@@ -96,7 +107,7 @@ export function openDatabase(file: string): Database {
     });
     owner = me;
     try {
-      return await context.run({ id: me }, fn);
+      return await context.run({ id: me, nested: Promise.resolve() }, () => fn(me));
     } finally {
       owner = null;
       release();
@@ -127,12 +138,36 @@ export function openDatabase(file: string): Database {
   );
 
   const transaction = db.transaction.bind(db);
-  /** Runs `fn` with its transaction in the async context, so a nested db.transaction() finds it. */
-  const inside = <T>(tx: Transaction, fn: (tx: Transaction) => Promise<T>) => context.run({ id: owner!, tx }, () => fn(tx));
+  /**
+   * Starts a transaction and runs `fn` with it in the async context, so a
+   * nested db.transaction() finds it. SQLite can roll back by itself (a full
+   * disk); Drizzle's own rollback then fails, so `fn`'s error is kept.
+   */
+  const begin = async <T>(id: symbol, start: Db["transaction"], fn: (tx: Transaction) => Promise<T>, config?: Parameters<Db["transaction"]>[1]) => {
+    let failed: { err: unknown } | undefined;
+    try {
+      return await start(async (tx) => {
+        try {
+          return await context.run({ id, tx, nested: Promise.resolve() }, () => fn(tx));
+        } catch (err) {
+          failed = { err };
+          throw err;
+        }
+      }, config);
+    } catch (err) {
+      throw failed ? failed.err : err;
+    }
+  };
   db.transaction = (fn, config) => {
-    const open = isOwner() ? context.getStore()?.tx : undefined;
-    if (open) return open.transaction((tx) => inside(tx, fn));
-    return withLock(() => transaction((tx) => inside(tx, fn), config));
+    const open = isOwner() ? context.getStore() : undefined;
+    if (!open?.tx) return withLock((id) => begin(id, transaction, fn, config));
+    const { id, tx } = open;
+    const result = open.nested.then(() => begin(id, (inner) => tx.transaction(inner), fn));
+    open.nested = result.then(
+      () => {},
+      () => {},
+    );
+    return result;
   };
 
   return {

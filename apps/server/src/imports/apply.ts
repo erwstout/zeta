@@ -18,7 +18,9 @@ export interface ApplyOptions {
 
 /**
  * Applies the chosen targets, one game at a time. A failed game is recorded
- * (with nothing of it half-saved) and the rest carry on. Returns the items with their results.
+ * (with nothing of it half-saved) and the rest carry on. An IGDB game is
+ * saved before its imported details, so if only those fail it counts as
+ * added, with a note. Returns the items with their results.
  *
  * Merging never changes a game's status, notes, ratings or play log that are
  * already set: it only fills empty fields and adds the Steam link and playtime.
@@ -29,6 +31,10 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
   // Games added by hand in this run, by title: a second row merges into the first.
   const manualAdded = new Map<string, number>();
   // One transaction per game: a merge that fails halfway leaves the game as it was.
+  const fillAdded = (entryId: number, row: ImportRow) =>
+    db
+      .transaction((tx) => fillNew(tx, entryId, row, source))
+      .catch((err: unknown) => ({ note: `Added, but its details from the import weren't saved: ${errorMessage(err)}` }));
   const merge = (entryId: number, row: ImportRow) => db.transaction((tx) => mergeInto(tx, entryId, row, source));
 
   for (const [i, item] of items.entries()) {
@@ -55,7 +61,7 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         if (!provider) throw new AppError(LOOKUPS_OFF, 409);
         try {
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
-          result = { outcome: "added", entryId: entry.id, ...(await db.transaction((tx) => fillNew(tx, entry.id, row, source))) };
+          result = { outcome: "added", entryId: entry.id, ...(await fillAdded(entry.id, row)) };
         } catch (err) {
           // Already in the library (an earlier row of this import, or added meanwhile): merge.
           if (!(err instanceof DuplicateError && err.exact)) throw err;

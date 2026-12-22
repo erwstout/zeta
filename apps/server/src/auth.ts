@@ -8,7 +8,7 @@ import type { AuthStatus } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
-import { authSessions, libraryEntries, settings } from "./db/schema.ts";
+import { authSessions, libraryEntries } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 import { DAY, MINUTE } from "./time.ts";
 
@@ -211,12 +211,11 @@ export class Auth {
     const login = await getSetting(this.db, "login");
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
-    const token = await this.db.transaction(async (tx) => {
+    const started = await this.db.transaction(async (tx) => {
       await requireSameLogin(tx, login.hash, 401);
-      return newSession(tx);
+      return this.startSession(tx, c);
     });
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
-    await this.rememberDevice(c);
+    this.setLoginCookies(c, started);
   }
 
   async logout(c: Context): Promise<void> {
@@ -238,16 +237,15 @@ export class Auth {
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
     const hash = await hashPassword(password);
     // One transaction: old sessions never outlive a password change.
-    const token = await this.db.transaction(async (tx) => {
+    const started = await this.db.transaction(async (tx) => {
       await requireSameLogin(tx, login?.hash ?? null, 403);
       await setSetting(tx, "login", { hash });
       // A new device key: old device cookies stop counting. This device gets a fresh one below.
       await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
-      return newSession(tx);
+      return this.startSession(tx, c);
     });
-    setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
-    await this.rememberDevice(c);
+    this.setLoginCookies(c, started);
   }
 
   /** Turns login off (trusted home network only). Needs the password. */
@@ -290,29 +288,43 @@ export class Auth {
   }
 
   /** The id in this request's device cookie, if its signature checks out. */
-  private async knownDevice(c: Context): Promise<string | null> {
+  private async knownDevice(c: Context, db: Conn = this.db): Promise<string | null> {
     const [id, sig] = getCookie(c, DEVICE_COOKIE)?.split(".") ?? [];
     if (!id || !sig || id.length > 64) return null;
-    const stored = await getSetting(this.db, "deviceKey");
+    const stored = await getSetting(db, "deviceKey");
     if (!stored) return null;
     const expected = Buffer.from(signDevice(stored.key, id));
     const actual = Buffer.from(sig);
     return actual.length === expected.length && timingSafeEqual(actual, expected) ? id : null;
   }
 
-  /** After a right password: marks this device as known (keeps its id if it already was). */
-  private async rememberDevice(c: Context): Promise<void> {
-    const id = (await this.knownDevice(c)) ?? randomBytes(16).toString("base64url");
-    // Made once; a race between two first logins keeps whichever was saved first.
-    await this.db.insert(settings).values({ key: "deviceKey", value: { key: randomBytes(32).toString("base64url") } }).onConflictDoNothing();
-    const stored = await getSetting(this.db, "deviceKey");
-    if (!stored) return;
-    setCookie(c, DEVICE_COOKIE, `${id}.${signDevice(stored.key, id)}`, {
-      ...cookieOptions(c, this.network),
-      path: DEVICE_PATH,
-      maxAge: (DEVICE_DAYS * DAY) / 1000,
-    });
+  /**
+   * After a right password: a new session, and this device marked as known
+   * (it keeps its id if it already was). Both in the transaction that checked
+   * the password is still the current one: signing the device later could use
+   * the new key of a password change, and trust a device that knew only the old one.
+   */
+  private async startSession(tx: Conn, c: Context): Promise<LoginCookies> {
+    const id = (await this.knownDevice(c, tx)) ?? randomBytes(16).toString("base64url");
+    let key = (await getSetting(tx, "deviceKey"))?.key;
+    if (!key) {
+      key = randomBytes(32).toString("base64url");
+      await setSetting(tx, "deviceKey", { key });
+    }
+    return { session: await newSession(tx), device: `${id}.${signDevice(key, id)}` };
   }
+
+  private setLoginCookies(c: Context, { session, device }: LoginCookies): void {
+    const options = cookieOptions(c, this.network);
+    setCookie(c, SESSION_COOKIE, session, options);
+    setCookie(c, DEVICE_COOKIE, device, { ...options, path: DEVICE_PATH, maxAge: (DEVICE_DAYS * DAY) / 1000 });
+  }
+}
+
+/** Cookie values for a device that just logged in. */
+interface LoginCookies {
+  session: string;
+  device: string;
 }
 
 /** Clears out a forgotten password (ZETA_RESET_LOGIN=1 at startup): login goes off, sessions end. */
