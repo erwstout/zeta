@@ -100,6 +100,8 @@ export const keys = {
   discover: ["discover"] as const,
   discoverHidden: ["discover", "hidden"] as const,
   discoverBrowse: ["discover", "browse"] as const,
+  /** Not from the server: Random pick's last spin, so it survives a visit to the game's page. */
+  randomPick: ["randomPick"] as const,
 };
 
 /**

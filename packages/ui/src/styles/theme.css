@@ -66,6 +66,7 @@
 
   --animate-sheet-up: zeta-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-fade-in: zeta-fade-in 160ms ease-out;
+  --animate-reel-land: zeta-reel-land 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @keyframes zeta-sheet-up {
@@ -73,6 +74,11 @@
 }
 @keyframes zeta-fade-in {
   from { opacity: 0; }
+}
+/* A ring that bursts out from the cover a reel lands on. */
+@keyframes zeta-reel-land {
+  from { transform: scale(0.9); opacity: 1; }
+  to { transform: scale(1.45); opacity: 0; }
 }
 
 @utility scrim-hero {

@@ -5,6 +5,7 @@ export * from "./theme/ThemeProvider";
 // Utils and types
 export { cn } from "./lib/utils";
 export { formatMinutes } from "./lib/format";
+export { landedReel, type ReelGame, type ReelRun, restingReel, type Rng, spinReel } from "./lib/reel";
 export { placeholderArt } from "./lib/placeholderArt";
 export type { GameSummary } from "./types/game";
 
@@ -31,6 +32,7 @@ export * from "./components/atoms/Wordmark";
 // Molecules
 export * from "./components/molecules/Banner";
 export * from "./components/molecules/ChipGroup";
+export * from "./components/molecules/CoverReel";
 export * from "./components/molecules/DurationStepper";
 export * from "./components/molecules/HoursInput";
 export * from "./components/molecules/GameCover";
@@ -58,6 +60,7 @@ export * from "./components/organisms/NowPlayingHero";
 export * from "./components/organisms/PickGrid";
 export * from "./components/organisms/PickRow";
 export * from "./components/organisms/QueueCard";
+export * from "./components/organisms/RandomPick";
 export * from "./components/organisms/SetupStep";
 export * from "./components/organisms/Sheet";
 export * from "./components/organisms/UpNextStrip";

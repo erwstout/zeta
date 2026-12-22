@@ -16,6 +16,8 @@ import { Sheet } from "../components/organisms/Sheet";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
 import { PickRow } from "../components/organisms/PickRow";
 import { FeaturedPick } from "../components/organisms/FeaturedPick";
+import { RandomPick } from "../components/organisms/RandomPick";
+import { landedReel, restingReel, spinReel } from "../lib/reel";
 import { PickGrid } from "../components/organisms/PickGrid";
 import { FilterPill } from "../components/atoms/FilterPill";
 import { GenreTile, YearTile } from "../components/molecules/GenreTile";
@@ -238,6 +240,32 @@ export const DiscoverFiltered: StoryObj = {
           ))}
         </div>
       </div>
+    );
+  },
+};
+
+export const RandomPicker: StoryObj = {
+  render: function Render() {
+    const [run, setRun] = useState(() => restingReel(sampleGames));
+    const [picked, setPicked] = useState(false);
+    const result = picked ? run.covers[run.end]! : null;
+    return (
+      <RandomPick
+        className="max-w-md"
+        run={run}
+        count={sampleGames.length}
+        result={result && { ...result, meta: "Backlog · PC · ~25h to beat", note: "Added Mar 4, 2024" }}
+        onSpin={() => {
+          setPicked(false);
+          setRun(spinReel(sampleGames, sampleGames[Math.floor(Math.random() * sampleGames.length)]!, run));
+        }}
+        onLanded={() => {
+          setRun(landedReel(run));
+          setPicked(true);
+        }}
+        onOpen={() => {}}
+        actions={<Button size="sm" variant="primary" icon="play">Play it</Button>}
+      />
     );
   },
 };
