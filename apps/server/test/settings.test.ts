@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -116,6 +116,26 @@ describe("backups", () => {
     const { database, backups } = await fileDatabase();
     const [a, b] = await Promise.all([backups.run(), backups.run()]);
     expect(a).toBe(b);
+    database.close();
+  });
+
+  it("keeps the last 3 upgrade backups, apart from the daily ones", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    const folder = join(dir, "backups");
+    for (const [i, version] of ["0.8.0", "0.9.0", "0.10.0"].entries()) {
+      const { name } = await backups.runBeforeUpgrade(version);
+      utimesSync(join(folder, name), i + 1, i + 1);
+    }
+    await backups.runBeforeUpgrade("0.11.0");
+    await backups.runBeforeUpgrade("0.11.0"); // a restart: replaces its own file only
+    for (const day of ["01", "02", "03", "04"]) await backups.run(new Date(`2026-12-${day}T12:00:00`));
+
+    expect(readdirSync(folder).sort()).toEqual([
+      "zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db",
+      "zeta-before-0.10.0.db", "zeta-before-0.11.0.db", "zeta-before-0.9.0.db",
+    ]);
+    expect(backups.list()).toHaveLength(3);
+    expect(statSync(join(folder, "zeta-before-0.11.0.db")).mode & 0o777).toBe(0o600);
     database.close();
   });
 

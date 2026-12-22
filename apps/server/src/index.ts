@@ -31,7 +31,19 @@ if (!config.trustProxy && config.trustedProxies.length) {
 }
 for (const file of restrictSecretFiles(config.dbFile, config.backupsDir)) log.warn(`Couldn't make ${file} private (owner-only)`);
 const database = openDatabase(config.dbFile);
-await runMigrations(database, config.migrationsDir);
+const backups = new Backups(config.dbFile, config.backupsDir);
+await runMigrations(database, config.migrationsDir, async () => {
+  // However the new version got here (docker compose pull, Watchtower), leave a way back.
+  try {
+    const b = await backups.runBeforeUpgrade(version);
+    log.info(`Backup before upgrading the database written: ${b.name}`);
+  } catch (err) {
+    log.fatal(
+      `Couldn't back up the database before upgrading it, so ZETA stopped and your library is unchanged. Check that ${config.backupsDir} is writable and the disk has free space, then start ZETA again. Until then, the version you had before still works. (${errorMessage(err)})`,
+    );
+    process.exit(1);
+  }
+});
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) log.info(`Standardized platform names on ${renamed} game(s)`);
 const imports = await cleanUpImports(database.db);
@@ -43,7 +55,6 @@ if (reset === "reset") log.warn("ZETA_RESET_LOGIN: password removed, login is of
 if (reset === "no-password") log.warn("ZETA_RESET_LOGIN: no password was set. Remove ZETA_RESET_LOGIN.");
 if (reset === "already-done") log.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
 
-const backups = new Backups(config.dbFile, config.backupsDir);
 // Nightly, with the backup: remove imports past their 30 days.
 backups.start(3, () =>
   removeOldImports(database.db).then((n) => {

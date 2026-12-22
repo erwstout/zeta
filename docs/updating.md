@@ -11,7 +11,7 @@ docker compose pull
 docker compose up -d
 ```
 
-Your data stays in its volume, and the database is upgraded on start. With `docker run`, pull `ghcr.io/erwstout/zeta:latest`, then remove and re-create the container with the same options.
+Your data stays in its volume, and the database is upgraded on start. When an upgrade changes the database, ZETA first writes a backup to `/data/backups`, named after the new version (for example `zeta-before-0.13.0.db`). It keeps the last 3 of these. If that backup can't be written, ZETA stops without changing anything and the log says why. With `docker run`, pull `ghcr.io/erwstout/zeta:latest`, then remove and re-create the container with the same options.
 
 If your compose file pins a version (for example `ghcr.io/erwstout/zeta:0.6.2`), change it to the new one first.
 
@@ -51,4 +51,11 @@ Good to know:
 - Watchtower can control every container on the machine through the Docker socket. Don't publish its port (the example doesn't): only ZETA needs to reach it, over the compose network.
 - Use the `latest` tag. With a pinned version, Watchtower has nothing newer to pull.
 - If you renamed or mirrored the image, set `ZETA_IMAGE` to its name (for example `registry.local:5000/zeta`).
-- If an update goes wrong, stop ZETA, copy the newest file from `/data/backups` over `/data/zeta.db`, and start the version you had before.
+
+## Go back to the version you had
+
+1. Stop ZETA.
+2. In `/data/backups`, look for `zeta-before-<version>.db` files for versions newer than the one you're going back to. If there are none, the database didn't change: keep `zeta.db` as it is. Otherwise take the one with the lowest version, delete `/data/zeta.db-wal` and `/data/zeta.db-shm`, then copy it over `/data/zeta.db`.
+3. Start the older version, for example with `image: ghcr.io/erwstout/zeta:0.12.0` in `docker-compose.yml`.
+
+Anything you added after the upgrade isn't in the backup.

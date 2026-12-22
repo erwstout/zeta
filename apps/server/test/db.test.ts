@@ -2,8 +2,9 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
+import { Backups } from "../src/backups.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
 import { games, libraryEntries, playSessions, settings, upNext } from "../src/db/schema.ts";
 import { migrationsDir, testDatabase } from "./helpers.ts";
@@ -174,6 +175,49 @@ describe("migrations", () => {
     expect(await db.select().from(upNext)).toHaveLength(1);
     // Foreign keys are back on afterwards.
     expect(sqlite.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
+    database.close();
+  });
+
+  it("backs up the old database before upgrading it, and only then", async () => {
+    dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
+    const file = join(dir, "zeta.db");
+    const database = openDatabase(file);
+    const backups = new Backups(file, join(dir, "backups"));
+    const before = vi.fn(async () => {
+      await backups.runBeforeUpgrade("9.9.9");
+    });
+    await runMigrations(database, migrationsUpTo(dir, "0006_discover_pool"), before);
+    expect(before).not.toHaveBeenCalled(); // a new database
+    database.sqlite.exec("INSERT INTO games (title) VALUES ('Tunic')");
+
+    await runMigrations(database, migrationsDir, before);
+    await runMigrations(database, migrationsDir, before); // nothing pending
+    expect(before).toHaveBeenCalledTimes(1);
+    database.close();
+
+    // The copy has the data in the old layout, and upgrades like any database.
+    const copy = openDatabase(join(dir, "backups", "zeta-before-9.9.9.db"));
+    const columns = () => copy.sqlite.prepare("SELECT name FROM pragma_table_info('library_entries')").all().map((r) => r.name);
+    expect(columns()).not.toContain("earlier_minutes");
+    await runMigrations(copy, migrationsDir);
+    expect(columns()).toContain("earlier_minutes");
+    expect((await copy.db.select().from(games)).map((g) => g.title)).toEqual(["Tunic"]);
+    copy.close();
+  });
+
+  it("changes nothing when the backup fails", async () => {
+    const database = await seeded();
+    const folder = migrationsWith(dir, "9999_extra", ["CREATE TABLE `extra` (`id` integer);"]);
+    const extra = () => database.sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'extra'").get();
+    await expect(
+      runMigrations(database, folder, async () => {
+        throw new Error("disk full");
+      }),
+    ).rejects.toThrow("disk full");
+    expect(extra()).toBeUndefined();
+
+    await runMigrations(database, folder);
+    expect(extra()).toBeDefined();
     database.close();
   });
 
