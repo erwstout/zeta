@@ -30,6 +30,7 @@ import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
+import { playtimeStats } from "./stats.ts";
 import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
 import { jsonBody, queryParams } from "./validate.ts";
 import { log } from "./log.ts";
@@ -147,6 +148,11 @@ export function sessionRoutes({ database: { db } }: RouteDeps) {
       await deleteSession(db, entryId(c.req.param("id"), "Session not found"));
       return c.body(null, 204);
     });
+}
+
+/** Stats: the play log added up. Read-only. */
+export function statsRoutes({ database: { db } }: RouteDeps) {
+  return new Hono().get("/playtime", async (c) => c.json(await playtimeStats(db)));
 }
 
 /** Up next queue. Each call answers with the queue's entry ids, in order. */

@@ -31,6 +31,7 @@ export * from "./components/atoms/Wordmark";
 
 // Molecules
 export * from "./components/molecules/Banner";
+export * from "./components/molecules/BarChart";
 export * from "./components/molecules/ChipGroup";
 export * from "./components/molecules/CoverReel";
 export * from "./components/molecules/DurationStepper";
@@ -43,6 +44,7 @@ export * from "./components/molecules/OptionCard";
 export * from "./components/molecules/PasswordStrengthMeter";
 export * from "./components/molecules/PickCard";
 export * from "./components/molecules/PickTile";
+export * from "./components/molecules/RankRow";
 export * from "./components/molecules/SearchField";
 export * from "./components/molecules/SettingRow";
 export * from "./components/molecules/StarRating";
@@ -63,4 +65,5 @@ export * from "./components/organisms/QueueCard";
 export * from "./components/organisms/RandomPick";
 export * from "./components/organisms/SetupStep";
 export * from "./components/organisms/Sheet";
+export * from "./components/organisms/StatHero";
 export * from "./components/organisms/UpNextStrip";

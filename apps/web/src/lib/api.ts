@@ -90,6 +90,8 @@ export const keys = {
   /** Every play log query (timeline, per game, this week). */
   allSessions: ["sessions"] as const,
   timeline: (filter: SessionFilter) => ["sessions", filter] as const,
+  /** Under allSessions, so any change to the play log refreshes it. */
+  playtime: ["sessions", "playtime"] as const,
   lookups: ["lookups"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
@@ -156,6 +158,10 @@ function fetchSessions(filter: SessionFilter) {
 /** The play log across games, newest first. */
 export const timelineQuery = (filter: SessionFilter) =>
   queryOptions({ queryKey: keys.timeline(filter), queryFn: () => fetchSessions(filter) });
+
+/** The play log added up per game and month, for Stats. */
+export const playtimeQuery = () =>
+  queryOptions({ queryKey: keys.playtime, queryFn: () => read(api.stats.playtime.$get()) });
 
 /** The play log a page at a time (offset paging), for the log screen. */
 export const timelinePagesQuery = (filter: Omit<SessionFilter, "limit" | "offset">, pageSize: number) =>

@@ -9,9 +9,9 @@ import { HomePage } from "./routes/HomePage.tsx";
 import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
+import { validateStatsSearch } from "./lib/stats.ts";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 import { SettingsPage } from "./routes/SettingsPage.tsx";
-import { StatsPage } from "./routes/StatsPage.tsx";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -59,6 +59,14 @@ const discoverRoute = createRoute({
   component: lazyRouteComponent(() => import("./routes/DiscoverPage.tsx"), "DiscoverPage"),
 });
 
+// Lazy: its charts are only needed here.
+const statsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/stats",
+  validateSearch: validateStatsSearch,
+  component: lazyRouteComponent(() => import("./routes/StatsPage.tsx"), "StatsPage"),
+});
+
 const logRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/log",
@@ -95,7 +103,7 @@ const routeTree = rootRoute.addChildren([
   upNextRoute,
   discoverRoute,
   logRoute,
-  page("/stats", StatsPage),
+  statsRoute,
   page("/settings", SettingsPage),
   importRoute,
   importJobRoute,

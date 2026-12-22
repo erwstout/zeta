@@ -13,6 +13,7 @@ import { GameHero, NowPlayingHero } from "../components/organisms/NowPlayingHero
 import { QueueCard } from "../components/organisms/QueueCard";
 import { SetupStep } from "../components/organisms/SetupStep";
 import { Sheet } from "../components/organisms/Sheet";
+import { StatHero } from "../components/organisms/StatHero";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
 import { PickRow } from "../components/organisms/PickRow";
 import { FeaturedPick } from "../components/organisms/FeaturedPick";
@@ -268,4 +269,13 @@ export const RandomPicker: StoryObj = {
       />
     );
   },
+};
+
+export const StatHeadline: StoryObj = {
+  render: () => (
+    <div className="flex max-w-3xl flex-col gap-5">
+      <StatHero label="Played in 2026" value="124h" meta="38 sessions · 29 days · 7 games" game={sampleGames[0]} gameLabel="Most played · 41h" onOpenGame={() => {}} />
+      <StatHero label="Played in 2025" value="3 sessions" meta="2 days · 1 game" />
+    </div>
+  ),
 };

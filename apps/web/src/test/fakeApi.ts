@@ -1,6 +1,6 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
-  PlaySession, ReleaseInfo, SteamStatus, UpdateStatus,
+  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
+  PlaySession, PlaytimeStats, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
 import { localIsoDate } from "@zeta/shared";
 import { vi } from "vitest";
@@ -451,6 +451,20 @@ export function fakeApi({
         .sort((a, b) => b.playedOn.localeCompare(a.playedOn) || b.id - a.id);
       const offset = Number(url.searchParams.get("offset") ?? 0);
       return Response.json(list.slice(offset, offset + limit));
+    }
+    if (p === "/api/stats/playtime") {
+      const months = new Map<string, GameMonth>();
+      const days = new Map<number, Set<string>>();
+      for (const s of state.sessions) {
+        const month = s.playedOn.slice(0, 7);
+        const key = `${s.entryId} ${month}`;
+        const m = months.get(key) ?? { entryId: s.entryId, month, minutes: 0, sessions: 0, untimed: 0 };
+        months.set(key, { ...m, minutes: m.minutes + (s.minutes ?? 0), sessions: m.sessions + 1, untimed: m.untimed + (s.minutes == null ? 1 : 0) });
+        const year = Number(s.playedOn.slice(0, 4));
+        days.set(year, (days.get(year) ?? new Set()).add(s.playedOn));
+      }
+      const out: PlaytimeStats = { months: [...months.values()], days: [...days].map(([year, d]) => ({ year, days: d.size })) };
+      return Response.json(out);
     }
     const sm = p.match(/^\/api\/sessions\/(\d+)$/);
     if (sm) {
