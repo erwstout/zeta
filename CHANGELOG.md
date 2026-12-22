@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.1](https://github.com/erwstout/zeta/compare/v0.13.0...v0.13.1) (2026-12-22)
+
+### Bug Fixes
+
+* **web:** keep pages on screen when a reload fails and tidy the front end ([#45](https://github.com/erwstout/zeta/issues/45)) ([5c9df3c](https://github.com/erwstout/zeta/commit/5c9df3c533e86ad1c73be5778c269d05473b1064))
+
 ## [0.13.0](https://github.com/erwstout/zeta/compare/v0.12.0...v0.13.0) (2026-12-22)
 
 ### Features
