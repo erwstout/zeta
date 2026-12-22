@@ -5,7 +5,7 @@ import { games, libraryEntries } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
-import { applyToEntry, startsWhenPlayed } from "./sessions.ts";
+import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 import { HOUR, MINUTE } from "./time.ts";
 
@@ -23,10 +23,10 @@ function playedOn(at: Date | null): string {
  * Steam settings (import on/off, key) and the playtime sync.
  *
  * The sync reads my hours from Steam every few hours, for games already
- * linked to a Steam app. A backlog, paused or wishlist game with new hours
- * moves to Playing. While sync is on, the hours count as the game's playtime
- * (see playedMinutes). It never adds games (Import does, with a review) and
- * never writes to the play log.
+ * linked to a Steam app. New hours go in the play log on the day Steam says the
+ * game was last played, and move a backlog, paused or wishlist game to Playing.
+ * While sync is on, Steam's total counts as the game's playtime (see
+ * playedMinutes). It never adds games: Import does, with a review.
  */
 export class Steam {
   private readonly db: Db;
@@ -188,9 +188,9 @@ async function forgetSync(tx: Conn): Promise<void> {
 }
 
 /**
- * Saves new hours on linked games. With `move`, a game not started yet (or
- * paused) that gained hours since the last sync goes to Playing, unless I picked its status after
- * I last played. Hours never go down then, as in an import. Without it (a catch-up),
+ * Saves new hours on linked games. With `move`, hours gained since the last sync are
+ * new play: they go in the play log, and a game not started yet (or paused)
+ * goes to Playing, unless I picked its status after I last played. Hours never go down then, as in an import. Without it (a catch-up),
  * they are saved as Steam has them, which clears those of a wrong account. Returns the titles moved.
  */
 async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Promise<string[]> {
@@ -230,9 +230,12 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
         .run();
     }
     // A game no sync has seen yet has nothing to compare with, so its hours aren't known to be new play.
-    if (!move || entry.synced == null || game.minutes <= entry.synced || !startsWhenPlayed(entry.status)) continue;
+    if (!move || entry.synced == null || game.minutes <= entry.synced) continue;
+    const day = playedOn(game.lastPlayedAt);
+    await addSteamPlay(tx, entry.id, day, game.minutes - entry.synced);
+    if (!startsWhenPlayed(entry.status)) continue;
     if (entry.statusSetAt && game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt) continue;
-    await applyToEntry(tx, entry.id, playedOn(game.lastPlayedAt), { finished: false, start: true });
+    await applyToEntry(tx, entry.id, day, { finished: false, start: true });
     moved.push(entry.title);
   }
   return moved;

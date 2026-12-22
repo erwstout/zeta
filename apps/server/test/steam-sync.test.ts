@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type LibraryEntry, localIsoDate, type SteamStatus } from "@zeta/shared";
+import { addDays, type LibraryEntry, localIsoDate, type PlaySession, type PlaytimeStats, type SteamStatus } from "@zeta/shared";
 import { libraryEntries } from "../src/db/schema.ts";
 import { Steam } from "../src/steam.ts";
+import { HOUR } from "../src/time.ts";
 import { testApp, testDatabase } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -181,6 +182,53 @@ describe("Steam playtime sync", () => {
     // Off: back to what I entered.
     await t.setSync(false);
     expect((await t.entry()).minutesPlayed).toBe(20);
+  });
+
+  it("logs new play on the day it was played, once", async () => {
+    const t = await setup("completed");
+    const sessions = () => t.call<PlaySession[]>("/api/sessions");
+    await t.setSync(true);
+    // Hours from before have no day.
+    expect(await sessions()).toEqual([]);
+    const today = localIsoDate();
+    const yesterday = addDays(today, -1);
+    const noonYesterday = unix(new Date(`${yesterday}T12:00:00`).getTime());
+    Object.assign(t.hades, { playtime_forever: 130, rtime_last_played: noonYesterday });
+    await t.syncNow();
+    Object.assign(t.hades, { playtime_forever: 150, rtime_last_played: noonYesterday + HOUR / 1000 });
+    await t.syncNow();
+    await t.syncNow();
+    Object.assign(t.hades, { playtime_forever: 160, rtime_last_played: unix(Date.now()) });
+    await t.syncNow();
+    expect(await sessions()).toMatchObject([
+      { playedOn: today, minutes: 10, fromSteam: true },
+      { playedOn: yesterday, minutes: 50, fromSteam: true },
+    ]);
+    // A finished game keeps its status, and the days are part of Steam's total.
+    expect(await t.entry()).toMatchObject({ status: "completed", minutesPlayed: 160, minutesLogged: 60 });
+
+    // The same play logged by hand counts once; a note without a time takes nothing away.
+    await t.app.request(`/api/library/${t.id}/sessions`, json("POST", { playedOn: yesterday, minutes: 45 }));
+    await t.app.request(`/api/library/${t.id}/sessions`, json("POST", { playedOn: today, note: "Got out" }));
+    expect((await t.entry()).minutesLogged).toBe(60);
+    const stats = await t.call<PlaytimeStats>("/api/stats/playtime");
+    expect(stats.months.reduce((sum, m) => sum + m.minutes, 0)).toBe(60);
+    expect(stats.months.reduce((sum, m) => sum + m.untimed, 0)).toBe(0);
+
+    // Off: what was played stays in the log, and in Played.
+    await t.setSync(false);
+    expect(await sessions()).toHaveLength(4);
+    expect((await t.entry()).minutesPlayed).toBe(60);
+  });
+
+  it("logs play even when a status picked later keeps the game where it is, and at most a day of it", async () => {
+    const t = await setup("playing");
+    await t.setSync(true);
+    Object.assign(t.hades, { playtime_forever: 100 + 30 * 60, rtime_last_played: unix(Date.now()) - 60 });
+    await t.app.request(`/api/library/${t.id}`, json("PATCH", { status: "paused" }));
+    await t.syncNow();
+    expect(await t.call<PlaySession[]>("/api/sessions")).toMatchObject([{ minutes: 24 * 60, fromSteam: true }]);
+    expect(await t.entry()).toMatchObject({ status: "paused", minutesPlayed: 100 + 30 * 60 });
   });
 
   it("notices play that an import saw first", async () => {

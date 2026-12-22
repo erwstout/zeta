@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, sum } from "drizzle-orm";
 import { type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, leavesUpNext, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
-import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
+import { discoverHidden, games, libraryEntries, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
+import { playDays } from "./playDays.ts";
 import { getSetting } from "./settings.ts";
 import { log } from "./log.ts";
 
@@ -92,14 +93,10 @@ function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: co
   };
 }
 
-/** Minutes in the play log, per entry. Entries with no sessions are left out. */
+/** Minutes in the play log, per entry (see playDays). Entries with no sessions are left out. */
 export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<number, number>> {
-  const rows = await db
-    .select({ entryId: playSessions.entryId, total: sql<number>`coalesce(sum(${playSessions.minutes}), 0)` })
-    .from(playSessions)
-    .where(ids ? inArray(playSessions.entryId, ids) : undefined)
-    .groupBy(playSessions.entryId)
-    .all();
+  const days = playDays(db, ids);
+  const rows = await db.select({ entryId: days.entryId, total: sum(days.minutes) }).from(days).groupBy(days.entryId).all();
   return new Map(rows.map((r) => [r.entryId, Number(r.total)]));
 }
 

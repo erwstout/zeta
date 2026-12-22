@@ -106,8 +106,10 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       <Field label="Time played" group>
         <DurationStepper minutes={minutes} onChange={(m) => setPickedMinutes(Math.min(MAX_DAY_MINUTES, m))} />
         <span className="text-small text-muted">
-          {onSteam
-            ? "Your Steam hours already count, so leave this at 0m for time played on Steam. Time played elsewhere raises Played once your own total passes Steam's."
+          {session?.fromSteam
+            ? "Added by Steam playtime sync. If you play more that day, it's added to this."
+            : onSteam
+            ? "Your Steam hours already count, so leave this at 0m for time played on Steam. Time played elsewhere raises Played once your play log and earlier hours pass Steam's total."
             : "Leave at 0m if you didn't keep track."}
         </span>
       </Field>

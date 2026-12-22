@@ -120,6 +120,8 @@ export const playSessions = sqliteTable(
     minutes: integer("minutes"),
     note: text("note"),
     finished: integer("finished", { mode: "boolean" }).notNull().default(false),
+    /** Added by the Steam playtime sync: one per game and day. */
+    fromSteam: integer("from_steam", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [index("play_sessions_entry_idx").on(t.entryId, t.playedOn)],
