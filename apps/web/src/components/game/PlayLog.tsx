@@ -4,6 +4,7 @@ import type { LibraryEntry } from "@zeta/shared";
 import { Button, formatMinutes, Icon } from "@zeta/ui";
 import { useAppActions } from "../../lib/actions.tsx";
 import { timelineQuery } from "../../lib/api.ts";
+import { countedSteamMinutes } from "../../lib/games.ts";
 import { formatDate } from "../../lib/format.ts";
 import { PartFailed } from "../QueryView.tsx";
 import { Section } from "../Section.tsx";
@@ -77,7 +78,8 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
       )}
       {!earlier && entry.status !== "wishlist" && !sessions.isPending && (
         <Button size="sm" variant="ghost" icon="plus" className="self-start" onClick={onEarlier}>
-          Played before ZETA? Add earlier hours
+          {/* Steam's hours already hold the time played there. */}
+          {countedSteamMinutes(entry) > 0 ? "Played elsewhere?" : "Played before ZETA?"} Add earlier hours
         </Button>
       )}
     </Section>

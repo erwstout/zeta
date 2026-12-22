@@ -20,7 +20,7 @@ import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { entryQuery, isNotFound } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
-import { loggedMinutes, toSummary, usePatchEntry } from "../lib/games.ts";
+import { playedOnSteam, toSummary, usePatchEntry } from "../lib/games.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 
 /** One game: hero, status, my details, time to beat, notes, play log, about, related games. */
@@ -85,7 +85,8 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
               { label: "Platform", value: entry.platforms.join(", ") || "—" },
               { label: "Store", value: entry.storefront ?? "—" },
               { label: "Played", value: <Played entry={entry} /> },
-              ...(entry.steam ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
+              // Left out when Played is this same number.
+              ...(entry.steam && !(entry.steam.counted && entry.steam.minutes === entry.minutesPlayed) ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
               { label: "Added", value: formatDate(entry.createdAt) },
               { label: "Started", value: formatDate(entry.startedOn) },
               { label: "Finished", value: <Finished entry={entry} /> },
@@ -131,16 +132,17 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   );
 }
 
-/** Total played; with earlier playtime, how it splits. */
+/** Total played, and where it comes from: Steam, or earlier playtime plus the log. */
 function Played({ entry }: { entry: LibraryEntry }) {
   if (!entry.minutesPlayed) return "—";
-  if (!entry.earlier) return formatMinutes(entry.minutesPlayed);
-  const logged = loggedMinutes(entry);
+  const steam = playedOnSteam(entry);
+  if (!entry.earlier && !steam) return formatMinutes(entry.minutesPlayed);
+  const logged = entry.minutesLogged;
   return (
     <>
       {formatMinutes(entry.minutesPlayed)}
       <span className="block truncate text-small font-normal text-muted">
-        {formatMinutes(entry.earlier.minutes)} earlier{logged > 0 && ` + ${formatMinutes(logged)} logged`}
+        {steam || !entry.earlier ? "From Steam" : `${formatMinutes(entry.earlier.minutes)} earlier${logged > 0 ? ` + ${formatMinutes(logged)} logged` : ""}`}
       </span>
     </>
   );

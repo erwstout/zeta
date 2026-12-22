@@ -28,8 +28,14 @@ export function toSummary(entry: LibraryEntry): GameSummary {
   };
 }
 
-/** Minutes from the play log alone: Played less earlier playtime. */
-export const loggedMinutes = (entry: LibraryEntry) => entry.minutesPlayed - (entry.earlier?.minutes ?? 0);
+/** Minutes I entered myself: earlier playtime plus the play log. */
+export const ownMinutes = (entry: LibraryEntry) => entry.minutesLogged + (entry.earlier?.minutes ?? 0);
+
+/** Steam's hours, when they count as playtime (sync is on), or 0. */
+export const countedSteamMinutes = ({ steam }: LibraryEntry) => (steam?.counted ? (steam.minutes ?? 0) : 0);
+
+/** Played is Steam's number: it has more hours than I entered myself. */
+export const playedOnSteam = (entry: LibraryEntry) => countedSteamMinutes(entry) > ownMinutes(entry);
 
 /** Keeps the cache in step after an entry changes. */
 export function useEntryUpdated() {

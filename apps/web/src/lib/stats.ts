@@ -1,6 +1,6 @@
 import { type LibraryEntry, type PlaytimeStats, z } from "@zeta/shared";
 import type { Bar } from "@zeta/ui";
-import { countsAsFinished, timeToBeat } from "./games.ts";
+import { countedSteamMinutes, countsAsFinished, timeToBeat } from "./games.ts";
 import { optionalParam } from "./search.ts";
 
 /** A calendar year, or everything. */
@@ -42,6 +42,8 @@ export interface Stats {
   gamesPlayed: number;
   /** Part of `minutes` from before ZETA. Only in all time: it has no date. */
   earlierMinutes: number;
+  /** Part of `minutes` only Steam counted. Only in all time: it has no date either. */
+  steamMinutes: number;
   /** Logged minutes by month, or by year for all time. */
   bars: Bar[];
   barsBy: "month" | "year";
@@ -109,11 +111,17 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
   const minutesById = new Map<number, number>();
   for (const m of months) minutesById.set(m.entryId, (minutesById.get(m.entryId) ?? 0) + m.minutes);
   let earlierMinutes = 0;
+  let steamMinutes = 0;
   if (all) {
     for (const e of entries) {
-      if (!e.earlier) continue;
-      earlierMinutes += e.earlier.minutes;
-      minutesById.set(e.id, (minutesById.get(e.id) ?? 0) + e.earlier.minutes);
+      const earlier = e.earlier?.minutes ?? 0;
+      const own = (minutesById.get(e.id) ?? 0) + earlier;
+      // The larger of the two, as in minutesPlayed: Steam's hours may hold the same play.
+      const steam = Math.max(0, countedSteamMinutes(e) - own);
+      if (!earlier && !steam) continue;
+      earlierMinutes += earlier;
+      steamMinutes += steam;
+      minutesById.set(e.id, own + steam);
     }
   }
   const games = [...minutesById]
@@ -132,6 +140,7 @@ export function periodStats(entries: LibraryEntry[], playtime: PlaytimeStats, pe
     days: playtime.days.reduce((sum, d) => sum + (all || d.year === period ? d.days : 0), 0),
     gamesPlayed: minutesById.size,
     earlierMinutes,
+    steamMinutes,
     bars: played.length === 0 ? [] : barYear !== null ? monthBars(months, barYear) : yearBars(months, first, last),
     barsBy: barYear !== null ? "month" : "year",
     games,

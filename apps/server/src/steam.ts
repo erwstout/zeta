@@ -24,7 +24,8 @@ function playedOn(at: Date | null): string {
  *
  * The sync reads my hours from Steam every few hours, for games already
  * linked to a Steam app. A backlog, paused or wishlist game with new hours
- * moves to Playing. It never adds games (Import does, with a review) and
+ * moves to Playing. While sync is on, the hours count as the game's playtime
+ * (see playedMinutes). It never adds games (Import does, with a review) and
  * never writes to the play log.
  */
 export class Steam {
@@ -189,10 +190,13 @@ async function forgetSync(tx: Conn): Promise<void> {
 /**
  * Saves new hours on linked games. With `move`, a game not started yet (or
  * paused) that gained hours since the last sync goes to Playing, unless I picked its status after
- * I last played. Hours never go down, as in an import. Returns the titles moved.
+ * I last played. Hours never go down then, as in an import. Without it (a catch-up),
+ * they are saved as Steam has them, which clears those of a wrong account. Returns the titles moved.
  */
 async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Promise<string[]> {
   const byApp = new Map(owned.map((g) => [g.appId, g]));
+  // 0 for one game means not played; 0 for all of them more likely means Steam hides playtime.
+  const hasHours = owned.some((g) => g.minutes > 0);
   const linked = await tx
     .select({
       id: libraryEntries.id,
@@ -212,9 +216,10 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
   for (const entry of linked) {
     const game = byApp.get(entry.appId!);
     if (!game) continue;
-    const steamMinutes = Math.max(game.minutes, entry.minutes ?? 0);
-    // One low answer from Steam must not make the next normal one look like new
-    // play. A catch-up takes the hours as they are: another account can have fewer.
+    // One low answer from Steam must not lower the hours, or make the next normal
+    // one look like new play. A catch-up takes the hours as they are, since another
+    // account can have fewer, unless Steam has none for any game.
+    const steamMinutes = move || !hasHours ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes;
     const synced = move ? Math.max(game.minutes, entry.synced ?? 0) : game.minutes;
     if (steamMinutes !== entry.minutes || synced !== entry.synced) {
       // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.

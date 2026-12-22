@@ -1,7 +1,7 @@
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import { Banner, Button, Chip, formatMinutes, HoursInput, Sheet, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
-import { loggedMinutes, useEarlierPlaytime } from "../lib/games.ts";
+import { useEarlierPlaytime } from "../lib/games.ts";
 import { Field } from "./Field.tsx";
 
 export interface EarlierPlaytimeSheetProps {
@@ -33,8 +33,9 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
   const [startedOn, setStartedOn] = useState(entry.startedOn ?? "");
 
   // Steam's counter also holds the hours logged here: leave those out.
-  const logged = loggedMinutes(entry);
-  const fromSteam = entry.steam?.minutes ? entry.steam.minutes - logged : 0;
+  // While Steam's hours count by themselves, copying them does nothing.
+  const logged = entry.minutesLogged;
+  const fromSteam = entry.steam?.minutes && !entry.steam.counted ? entry.steam.minutes - logged : 0;
 
   const error = save.error ?? remove.error;
   const busy = save.isPending || remove.isPending;
@@ -93,7 +94,10 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
 
       <p className="text-small text-muted">
         {!until && "Left blank, it's counted up to the day before your first logged session, or today if there are none. "}
-        Adds to Played and time to beat. It isn't a session, so it stays out of the play log and "this week".
+        {entry.steam?.counted
+          ? "Played shows these plus your logged sessions, or your Steam hours if they're more."
+          : "Adds to Played and time to beat."}{" "}
+        It isn't a session, so it stays out of the play log and "this week".
       </p>
 
       {error && <Banner tone="warn" title="Couldn't save">{error.message}</Banner>}

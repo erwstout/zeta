@@ -81,7 +81,7 @@ describe("Steam playtime sync", () => {
     Object.assign(t.hades, { playtime_forever: 360, rtime_last_played: unix(played) });
     expect((await t.syncNow()).sync.moved?.titles).toEqual(["Hades"]);
     expect(await t.entry()).toMatchObject({
-      status: "playing", upNextPosition: null, startedOn: localIsoDate(new Date(played)), minutesPlayed: 0, steam: { minutes: 360 },
+      status: "playing", upNextPosition: null, startedOn: localIsoDate(new Date(played)), minutesPlayed: 360, steam: { minutes: 360, counted: true },
     });
 
     // The last move stays on show after a sync that moves nothing.
@@ -142,6 +142,45 @@ describe("Steam playtime sync", () => {
     t.hades.playtime_forever = 1000;
     await t.setSync(true);
     expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 1000 } });
+  });
+
+  it("drops a wrong account's hours when the right one is back, unless Steam has none at all", async () => {
+    const t = await setup("playing");
+    await t.setSync(true);
+    t.hades.playtime_forever = 2000;
+    await t.app.request("/api/steam/key", json("PUT", { ...KEY, steamId: OTHER_ID }));
+    expect((await t.entry()).minutesPlayed).toBe(2000);
+    t.hades.playtime_forever = 100;
+    await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 100, steam: { minutes: 100 } });
+    // 0 for every game: more likely hidden than never played.
+    t.hades.playtime_forever = 0;
+    await t.setSync(false);
+    await t.setSync(true);
+    expect((await t.entry()).minutesPlayed).toBe(100);
+    // Hours for another game: this one really has none.
+    t.steamGames.push({ appid: 5, name: "Not in ZETA", playtime_forever: 10 });
+    await t.setSync(false);
+    await t.setSync(true);
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 0, steam: { minutes: 0 } });
+  });
+
+  it("counts Steam's hours as playtime while it's on, never on top of mine", async () => {
+    const t = await setup("playing");
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 0, steam: { minutes: 100, counted: false } });
+    await t.setSync(true);
+    // Hours copied from Steam as earlier playtime, and a session: the same play.
+    await t.app.request(`/api/library/${t.id}/earlier`, json("PUT", { minutes: 70 }));
+    await t.app.request(`/api/library/${t.id}/sessions`, json("POST", { playedOn: localIsoDate(), minutes: 20 }));
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 100, minutesLogged: 20, earlier: { minutes: 70 } });
+    // More than Steam has (played elsewhere too): mine wins.
+    await t.app.request(`/api/library/${t.id}/earlier`, json("PUT", { minutes: 200 }));
+    expect((await t.entry()).minutesPlayed).toBe(220);
+    await t.app.request(`/api/library/${t.id}/earlier`, { method: "DELETE" });
+    expect((await t.call<LibraryEntry[]>("/api/library"))[0]?.minutesPlayed).toBe(100);
+    // Off: back to what I entered.
+    await t.setSync(false);
+    expect((await t.entry()).minutesPlayed).toBe(20);
   });
 
   it("notices play that an import saw first", async () => {

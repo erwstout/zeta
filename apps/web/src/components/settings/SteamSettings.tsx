@@ -20,6 +20,8 @@ export function SteamSettings() {
   const [editing, setEditing] = useState(false);
   const done = (s: SteamStatus) => {
     qc.setQueryData(keys.steam, s);
+    // Turning Steam off or removing the key also stops sync, so its hours no longer count.
+    void invalidateLibrary(qc);
     setConfirming(false);
   };
   const toggle = useMutation({
@@ -110,7 +112,7 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
     <>
       <SettingRow
         title="Sync playtime"
-        hint={`${sync.enabled ? "" : "Off by default. "}Updates Steam hours on games you have, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
+        hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
         trailing={({ labelId, hintId }) => (
           <Switch
             aria-labelledby={labelId}

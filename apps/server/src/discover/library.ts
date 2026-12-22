@@ -3,10 +3,10 @@ import { igdbKey, type PickKey } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { shownArt } from "../db/art.ts";
 import { games, libraryEntries, upNext } from "../db/schema.ts";
-import { igdbIdOf, minutesByEntry, normalizeTitle } from "../library.ts";
+import { igdbIdOf, minutesByEntry, normalizeTitle, playedMinutes } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
 import { DAY } from "../time.ts";
-import { type LibraryGame, playedMinutes } from "./score.ts";
+import type { LibraryGame } from "./score.ts";
 
 /** My library as Discover sees it, and which new games it rules out. */
 
@@ -41,6 +41,7 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
     title: game.title,
     status: entry.status,
     rating: entry.rating,
+    // Steam's hours count here with playtime sync off too, unlike in Played: for taste, old hours are still a good sign.
     minutes: playedMinutes({ logged: logged.get(entry.id) ?? 0, earlier: entry.earlierMinutes, steam: entry.steamMinutes }),
     genres: game.genres,
     meta: game.discoverMeta ?? null,

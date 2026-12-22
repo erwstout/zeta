@@ -6,6 +6,7 @@ import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./d
 import { shownArt } from "./db/art.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
+import { getSetting } from "./settings.ts";
 import { log } from "./log.ts";
 
 /** Title for duplicate checks: case, accents, spaces and punctuation ignored. */
@@ -34,8 +35,27 @@ export const withFinish = (uncounted: string[], date: string, counts: boolean) =
 const columns = { entry: libraryEntries, game: games };
 type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$inferSelect };
 
-/** `minutesLogged` is the play log's total: earlier playtime is added here. */
-function toEntry({ entry, game }: Row, minutesLogged: number, upNextPosition: number | null): LibraryEntry {
+/**
+ * Minutes played. Steam's counter may already hold hours logged or entered as
+ * earlier playtime in ZETA, so take the larger of the two rather than adding
+ * them. This undercounts hours split across platforms (100h on PlayStation as
+ * earlier playtime plus 20h on Steam gives 100h).
+ */
+export function playedMinutes({ logged, earlier, steam }: { logged: number; earlier: number | null; steam: number | null }): number {
+  return Math.max(logged + (earlier ?? 0), steam ?? 0);
+}
+
+/** Decided: Steam's hours count as playtime while playtime sync is on, which keeps them current. */
+const steamCounts = async (db: Conn) => (await getSetting(db, "steamSync"))?.enabled ?? false;
+
+/** What an entry needs besides its own rows. `logged` is the play log's total. */
+interface EntryContext {
+  logged: number;
+  upNextPosition: number | null;
+  steamCounts: boolean;
+}
+
+function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: counted }: EntryContext): LibraryEntry {
   const ttb = { rushed: game.ttbRushed, normal: game.ttbNormal, complete: game.ttbComplete };
   return {
     id: entry.id,
@@ -48,10 +68,11 @@ function toEntry({ entry, game }: Row, minutesLogged: number, upNextPosition: nu
     finishedOn: entry.finishedOn,
     finishCounts: finishCounts(entry),
     customTtbMinutes: entry.customTtbMinutes,
-    minutesPlayed: minutesLogged + (entry.earlierMinutes ?? 0),
+    minutesPlayed: playedMinutes({ logged, earlier: entry.earlierMinutes, steam: counted && entry.steamAppId != null ? entry.steamMinutes : null }),
+    minutesLogged: logged,
     earlier: entry.earlierMinutes != null && entry.earlierUntil != null ? { minutes: entry.earlierMinutes, until: entry.earlierUntil } : null,
     upNextPosition,
-    steam: entry.steamAppId != null ? { appId: entry.steamAppId, minutes: entry.steamMinutes } : null,
+    steam: entry.steamAppId != null ? { appId: entry.steamAppId, minutes: entry.steamMinutes, counted } : null,
     createdAt: entry.createdAt,
     updatedAt: entry.updatedAt,
     game: {
@@ -84,19 +105,22 @@ export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<numb
 
 /** Every library entry, newest first. A single user's library is small enough to send whole. */
 export async function listEntries(db: Db): Promise<LibraryEntry[]> {
-  const [rows, minutes, queue] = await Promise.all([
+  const [rows, minutes, queue, counted] = await Promise.all([
     db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
     minutesByEntry(db),
     upNextPositions(db),
+    steamCounts(db),
   ]);
-  return rows.map((r) => toEntry(r, minutes.get(r.entry.id) ?? 0, queue.get(r.entry.id) ?? null));
+  return rows.map((r) =>
+    toEntry(r, { logged: minutes.get(r.entry.id) ?? 0, upNextPosition: queue.get(r.entry.id) ?? null, steamCounts: counted }),
+  );
 }
 
 export async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
   const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
   if (!row) return null;
-  const [minutes, queue] = await Promise.all([minutesByEntry(db, [id]), upNextPositions(db)]);
-  return toEntry(row, minutes.get(id) ?? 0, queue.get(id) ?? null);
+  const [minutes, queue, counted] = await Promise.all([minutesByEntry(db, [id]), upNextPositions(db), steamCounts(db)]);
+  return toEntry(row, { logged: minutes.get(id) ?? 0, upNextPosition: queue.get(id) ?? null, steamCounts: counted });
 }
 
 export async function requireEntry(db: Conn, id: number): Promise<LibraryEntry> {
