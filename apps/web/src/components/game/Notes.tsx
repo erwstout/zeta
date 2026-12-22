@@ -26,7 +26,16 @@ export function Notes({ entry }: { entry: LibraryEntry }) {
           <Button size="sm" variant="primary" disabled={patch.isPending} onClick={() => patch.mutate({ notes: text.trim() ? text : null })}>
             Save notes
           </Button>
-          <Button size="sm" onClick={() => setText(saved)}>Discard</Button>
+          <Button
+            size="sm"
+            onClick={() => {
+              setText(saved);
+              // A failed save belongs to the text it was for.
+              patch.reset();
+            }}
+          >
+            Discard
+          </Button>
         </div>
       )}
       {dirty && patch.isError && <Banner tone="warn" title="Couldn't save your notes">{patch.error.message}</Banner>}

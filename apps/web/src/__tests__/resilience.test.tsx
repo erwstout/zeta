@@ -64,15 +64,43 @@ describe("when the first load fails", () => {
     await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument());
   });
 
+  it("says so in the log sheet's game picker, and tries again", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    api.down = true;
+    renderApp("/log");
+    const log = (await screen.findAllByRole("button", { name: "Log session" }))[0]!;
+    await userEvent.click(log);
+    const sheet = within(await screen.findByRole("dialog", { name: "Log session" }));
+    const retry = await sheet.findByRole("button", { name: "Try again" }, { timeout: 4000 });
+    expect(sheet.queryByText("Your library is empty")).not.toBeInTheDocument();
+    api.down = false;
+    await userEvent.click(retry);
+    expect(await sheet.findByRole("combobox", { name: "Game" })).toBeInTheDocument();
+  });
+
   it.each(["/library/99", "/library/nope", "/import/99", "/import/nope"])("says not found on %s", async (path) => {
     fakeApi({ entries: [tunic] });
     renderApp(path);
     expect(await screen.findByText(/not found/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(document.title).toMatch(/not found/i);
   });
 });
 
 describe("failed saves", () => {
+  it("drops the error when the notes are discarded", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    renderApp("/library/1");
+    const notes = await screen.findByRole("textbox", { name: "Notes" });
+    await userEvent.type(notes, "Check the well");
+    api.down = true;
+    await userEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    await screen.findByText("Couldn't save your notes");
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await userEvent.type(notes, "New text");
+    expect(screen.queryByText("Couldn't save your notes")).not.toBeInTheDocument();
+  });
+
   it("says when notes aren't saved, and keeps them", async () => {
     const api = fakeApi({ entries: [tunic] });
     renderApp("/library/1");
@@ -94,6 +122,14 @@ describe("failed saves", () => {
 });
 
 describe("keeping cached lists in step", () => {
+  it("reloads filtered Discover results when lookups change", async () => {
+    fakeApi({ lookups: { enabled: true, configured: true, available: true } });
+    const { queryClient } = renderApp("/settings");
+    queryClient.setQueryData(["discover", "browse", "x"], {});
+    await userEvent.click(await screen.findByRole("switch", { name: "Game lookups" }));
+    await waitFor(() => expect(queryClient.getQueryState(["discover", "browse", "x"])?.isInvalidated).toBe(true));
+  });
+
   it("moves the queue up when a game leaves it from its page", async () => {
     fakeApi({ entries: [tunic, celeste] });
     const { router, queryClient } = renderApp("/up-next");

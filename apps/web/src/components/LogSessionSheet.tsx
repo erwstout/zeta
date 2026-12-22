@@ -8,6 +8,7 @@ import { libraryQuery } from "../lib/api.ts";
 import { toSummary } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
 import { Field } from "./Field.tsx";
+import { PartFailed } from "./QueryView.tsx";
 
 export interface LogSessionSheetProps {
   open: boolean;
@@ -80,6 +81,8 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
     >
       {fixedGame ? (
         game ? <GameRow game={toSummary(game)} variant="picker" /> : <p className="font-semibold">{title}</p>
+      ) : library.isLoadingError ? (
+        <PartFailed title="Couldn't load your library" error={library.error} onRetry={() => void library.refetch()} />
       ) : (
         <Field label="Game" group>
           <Select

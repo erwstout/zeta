@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
-import { Banner, Button, formatMinutes, Icon } from "@zeta/ui";
+import { Button, formatMinutes, Icon } from "@zeta/ui";
 import { useAppActions } from "../../lib/actions.tsx";
 import { timelineQuery } from "../../lib/api.ts";
 import { formatDate } from "../../lib/format.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Section } from "../Section.tsx";
 
 /** Sessions shown on the game page; the rest are on the Log page. */
@@ -26,7 +27,7 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
     <Section title="Play log" action={hasSessions ? { label: "See all", onClick: seeAll } : undefined}>
       {/* Only when there is nothing older to show: a failed reload keeps the list. */}
       {sessions.isLoadingError ? (
-        <Banner tone="warn" title="Couldn't load the play log">{sessions.error.message}</Banner>
+        <PartFailed title="Couldn't load the play log" error={sessions.error} onRetry={() => void sessions.refetch()} />
       ) : hasSessions || earlier ? (
         <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-surface px-4">
           {shown?.map((s) => (

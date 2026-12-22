@@ -53,7 +53,7 @@ export function AppShell() {
           id="main"
           ref={main}
           tabIndex={-1}
-          className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
+          className="min-w-0 flex-1 px-5 pb-[calc(--spacing(40)+env(safe-area-inset-bottom))] pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
         >
           <div className="mx-auto w-full max-w-5xl">
             <Outlet />

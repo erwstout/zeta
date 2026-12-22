@@ -22,11 +22,14 @@ const groups: { state: MatchState; title: string; hint: string }[] = [
   { state: "auto", title: "Matched", hint: "Same game in your library (merged) or one clear IGDB match (added)." },
 ];
 
-const ImportNotFound = () => (
-  <EmptyState icon="import" title="Import not found">
-    <Link to="/import" className="text-accent">Back to imports</Link>
-  </EmptyState>
-);
+function ImportNotFound() {
+  usePageTitle("Import not found");
+  return (
+    <EmptyState icon="import" title="Import not found">
+      <Link to="/import" className="text-accent">Back to imports</Link>
+    </EmptyState>
+  );
+}
 
 /** The /import/$jobId route: a fresh page per import. */
 export function ImportJobRoute() {

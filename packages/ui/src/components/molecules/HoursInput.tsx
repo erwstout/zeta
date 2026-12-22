@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { hoursText, parseHours } from "../../lib/format";
+import { hoursText, parseHours, typedHours } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { Chip } from "../atoms/Chip";
 import { IconButton } from "../atoms/IconButton";
@@ -36,7 +36,7 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
   const set = (m: number) => onChange(Math.min(max, Math.max(0, m)));
   // To the next whole hour that way: 1.5h steps to 2h or 1h.
   const step = (by: 1 | -1) => set((by > 0 ? Math.floor(minutes / 60) + 1 : Math.ceil(minutes / 60) - 1) * 60);
-  const parsed = Number(text.replace(",", "."));
+  const parsed = typedHours(text);
   const invalid = text.trim() !== "" && (!Number.isFinite(parsed) || parsed < 0 || parsed * 60 > max);
 
   return (

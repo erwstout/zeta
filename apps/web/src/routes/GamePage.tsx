@@ -26,10 +26,11 @@ import { usePageTitle } from "../lib/usePageTitle.ts";
 /** One game: hero, status, my details, time to beat, notes, play log, about, related games. */
 export function GamePage({ id }: { id: number }) {
   const entry = useQuery(entryQuery(id));
-  usePageTitle(entry.data?.game.title);
-
   // Gone for good (deleted here or on another device), even if an old copy is still cached.
-  if (isNotFound(entry.error)) {
+  const gone = isNotFound(entry.error);
+  usePageTitle(gone ? "Game not found" : (entry.data?.game.title ?? (entry.error ? "Couldn't load this game" : undefined)));
+
+  if (gone) {
     return (
       <EmptyState icon="library" title="Game not found">
         It may have been deleted.

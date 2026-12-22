@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import type { GameSearchResult } from "@zeta/shared";
-import { Banner, Button, GameRow, SearchField } from "@zeta/ui";
+import { Button, GameRow, SearchField } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { searchQuery } from "../../lib/api.ts";
 import { igdbArtSeed } from "../../lib/games.ts";
 import { useOpenGame } from "../../lib/nav.ts";
+import { PartFailed } from "../QueryView.tsx";
 
 function useDebounced<T>(value: T, ms = 300) {
   const [out, setOut] = useState(value);
@@ -32,7 +33,7 @@ export function SearchStep({ onPick, onManual, onClose }: SearchStepProps) {
     <div className="flex flex-col gap-4">
       <SearchField value={q} onChange={setQ} placeholder="Search IGDB" autoFocus />
       {search.isLoadingError ? (
-        <Banner tone="warn" title="Search failed">{search.error.message}</Banner>
+        <PartFailed title="Search failed" error={search.error} onRetry={() => void search.refetch()} />
       ) : query.length < 2 ? (
         <p className="text-small text-muted">Type at least two letters.</p>
       ) : search.isPending ? (

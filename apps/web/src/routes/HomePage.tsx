@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
-import { Banner, Button, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
+import { Button, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
-import { QueryView } from "../components/QueryView.tsx";
+import { PartFailed, QueryView } from "../components/QueryView.tsx";
 import { Section } from "../components/Section.tsx";
 import { SessionList } from "../components/SessionList.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
@@ -79,7 +79,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
           games={queue.map(toSummary)}
           onOpen={(g) => open(g.id)}
           onSeeAll={() => navigate({ to: "/up-next" })}
-          onStart={(g) => 
+          onStart={(g) =>
             start.mutate(Number(g.id), {
               onSuccess: () => toast({ text: `Now playing ${g.title}` }),
               onError: (err) => toast({ text: `Couldn't start ${g.title}: ${err.message}` }),
@@ -121,8 +121,8 @@ function RecentLog() {
     <Section title="Recent sessions" action={{ label: "See all", onClick: () => navigate({ to: "/log" }) }}>
       {recent.data?.length ? (
         <SessionList sessions={recent.data} showDate />
-      ) : recent.isError ? (
-        <Banner tone="warn" title="Couldn't load recent sessions">{recent.error.message}</Banner>
+      ) : recent.isLoadingError ? (
+        <PartFailed title="Couldn't load recent sessions" error={recent.error} onRetry={() => void recent.refetch()} />
       ) : (
         <p className="rounded-xl bg-surface p-4 text-muted">
           {recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}

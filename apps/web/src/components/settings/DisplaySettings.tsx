@@ -83,7 +83,7 @@ export function DisplaySettings() {
               onChange={(e) => setText(e.target.value)}
               spellCheck={false}
               rows={12}
-              className="bg-bg font-mono md:text-small"
+              className="bg-bg font-mono text-small"
             />
             {parseError && <Banner tone="warn">{parseError}</Banner>}
             <div className="flex gap-2">

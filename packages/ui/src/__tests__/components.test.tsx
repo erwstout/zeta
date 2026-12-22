@@ -290,10 +290,19 @@ describe("OptionGroup", () => {
 });
 
 describe("hours", () => {
+  it("shows red for hours that could mean thousands", async () => {
+    const onChange = vi.fn();
+    render(<HoursInput label="Hours" minutes={0} onChange={onChange} />);
+    const box = screen.getByRole("textbox", { name: "Hours" });
+    await userEvent.type(box, "1,000");
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(onChange).toHaveBeenLastCalledWith(0);
+  });
+
   it("reads typed hours, with a point or a comma", () => {
     expect(parseHours("1.5")).toBe(90);
     expect(parseHours("1,5")).toBe(90);
-    for (const bad of ["", " ", "0", "-2", "abc", "1,2,3"]) expect(parseHours(bad)).toBeNull();
+    for (const bad of ["", " ", "0", "-2", "abc", "1,2,3", "1,000"]) expect(parseHours(bad)).toBeNull();
   });
 
   it("writes minutes back as hours", () => {

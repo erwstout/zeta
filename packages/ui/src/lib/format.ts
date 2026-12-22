@@ -1,11 +1,13 @@
 /**
- * Typed hours as minutes: "1.5" → 90, and "1,5" too (phone keypads type the
- * local decimal mark). Null when it isn't a number of hours above zero.
+ * Typed hours as a number: "1.5", and "1,5" too (phone keypads type the local
+ * decimal mark). NaN when it isn't one, or could mean thousands ("1,000").
  */
+export const typedHours = (text: string) => (text.trim() === "" || /,\d{3}\s*$/.test(text) ? Number.NaN : Number(text.replace(",", ".")));
+
+/** Typed hours as minutes: "1.5" → 90. Null when it isn't a number of hours above zero. */
 export function parseHours(text: string): number | null {
-  const hours = Number(text.replace(",", "."));
-  const minutes = Math.round(hours * 60);
-  return text.trim() !== "" && Number.isFinite(minutes) && minutes >= 1 ? minutes : null;
+  const minutes = Math.round(typedHours(text) * 60);
+  return Number.isFinite(minutes) && minutes >= 1 ? minutes : null;
 }
 
 /** Minutes as hours to type over, to two places: 90 → "1.5". Empty for none. */

@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Button } from "@zeta/ui";
+import { Banner, Button } from "@zeta/ui";
 import type { ReactNode } from "react";
 import { EmptyState } from "./EmptyState.tsx";
 
@@ -15,6 +15,11 @@ export function LoadFailed({ title, error, onRetry }: { title: string; error: Er
     </EmptyState>
   );
 }
+
+/** The same for one part of a page: a banner in its place. */
+export const PartFailed = ({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) => (
+  <Banner tone="warn" title={title} action={{ label: "Try again", onClick: onRetry }}>{error.message}</Banner>
+);
 
 export interface QueryViewProps<T> {
   /** A query, or a few put together. */

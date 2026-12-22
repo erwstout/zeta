@@ -3,7 +3,7 @@ import type { HiddenPick } from "@zeta/shared";
 import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { keys } from "../../lib/api.ts";
-import { Loading } from "../QueryView.tsx";
+import { Loading, PartFailed } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
 import { Rows, Section } from "../Section.tsx";
 
@@ -42,7 +42,7 @@ export function DiscoverSettings() {
         <div className="flex flex-col gap-2 py-4">
           <div className="font-semibold">Hidden picks</div>
           {hidden.isLoadingError ? (
-            <Banner tone="warn">{hidden.error.message}</Banner>
+            <PartFailed title="Couldn't load hidden picks" error={hidden.error} onRetry={() => void hidden.refetch()} />
           ) : hidden.isPending ? (
             <Loading />
           ) : hidden.data.length === 0 ? (
