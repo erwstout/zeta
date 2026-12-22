@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.0](https://github.com/erwstout/zeta/compare/v0.13.2...v0.14.0) (2026-12-22)
+
+### Features
+
+* sync playtime from Steam and move played games to Playing ([#47](https://github.com/erwstout/zeta/issues/47)) ([b1f301e](https://github.com/erwstout/zeta/commit/b1f301e3d7eb5f9baa49d19cac6a5012f12510fd))
+
 ## [0.13.2](https://github.com/erwstout/zeta/compare/v0.13.1...v0.13.2) (2026-12-22)
 
 ### Performance Improvements
