@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.13.0](https://github.com/erwstout/zeta/compare/v0.12.0...v0.13.0) (2026-12-22)
+
+### Features
+
+* **server:** back up before an upgrade changes the database ([#44](https://github.com/erwstout/zeta/issues/44)) ([1dc0e10](https://github.com/erwstout/zeta/commit/1dc0e10aed427991e9e1c9171771900badb42c17))
+
+### Bug Fixes
+
+* **server:** cap request size, close a password-change race and tidy the back end ([#42](https://github.com/erwstout/zeta/issues/42)) ([31efef2](https://github.com/erwstout/zeta/commit/31efef20f969ddef520124a24f1b29f373475580))
+
 ## [0.12.0](https://github.com/erwstout/zeta/compare/v0.11.0...v0.12.0) (2026-12-22)
 
 ### Features
