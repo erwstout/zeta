@@ -195,6 +195,8 @@ async function forgetSync(tx: Conn): Promise<void> {
  */
 async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Promise<string[]> {
   const byApp = new Map(owned.map((g) => [g.appId, g]));
+  // 0 for one game means not played; 0 for all of them more likely means Steam hides playtime.
+  const hasHours = owned.some((g) => g.minutes > 0);
   const linked = await tx
     .select({
       id: libraryEntries.id,
@@ -216,8 +218,8 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
     if (!game) continue;
     // One low answer from Steam must not lower the hours, or make the next normal
     // one look like new play. A catch-up takes the hours as they are, since another
-    // account can have fewer, but a 0 doesn't wipe the ones saved.
-    const steamMinutes = move ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes || (entry.minutes ?? 0);
+    // account can have fewer, unless Steam has none for any game.
+    const steamMinutes = move || !hasHours ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes;
     const synced = move ? Math.max(game.minutes, entry.synced ?? 0) : game.minutes;
     if (steamMinutes !== entry.minutes || synced !== entry.synced) {
       // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.

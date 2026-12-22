@@ -144,7 +144,7 @@ describe("Steam playtime sync", () => {
     expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 1000 } });
   });
 
-  it("drops a wrong account's hours when the right one is back, but not for a 0", async () => {
+  it("drops a wrong account's hours when the right one is back, unless Steam has none at all", async () => {
     const t = await setup("playing");
     await t.setSync(true);
     t.hades.playtime_forever = 2000;
@@ -153,10 +153,16 @@ describe("Steam playtime sync", () => {
     t.hades.playtime_forever = 100;
     await t.app.request("/api/steam/key", json("PUT", KEY));
     expect(await t.entry()).toMatchObject({ minutesPlayed: 100, steam: { minutes: 100 } });
+    // 0 for every game: more likely hidden than never played.
     t.hades.playtime_forever = 0;
     await t.setSync(false);
     await t.setSync(true);
     expect((await t.entry()).minutesPlayed).toBe(100);
+    // Hours for another game: this one really has none.
+    t.steamGames.push({ appid: 5, name: "Not in ZETA", playtime_forever: 10 });
+    await t.setSync(false);
+    await t.setSync(true);
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 0, steam: { minutes: 0 } });
   });
 
   it("counts Steam's hours as playtime while it's on, never on top of mine", async () => {
