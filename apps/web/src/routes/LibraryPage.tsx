@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { libraryQuery, settingsQuery } from "../lib/api.ts";
-import { toSummary, useBulkPatch, useCachedEntries, useCompletedToast } from "../lib/games.ts";
+import { toSummary, useBulkStatus } from "../lib/games.ts";
 import { enumParam, textParam } from "../lib/search.ts";
 
 const sortKeys = ["added", "updated", "title", "year", "rating", "played"] as const;
@@ -63,9 +63,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const view = search.view ?? defaultView;
   const navigate = useNavigate({ from: "/library" });
   const toast = useToast();
-  const bulk = useBulkPatch();
-  const completedToast = useCompletedToast();
-  const cachedEntries = useCachedEntries();
+  const bulk = useBulkStatus();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [statusOpen, setStatusOpen] = useState(false);
@@ -172,23 +170,18 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         open={statusOpen}
         onOpenChange={setStatusOpen}
         title={`Status for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`}
-        onPick={(status) => {
-          const ids = chosen.map(Number);
-          const changing = entries.filter((e) => ids.includes(e.id) && e.status !== status).map((e) => e.id);
+        onPick={(status) =>
           bulk.mutate(
-            { ids, status },
+            { ids: chosen.map(Number), status },
             {
               onSuccess: ({ updated }) => {
-                const games = `${updated} ${updated === 1 ? "game" : "games"}`;
-                if (!updated) toast({ text: "No changes" });
-                else if (status === "completed") completedToast(`Marked ${games} completed`, cachedEntries(changing));
-                else toast({ text: `Updated ${games}` });
+                toast({ text: updated ? `Updated ${updated} ${updated === 1 ? "game" : "games"}` : "No changes" });
                 stopSelecting();
               },
               onError: (err) => toast({ text: `Couldn't update: ${err.message}` }),
             },
-          );
-        }}
+          )
+        }
       />
     </div>
   );
