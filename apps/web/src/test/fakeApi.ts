@@ -339,7 +339,7 @@ export function fakeApi({
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as {
-        source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean; earlierMinutes?: number;
+        source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean; earlierMinutes?: number; finishCounts?: boolean;
       };
       const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
       const title = b.title ?? [...searchResults, ...addons, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
@@ -350,6 +350,7 @@ export function fakeApi({
         platforms: b.platform ? [b.platform] : [],
         storefront: b.storefront ?? null,
         finishedOn: b.status === "completed" ? localIsoDate() : null,
+        finishCounts: b.finishCounts ?? true,
         ...(b.earlierMinutes && { earlier: { minutes: b.earlierMinutes, until: localIsoDate() }, minutesPlayed: b.earlierMinutes }),
         game: { title, source: b.source as "manual" },
       });
@@ -360,11 +361,11 @@ export function fakeApi({
       return Response.json(entry, { status: 201 });
     }
     if (p === "/api/library" && method === "PATCH") {
-      const { ids, ...patch } = body as { ids: number[]; status?: LibraryEntry["status"]; finishCounts?: boolean };
+      const { ids, status } = body as { ids: number[]; status: LibraryEntry["status"] };
       for (const e of state.entries) {
         if (!ids.includes(e.id)) continue;
-        Object.assign(e, patch);
-        if (patch.status === "completed") e.finishedOn ??= localIsoDate();
+        e.status = status;
+        if (status === "completed") e.finishedOn ??= localIsoDate();
       }
       return Response.json({ updated: ids.length });
     }

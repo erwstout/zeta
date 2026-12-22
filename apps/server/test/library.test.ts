@@ -109,19 +109,19 @@ describe("library", () => {
     expect(list.every((e) => e.status === "dropped")).toBe(true);
   });
 
-  it("leaves a finish out of the yearly total, one game or many", async () => {
+  it("leaves a finish out of the yearly total", async () => {
     const a = (await add(t.app, { title: "A", status: "completed" })).body;
-    const b = (await add(t.app, { title: "B" })).body;
     expect(a.finishCounts).toBe(true);
     const one = await t.app.request(`/api/library/${a.id}`, json("PATCH", { finishCounts: false }));
     // Only the count changes: it stays completed, with its date.
     expect(await one.json()).toMatchObject({ status: "completed", finishedOn: a.finishedOn, finishCounts: false });
-    const bulk = async (p: object) => (await t.app.request("/api/library", json("PATCH", p))).json();
-    // A is already left out, and B has no finish to leave out.
-    expect(await bulk({ ids: [a.id, b.id], finishCounts: false })).toEqual({ updated: 0 });
-    expect(await bulk({ ids: [a.id, b.id], status: "completed", finishCounts: false })).toEqual({ updated: 1 });
-    expect(await bulk({ ids: [a.id, b.id], finishCounts: true })).toEqual({ updated: 2 });
-    expect((await t.app.request("/api/library", json("PATCH", { ids: [a.id] }))).status).toBe(400);
+    // Or right when adding it as completed.
+    const added = await add(t.app, { title: "C", status: "completed", finishCounts: false });
+    expect(added.body).toMatchObject({ status: "completed", finishedOn: a.finishedOn, finishCounts: false });
+    // Not completed yet: nothing to leave out, so a later finish counts.
+    const later = await add(t.app, { title: "D", finishCounts: false });
+    const done = await t.app.request(`/api/library/${later.body.id}`, json("PATCH", { status: "completed" }));
+    expect(await done.json()).toMatchObject({ finishCounts: true });
   });
 
   it("counts a new finish again, unless told not to", async () => {

@@ -6,9 +6,10 @@ import {
 } from "@zeta/ui";
 import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { Field } from "./Field.tsx";
+import { IgnoreInYearSwitch } from "./IgnoreInYearSwitch.tsx";
 import { OwnedList, useOwned } from "./Owned.tsx";
 import { api, ApiError, invalidateLibrary, keys, lookupsQuery, read, searchQuery, uploadArt } from "../lib/api.ts";
-import { igdbArtSeed, useCompletedToast } from "../lib/games.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 
 type Step = { kind: "search" } | { kind: "manual" } | { kind: "confirm"; hit: GameSearchResult };
 
@@ -112,11 +113,13 @@ function StatusChips({ value, onChange }: { value: GameStatus; onChange: (s: Gam
   );
 }
 
+/** The switch only applies to a game added as completed. */
+const finishFields = (status: GameStatus, ignore: boolean) => (status === "completed" && ignore ? { finishCounts: false } : {});
+
 /** Adds a game, handling the duplicate warning. */
 function useAddGame(onDone: () => void) {
   const qc = useQueryClient();
   const toast = useToast();
-  const completedToast = useCompletedToast();
   const navigate = useNavigate();
   return useMutation({
     mutationFn: async ({ game, cover }: { game: NewGame; cover?: File | null }) => {
@@ -134,13 +137,10 @@ function useAddGame(onDone: () => void) {
       qc.setQueryData(keys.entry(entry.id), entry);
       void invalidateLibrary(qc);
       void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
-      if (entry.status === "completed") completedToast(`Added ${entry.game.title} as completed`, [entry]);
-      else {
-        toast({
-          text: `Added ${entry.game.title}`,
-          action: { label: "View", onClick: () => void navigate({ to: "/library/$entryId", params: { entryId: String(entry.id) } }) },
-        });
-      }
+      toast({
+        text: `Added ${entry.game.title}`,
+        action: { label: "View", onClick: () => void navigate({ to: "/library/$entryId", params: { entryId: String(entry.id) } }) },
+      });
       onDone();
     },
   });
@@ -181,12 +181,13 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
   const mine = hit.platforms.filter((p) => owned.includes(p));
   const [platform, setPlatform] = useState(hit.platforms.length === 1 ? hit.platforms[0]! : mine.length === 1 ? mine[0]! : "");
   const [hours, setHours] = useState("");
+  const [ignoreInYear, setIgnoreInYear] = useState(false);
   const earlier = parseEarlierHours(hours, status);
   const add = useAddGame(onDone);
   const submit = (force = false) => {
     if (!earlier.valid) return;
     add.mutate({
-      game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, storefront: storefront.trim() || undefined, earlierMinutes: earlier.minutes, force },
+      game: { source: "igdb", igdbId: hit.igdbId, status, platform: platform || undefined, storefront: storefront.trim() || undefined, earlierMinutes: earlier.minutes, ...finishFields(status, ignoreInYear), force },
     });
   };
 
@@ -204,6 +205,7 @@ function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: (
         subtitle={hit.releaseYear ?? undefined}
       />
       <StatusChips value={status} onChange={setStatus} />
+      {status === "completed" && <IgnoreInYearSwitch checked={ignoreInYear} onChange={setIgnoreInYear} />}
       {hit.platforms.length > 0 && (
         <Field label="Platform" group>
           <Select aria-label="Platform" placeholder="Pick a platform" value={platform || undefined} onValueChange={setPlatform} options={platforms.map((p) => ({ value: p, label: p }))} />
@@ -234,6 +236,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
   const storeList = useId();
   const [cover, setCover] = useState<File | null>(null);
   const [hours, setHours] = useState("");
+  const [ignoreInYear, setIgnoreInYear] = useState(false);
   const earlier = parseEarlierHours(hours, status);
   const add = useAddGame(onDone);
 
@@ -250,6 +253,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
         storefront: storefront.trim() || undefined,
         status,
         earlierMinutes: earlier.minutes,
+        ...finishFields(status, ignoreInYear),
         force,
       },
       cover,
@@ -273,6 +277,7 @@ function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: Reac
       </div>
       <StoreField value={storefront} onChange={setStorefront} listId={storeList} options={ownedAll.storefronts} />
       <StatusChips value={status} onChange={setStatus} />
+      {status === "completed" && <IgnoreInYearSwitch checked={ignoreInYear} onChange={setIgnoreInYear} />}
       <EarlierHoursField value={hours} onChange={setHours} status={status} valid={earlier.valid} />
       <Field label="Cover (optional)">
         <input

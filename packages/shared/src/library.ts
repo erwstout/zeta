@@ -162,6 +162,8 @@ const entryFields = {
   force: z.boolean().optional(),
   /** Minutes already played before ZETA, saved as earlier playtime up to today. Not for the wishlist. */
   earlierMinutes: earlierMinutes.optional(),
+  /** False leaves a game added as completed out of the yearly total. */
+  finishCounts: z.boolean().optional(),
 };
 
 /** Add a game by hand. Works with lookups off. */
@@ -200,15 +202,10 @@ export const entryPatchSchema = z
   .partial();
 export type EntryPatch = z.infer<typeof entryPatchSchema>;
 
-/** Change many games at once: their status, or whether their finish counts in the yearly total. */
-export const bulkPatchSchema = z
-  .object({
-    ids: z.array(z.number().int().positive()).min(1).max(5000),
-    status: gameStatusSchema.optional(),
-    finishCounts: z.boolean().optional(),
-  })
-  .refine((b) => b.status !== undefined || b.finishCounts !== undefined, "Nothing to change");
-export type BulkPatch = z.infer<typeof bulkPatchSchema>;
+export const bulkStatusSchema = z.object({
+  ids: z.array(z.number().int().positive()).min(1).max(5000),
+  status: gameStatusSchema,
+});
 
 /** One IGDB search hit. `coverUrl` is proxied through the server. */
 export interface GameSearchResult {
