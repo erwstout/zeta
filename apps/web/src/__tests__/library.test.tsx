@@ -133,11 +133,11 @@ describe("game page", () => {
   describe("related games", () => {
     const on = { configured: true, enabled: true, available: true };
     const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({
-      relation: "similar", releaseYear: 2018, comingSoon: false, genres: [], summary: null, coverUrl: null, inLibrary: null, ...over,
+      relation: "similar", releaseYear: 2018, comingSoon: false, genres: [], summary: null, coverUrl: null, ...over,
     });
     const related = [
       game({ igdbId: 501, title: "Hades II", relation: "series", releaseYear: 2025 }),
-      game({ igdbId: 502, title: "Dead Cells", summary: "A roguevania.", inLibrary: 7 }),
+      game({ igdbId: 502, title: "Dead Cells", summary: "A roguevania." }),
       game({ igdbId: 503, title: "Hades Next", releaseYear: null, comingSoon: true }),
     ];
     const row = () => screen.findByRole("region", { name: "Related games" });
@@ -155,8 +155,26 @@ describe("game page", () => {
       expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 501, status: "backlog" } });
     });
 
+    it("keeps track of two adds at once", async () => {
+      fakeApi({ entries: [hades], lookups: on, related });
+      const real = globalThis.fetch;
+      const waiting: (() => void)[] = [];
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") await new Promise<void>((r) => waiting.push(r));
+        return real(input, init);
+      });
+      renderAt("/library/1");
+      const card = async (name: string) => within(within(await row()).getByRole("article", { name }));
+      await userEvent.click((await card("Hades II")).getByRole("button", { name: "Add" }));
+      await userEvent.click((await card("Hades Next")).getByRole("button", { name: "Wishlist" }));
+      await waitFor(() => expect(waiting).toHaveLength(2));
+      act(() => { for (const go of waiting) go(); });
+      expect(await (await card("Hades II")).findByRole("button", { name: "In library" })).toBeEnabled();
+      expect(await (await card("Hades Next")).findByRole("button", { name: "In library" })).toBeEnabled();
+    });
+
     it("opens a game I own, and puts one that isn't out on the wishlist", async () => {
-      const api = fakeApi({ entries: [hades, makeEntry({ id: 7, game: { title: "Dead Cells" } })], lookups: on, related });
+      const api = fakeApi({ entries: [hades, makeEntry({ id: 7, game: { title: "Dead Cells", source: "igdb", sourceId: "502" } })], lookups: on, related });
       const router = renderAt("/library/1");
       const section = within(await row());
       await userEvent.click(within(section.getByRole("article", { name: "Hades Next" })).getByRole("button", { name: "Wishlist" }));
@@ -175,6 +193,44 @@ describe("game page", () => {
       await waitFor(() =>
         expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 600, status: "backlog", force: true } }),
       );
+    });
+
+    it("adds a same-title remake from its sheet", async () => {
+      fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 600, title: "Hades", summary: "The remake." })] });
+      renderAt("/library/1");
+      const section = within(await row());
+      const remake = section.getByRole("article", { name: "Hades" });
+      await userEvent.click(within(remake).getAllByRole("button")[0]!);
+      expect(await screen.findByText("The remake.")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Add to backlog" }));
+      await userEvent.click(await screen.findByText("Add anyway"));
+      await waitFor(() => expect(screen.queryByText("The remake.")).not.toBeInTheDocument());
+    });
+
+    it("links a game that was added in another tab", async () => {
+      const api = fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 601, title: "Bastion" })] });
+      renderAt("/library/1");
+      const add = within(await row()).getByRole("button", { name: "Add" });
+      const bastion = makeEntry({ id: 61, game: { title: "Bastion", source: "igdb", sourceId: "601" } });
+      api.entries.push(bastion);
+      const real = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "POST" ? Promise.resolve(Response.json({ error: "Already there", duplicate: bastion, exact: true }, { status: 409 })) : real(input, init),
+      );
+      await userEvent.click(add);
+      expect(await within(await row()).findByRole("button", { name: "In library" })).toBeInTheDocument();
+      expect(screen.queryByText("Add anyway")).not.toBeInTheDocument();
+    });
+
+    it("doesn't ask for related games again after logging a session", async () => {
+      const api = fakeApi({ entries: [hades], lookups: on, related });
+      renderAt("/library/1");
+      await row();
+      await userEvent.click(screen.getByRole("button", { name: "Log session" }));
+      await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^(Save|Log)/ }));
+      await waitFor(() => expect(api.sessions).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(api.requests.filter((r) => r.path.includes("/related/"))).toHaveLength(1);
     });
 
     it("stays away while lookups are off, and for games added by hand", async () => {

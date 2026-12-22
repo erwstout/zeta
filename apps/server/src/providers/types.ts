@@ -80,6 +80,11 @@ export interface GameProvider {
   recentAndUpcoming(since: number, now: number): Promise<ProviderCandidate[]>;
   /** Main games in these series (IGDB collections), released or not. */
   inSeries(seriesIds: number[]): Promise<ProviderCandidate[]>;
+  /**
+   * The best-known games of these series, most rated first (`limit` of them),
+   * and some that nobody has rated: not out yet, or little known.
+   */
+  seriesHighlights(seriesIds: number[], limit: number): Promise<{ rated: ProviderCandidate[]; unrated: ProviderCandidate[] }>;
   /** Downloads an image. */
   image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>>;
 }

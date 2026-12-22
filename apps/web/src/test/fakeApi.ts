@@ -337,10 +337,7 @@ export function fakeApi({
     }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
-    if (p.startsWith("/api/lookups/related/")) {
-      const owned = (g: RelatedGame) => state.entries.find((e) => e.game.source === "igdb" && e.game.sourceId === String(g.igdbId))?.id;
-      return Response.json(related.map((g) => ({ ...g, inLibrary: g.inLibrary ?? owned(g) ?? null })));
-    }
+    if (p.startsWith("/api/lookups/related/")) return Response.json(related);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as {

@@ -228,7 +228,7 @@ export interface GameAddon {
   inLibrary: number | null;
 }
 
-/** A game related to one in my library, for the row on its page. */
+/** A game related to one in my library, for the row on its page. The web app works out which ones I own. */
 export interface RelatedGame {
   igdbId: number;
   title: string;
@@ -240,8 +240,6 @@ export interface RelatedGame {
   genres: string[];
   summary: string | null;
   coverUrl: string | null;
-  /** Library entry id when this game is already in the library. */
-  inLibrary: number | null;
 }
 
 /** IGDB credentials (a Twitch app). The secret is write-only. */

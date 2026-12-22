@@ -95,8 +95,6 @@ export const keys = {
   lookups: ["lookups"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
-  /** Every game's related games: they say what's in my library. */
-  allRelated: ["lookups", "related"] as const,
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
   steam: ["steam"] as const,
   imports: ["imports"] as const,
@@ -119,11 +117,7 @@ export const invalidateDiscover = (qc: QueryClient) =>
 
 /** The library changed on the server: reload it and what's worked out from it. */
 export const invalidateLibrary = (qc: QueryClient) =>
-  Promise.all([
-    qc.invalidateQueries({ queryKey: keys.library }),
-    qc.invalidateQueries({ queryKey: keys.allRelated }),
-    invalidateDiscover(qc),
-  ]);
+  Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);
 
 /** Login and first-run state. Loaded before anything else is shown. */
 export const authQuery = () =>
@@ -201,7 +195,7 @@ export const relatedQuery = (igdbId: number) =>
   queryOptions({
     queryKey: keys.related(igdbId),
     queryFn: () => read(api.lookups.related[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
-    staleTime: 10 * 60_000,
+    staleTime: 60 * 60_000,
   });
 
 /**

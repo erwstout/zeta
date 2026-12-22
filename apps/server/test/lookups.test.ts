@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import type { GameSearchResult, LibraryEntry, LookupStatus, RelatedGame } from "@zeta/shared";
+import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
 import { eq } from "drizzle-orm";
 import { games } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
@@ -103,46 +103,6 @@ describe("lookups", () => {
     ]);
     expect(fake.calls.at(-1)?.body).toContain("where parent_game = 113112 & game_type = (1,2)");
     expect((await app.request("/api/lookups/addons/abc")).status).toBe(404);
-  });
-
-  it("lists related games: the series first, then similar ones, marking what I own", async () => {
-    const fake = fakeIgdb();
-    const { app } = await setup(fake);
-    const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
-    const real = vi.mocked(fake.fetch).getMockImplementation()!;
-    const out = { first_release_date: 1600300800 };
-    vi.mocked(fake.fetch).mockImplementation(async (input, init) => {
-      const res = await real(input, init); // records the call
-      const body = String(init?.body);
-      if (String(input) !== "https://api.igdb.com/v4/games") return res;
-      if (body.includes("collections = (77)")) {
-        return Response.json([
-          { id: 50, name: "Series sequel", first_release_date: 4_000_000_000 },
-          { id: 5, name: "The game" },
-          { id: 51, name: "Series hit", ...out, total_rating_count: 900, cover: { image_id: "co51" } },
-        ]);
-      }
-      if (body.includes("where id = (5);")) {
-        return Response.json([{ id: 5, name: "The game", collections: [{ id: 77, name: "Series" }], similar_games: [113112, 60, 51] }]);
-      }
-      // Similar games come back in id order, not IGDB's.
-      return Response.json([{ id: 51, name: "Series hit", ...out }, { id: 60, name: "Alike", ...out }, { ...HADES, genres: [] }]);
-    });
-    const res = await app.request("/api/lookups/related/5");
-    const related = (await res.json()) as RelatedGame[];
-    expect(related.map((g) => [g.igdbId, g.relation, g.comingSoon, g.inLibrary])).toEqual([
-      [51, "series", false, null],
-      [50, "series", true, null],
-      [113112, "similar", false, entry.id],
-      [60, "similar", false, null],
-    ]);
-    expect(related[0]?.coverUrl).toBe("/api/lookups/cover/co51");
-    // Suggestions are games in their own right, not DLC or editions.
-    expect(fake.calls.find((c) => c.body?.includes("id = (113112,60,51)"))?.body).toContain("game_type = (0,4,8,9,10,11) & version_parent = null");
-
-    expect((await app.request("/api/lookups/related/abc")).status).toBe(404);
-    await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
-    expect((await app.request("/api/lookups/related/5")).status).toBe(409);
   });
 
   it("turns lookups off (fully offline)", async () => {

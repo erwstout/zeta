@@ -11,7 +11,7 @@ import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
 import { igdbArtSeed } from "../lib/games.ts";
-import { discoverBrowseQuery, discoverQuery, useAddPick, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
+import { discoverBrowseQuery, discoverQuery, useAddPicks, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
 import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
@@ -109,51 +109,19 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   const actions = useAppActions();
   const toast = useToast();
   const qc = useQueryClient();
-  const addPick = useAddPick();
   const hide = useHidePick();
   const unhide = useUnhidePick();
   const queue = useAddToUpNext();
   const unqueue = useRemoveFromUpNext();
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [hiding, setHiding] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
   const [viewing, setViewing] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
+
+  const { add, busy, setPickBusy } = useAddPicks((key) => setViewing((v) => (v.pick?.key === key ? { ...v, open: false } : v)));
 
   const byKey = new Map(
     [...state.rows.flatMap((r) => r.picks), ...(results ? [...results.picks, ...results.backlog] : [])].map((p) => [p.key, p]),
   );
-  const setPickBusy = (key: string, on: boolean) =>
-    setBusy((b) => {
-      const next = new Set(b);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
   const openEntry = (entryId: number) => navigate({ to: "/library/$entryId", params: { entryId: String(entryId) } });
-
-  // Games not out yet can't be played: they go on the wishlist.
-  const add = (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = pick.comingSoon ? "wishlist" : "backlog") => {
-    if (pick.igdbId == null) return;
-    setPickBusy(pick.key, true);
-    addPick.mutate(
-      { igdbId: pick.igdbId, key: pick.key, status },
-      {
-        onSuccess: (entry) => {
-          setViewing((v) => ({ ...v, open: false }));
-          toast({
-            text:
-              status === "completed"
-                ? `Added ${entry.game.title} as completed`
-                : status === "wishlist"
-                  ? `Added ${entry.game.title} to your wishlist`
-                  : `Added ${entry.game.title} to your backlog`,
-            action: { label: "Open", onClick: () => void openEntry(entry.id) },
-          });
-        },
-        onError: (err) => toast({ text: err.message }),
-        onSettled: () => setPickBusy(pick.key, false),
-      },
-    );
-  };
 
   const queueUp = (pick: DiscoverPick) => {
     const entryId = pick.entryId;
@@ -188,7 +156,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
             // Logging it (marked finished) sets it completed with a date.
             toast({ text: `Hid ${pick.title}`, action: { label: "Log it", onClick: () => actions.logSession({ entryId }) } });
           } else if (choice.reason === "played") {
-            toast({ text: `Hid ${pick.title}`, action: { label: "Add as completed", onClick: () => add(pick, "completed") } });
+            toast({ text: `Hid ${pick.title}`, action: { label: "Add as completed", onClick: () => void add(pick, "completed") } });
           } else {
             toast({ text: `Hid ${pick.title}`, action: { label: "Undo", onClick: () => unhide.mutate(pick.key) } });
           }
@@ -233,7 +201,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           filter={filter}
           loading={loadingResults}
           busy={busy}
-          onAdd={add}
+          onAdd={(p) => void add(p)}
           onQueue={queueUp}
           onOpen={open}
           onHide={(pick) => setHiding({ pick, open: true })}
@@ -253,7 +221,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           actionIcon={row.id === "backlog" ? "queue" : "plus"}
           onAction={(p) => {
             const pick = byKey.get(p.id);
-            if (pick) (row.id === "backlog" ? queueUp : add)(pick);
+            if (pick) row.id === "backlog" ? queueUp(pick) : void add(pick);
           }}
           onOpen={(p) => {
             const pick = byKey.get(p.id);
@@ -283,7 +251,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         open={viewing.open}
         onOpenChange={(open) => setViewing((v) => ({ ...v, open }))}
         adding={viewing.pick ? busy.has(viewing.pick.key) : false}
-        onAdd={(p) => add(p)}
+        onAdd={(p) => void add(p)}
         onHide={(p) => setHiding({ pick: p, open: true })}
       />
     </div>

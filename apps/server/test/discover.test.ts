@@ -62,6 +62,9 @@ function fakeProvider(all: ProviderCandidate[]) {
       calls.push(`series:${ids.join(",")}`);
       return all.filter((c) => c.series.some((s) => ids.includes(s.id)));
     },
+    async seriesHighlights() {
+      return { rated: [], unrated: [] };
+    },
     async recentAndUpcoming(since) {
       calls.push("recent");
       return all.filter((c) => c.releaseDate == null || c.releaseDate >= since);

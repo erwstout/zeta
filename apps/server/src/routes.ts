@@ -28,7 +28,7 @@ import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
-import { relatedGames } from "./related.ts";
+import { RelatedGames } from "./related.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { playtimeStats } from "./stats.ts";
@@ -170,6 +170,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 
 /** Game database: status, key, on/off, search and search thumbnails. */
 export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
+  const related = new RelatedGames(db);
   return new Hono()
     .get("/", async (c) => c.json(await lookups.status()))
     .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
@@ -220,7 +221,7 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       const igdbId = entryId(c.req.param("igdbId"));
       const provider = await lookups.provider();
       if (!provider) return c.json(lookupsOff, 409);
-      return c.json(await relatedGames(db, provider, igdbId));
+      return c.json(await related.get(provider, igdbId));
     })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
     // Bigger covers, for pick cards. Discover's are kept on disk.

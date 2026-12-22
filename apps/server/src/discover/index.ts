@@ -26,7 +26,7 @@ const SHORT_MINUTES = 10 * 60;
 /** "Forgotten gems": in the backlog at least this long. */
 const FORGOTTEN_DAYS = 30;
 /** Library details from IGDB are fetched again after this. */
-const META_MAX_AGE_DAYS = 30;
+export const META_MAX_AGE_DAYS = 30;
 /** New-game picks are worked out again after this. */
 const REFRESH_EVERY_MS = 24 * 60 * 60 * 1000;
 /** Studios' games from the last this many years count as new. */
