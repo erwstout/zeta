@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0](https://github.com/erwstout/zeta/compare/v0.8.0...v0.9.0) (2026-12-22)
+
+### Features
+
+* leave a finished game out of the yearly total ([#37](https://github.com/erwstout/zeta/issues/37)) ([257205f](https://github.com/erwstout/zeta/commit/257205f199c485c9a565609634f1960715ccbc9f))
+
 ## [0.8.0](https://github.com/erwstout/zeta/compare/v0.7.0...v0.8.0) (2026-12-21)
 
 ### Features
