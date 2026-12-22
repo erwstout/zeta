@@ -1,4 +1,9 @@
-# ZETA
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark.svg">
+    <img src="docs/images/wordmark-on-dark.svg" alt="ZETA" width="240">
+  </picture>
+</h1>
 
 [![CI](https://github.com/erwstout/zeta/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erwstout/zeta/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
