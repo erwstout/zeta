@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0](https://github.com/erwstout/zeta/compare/v0.9.0...v0.10.0) (2026-12-22)
+
+### Features
+
+* ignore a game in yearly stats with a switch when adding it ([#38](https://github.com/erwstout/zeta/issues/38)) ([55adec1](https://github.com/erwstout/zeta/commit/55adec1a7b49a3328da21d29c6d3a6844a487587))
+
 ## [0.9.0](https://github.com/erwstout/zeta/compare/v0.8.0...v0.9.0) (2026-12-22)
 
 ### Features
