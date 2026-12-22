@@ -10,6 +10,7 @@ import { libraryQuery, timelinePagesQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { formatDate } from "../lib/format.ts";
 import { idParam } from "../lib/search.ts";
+import { sessionsMinutes } from "../lib/sessions.ts";
 
 const logSearchSchema = z.object({
   /** Library entry id to filter by. */
@@ -65,7 +66,7 @@ export function LogPage({ search }: { search: LogSearch }) {
                     <span>{formatDate(day)}</span>
                     {/* The last loaded day may go on in the next page: no total until it's all here. */}
                     {!(sessions.hasNextPage && i === days.length - 1) && (
-                      <span>{formatMinutes(items.reduce((sum, s) => sum + (s.minutes ?? 0), 0))}</span>
+                      <span>{formatMinutes(sessionsMinutes(items))}</span>
                     )}
                   </h2>
                   <SessionList sessions={items} />

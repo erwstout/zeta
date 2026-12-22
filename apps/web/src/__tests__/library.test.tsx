@@ -318,7 +318,7 @@ describe("game page", () => {
     const gta = makeEntry({ id: 9, status: "playing", minutesPlayed: 180, steam: { appId: 271590, minutes: 112 * 60, counted: false }, game: { title: "Grand Theft Auto V" } });
     const api = fakeApi({
       entries: [gta],
-      sessions: [{ id: 1, entryId: 9, playedOn: "2026-12-19", minutes: 180, note: null, finished: false, game: { title: "Grand Theft Auto V", coverUrl: null } }],
+      sessions: [{ id: 1, entryId: 9, playedOn: "2026-12-19", minutes: 180, note: null, finished: false, fromSteam: false, game: { title: "Grand Theft Auto V", coverUrl: null } }],
     });
     renderAt("/library/9");
     await userEvent.click(await screen.findByRole("button", { name: /Add earlier hours/ }));
@@ -344,7 +344,7 @@ describe("game page", () => {
 
   it("says older sessions exist before Before ZETA only when there are some", async () => {
     const sessions = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ id: i + 1, entryId: 11, playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`, minutes: 60, note: null, finished: false, game: { title: "GTA", coverUrl: null } }));
+      Array.from({ length: n }, (_, i) => ({ id: i + 1, entryId: 11, playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`, minutes: 60, note: null, finished: false, fromSteam: false, game: { title: "GTA", coverUrl: null } }));
     const gta = makeEntry({ id: 11, status: "playing", earlier: { minutes: 6480, until: "2026-10-31" }, game: { title: "GTA" } });
     fakeApi({ entries: [gta], sessions: sessions(10) });
     renderAt("/library/11");

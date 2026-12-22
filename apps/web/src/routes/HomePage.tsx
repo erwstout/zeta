@@ -10,6 +10,7 @@ import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { countsAsFinished, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
+import { sessionsMinutes } from "../lib/sessions.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { upNextOrder, useStartGame } from "../lib/upNext.ts";
 
@@ -97,7 +98,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
 function QuickStats({ entries, playing }: { entries: LibraryEntry[]; playing: number }) {
   // The last 7 days, today included.
   const week = useQuery(timelineQuery({ from: daysAgoIso(6), limit: 500 }));
-  const weekMinutes = week.data?.reduce((sum, s) => sum + (s.minutes ?? 0), 0);
+  const weekMinutes = week.data && sessionsMinutes(week.data);
   const year = new Date().getFullYear();
   const finishedThisYear = entries.filter((e) => countsAsFinished(e, year)).length;
   const backlog = entries.filter((e) => e.status === "backlog").length;

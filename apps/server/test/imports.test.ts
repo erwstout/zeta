@@ -4,7 +4,7 @@ import type { ImportItem, ImportJob, ImportJobSummary, LibraryEntry, SteamStatus
 import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
 import { rowsFromPlayniteJson } from "../src/imports/playnite.ts";
 import { cleanUpImports, removeOldImports } from "../src/imports/index.ts";
-import { importJobs } from "../src/db/schema.ts";
+import { importJobs, playSessions } from "../src/db/schema.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -588,6 +588,15 @@ describe("Playnite import", () => {
     await uploadPlaynite(app, "Name,Platforms,Sources,Game Id\nHades,PC (Windows),Steam,1145360\n");
     await uploadPlaynite(app, "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,600\n");
     expect((await library(app)).find((g) => g.id === hades.id)).toMatchObject({ steam: { appId: 1145360, minutes: 1500 } });
+  });
+
+  it("adds another store's hours to a game with only Steam's sessions", async () => {
+    const { app, database } = await setup({ igdb: false });
+    const { id } = await addGame(app, { source: "manual", title: "Hades", platform: "PC" });
+    await database.db.insert(playSessions).values({ entryId: id, playedOn: "2026-12-01", minutes: 60, fromSteam: true }).run();
+    const csv = "Name,Platforms,Sources,Time Played\nHades,PC (Windows),Epic,180000\n";
+    await uploadPlaynite(app, csv);
+    expect((await library(app)).find((g) => g.id === id)).toMatchObject({ earlier: { minutes: 3000 }, minutesPlayed: 3060 });
   });
 
   it("keeps Steam playtime as earlier playtime when the Steam link is refused, capped", async () => {

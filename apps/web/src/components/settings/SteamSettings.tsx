@@ -97,8 +97,9 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
   const qc = useQueryClient();
   const done = (s: SteamStatus) => {
     qc.setQueryData(keys.steam, s);
-    // New hours, and maybe new statuses.
+    // New hours and sessions, and maybe new statuses.
     void invalidateLibrary(qc);
+    void qc.invalidateQueries({ queryKey: keys.allSessions });
   };
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.steam.sync.$put({ json: { enabled } })),
@@ -112,7 +113,7 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
     <>
       <SettingRow
         title="Sync playtime"
-        hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
+        hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, logs new play by day, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
         trailing={({ labelId, hintId }) => (
           <Switch
             aria-labelledby={labelId}
@@ -179,7 +180,10 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
     onSuccess: (s) => {
       qc.setQueryData(keys.steam, s);
       // With sync on, saving a key syncs too.
-      if (s.sync.enabled) void invalidateLibrary(qc);
+      if (s.sync.enabled) {
+        void invalidateLibrary(qc);
+        void qc.invalidateQueries({ queryKey: keys.allSessions });
+      }
       setApiKey("");
       onSaved();
     },

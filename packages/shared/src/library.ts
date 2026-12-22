@@ -65,7 +65,7 @@ export interface LibraryEntry {
    * when they count (see steam.counted) and are more. Never the two added up.
    */
   minutesPlayed: number;
-  /** Minutes in the play log alone. */
+  /** Minutes in the play log alone. On a day with both my own sessions and Steam's, the larger counts. */
   minutesLogged: number;
   /** Hours played before ZETA, or null. Counts in minutesPlayed but is not a session. */
   earlier: EarlierPlaytime | null;
@@ -105,6 +105,8 @@ export interface PlaySession {
   note: string | null;
   /** "I finished it": logging this marked the game completed. */
   finished: boolean;
+  /** Added by the Steam playtime sync, which adds more play on the same day to it. */
+  fromSteam: boolean;
   game: { title: string; coverUrl: string | null };
 }
 

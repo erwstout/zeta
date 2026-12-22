@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import type { Conn, Db } from "../db/client.ts";
 import { AppError, errorMessage } from "../errors.ts";
@@ -93,8 +93,8 @@ const CAPPED_NOTE = `Its playtime was over ${maxHours}, so ${maxHours} was kept`
  * Playtime from another tracker (Playnite) becomes earlier playtime, counted
  * up to the last time played: hours from before ZETA, not a made-up session.
  * Only for a played game (not the wishlist) with no earlier playtime and no
- * play log yet: my own hours are never doubled, and importing again doesn't
- * add it twice.
+ * sessions of my own yet: my own hours are never doubled, and importing again
+ * doesn't add it twice. Steam's sessions don't count: these hours are from elsewhere.
  */
 async function addPlaytime(db: Conn, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<Playtime> {
   if (!minutes) return "none";
@@ -104,7 +104,7 @@ async function addPlaytime(db: Conn, entryId: number, row: ImportRow, minutes = 
     .where(eq(libraryEntries.id, entryId))
     .get();
   if (!entry || entry.earlier != null || entry.status === "wishlist") return "none";
-  const logged = await db.select({ id: playSessions.id }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
+  const logged = await db.select({ id: playSessions.id }).from(playSessions).where(and(eq(playSessions.entryId, entryId), eq(playSessions.fromSteam, false))).get();
   if (logged) return "none";
   const until = row.lastPlayedOn && row.lastPlayedOn <= localIsoDate() ? row.lastPlayedOn : localIsoDate();
   await db

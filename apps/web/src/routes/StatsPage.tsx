@@ -10,7 +10,7 @@ import { Section } from "../components/Section.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery, playtimeQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
-import { countedSteamMinutes, toSummary } from "../lib/games.ts";
+import { countedSteamMinutes, playedOnSteam, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { backlogStats, type Period, periodStats, type RankedGroup, type Stats, statYears } from "../lib/stats.ts";
 
@@ -61,7 +61,8 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
   if (period !== "all" && !years.includes(period)) years.push(period);
   years.sort((a, b) => b - a);
   const played = stats.sessions > 0 || stats.minutes > 0;
-  const steamCounts = entries.some((e) => countedSteamMinutes(e) > 0);
+  // Steam hours with no day, from before the sync could put them in the play log.
+  const undated = entries.some(playedOnSteam);
   const show = (next: Period) => void navigate({ to: "/stats", search: next === thisYear ? {} : { year: next }, replace: true, resetScroll: false });
 
   return (
@@ -77,15 +78,15 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
       ) : (
         <EmptyState icon="clock" title={period === "all" ? "No playtime yet" : `Nothing logged in ${period}`}>
           <p>Sessions you log show here.</p>
-          {period !== "all" && steamCounts ? (
+          {period !== "all" && undated ? (
             <Button variant="primary" icon="stats" className="mt-4" onClick={() => show("all")}>See all time</Button>
           ) : (
             <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>Log a session</Button>
           )}
         </EmptyState>
       )}
-      {period !== "all" && steamCounts && (
-        <p className="text-small text-muted">Steam doesn't say which days you played, so its hours only count in All time.</p>
+      {period !== "all" && undated && (
+        <p className="text-small text-muted">Steam hours from before playtime sync have no day, so they only count in All time.</p>
       )}
       <div className="flex flex-col gap-8 pt-2">
         {(stats.bars.some((b) => b.value > 0) || stats.games.length > 0) && (

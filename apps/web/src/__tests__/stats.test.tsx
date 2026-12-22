@@ -111,7 +111,7 @@ it("drops a year it can't use from the URL", () => {
 });
 
 const session = (over: Partial<PlaySession>): PlaySession => ({
-  id: 1, entryId: 1, playedOn: "2026-03-05", minutes: 90, note: null, finished: false, game: { title: "Hades", coverUrl: null }, ...over,
+  id: 1, entryId: 1, playedOn: "2026-03-05", minutes: 90, note: null, finished: false, fromSteam: false, game: { title: "Hades", coverUrl: null }, ...over,
 });
 
 describe("stats page", () => {
@@ -178,7 +178,7 @@ describe("stats page", () => {
   });
 
   it("sends a year with only Steam hours to all time", async () => {
-    fakeApi({ entries: [makeEntry({ id: 6, status: "playing", minutesPlayed: 600, steam: { appId: 1, minutes: 600, counted: true }, game: { title: "Celeste" } })] });
+    fakeApi({ entries: [makeEntry({ id: 6, status: "playing", minutesPlayed: 600, minutesLogged: 0, steam: { appId: 1, minutes: 600, counted: true }, game: { title: "Celeste" } })] });
     renderAt("/stats");
     expect(await screen.findByText("Nothing logged in 2026")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "See all time" }));

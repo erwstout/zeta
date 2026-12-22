@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { localIsoDate, type PlaySession } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatDate } from "../lib/format.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
 
@@ -19,7 +20,7 @@ const tunic = makeEntry({ id: 2, status: "backlog", upNextPosition: 1, game: { t
 const celeste = makeEntry({ id: 3, status: "backlog", upNextPosition: 2, customTtbMinutes: 600, game: { title: "Celeste" } });
 const inside = makeEntry({ id: 4, status: "paused", game: { title: "Inside" } });
 const session = (over: Partial<PlaySession>): PlaySession => ({
-  id: 1, entryId: 1, playedOn: localIsoDate(), minutes: 60, note: null, finished: false, game: { title: "Hades", coverUrl: null }, ...over,
+  id: 1, entryId: 1, playedOn: localIsoDate(), minutes: 60, note: null, finished: false, fromSteam: false, game: { title: "Hades", coverUrl: null }, ...over,
 });
 
 describe("home", () => {
@@ -163,6 +164,22 @@ describe("play log", () => {
     await waitFor(() =>
       expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/sessions/1", body: { playedOn: "2026-12-10", minutes: 45, note: null, finished: false } }),
     );
+  });
+
+  it("marks Steam's sessions, and counts the same play once", async () => {
+    fakeApi({
+      entries: [hades],
+      sessions: [session({ id: 2, minutes: 95, fromSteam: true }), session({ id: 1, minutes: 60, note: "Beat Hydra" })],
+    });
+    const router = renderAt("/log");
+    const day = await screen.findByRole("region", { name: formatDate(localIsoDate()) });
+    expect(within(within(day).getByRole("heading")).getByText("1h 35m")).toBeInTheDocument();
+    await userEvent.click(within(day).getByText("From Steam"));
+    expect(await screen.findByText(/Added by Steam playtime sync/)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await router.navigate({ to: "/" });
+    const stats = await screen.findByRole("region", { name: "Quick stats" });
+    expect(await within(stats).findByText("1h 35m")).toBeInTheDocument();
   });
 
   it("shows an error, not an empty log, when loading fails", async () => {

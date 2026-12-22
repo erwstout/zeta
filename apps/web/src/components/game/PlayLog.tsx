@@ -41,7 +41,9 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
               >
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{formatDate(s.playedOn)}{s.finished && " · Finished"}</span>
-                  {s.note && <span className="block truncate text-small text-muted">{s.note}</span>}
+                  {(s.fromSteam || s.note) && (
+                    <span className="block truncate text-small text-muted">{[s.fromSteam && "From Steam", s.note].filter(Boolean).join(" · ")}</span>
+                  )}
                 </span>
                 {s.minutes != null && <span className="font-display text-heading font-extrabold tabular-nums">{formatMinutes(s.minutes)}</span>}
               </button>

@@ -444,7 +444,7 @@ export function fakeApi({
     if (entrySessions && method === "POST") {
       const entry = find(entrySessions[1]!)!;
       const b = body as { playedOn: string; minutes: number | null; note: string | null; finished: boolean };
-      const session: PlaySession = { id: nextSession++, entryId: entry.id, ...b, game: { title: entry.game.title, coverUrl: null } };
+      const session: PlaySession = { id: nextSession++, entryId: entry.id, ...b, fromSteam: false, game: { title: entry.game.title, coverUrl: null } };
       state.sessions.unshift(session);
       entry.minutesPlayed += b.minutes ?? 0;
       entry.minutesLogged += b.minutes ?? 0;

@@ -1,0 +1,1 @@
+ALTER TABLE `play_sessions` ADD `from_steam` integer DEFAULT false NOT NULL;

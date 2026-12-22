@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, max } from "drizzle-orm";
-import { addDays, type GameStatus, localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
+import { addDays, type GameStatus, localIsoDate, MAX_DAY_MINUTES, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -21,6 +21,7 @@ const fields = {
   minutes: playSessions.minutes,
   note: playSessions.note,
   finished: playSessions.finished,
+  fromSteam: playSessions.fromSteam,
   title: games.title,
   coverPath: shownCoverPath,
 };
@@ -101,6 +102,22 @@ export async function createSession(db: Db, entryId: number, input: NewSession):
     return row.id;
   });
   return requireSession(db, id);
+}
+
+/**
+ * Adds play that Steam counted on a day: to that day's Steam session, or as a
+ * new one. A day holds at most 24 hours, so after a long time without a sync
+ * the rest is only in Steam's total. Doesn't touch the entry (see applyToEntry).
+ */
+export async function addSteamPlay(tx: Conn, entryId: number, playedOn: string, minutes: number): Promise<void> {
+  const day = await tx
+    .select({ id: playSessions.id, minutes: playSessions.minutes })
+    .from(playSessions)
+    .where(and(eq(playSessions.entryId, entryId), eq(playSessions.playedOn, playedOn), eq(playSessions.fromSteam, true)))
+    .get();
+  const total = Math.min((day?.minutes ?? 0) + minutes, MAX_DAY_MINUTES);
+  if (day) await tx.update(playSessions).set({ minutes: total }).where(eq(playSessions.id, day.id)).run();
+  else await tx.insert(playSessions).values({ entryId, playedOn, minutes: total, fromSteam: true }).run();
 }
 
 /** The date of the game's latest "I finished it" session, or null. */

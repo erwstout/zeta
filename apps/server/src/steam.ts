@@ -5,7 +5,7 @@ import { games, libraryEntries } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
-import { applyToEntry, startsWhenPlayed } from "./sessions.ts";
+import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 import { HOUR, MINUTE } from "./time.ts";
 
@@ -23,10 +23,10 @@ function playedOn(at: Date | null): string {
  * Steam settings (import on/off, key) and the playtime sync.
  *
  * The sync reads my hours from Steam every few hours, for games already
- * linked to a Steam app. A backlog, paused or wishlist game with new hours
- * moves to Playing. While sync is on, the hours count as the game's playtime
- * (see playedMinutes). It never adds games (Import does, with a review) and
- * never writes to the play log.
+ * linked to a Steam app. New hours go in the play log on the day Steam says the
+ * game was last played, and move a backlog, paused or wishlist game to Playing.
+ * While sync is on, Steam's total counts as the game's playtime (see
+ * playedMinutes). It never adds games: Import does, with a review.
  */
 export class Steam {
   private readonly db: Db;
@@ -170,7 +170,7 @@ export class Steam {
       }
       // The first sync of an account only catches up: hours from before it say nothing about what I play now.
       const catchUp = last?.synced?.steamId !== key.steamId;
-      const titles = await updateHours(tx, owned, !catchUp);
+      const titles = await updateHours(tx, owned, catchUp);
       if (titles.length) log.info(`Steam sync moved ${titles.length} game(s) to Playing`);
       await setSetting(tx, "steamSyncState", {
         triedAt: at,
@@ -188,12 +188,16 @@ async function forgetSync(tx: Conn): Promise<void> {
 }
 
 /**
- * Saves new hours on linked games. With `move`, a game not started yet (or
- * paused) that gained hours since the last sync goes to Playing, unless I picked its status after
- * I last played. Hours never go down then, as in an import. Without it (a catch-up),
- * they are saved as Steam has them, which clears those of a wrong account. Returns the titles moved.
+ * Saves new hours on linked games. Returns the titles moved to Playing.
+ *
+ * Hours gained since the last sync are new play: they go in the play log, and
+ * a game not started yet (or paused) goes to Playing, unless I picked its
+ * status after I last played. Hours never go down, as in an import.
+ *
+ * With `catchUp`, nothing counts as new play, and hours are saved as Steam has
+ * them, which clears those of a wrong account.
  */
-async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Promise<string[]> {
+async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean): Promise<string[]> {
   const byApp = new Map(owned.map((g) => [g.appId, g]));
   // 0 for one game means not played; 0 for all of them more likely means Steam hides playtime.
   const hasHours = owned.some((g) => g.minutes > 0);
@@ -219,8 +223,11 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
     // One low answer from Steam must not lower the hours, or make the next normal
     // one look like new play. A catch-up takes the hours as they are, since another
     // account can have fewer, unless Steam has none for any game.
-    const steamMinutes = move || !hasHours ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes;
-    const synced = move ? Math.max(game.minutes, entry.synced ?? 0) : game.minutes;
+    const steamMinutes = !catchUp || !hasHours ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes;
+    // With playtime hidden there's nothing to compare the next hours with: they'd all look like new play.
+    // Keep what was last seen, or nothing if this is a catch-up.
+    const before = catchUp ? null : entry.synced;
+    const synced = hasHours ? Math.max(game.minutes, before ?? 0) : before;
     if (steamMinutes !== entry.minutes || synced !== entry.synced) {
       // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
       await tx
@@ -230,10 +237,14 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
         .run();
     }
     // A game no sync has seen yet has nothing to compare with, so its hours aren't known to be new play.
-    if (!move || entry.synced == null || game.minutes <= entry.synced || !startsWhenPlayed(entry.status)) continue;
-    if (entry.statusSetAt && game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt) continue;
-    await applyToEntry(tx, entry.id, playedOn(game.lastPlayedAt), { finished: false, start: true });
-    moved.push(entry.title);
+    if (catchUp || entry.synced == null || game.minutes <= entry.synced) continue;
+    const day = playedOn(game.lastPlayedAt);
+    await addSteamPlay(tx, entry.id, day, game.minutes - entry.synced);
+    const pickedSince = !!entry.statusSetAt && !!game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt;
+    const start = startsWhenPlayed(entry.status) && !pickedSince;
+    // Also fills in a missing start date, as a session logged by hand does.
+    await applyToEntry(tx, entry.id, day, { finished: false, start });
+    if (start) moved.push(entry.title);
   }
   return moved;
 }
