@@ -1,20 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LookupStatus } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, Switch } from "@zeta/ui";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { useState } from "react";
-import { api, keys, lookupsQuery, read } from "../lib/api.ts";
+import { api, lookupsQuery, read } from "../lib/api.ts";
+import { useLookupsUpdated } from "../lib/lookups.ts";
 import { IgdbKeyForm } from "./IgdbKeyForm.tsx";
+import { Rows, Section } from "./Section.tsx";
 
 /** IGDB key (a free Twitch app) and the lookups switch. */
 export function GameDatabaseSettings() {
-  const qc = useQueryClient();
   const status = useQuery(lookupsQuery());
   const [editing, setEditing] = useState(false);
-  const done = (s: LookupStatus) => {
-    qc.setQueryData(keys.lookups, s);
-    void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
-    void qc.invalidateQueries({ queryKey: keys.discover, exact: true });
-  };
+  const done = useLookupsUpdated();
   const remove = useMutation({ mutationFn: () => read(api.lookups.igdb.$delete()), onSuccess: done });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
@@ -25,9 +21,8 @@ export function GameDatabaseSettings() {
   const showForm = editing || (s && !s.configured);
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Game database" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Game database">
+      <Rows>
         <SettingRow
           title="Game lookups"
           hint="Search IGDB for games, art and time to beat. Off = fully offline: add games by hand."
@@ -54,8 +49,8 @@ export function GameDatabaseSettings() {
           }
         />
         {showForm && <IgdbKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
-      </div>
+      </Rows>
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
-    </section>
+    </Section>
   );
 }

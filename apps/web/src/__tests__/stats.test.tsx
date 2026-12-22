@@ -1,19 +1,10 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { PlaySession, PlaytimeStats } from "@zeta/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App.tsx";
 import { backlogStats, periodStats, statYears, validateStatsSearch } from "../lib/stats.ts";
-import { createAppRouter, createQueryClient } from "../router.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-
-function renderAt(path: string) {
-  const queryClient = createQueryClient({ retry: false });
-  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
-  render(<App router={router} queryClient={queryClient} />);
-  return router;
-}
+import { renderAt } from "../test/renderAt.tsx";
 
 // Only the date is faked: timers stay real for user-event and queries.
 beforeEach(() => {

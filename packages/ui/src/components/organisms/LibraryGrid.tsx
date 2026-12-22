@@ -62,7 +62,7 @@ export function BulkBar({ count, onChangeStatus, onAddToUpNext, onDelete, onCanc
     <div
       role="toolbar"
       aria-label="Selected games"
-      className={cn("fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl items-center gap-2 rounded-2xl bg-raised p-2 pl-4 shadow-float animate-sheet-up", className)}
+      className={cn("fixed inset-x-3 bottom-[max(--spacing(3),env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-xl items-center gap-2 rounded-2xl bg-raised p-2 pl-4 shadow-float animate-sheet-up", className)}
     >
       <span className="flex-1 font-semibold" aria-live="polite">{count} selected</span>
       <Button size="sm" variant="primary" onClick={onChangeStatus} disabled={!count}>Status</Button>

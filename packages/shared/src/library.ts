@@ -1,13 +1,21 @@
 import { z } from "./zod.ts";
-import { type gameSourceSchema, gameStatusSchema, ratingSchema } from "./game.ts";
-import { normalizePlatform, normalizePlatforms } from "./platform.ts";
+import { type gameSourceSchema, type GameStatus, gameStatusSchema, ratingSchema } from "./game.ts";
+import { normalizePlatform, normalizePlatforms, MAX_NAME_LENGTH } from "./platform.ts";
 
 /** A calendar date, YYYY-MM-DD. */
 export const isoDateSchema = z.iso.date();
 
-const title = z.string().trim().min(1, "Title is required").max(200);
+/** Longest text each field takes. Forms use these too, so typing stops where the server would refuse. */
+export const MAX_TITLE_LENGTH = 200;
+export const MAX_NOTES_LENGTH = 10_000;
+export const MAX_SESSION_NOTE_LENGTH = 2000;
+
+/** Is this text a whole, real calendar date? Date fields can be left half filled in. */
+export const isIsoDate = (text: string) => isoDateSchema.safeParse(text).success;
+
+const title = z.string().trim().min(1, "Title is required").max(MAX_TITLE_LENGTH);
 /** Stored under one canonical name ("PS5" → "PlayStation 5"). */
-const platform = z.string().trim().min(1).max(60).transform(normalizePlatform);
+const platform = z.string().trim().min(1).max(MAX_NAME_LENGTH).transform(normalizePlatform);
 /** A game's release year. */
 export const releaseYearSchema = z.number().int().min(1950).max(2100);
 const year = releaseYearSchema;
@@ -93,13 +101,14 @@ export interface PlaySession {
 }
 
 /** One session can't be longer than a day. */
-const sessionMinutes = z.number().int().min(1).max(24 * 60);
+export const MAX_DAY_MINUTES = 24 * 60;
+const sessionMinutes = z.number().int().min(1).max(MAX_DAY_MINUTES);
 
 /** Log a session. Leave out minutes when you don't know how long. */
 export const newSessionSchema = z.object({
   playedOn: isoDateSchema,
   minutes: sessionMinutes.nullable().optional(),
-  note: z.string().trim().max(2000).nullable().optional(),
+  note: z.string().trim().max(MAX_SESSION_NOTE_LENGTH).nullable().optional(),
   finished: z.boolean().default(false),
 });
 export type NewSession = z.output<typeof newSessionSchema>;
@@ -108,7 +117,7 @@ export const sessionPatchSchema = z
   .object({
     playedOn: isoDateSchema,
     minutes: sessionMinutes.nullable(),
-    note: z.string().trim().max(2000).nullable(),
+    note: z.string().trim().max(MAX_SESSION_NOTE_LENGTH).nullable(),
     finished: z.boolean(),
   })
   .partial();
@@ -130,6 +139,9 @@ export const upNextAddSchema = z.object({ entryId: entryIdSchema, top: z.boolean
 
 /** The whole queue in its new order. Must hold exactly the queued games. */
 export const upNextOrderSchema = z.object({ ids: z.array(entryIdSchema).max(5000) });
+
+/** Statuses that take a game out of Up next, and keep it out: it has started, or it's over. */
+export const leavesUpNext = (status: GameStatus) => status === "playing" || status === "completed" || status === "dropped";
 
 /** Past this many, the app nudges: a long queue stops being a plan. */
 export const UP_NEXT_NUDGE = 7;
@@ -157,7 +169,7 @@ const entryFields = {
   status: gameStatusSchema.default("backlog"),
   platform: platform.optional(),
   /** Store or format (Steam, Physical…). */
-  storefront: z.string().trim().min(1).max(60).optional(),
+  storefront: z.string().trim().min(1).max(MAX_NAME_LENGTH).optional(),
   /** Add even if a game with this title is already in the library. */
   force: z.boolean().optional(),
   /** Minutes already played before ZETA, saved as earlier playtime up to today. Not for the wishlist. */
@@ -189,9 +201,9 @@ export const entryPatchSchema = z
   .object({
     status: gameStatusSchema,
     platforms: z.array(platform).max(20).transform(normalizePlatforms),
-    storefront: z.string().trim().max(60).nullable(),
+    storefront: z.string().trim().max(MAX_NAME_LENGTH).nullable(),
     rating: ratingSchema.nullable(),
-    notes: z.string().max(10_000).nullable(),
+    notes: z.string().max(MAX_NOTES_LENGTH).nullable(),
     startedOn: isoDateSchema.nullable(),
     finishedOn: isoDateSchema.nullable(),
     finishCounts: z.boolean(),
@@ -264,6 +276,15 @@ export interface LookupStatus {
 
 /** Uploadable game art: the cover (box art) and the hero (wide banner). */
 export type ArtKind = "cover" | "hero";
+
+/** Image files the server accepts, by extension. */
+export const imageTypes = {
+  jpg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+} as const;
 
 /** Largest image the server accepts, from an upload or the game database. */
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;

@@ -4,12 +4,17 @@ import type { ImportChange, ImportItem, ImportJob, ImportResult, MatchState } fr
 import {
   Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast,
 } from "@zeta/ui";
-import { memo, useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, invalidateLibrary, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, invalidateOwned, isNotFound, keys, read } from "../lib/api.ts";
+import { plural } from "../lib/format.ts";
+import { pathId } from "../lib/nav.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
+import { Rows, Section } from "../components/Section.tsx";
 
 const groups: { state: MatchState; title: string; hint: string }[] = [
   { state: "review", title: "Needs a look", hint: "Not sure about these. Pick the right game, or skip." },
@@ -17,10 +22,19 @@ const groups: { state: MatchState; title: string; hint: string }[] = [
   { state: "auto", title: "Matched", hint: "Same game in your library (merged) or one clear IGDB match (added)." },
 ];
 
+function ImportNotFound() {
+  usePageTitle("Import not found");
+  return (
+    <EmptyState icon="import" title="Import not found">
+      <Link to="/import" className="text-accent">Back to imports</Link>
+    </EmptyState>
+  );
+}
+
 /** The /import/$jobId route: a fresh page per import. */
 export function ImportJobRoute() {
-  const { jobId } = useParams({ from: "/import/$jobId" });
-  return <ImportJobPage key={jobId} id={Number(jobId)} />;
+  const id = pathId(useParams({ from: "/import/$jobId" }).jobId);
+  return id === null ? <ImportNotFound /> : <ImportJobPage key={id} id={id} />;
 }
 
 /** One import: progress while it matches, the review screen, then what happened. */
@@ -32,15 +46,17 @@ export function ImportJobPage({ id }: { id: number }) {
   const status = summary.data?.status;
   const settled = !!status && !importBusy(status);
   const job = useQuery({ ...importJobQuery(id), enabled: settled });
+  usePageTitle("Import");
+  // A step finished while this page watched: reload the items, and after adding games the library and the list.
+  // Not on opening the page: everything was just loaded, and past imports changed nothing.
+  const seen = useRef(status);
   useEffect(() => {
-    document.title = "Import · ZETA";
-  }, []);
-  // A new step finished: reload the items, and after adding games the library and the list.
-  useEffect(() => {
-    if (!status || importBusy(status)) return;
+    const before = seen.current;
+    seen.current = status;
+    if (!status || !before || before === status || importBusy(status)) return;
     void qc.invalidateQueries({ queryKey: keys.importJob(id), exact: true });
     if (status === "done") {
-      void invalidateLibrary(qc);
+      void invalidateOwned(qc);
       void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
     }
   }, [status, id, qc]);
@@ -58,14 +74,11 @@ export function ImportJobPage({ id }: { id: number }) {
     },
   });
 
-  if (summary.isError || job.isError) {
-    return (
-      <EmptyState icon="import" title="Import not found">
-        <Link to="/import" className="text-accent">Back to imports</Link>
-      </EmptyState>
-    );
-  }
-  if (!summary.data || (settled && !job.data)) return <p className="text-muted">Loading…</p>;
+  if (isNotFound(summary.error) || isNotFound(job.error)) return <ImportNotFound />;
+  // A poll that fails now and then keeps the progress on screen; the next one catches up.
+  const failed = summary.isLoadingError ? summary : settled && job.isLoadingError ? job : null;
+  if (failed) return <LoadFailed title="Couldn't load this import" error={failed.error} onRetry={() => void failed.refetch()} />;
+  if (!summary.data || (settled && !job.data)) return <Loading />;
   // Status from the poll; items from the full job once it has settled.
   const j = summary.data;
   const items = settled && job.data ? { ...job.data, ...j } : null;
@@ -195,7 +208,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
               }
             />
             <p className="text-small text-muted">{g.hint}</p>
-            <ul className={selecting ? "flex flex-col divide-y divide-line rounded-xl bg-surface px-4 pb-1" : "flex flex-col divide-y divide-line rounded-xl bg-surface px-4"}>
+            <Rows as="ul">
               {items.map((it) => (
                 <ItemRow
                   key={it.index}
@@ -206,7 +219,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                   onChange={onChange}
                 />
               ))}
-            </ul>
+            </Rows>
           </section>
         );
       })}
@@ -215,7 +228,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}
-        title={`Status for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`}
+        title={`Status for ${plural(chosen.length, "game")}`}
         onPick={(status) =>
           choose.mutate(
             chosen.map((index) => ({ index, status })),
@@ -223,8 +236,8 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
               onSuccess: () => {
                 toast({
                   text: [
-                    `Set for ${adding} ${adding === 1 ? "game" : "games"}.`,
-                    merging ? `${merging} merged ${merging === 1 ? "game keeps its" : "games keep their"} own status.` : "",
+                    `Set for ${plural(adding, "game")}.`,
+                    merging ? `${plural(merging, "merged game keeps its", "merged games keep their")} own status.` : "",
                   ]
                     .filter(Boolean)
                     .join(" "),
@@ -290,7 +303,7 @@ const ItemRow = memo(function ItemRow({
 
 function Results({ job }: { job: ImportJob }) {
   const count = (o: ImportResult["outcome"]) => job.items.filter((it) => it.result?.outcome === o).length;
-  const line = ({ index, row }: ImportItem, text: string) => ({ index, title: row.title, text });
+  const line = ({ index, row }: ImportItem, text: string): ResultLine => ({ index, title: row.title, text });
   const failed = job.items.flatMap((it) => (it.result?.outcome === "failed" ? [line(it, it.result.error)] : []));
   const noted = job.items.flatMap((it) => (it.result && "note" in it.result && it.result.note ? [line(it, it.result.note)] : []));
   return (
@@ -311,32 +324,31 @@ function Results({ job }: { job: ImportJob }) {
           </Button>
         </div>
       </div>
-      {!!noted.length && (
-        <>
-          <SectionHeader title="Worth knowing" />
-          <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
-            {noted.map((it) => (
-              <li key={it.index} className="py-3">
-                <div className="font-semibold">{it.title}</div>
-                <div className="text-small text-muted">{it.text}</div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {!!failed.length && (
-        <>
-          <SectionHeader title="Not imported" />
-          <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
-            {failed.map((it) => (
-              <li key={it.index} className="py-3">
-                <div className="font-semibold">{it.title}</div>
-                <div className="text-small text-muted">{it.text}</div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <ResultLines title="Worth knowing" lines={noted} />
+      <ResultLines title="Not imported" lines={failed} />
     </section>
+  );
+}
+
+interface ResultLine {
+  index: number;
+  title: string;
+  text: string;
+}
+
+/** Games worth a word after an import, and what to know about each. */
+function ResultLines({ title, lines }: { title: string; lines: ResultLine[] }) {
+  if (!lines.length) return null;
+  return (
+    <Section title={title}>
+      <Rows as="ul">
+        {lines.map((it) => (
+          <li key={it.index} className="py-3">
+            <div className="font-semibold">{it.title}</div>
+            <div className="text-small text-muted">{it.text}</div>
+          </li>
+        ))}
+      </Rows>
+    </Section>
   );
 }

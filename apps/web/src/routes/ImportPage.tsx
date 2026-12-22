@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FileImportSource, ImportJobSummary } from "@zeta/shared";
-import { Banner, Button, SectionHeader, Select, SettingRow } from "@zeta/ui";
+import { Banner, Button, Select, SettingRow } from "@zeta/ui";
 import { useState } from "react";
 import { Page } from "../components/Page.tsx";
 import { api, importsQuery, keys, read, steamQuery, uploadImport } from "../lib/api.ts";
-import { formatDate } from "../lib/games.ts";
+import { formatDate, plural } from "../lib/format.ts";
 import { jobStatusLabels, sourceLabels } from "../lib/imports.ts";
+import { Rows, Section } from "../components/Section.tsx";
 
 const fileSources: { value: FileImportSource; label: string }[] = [
   { value: "backloggd", label: "Backloggd (CSV)" },
@@ -38,9 +39,8 @@ export function ImportPage() {
         and games you already have are merged, never duplicated.
       </p>
 
-      <section className="flex flex-col gap-3">
-        <SectionHeader title="Steam" />
-        <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+      <Section title="Steam">
+        <Rows>
           <SettingRow
             title="Steam library"
             hint={
@@ -64,12 +64,11 @@ export function ImportPage() {
               )
             }
           />
-        </div>
+        </Rows>
         {startSteam.isError && <Banner tone="warn">{startSteam.error.message}</Banner>}
-      </section>
+      </Section>
 
-      <section className="flex flex-col gap-3">
-        <SectionHeader title="From a file" />
+      <Section title="From a file">
         <form
           className="flex flex-col gap-4 rounded-xl bg-surface p-4"
           onSubmit={(e) => {
@@ -93,7 +92,7 @@ export function ImportPage() {
             </Banner>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <Select size="sm" aria-label="File type" value={source} onValueChange={(v) => setSource(v as typeof source)} options={fileSources} />
+            <Select size="sm" aria-label="File type" value={source} onValueChange={setSource} options={fileSources} />
             <input
               type="file"
               accept={source === "playnite" ? ".json,.csv,application/json,text/csv" : ".csv,.tsv,.txt,text/csv"}
@@ -109,12 +108,11 @@ export function ImportPage() {
             </Button>
           </div>
         </form>
-      </section>
+      </Section>
 
       {!!jobs.data?.length && (
-        <section className="flex flex-col gap-3">
-          <SectionHeader title="Past imports" />
-          <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+        <Section title="Past imports">
+          <Rows as="ul">
             {jobs.data.map((j) => (
               <li key={j.id}>
                 <Link
@@ -128,15 +126,15 @@ export function ImportPage() {
                       {j.label ? ` · ${j.label}` : ""}
                     </span>
                     <span className="block text-small text-muted">
-                      {formatDate(j.createdAt)} · {j.progress.total} games
+                      {formatDate(j.createdAt)} · {plural(j.progress.total, "game")}
                     </span>
                   </span>
                   <span className="shrink-0 text-small text-muted">{jobStatusLabels[j.status]}</span>
                 </Link>
               </li>
             ))}
-          </ul>
-        </section>
+          </Rows>
+        </Section>
       )}
     </Page>
   );

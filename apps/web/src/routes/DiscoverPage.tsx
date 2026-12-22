@@ -1,18 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { DISCOVER_BROWSE_MAX, DISCOVER_BROWSE_PAGE, type DiscoverBrowse, type DiscoverPick, type DiscoverRow, type DiscoverState, errorMessage, type HidePick } from "@zeta/shared";
-import { Banner, Button, FeaturedPick, PickGrid, PickRow, type PickSummary, PickTile, ScreenHeader, SectionHeader, useToast } from "@zeta/ui";
-import { useEffect, useState } from "react";
+import { Banner, Button, PickRow, ScreenHeader, useToast } from "@zeta/ui";
+import { useState } from "react";
 import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
+import { DiscoverResults } from "../components/DiscoverResults.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HidePickSheet } from "../components/HidePickSheet.tsx";
+import { LoadFailed, QueryView } from "../components/QueryView.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
 import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
-import { igdbArtSeed } from "../lib/games.ts";
+import { plural } from "../lib/format.ts";
+import { useOpenGame } from "../lib/nav.ts";
+import { pickSummary, usePickSheet } from "../lib/picks.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 import { discoverBrowseQuery, discoverQuery, useAddPicks, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
-import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
+import type { DiscoverSearch } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 const rowHints: Partial<Record<DiscoverRow["id"], string>> = {
@@ -27,7 +32,7 @@ export function updatedLabel(iso: string, now = Date.now()): string {
   const h = Math.round(min / 60);
   if (h < 24) return `Updated ${h} h ago`;
   const d = Math.round(h / 24);
-  return `Updated ${d} day${d === 1 ? "" : "s"} ago`;
+  return `Updated ${plural(d, "day")} ago`;
 }
 
 /** Discover: picks from my own library, worked out on my server. Filters by release date and genre live in the URL. */
@@ -43,10 +48,11 @@ export function DiscoverPage() {
   const browse = useQuery(discoverBrowseQuery(filter, limit));
   const refresh = useRefreshDiscover();
   const toast = useToast();
-  useEffect(() => {
-    document.title = "Discover · ZETA";
-  }, []);
+  usePageTitle("Discover");
+  const setFilter = ({ released, genre }: DiscoverSearch) => void navigate({ to: "/discover", search: { released, genre } });
   const state = discover.data;
+  // Only when there is nothing to show: a failed reload keeps the picks on screen.
+  const noResults = filtered && browse.isLoadingError;
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,25 +75,25 @@ export function DiscoverPage() {
       <DiscoverFilters
         filter={filter}
         browse={browse.data ?? null}
-        onChange={(next) => void navigate({ to: "/discover", search: { released: next.released, genre: next.genre } })}
+        onChange={setFilter}
       />
       {!filtered && <RandomPickSection />}
-      {discover.isPending ? (
-        <p className="text-muted">Loading…</p>
-      ) : discover.isError ? (
-        <EmptyState icon="warn" title="Couldn't load Discover">{discover.error.message}</EmptyState>
-      ) : filtered && browse.isError ? (
-        <EmptyState icon="warn" title="Couldn't filter Discover">{browse.error.message}</EmptyState>
+      {noResults ? (
+        <LoadFailed title="Couldn't filter Discover" error={browse.error} onRetry={() => void browse.refetch()} />
       ) : (
-        <Discover
-          state={discover.data}
-          results={filtered ? (browse.data ?? null) : null}
-          filtered={filtered}
-          loadingResults={browse.isFetching}
-          onShowMore={() => setMore({ key: filterKey, limit: Math.min(DISCOVER_BROWSE_MAX, limit + DISCOVER_BROWSE_PAGE) })}
-          onFilter={(next) => void navigate({ to: "/discover", search: { released: next.released, genre: next.genre } })}
-          filter={filter}
-        />
+        <QueryView query={discover} failed="Couldn't load Discover">
+          {(data) => (
+            <Discover
+              state={data}
+              results={filtered ? (browse.data ?? null) : null}
+              filtered={filtered}
+              loadingResults={browse.isFetching}
+              onShowMore={() => setMore({ key: filterKey, limit: Math.min(DISCOVER_BROWSE_MAX, limit + DISCOVER_BROWSE_PAGE) })}
+              onFilter={setFilter}
+              filter={filter}
+            />
+          )}
+        </QueryView>
       )}
     </div>
   );
@@ -106,6 +112,7 @@ interface DiscoverProps {
 
 function Discover({ state, filter, filtered, results, loadingResults, onShowMore, onFilter }: DiscoverProps) {
   const navigate = useNavigate();
+  const openGame = useOpenGame();
   const actions = useAppActions();
   const toast = useToast();
   const qc = useQueryClient();
@@ -113,15 +120,15 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   const unhide = useUnhidePick();
   const queue = useAddToUpNext();
   const unqueue = useRemoveFromUpNext();
-  const [hiding, setHiding] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
-  const [viewing, setViewing] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
-
-  const { add, busy, setPickBusy } = useAddPicks((key) => setViewing((v) => (v.pick?.key === key ? { ...v, open: false } : v)));
+  const hiding = usePickSheet();
+  const viewing = usePickSheet();
+  const { add, busy, setPickBusy } = useAddPicks(viewing.closeFor);
+  // An Undo that fails says so too.
+  const onError = (err: Error) => toast({ text: err.message });
 
   const byKey = new Map<string, DiscoverPick>(
     [...state.rows.flatMap((r) => r.picks), ...(results ? [...results.picks, ...results.backlog] : [])].map((p) => [p.key, p]),
   );
-  const openEntry = (entryId: number) => navigate({ to: "/library/$entryId", params: { entryId: String(entryId) } });
 
   // Not mutate() callbacks here: those only run for the latest call, and several can run at once.
   const queueUp = async (pick: DiscoverPick) => {
@@ -135,7 +142,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         text: `Added ${pick.title} to Up next`,
         action: {
           label: "Undo",
-          onClick: () => unqueue.mutate(entryId, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) }),
+          onClick: () => unqueue.mutate(entryId, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }), onError }),
         },
       });
     } catch (err) {
@@ -155,7 +162,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       } else if (choice.reason === "played") {
         toast({ text: `Hid ${pick.title}`, action: { label: "Add as completed", onClick: () => void add(pick, "completed") } });
       } else {
-        toast({ text: `Hid ${pick.title}`, action: { label: "Undo", onClick: () => unhide.mutate(pick.key) } });
+        toast({ text: `Hid ${pick.title}`, action: { label: "Undo", onClick: () => unhide.mutate(pick.key, { onError }) } });
       }
     } catch (err) {
       toast({ text: errorMessage(err) });
@@ -163,8 +170,8 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   };
 
   const open = (pick: DiscoverPick) => {
-    if (pick.entryId != null) void openEntry(pick.entryId);
-    else setViewing({ pick, open: true });
+    if (pick.entryId != null) openGame(pick.entryId);
+    else viewing.show(pick);
   };
 
   const suggestRows = state.rows.filter((r) => r.id !== "backlog");
@@ -179,7 +186,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       )}
       {needsRatings && (
         <Banner
-          title={`Rate ${state.ratedNeeded - state.rated} more game${state.ratedNeeded - state.rated === 1 ? "" : "s"} to unlock new picks`}
+          title={`Rate ${plural(state.ratedNeeded - state.rated, "more game")} to unlock new picks`}
           action={{ label: "Library", onClick: () => void navigate({ to: "/library" }) }}
         >
           Discover learns your taste from your ratings ({state.rated} of {state.ratedNeeded} rated).
@@ -192,7 +199,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       )}
 
       {filtered && (
-        <Results
+        <DiscoverResults
           results={results}
           filter={filter}
           loading={loadingResults}
@@ -200,7 +207,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           onAdd={(p) => void add(p)}
           onQueue={(p) => void queueUp(p)}
           onOpen={open}
-          onHide={(pick) => setHiding({ pick, open: true })}
+          onHide={hiding.show}
           onShowMore={onShowMore}
           onFilter={onFilter}
         />
@@ -211,19 +218,24 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           key={row.id}
           title={row.title}
           hint={rowHints[row.id]}
-          picks={row.picks.map(toSummary)}
+          picks={row.picks.map(pickSummary)}
           busyIds={busy}
           actionLabel={row.id === "backlog" ? "Up next" : "Add"}
           actionIcon={row.id === "backlog" ? "queue" : "plus"}
           onAction={(p) => {
             const pick = byKey.get(p.id);
-            if (pick) row.id === "backlog" ? void queueUp(pick) : void add(pick);
+            if (!pick) return;
+            if (row.id === "backlog") void queueUp(pick);
+            else void add(pick);
           }}
           onOpen={(p) => {
             const pick = byKey.get(p.id);
             if (pick) open(pick);
           }}
-          onHide={(p) => setHiding({ pick: byKey.get(p.id) ?? null, open: true })}
+          onHide={(p) => {
+            const pick = byKey.get(p.id);
+            if (pick) hiding.show(pick);
+          }}
         />
       ))}
 
@@ -239,7 +251,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       <HidePickSheet
         pick={hiding.pick}
         open={hiding.open}
-        onOpenChange={(open) => setHiding((h) => ({ ...h, open }))}
+        onOpenChange={hiding.onOpenChange}
         onHide={(choice) => {
           if (hiding.pick) void doHide(hiding.pick, choice);
         }}
@@ -247,135 +259,11 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
       <PickSheet
         pick={viewing.pick}
         open={viewing.open}
-        onOpenChange={(open) => setViewing((v) => ({ ...v, open }))}
+        onOpenChange={viewing.onOpenChange}
         adding={viewing.pick ? busy.has(viewing.pick.key) : false}
         onAdd={(p) => void add(p)}
-        onHide={(p) => setHiding({ pick: p, open: true })}
+        onHide={hiding.show}
       />
-    </div>
-  );
-}
-
-/** A pick as a card shows it. Games not out yet go on the wishlist. */
-function toSummary(p: DiscoverPick): PickSummary {
-  return {
-    id: p.key,
-    title: p.title,
-    coverUrl: p.coverUrl,
-    artSeed: igdbArtSeed(p.igdbId),
-    why: p.why,
-    releaseYear: p.releaseYear,
-    comingSoon: p.comingSoon,
-    ...(p.comingSoon && p.entryId == null ? { actionLabel: "Wishlist", actionIcon: "star" as const } : {}),
-  };
-}
-
-interface ResultsProps {
-  results: DiscoverBrowse | null;
-  filter: DiscoverSearch;
-  loading: boolean;
-  busy: ReadonlySet<string>;
-  onAdd: (pick: DiscoverPick) => void;
-  onQueue: (pick: DiscoverPick) => void;
-  onOpen: (pick: DiscoverPick) => void;
-  onHide: (pick: DiscoverPick) => void;
-  onShowMore: () => void;
-  onFilter: (next: DiscoverSearch) => void;
-}
-
-/** Filtered Discover: the best match big, my matching backlog, then every other match as a grid. */
-function Results({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: ResultsProps) {
-  if (!results) return <p className="text-muted" role="status">Finding picks…</p>;
-  const [best, ...rest] = results.picks;
-  const count = results.total + results.backlogTotal;
-  const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
-  const fromKey = (id: string) => [...results.picks, ...results.backlog].find((p) => p.key === id);
-  const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
-    const p = fromKey(s.id);
-    if (p) fn(p);
-  };
-
-  if (count === 0) {
-    return (
-      <EmptyState icon="discover" title="No picks match">
-        <p>
-          Nothing {phrase ? `for ${phrase.toLowerCase()}` : "here"} yet.
-          {!results.lookups || results.rated < results.ratedNeeded ? " New picks need game lookups and a few ratings." : " Try a wider time or another genre."}
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {filter.genre && <Button size="sm" onClick={() => onFilter({ released: filter.released })}>Any genre</Button>}
-          {filter.released && <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>Any time</Button>}
-        </div>
-      </EmptyState>
-    );
-  }
-
-  return (
-    <div className={loading ? "flex flex-col gap-8 opacity-70 transition-opacity" : "flex flex-col gap-8 transition-opacity"} aria-busy={loading}>
-      <p className="text-small text-muted" role="status">
-        <strong className="text-fg">
-          {count} pick{count === 1 ? "" : "s"}
-        </strong>
-        {phrase && ` · ${phrase}`} · best fit first
-      </p>
-      {best && (
-        <FeaturedPick
-          title={best.title}
-          coverUrl={best.coverUrl}
-          artSeed={igdbArtSeed(best.igdbId)}
-          heroUrl={best.heroUrl}
-          meta={[best.releaseYear ?? (best.comingSoon ? "Coming soon" : null), ...best.genres.slice(0, 3).map(genreLabel)].filter(Boolean).join(" · ")}
-          why={best.why}
-          summary={best.summary}
-          actionLabel={best.comingSoon ? "Add to wishlist" : "Add to backlog"}
-          actionIcon={best.comingSoon ? "star" : "plus"}
-          busy={busy.has(best.key)}
-          onAction={() => onAdd(best)}
-          onOpen={() => onOpen(best)}
-          onHide={() => onHide(best)}
-        />
-      )}
-      {results.backlog.length > 0 && (
-        <section aria-label="Already in your backlog" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-0.5">
-            <SectionHeader title="Already in your backlog" />
-            <p className="text-small text-muted">You own these. Queue one up.</p>
-          </div>
-          <ul className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
-            {results.backlog.map((p) => (
-              <li key={p.key}>
-                <PickTile
-                  pick={toSummary(p)}
-                  busy={busy.has(p.key)}
-                  actionLabel="Up next"
-                  onAction={act(onQueue)}
-                  onOpen={act(onOpen)}
-                  onHide={act(onHide)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {rest.length > 0 && (
-        <PickGrid
-          title={best ? "More matches" : "Matches"}
-          picks={rest.map(toSummary)}
-          busyIds={busy}
-          actionLabel="Add"
-          actionIcon="plus"
-          onAction={act(onAdd)}
-          onOpen={act(onOpen)}
-          onHide={act(onHide)}
-          footer={
-            results.total > results.picks.length && results.picks.length < DISCOVER_BROWSE_MAX ? (
-              <Button className="self-center" disabled={loading} onClick={onShowMore}>
-                {loading ? "Loading…" : `Show more · ${results.total - results.picks.length} left`}
-              </Button>
-            ) : null
-          }
-        />
-      )}
     </div>
   );
 }

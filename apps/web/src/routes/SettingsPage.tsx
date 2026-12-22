@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { SectionHeader } from "@zeta/ui";
 import { GameDatabaseSettings } from "../components/GameDatabaseSettings.tsx";
 import { Page } from "../components/Page.tsx";
 import { DataSettings } from "../components/settings/DataSettings.tsx";
@@ -10,6 +9,7 @@ import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
 import { SteamSettings } from "../components/settings/SteamSettings.tsx";
 import { UpdateSettings } from "../components/settings/UpdateSettings.tsx";
 import { healthQuery } from "../lib/api.ts";
+import { Section } from "../components/Section.tsx";
 
 export function SettingsPage() {
   const health = useQuery(healthQuery());
@@ -32,8 +32,7 @@ export function SettingsPage() {
       <OwnedSettings />
       <DataSettings />
       <UpdateSettings />
-      <section className="flex flex-col gap-3">
-        <SectionHeader title="About" />
+      <Section title="About">
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-xl bg-surface p-4">
           <dt className="text-muted">Server</dt>
           <dd data-testid="server-status">{status}</dd>
@@ -46,7 +45,7 @@ export function SettingsPage() {
             when you check for updates.
           </dd>
         </dl>
-      </section>
+      </Section>
     </Page>
   );
 }

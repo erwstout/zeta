@@ -2,14 +2,15 @@ import { PointerActivationConstraints } from "@dnd-kit/dom";
 import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
+import { leavesUpNext, type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
 import { Banner, Button, GameRow, QueueCard, SearchField, Sheet, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
+import { QueryView } from "../components/QueryView.tsx";
 import { libraryQuery } from "../lib/api.ts";
 import { timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { useOpenGame } from "../lib/nav.ts";
 import { moveItem, useAddToUpNext, useRemoveFromUpNext, useReorderUpNext, useStartGame, useUpNext } from "../lib/upNext.ts";
 
 const inIgnored = (target: EventTarget | null) => target instanceof Element && target.closest("[data-drag-ignore]") !== null;
@@ -36,35 +37,36 @@ const sensors = [
 export function UpNextPage() {
   const queue = useUpNext();
   const [picking, setPicking] = useState(false);
-  const entries = queue.data ?? [];
 
   return (
     <Page title="Up next">
-      {queue.isPending ? (
-        <p className="text-muted">Loading…</p>
-      ) : entries.length === 0 ? (
-        <EmptyState icon="queue" title="Your queue is empty">
-          <p>Line up what you'll play next, in order.</p>
-          <Button variant="primary" icon="plus" className="mt-4" onClick={() => setPicking(true)}>Add from backlog</Button>
-        </EmptyState>
-      ) : (
-        <>
-          {entries.length > UP_NEXT_NUDGE && (
-            <Banner title={`${entries.length} games in Up next`}>
-              Short queues are easier to stick to. Try keeping it to about {UP_NEXT_NUDGE}.
-            </Banner>
-          )}
-          <Queue entries={entries} />
-          <Button icon="plus" className="self-start" onClick={() => setPicking(true)}>Add from backlog</Button>
-        </>
-      )}
+      <QueryView query={queue} failed="Couldn't load Up next">
+        {(entries) =>
+          entries.length === 0 ? (
+            <EmptyState icon="queue" title="Your queue is empty">
+              <p>Line up what you'll play next, in order.</p>
+              <Button variant="primary" icon="plus" className="mt-4" onClick={() => setPicking(true)}>Add from backlog</Button>
+            </EmptyState>
+          ) : (
+            <>
+              {entries.length > UP_NEXT_NUDGE && (
+                <Banner title={`${entries.length} games in Up next`}>
+                  Short queues are easier to stick to. Try keeping it to about {UP_NEXT_NUDGE}.
+                </Banner>
+              )}
+              <Queue entries={entries} />
+              <Button icon="plus" className="self-start" onClick={() => setPicking(true)}>Add from backlog</Button>
+            </>
+          )
+        }
+      </QueryView>
       <BacklogPicker open={picking} onOpenChange={setPicking} />
     </Page>
   );
 }
 
 function Queue({ entries }: { entries: LibraryEntry[] }) {
-  const navigate = useNavigate();
+  const open = useOpenGame();
   const toast = useToast();
   const reorder = useReorderUpNext();
   const remove = useRemoveFromUpNext();
@@ -92,7 +94,7 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
             index={index}
             total={entries.length}
             onMove={(dir) => move(index, dir === "up" ? index - 1 : index + 1)}
-            onOpen={() => navigate({ to: "/library/$entryId", params: { entryId: String(entry.id) } })}
+            onOpen={() => open(entry.id)}
             onStart={() =>
               start.mutate(entry.id, { onSuccess: () => toast({ text: `Now playing ${entry.game.title}` }) })
             }
@@ -137,7 +139,7 @@ function SortableCard({
 }
 
 /** Games that can be queued: not playing, finished or dropped, and not already in Up next. */
-const canQueue = (e: LibraryEntry) => (e.status === "backlog" || e.status === "paused" || e.status === "wishlist") && e.upNextPosition == null;
+const canQueue = (e: LibraryEntry) => !leavesUpNext(e.status) && e.upNextPosition == null;
 
 function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const library = useQuery(libraryQuery());

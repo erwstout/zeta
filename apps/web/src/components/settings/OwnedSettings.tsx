@@ -1,7 +1,8 @@
-import { platformNames } from "@zeta/shared";
-import { Banner, Button, Chip, SectionHeader, TextInput } from "@zeta/ui";
+import { MAX_NAME_LENGTH, platformNames } from "@zeta/shared";
+import { Banner, Button, Chip, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { useSettings } from "./useSettings.ts";
+import { Rows, Section } from "../Section.tsx";
 
 /** Common storefronts and formats; anything else can be typed in. */
 export const STOREFRONTS = ["Steam", "Epic Games Store", "GOG", "PlayStation Store", "Nintendo eShop", "Xbox Store", "itch.io", "Physical"];
@@ -11,9 +12,8 @@ export function OwnedSettings() {
   const { settings, save } = useSettings();
   const s = settings.data;
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="What I own" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="What I own">
+      <Rows>
         <PickList
           title="Platforms"
           hint="Shown first when you add or edit a game."
@@ -30,9 +30,9 @@ export function OwnedSettings() {
           disabled={!s || save.isPending}
           onChange={(storefronts) => save.mutate({ storefronts })}
         />
-      </div>
+      </Rows>
       {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
-    </section>
+    </Section>
   );
 }
 
@@ -68,7 +68,7 @@ function PickList({
           add();
         }}
       >
-        <TextInput aria-label={`Add to ${title.toLowerCase()}`} value={other} onChange={(e) => setOther(e.target.value)} maxLength={60} placeholder="Another one…" />
+        <TextInput aria-label={`Add to ${title.toLowerCase()}`} value={other} onChange={(e) => setOther(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Another one…" />
         <Button type="submit" size="sm" disabled={!other.trim() || disabled}>Add</Button>
       </form>
     </div>

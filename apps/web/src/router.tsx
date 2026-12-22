@@ -1,9 +1,11 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { ApiError, keys } from "./lib/api.ts";
+import { ApiError, keys, retryOnce } from "./lib/api.ts";
 import {
-  createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, type RouterHistory,
+  createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory,
 } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
+import { pathId } from "./lib/nav.ts";
+import { ErrorPage } from "./routes/ErrorPage.tsx";
 import { GamePage } from "./routes/GamePage.tsx";
 import { HomePage } from "./routes/HomePage.tsx";
 import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
@@ -13,11 +15,7 @@ import { validateStatsSearch } from "./lib/stats.ts";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 import { SettingsPage } from "./routes/SettingsPage.tsx";
 
-export interface RouterContext {
-  queryClient: QueryClient;
-}
-
-const rootRoute = createRootRouteWithContext<RouterContext>()({
+const rootRoute = createRootRoute({
   component: AppShell,
   notFoundComponent: NotFoundPage,
 });
@@ -38,9 +36,9 @@ const gameRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/library/$entryId",
   component: function Game() {
-    const { entryId } = gameRoute.useParams();
+    const id = pathId(gameRoute.useParams().entryId);
     // Key: a fresh page (and form state) per game.
-    return <GamePage key={entryId} id={Number(entryId)} />;
+    return id === null ? <NotFoundPage /> : <GamePage key={id} id={id} />;
   },
 });
 
@@ -123,8 +121,7 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        // Never retry a refused session; it won't change on its own.
-        retry: (count, err) => !(err instanceof ApiError && err.status === 401) && count < 1,
+        retry: retryOnce,
         ...queries,
       },
     },
@@ -134,11 +131,11 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   return client;
 }
 
-export function createAppRouter({ queryClient, history }: RouterContext & { history?: RouterHistory }) {
+export function createAppRouter({ history }: { history?: RouterHistory } = {}) {
   return createRouter({
     routeTree,
-    context: { queryClient },
     history,
+    defaultErrorComponent: ErrorPage,
     defaultPreload: "intent",
     scrollRestoration: true,
   });

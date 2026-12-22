@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { hoursText, parseHours, typedHours } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { Chip } from "../atoms/Chip";
 import { IconButton } from "../atoms/IconButton";
@@ -18,9 +19,6 @@ export interface HoursInputProps {
   className?: string;
 }
 
-/** Hours as text: whole hours plain, parts of an hour to two places ("1.5"). */
-const hoursText = (minutes: number) => (minutes > 0 ? String(+(minutes / 60).toFixed(2)) : "");
-
 /**
  * Big hours entry for long totals (dozens or hundreds of hours), where a
  * 15-minute stepper is too slow: type the hours, or step by one, or tap a
@@ -38,7 +36,7 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
   const set = (m: number) => onChange(Math.min(max, Math.max(0, m)));
   // To the next whole hour that way: 1.5h steps to 2h or 1h.
   const step = (by: 1 | -1) => set((by > 0 ? Math.floor(minutes / 60) + 1 : Math.ceil(minutes / 60) - 1) * 60);
-  const parsed = Number(text.replace(",", "."));
+  const parsed = typedHours(text);
   const invalid = text.trim() !== "" && (!Number.isFinite(parsed) || parsed < 0 || parsed * 60 > max);
 
   return (
@@ -55,8 +53,7 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
             onChange={(e) => {
               setText(e.target.value);
               // Anything that isn't a usable number of hours, too many included, is 0: never a silently capped value.
-              const n = Number(e.target.value.replace(",", "."));
-              const m = Number.isFinite(n) && n > 0 ? Math.round(n * 60) : 0;
+              const m = parseHours(e.target.value) ?? 0;
               typed.current = m <= max ? m : 0;
               onChange(typed.current);
             }}

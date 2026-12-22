@@ -2,12 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { gameStatuses, type LibraryEntry, libraryViews, z } from "@zeta/shared";
 import {
-  Banner, BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast,
+  BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast,
 } from "@zeta/ui";
 import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { libraryQuery, settingsQuery } from "../lib/api.ts";
+import { plural } from "../lib/format.ts";
+import { useOpenGame } from "../lib/nav.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 import { toSummary, useBulkStatus } from "../lib/games.ts";
 import { enumParam, textParam } from "../lib/search.ts";
 
@@ -62,6 +66,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const defaultView = useQuery(settingsQuery()).data?.libraryView ?? "grid";
   const view = search.view ?? defaultView;
   const navigate = useNavigate({ from: "/library" });
+  const open = useOpenGame();
   const toast = useToast();
   const bulk = useBulkStatus();
   const [selecting, setSelecting] = useState(false);
@@ -71,9 +76,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const [query, setQuery] = useState(search.q ?? "");
   useEffect(() => setQuery(search.q ?? ""), [search.q]);
 
-  useEffect(() => {
-    document.title = "Library · ZETA";
-  }, []);
+  usePageTitle("Library");
 
   const set = (patch: Partial<LibrarySearch>) =>
     void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
@@ -95,12 +98,9 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
     setSelected(new Set());
   };
 
-  if (library.isError) {
-    return (
-      <Banner tone="warn" title="Couldn't load your library" action={{ label: "Retry", onClick: () => void library.refetch() }}>
-        {library.error.message}
-      </Banner>
-    );
+  // Only when there is nothing to show: a failed reload keeps the games on screen.
+  if (library.isLoadingError) {
+    return <LoadFailed title="Couldn't load your library" error={library.error} onRetry={() => void library.refetch()} />;
   }
 
   return (
@@ -126,7 +126,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
       />
 
       {library.isPending ? (
-        <p className="text-muted">Loading…</p>
+        <Loading />
       ) : entries.length === 0 ? (
         <EmptyState icon="library" title="Your library is empty">
           Every game you add lands here. Use the Add button to search for one or add it by hand.
@@ -144,7 +144,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
               return next;
             })
           }
-          onOpen={(g) => void navigate({ to: "/library/$entryId", params: { entryId: g.id } })}
+          onOpen={(g) => open(g.id)}
           emptyText="No games match these filters."
           className={selecting ? "pb-24" : undefined}
         />
@@ -169,13 +169,13 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}
-        title={`Status for ${chosen.length} ${chosen.length === 1 ? "game" : "games"}`}
+        title={`Status for ${plural(chosen.length, "game")}`}
         onPick={(status) =>
           bulk.mutate(
             { ids: chosen.map(Number), status },
             {
               onSuccess: ({ updated }) => {
-                toast({ text: updated ? `Updated ${updated} ${updated === 1 ? "game" : "games"}` : "No changes" });
+                toast({ text: updated ? `Updated ${plural(updated, "game")}` : "No changes" });
                 stopSelecting();
               },
               onError: (err) => toast({ text: `Couldn't update: ${err.message}` }),

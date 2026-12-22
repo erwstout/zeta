@@ -1,24 +1,20 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Banner, Button, PasswordInput, Wordmark } from "@zeta/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Field } from "../components/Field.tsx";
-import { api, keys, read } from "../lib/api.ts";
+import { api, read } from "../lib/api.ts";
+import { useSessionChanged } from "../lib/auth.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 
 /** Shown instead of the app when login is on and this browser has no session. */
 export function LoginScreen() {
-  const qc = useQueryClient();
+  const sessionChanged = useSessionChanged();
   const [password, setPassword] = useState("");
   const login = useMutation({
     mutationFn: () => read(api.auth.login.$post({ json: { password } })),
-    onSuccess: (s) => {
-      // Everything loaded before (and refused) needs loading again.
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
-      qc.setQueryData(keys.auth, s);
-    },
+    onSuccess: sessionChanged,
   });
-  useEffect(() => {
-    document.title = "Log in · ZETA";
-  }, []);
+  usePageTitle("Log in");
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-8 px-5 py-10">

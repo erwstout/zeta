@@ -2,19 +2,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
+import { IMAGE_TOO_LARGE, imageTypes, MAX_IMAGE_BYTES } from "@zeta/shared";
 import { AppError } from "./errors.ts";
 import type { ImageSize } from "./providers/types.ts";
 
-const types = {
-  jpg: "image/jpeg",
-  png: "image/png",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-} as const;
-type Ext = keyof typeof types;
-const isExt = (ext: string | undefined): ext is Ext => ext !== undefined && Object.hasOwn(types, ext);
+type Ext = keyof typeof imageTypes;
+const isExt = (ext: string | undefined): ext is Ext => ext !== undefined && Object.hasOwn(imageTypes, ext);
 
 /** Stored names are content hashes, so a name never points at changed bytes. */
 const NAME = /^[a-f0-9]{32}\.(jpg|png|gif|webp|avif)$/;
@@ -84,7 +77,7 @@ export class ImageStore {
     const ext = NAME.exec(name)?.[1];
     if (!isExt(ext)) return null;
     try {
-      return { bytes: await readFile(join(this.dir, name)), type: types[ext] };
+      return { bytes: await readFile(join(this.dir, name)), type: imageTypes[ext] };
     } catch {
       return null;
     }

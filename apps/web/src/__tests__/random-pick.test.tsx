@@ -1,13 +1,12 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { LibraryEntry } from "@zeta/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App.tsx";
 import { keys } from "../lib/api.ts";
 import { pickPool, pickRandom, type RandomPickState } from "../lib/randomPick.ts";
-import { createAppRouter, createQueryClient } from "../router.tsx";
+import { createQueryClient } from "../router.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+import { renderApp, renderAt } from "../test/renderAt.tsx";
 
 const hours = (h: number) => ({ rushed: null, normal: h * 60, complete: null });
 const entry = (id: number, title: string, status: LibraryEntry["status"], h?: number) =>
@@ -89,12 +88,7 @@ describe("random pick on Discover", () => {
     vi.restoreAllMocks();
   });
 
-  function renderDiscover() {
-    const queryClient = createQueryClient({ retry: false });
-    const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: ["/discover"] }) });
-    render(<App router={router} queryClient={queryClient} />);
-    return router;
-  }
+  const renderDiscover = () => renderAt("/discover");
   const section = () => screen.findByRole("region", { name: "Random pick" });
   /** Taps right after landing are ignored on purpose. */
   const settle = () => new Promise((r) => setTimeout(r, 650));
@@ -147,9 +141,7 @@ describe("random pick on Discover", () => {
     vi.stubGlobal("matchMedia", undefined); // Full-length spins.
     first();
     fakeApi({ entries: library.slice(0, 3) });
-    const queryClient = createQueryClient({ retry: false });
-    const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: ["/discover"] }) });
-    render(<App router={router} queryClient={queryClient} />);
+    const { queryClient } = renderApp("/discover");
     const s = await section();
     await userEvent.click(within(s).getByRole("button", { name: "Spin 2 games" }));
     expect(within(s).getByRole("button", { name: "Spinning…" })).toBeInTheDocument();

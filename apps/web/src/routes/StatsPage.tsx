@@ -1,16 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { LibraryEntry, PlaytimeStats } from "@zeta/shared";
-import { Art, BarChart, Button, ChipGroup, formatMinutes, GameCover, RankRow, SectionHeader, StatHero } from "@zeta/ui";
-import { type ReactNode, useState } from "react";
+import { Art, BarChart, Button, ChipGroup, formatMinutes, GameCover, RankRow, StatHero } from "@zeta/ui";
+import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
+import { QueryView } from "../components/QueryView.tsx";
+import { Section } from "../components/Section.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery, playtimeQuery } from "../lib/api.ts";
-import { formatDate, toSummary } from "../lib/games.ts";
+import { formatDate, plural } from "../lib/format.ts";
+import { toSummary } from "../lib/games.ts";
+import { useOpenGame } from "../lib/nav.ts";
 import { backlogStats, type Period, periodStats, type RankedGroup, type Stats, statYears } from "../lib/stats.ts";
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 /** Past 100 hours the minutes are noise. */
 const bigTime = (minutes: number) => (minutes >= 6000 ? `${Math.round(minutes / 60).toLocaleString()}h` : formatMinutes(minutes));
@@ -19,17 +21,16 @@ const bigTime = (minutes: number) => (minutes >= 6000 ? `${Math.round(minutes / 
 export function StatsPage() {
   const library = useQuery(libraryQuery());
   const playtime = useQuery(playtimeQuery());
-  // A failed refresh keeps what is already on screen.
-  const failed = (!library.data && library.error) || (!playtime.data && playtime.error);
+  const both = {
+    data: library.data && playtime.data && { entries: library.data, playtime: playtime.data },
+    error: library.error ?? playtime.error,
+    refetch: () => Promise.all([library.refetch(), playtime.refetch()]),
+  };
   return (
     <Page title="Stats">
-      {failed ? (
-        <EmptyState icon="warn" title="Couldn't load your stats">{failed.message}</EmptyState>
-      ) : !library.data || !playtime.data ? (
-        <p className="text-muted">Loading…</p>
-      ) : (
-        <Loaded entries={library.data} playtime={playtime.data} />
-      )}
+      <QueryView query={both} failed="Couldn't load your stats">
+        {(data) => <Loaded {...data} />}
+      </QueryView>
     </Page>
   );
 }
@@ -100,17 +101,8 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: { label: string; onClick: () => void }; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-3">
-      <SectionHeader title={title} action={action} />
-      {children}
-    </section>
-  );
-}
-
 function Headline({ stats, period }: { stats: Stats; period: Period }) {
-  const navigate = useNavigate();
+  const open = useOpenGame();
   const top = stats.games[0];
   const counts = [
     stats.sessions > 0 && stats.minutes > 0 && plural(stats.sessions, "session"),
@@ -131,7 +123,7 @@ function Headline({ stats, period }: { stats: Stats; period: Period }) {
         meta={counts.filter(Boolean).join(" · ")}
         game={top && toSummary(top.entry)}
         gameLabel={top && `Most played · ${bigTime(top.minutes)}`}
-        onOpenGame={(g) => navigate({ to: "/library/$entryId", params: { entryId: g.id } })}
+        onOpenGame={(g) => open(g.id)}
       />
       {notes.length > 0 && <p className="text-small text-muted">{notes.join(" ")}</p>}
     </div>
@@ -148,7 +140,7 @@ type View = (typeof views)[number]["value"];
 
 /** Where the time went: the same hours by game, platform or genre. */
 function Breakdown({ stats }: { stats: Stats }) {
-  const navigate = useNavigate();
+  const openGame = useOpenGame();
   const [view, setView] = useState<View>("games");
   const [open, setOpen] = useState(false);
   const total = stats[view].length;
@@ -188,7 +180,7 @@ function Breakdown({ stats }: { stats: Stats }) {
                         fraction={minutes / top}
                         // Hidden: the row already names the game.
                         leading={<span aria-hidden className="shrink-0"><Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={40} /></span>}
-                        onPress={() => navigate({ to: "/library/$entryId", params: { entryId: game.id } })}
+                        onPress={() => openGame(entry.id)}
                       />
                     </li>
                   );
@@ -212,7 +204,7 @@ const SHELF = 24;
 
 /** Finished games as a shelf of covers: the count you can see. */
 function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period }) {
-  const navigate = useNavigate();
+  const openGame = useOpenGame();
   const [open, setOpen] = useState(false);
   const title = period === "all" ? "Finished" : `Finished in ${period}`;
   return (
@@ -226,7 +218,7 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
               <GameCover
                 game={toSummary(e)}
                 width={104}
-                onPress={(g) => navigate({ to: "/library/$entryId", params: { entryId: g.id } })}
+                onPress={(g) => openGame(g.id)}
                 footer={e.finishedOn && <span className="block text-small text-muted">{formatDate(e.finishedOn)}</span>}
               />
             </li>

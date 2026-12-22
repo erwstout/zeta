@@ -1,6 +1,6 @@
 import type { DiscoverPick, HidePick } from "@zeta/shared";
-import { Button, OptionCard, Sheet } from "@zeta/ui";
-import { useEffect, useState } from "react";
+import { Button, OptionCard, OptionGroup, Sheet } from "@zeta/ui";
+import { useState } from "react";
 
 type Choice = { reason?: HidePick["reason"]; genre?: string };
 
@@ -14,10 +14,12 @@ export interface HidePickSheetProps {
 /** Hide a pick for good, with an optional reason that teaches Discover. */
 export function HidePickSheet({ pick, open, onOpenChange, onHide }: HidePickSheetProps) {
   const [choice, setChoice] = useState<Choice>({});
-  useEffect(() => {
-    if (open) setChoice({});
-  }, [open]);
   if (!pick) return null;
+  const setOpen = (next: boolean) => {
+    // The next pick starts with no reason.
+    if (!next) setChoice({});
+    onOpenChange(next);
+  };
   const options: (Choice & { id: string; title: string; description: string })[] = [
     { id: "notInterested", reason: "notInterested", title: "Not interested", description: "Don't suggest this game again." },
     {
@@ -38,7 +40,7 @@ export function HidePickSheet({ pick, open, onOpenChange, onHide }: HidePickShee
   return (
     <Sheet
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={setOpen}
       title={`Hide ${pick.title}?`}
       description="Why? Optional. Hidden picks can be restored in Settings."
       footer={
@@ -48,14 +50,14 @@ export function HidePickSheet({ pick, open, onOpenChange, onHide }: HidePickShee
           icon="hide"
           onClick={() => {
             onHide(choice);
-            onOpenChange(false);
+            setOpen(false);
           }}
         >
           Hide
         </Button>
       }
     >
-      <div role="radiogroup" aria-label="Reason" className="flex flex-col gap-2">
+      <OptionGroup aria-label="Reason" className="gap-2">
         {options.map((o) => (
           <OptionCard
             key={o.id}
@@ -65,7 +67,7 @@ export function HidePickSheet({ pick, open, onOpenChange, onHide }: HidePickShee
             onSelect={() => setChoice(selectedId === o.id ? {} : { reason: o.reason, genre: o.genre })}
           />
         ))}
-      </div>
+      </OptionGroup>
     </Sheet>
   );
 }

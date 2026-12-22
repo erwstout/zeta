@@ -29,9 +29,9 @@ export interface LibraryToolbarProps<S extends string = string> {
   className?: string;
 }
 
-/** ScreenHeader + SearchField + status ChipGroup + Selects. Sits above LibraryGrid. */
 const statusFilters: StatusFilter[] = ["all", ...gameStatuses];
 
+/** ScreenHeader + SearchField + status ChipGroup + Selects. Sits above LibraryGrid. */
 export function LibraryToolbar<S extends string = string>(p: LibraryToolbarProps<S>) {
   const chips = statusFilters.map((s) => ({
     value: s,

@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
+  AppNav, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, OptionCard, OptionGroup, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
   StarRating, StatusPill, Wordmark,
-  formatMinutes, type GameSummary,
+  formatMinutes, hoursText, parseHours, type GameSummary,
 } from "../index";
 
 const games: GameSummary[] = [
@@ -267,5 +267,46 @@ describe("AppNav", () => {
     // @ts-expect-error neither renderLink nor onNavigate
     const nav = <AppNav active="home" onAdd={() => {}} />;
     expect(nav).toBeTruthy();
+  });
+});
+
+describe("OptionGroup", () => {
+  it("moves focus with the arrow keys, and only picks on Enter", async () => {
+    const onSelect = vi.fn();
+    render(
+      <OptionGroup aria-label="Start">
+        {["One", "Two", "Three"].map((title) => <OptionCard key={title} title={title} onSelect={() => onSelect(title)} />)}
+      </OptionGroup>,
+    );
+    screen.getByRole("radio", { name: "One" }).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(screen.getByRole("radio", { name: "Three" })).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    expect(screen.getByRole("radio", { name: "Two" })).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith("Two");
+  });
+});
+
+describe("hours", () => {
+  it("shows red for hours that could mean thousands", async () => {
+    const onChange = vi.fn();
+    render(<HoursInput label="Hours" minutes={0} onChange={onChange} />);
+    const box = screen.getByRole("textbox", { name: "Hours" });
+    await userEvent.type(box, "1,000");
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    expect(onChange).toHaveBeenLastCalledWith(0);
+  });
+
+  it("reads typed hours, with a point or a comma", () => {
+    expect(parseHours("1.5")).toBe(90);
+    expect(parseHours("1,5")).toBe(90);
+    for (const bad of ["", " ", "0", "-2", "abc", "1,2,3", "1,000"]) expect(parseHours(bad)).toBeNull();
+  });
+
+  it("writes minutes back as hours", () => {
+    expect(hoursText(90)).toBe("1.5");
+    expect(hoursText(0)).toBe("");
   });
 });

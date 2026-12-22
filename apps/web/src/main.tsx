@@ -6,7 +6,7 @@ import { App } from "./App.tsx";
 import { createAppRouter, createQueryClient } from "./router.tsx";
 
 const queryClient = createQueryClient();
-const router = createAppRouter({ queryClient });
+const router = createAppRouter();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

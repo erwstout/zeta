@@ -1,8 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import type { LookupStatus } from "@zeta/shared";
 import { Banner, Button, TextInput } from "@zeta/ui";
 import { useState } from "react";
-import { api, keys, read } from "../lib/api.ts";
+import { api, read } from "../lib/api.ts";
+import { useLookupsUpdated } from "../lib/lookups.ts";
 import { Field } from "./Field.tsx";
 
 /**
@@ -10,15 +11,13 @@ import { Field } from "./Field.tsx";
  * before saving; the secret is never shown again.
  */
 export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus) => void; onCancel?: () => void }) {
-  const qc = useQueryClient();
+  const updated = useLookupsUpdated();
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const save = useMutation({
     mutationFn: () => read(api.lookups.igdb.$put({ json: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } })),
     onSuccess: (s) => {
-      qc.setQueryData(keys.lookups, s);
-      void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
-      void qc.invalidateQueries({ queryKey: keys.discover, exact: true });
+      updated(s);
       setClientSecret("");
       onSaved?.(s);
     },

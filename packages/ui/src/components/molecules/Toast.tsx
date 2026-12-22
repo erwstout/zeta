@@ -21,7 +21,7 @@ export function ToastProvider({ children, duration = 4000 }: { children: ReactNo
         {current && (
           <Toast key={current.id} text={current.text} action={current.action} onOpenChange={(o) => !o && setCurrent(null)} />
         )}
-        <ToastPrimitive.Viewport className="fixed inset-x-0 bottom-24 z-[60] mx-auto flex w-full max-w-md flex-col px-5 outline-none md:bottom-6" />
+        <ToastPrimitive.Viewport className="fixed inset-x-0 bottom-[calc(--spacing(24)+env(safe-area-inset-bottom))] z-[60] mx-auto flex w-full max-w-md flex-col px-5 outline-none md:bottom-6" />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>
   );

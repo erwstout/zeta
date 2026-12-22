@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
+import { type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, leavesUpNext, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -15,9 +15,6 @@ export const normalizeTitle = (title: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, "");
-
-/** Statuses that take a game out of Up next: it has started, or it's over. */
-export const leavesUpNext = (status: GameStatus) => status === "playing" || status === "completed" || status === "dropped";
 
 /** Up next, in order: entry id → place (1 = next). */
 export async function upNextPositions(db: Conn): Promise<Map<number, number>> {

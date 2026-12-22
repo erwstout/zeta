@@ -1,5 +1,5 @@
 import type { GameStatus } from "@zeta/shared";
-import { gameStatuses, Sheet, StatusOption } from "@zeta/ui";
+import { gameStatuses, OptionGroup, Sheet, StatusOption } from "@zeta/ui";
 
 const hints: Record<GameStatus, string> = {
   playing: "Playing it now",
@@ -23,7 +23,7 @@ export interface StatusSheetProps {
 export function StatusSheet({ open, onOpenChange, value, onPick, title = "Status" }: StatusSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={title}>
-      <div role="radiogroup" aria-label="Status" className="flex flex-col gap-1">
+      <OptionGroup aria-label="Status" className="gap-1">
         {gameStatuses.map((s) => (
           <StatusOption
             key={s}
@@ -36,7 +36,7 @@ export function StatusSheet({ open, onOpenChange, value, onPick, title = "Status
             }}
           />
         ))}
-      </div>
+      </OptionGroup>
     </Sheet>
   );
 }

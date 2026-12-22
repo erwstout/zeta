@@ -1,8 +1,9 @@
-import { hasTimeToBeat, type LibraryEntry } from "@zeta/shared";
-import { Button, formatMinutes, SectionHeader, TextInput } from "@zeta/ui";
+import { hasTimeToBeat, type LibraryEntry, MAX_SESSION_MINUTES } from "@zeta/shared";
+import { Button, formatMinutes, hoursText, parseHours, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { usePatchEntry } from "../lib/games.ts";
 import { Field } from "./Field.tsx";
+import { Section } from "./Section.tsx";
 
 /**
  * Time to beat from IGDB (rushed, normal, 100%). Only when IGDB has none can
@@ -11,8 +12,7 @@ import { Field } from "./Field.tsx";
 export function TimeToBeat({ entry }: { entry: LibraryEntry }) {
   const ttb = entry.game.timeToBeat;
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Time to beat" />
+    <Section title="Time to beat">
       {hasTimeToBeat(ttb) ? (
         <div className="flex flex-col gap-2">
           <dl className="grid grid-cols-3 gap-3 rounded-xl bg-surface p-4 text-center">
@@ -34,16 +34,16 @@ export function TimeToBeat({ entry }: { entry: LibraryEntry }) {
       ) : (
         <CustomEstimate entry={entry} />
       )}
-    </section>
+    </Section>
   );
 }
 
 function CustomEstimate({ entry }: { entry: LibraryEntry }) {
   const patch = usePatchEntry(entry.id);
   const [editing, setEditing] = useState(false);
-  const [hours, setHours] = useState(entry.customTtbMinutes ? String(+(entry.customTtbMinutes / 60).toFixed(1)) : "");
-  const parsed = Number(hours);
-  const valid = hours.trim() !== "" && Number.isFinite(parsed) && Math.round(parsed * 60) >= 1 && parsed <= 10_000;
+  const [hours, setHours] = useState(hoursText(entry.customTtbMinutes ?? 0));
+  const minutes = parseHours(hours);
+  const valid = minutes !== null && minutes <= MAX_SESSION_MINUTES;
 
   if (!editing) {
     return (
@@ -65,15 +65,15 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
     );
   }
 
-  const save = (minutes: number | null) =>
-    patch.mutate({ customTtbMinutes: minutes }, { onSuccess: () => setEditing(false) });
+  const save = (customTtbMinutes: number | null) =>
+    patch.mutate({ customTtbMinutes }, { onSuccess: () => setEditing(false) });
 
   return (
     <form
       className="flex flex-col gap-3 rounded-xl bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (valid) save(Math.round(parsed * 60));
+        if (valid) save(minutes);
       }}
     >
       <Field label="Estimated hours">

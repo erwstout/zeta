@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type LibraryEntry, localIsoDate, type PlaySession } from "@zeta/shared";
+import { isIsoDate, type LibraryEntry, localIsoDate, MAX_DAY_MINUTES, MAX_SESSION_NOTE_LENGTH, type PlaySession } from "@zeta/shared";
 import {
   Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, Select, Sheet, Textarea, TextInput, useToast,
 } from "@zeta/ui";
@@ -8,6 +8,7 @@ import { libraryQuery } from "../lib/api.ts";
 import { toSummary } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
 import { Field } from "./Field.tsx";
+import { PartFailed } from "./QueryView.tsx";
 
 export interface LogSessionSheetProps {
   open: boolean;
@@ -17,8 +18,6 @@ export interface LogSessionSheetProps {
   /** Edit this session instead of logging a new one. */
   session?: PlaySession;
 }
-
-const MAX_MINUTES = 24 * 60;
 
 /** Pick order: playing first, then paused, backlog and the rest, A–Z within each. */
 const pickOrder: Record<LibraryEntry["status"], number> = { playing: 0, paused: 1, backlog: 2, wishlist: 3, completed: 4, dropped: 5 };
@@ -56,7 +55,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
   const choices = [...entries].sort((a, b) => pickOrder[a.status] - pickOrder[b.status] || a.game.title.localeCompare(b.game.title));
   const error = log.error ?? patch.error ?? del.error;
   const busy = log.isPending || patch.isPending || del.isPending;
-  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(playedOn);
+  const validDate = isIsoDate(playedOn);
   const title = game?.game.title ?? session?.game.title ?? "game";
 
   const save = () => {
@@ -82,6 +81,8 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
     >
       {fixedGame ? (
         game ? <GameRow game={toSummary(game)} variant="picker" /> : <p className="font-semibold">{title}</p>
+      ) : library.isLoadingError ? (
+        <PartFailed title="Couldn't load your library" error={library.error} onRetry={() => void library.refetch()} />
       ) : (
         <Field label="Game" group>
           <Select
@@ -99,12 +100,12 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       </Field>
 
       <Field label="Time played" group>
-        <DurationStepper minutes={minutes} onChange={(m) => setMinutes(Math.min(MAX_MINUTES, m))} />
+        <DurationStepper minutes={minutes} onChange={(m) => setMinutes(Math.min(MAX_DAY_MINUTES, m))} />
         <span className="text-small text-muted">Leave at 0m if you didn't keep track.</span>
       </Field>
 
       <Field label="Note">
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} placeholder="What happened? Where did you leave off?" />
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_SESSION_NOTE_LENGTH} placeholder="What happened? Where did you leave off?" />
       </Field>
 
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}

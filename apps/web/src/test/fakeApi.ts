@@ -113,6 +113,11 @@ export function fakeApi({
     for (const e of state.entries) e.upNextPosition = ids.includes(e.id) ? ids.indexOf(e.id) + 1 : null;
     return Response.json({ ids });
   };
+  /** The games behind it move up a place, as on the server. */
+  const leaveQueue = (entry: LibraryEntry) => {
+    entry.upNextPosition = null;
+    setQueue(queueIds());
+  };
   let nextSession = 1000;
   let nextJob = 500;
   const newJob = (source: ImportJob["source"], label: string | null): ImportJob => {
@@ -445,7 +450,7 @@ export function fakeApi({
         entry.status = "completed";
       }
       else if (entry.status === "backlog" || entry.status === "paused") entry.status = "playing";
-      if (entry.status === "playing" || entry.status === "completed") entry.upNextPosition = null;
+      if (entry.status === "playing" || entry.status === "completed") leaveQueue(entry);
       return Response.json(session, { status: 201 });
     }
     if (p === "/api/sessions") {
@@ -496,7 +501,7 @@ export function fakeApi({
         const { title, releaseYear, ...rest } = body as Record<string, unknown>;
         Object.assign(entry, rest, { updatedAt: new Date().toISOString() });
         if (rest.status === "completed") entry.finishedOn ??= localIsoDate();
-        if (rest.status === "playing" || rest.status === "completed" || rest.status === "dropped") entry.upNextPosition = null;
+        if (rest.status === "playing" || rest.status === "completed" || rest.status === "dropped") leaveQueue(entry);
         if (title !== undefined) entry.game.title = title as string;
         if (releaseYear !== undefined) entry.game.releaseYear = releaseYear as number | null;
       }

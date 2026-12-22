@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LibraryEntry } from "@zeta/shared";
 import { useRef } from "react";
 import { api, invalidateDiscover, invalidateLibrary, keys, libraryQuery, read } from "./api.ts";
+import { useEntryUpdated } from "./games.ts";
 
 /** The queued entries of a library list, in Up next order. */
 export const upNextOrder = (list: LibraryEntry[]): LibraryEntry[] =>
@@ -88,12 +89,9 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
 
 /** Start playing: status "playing", which also takes the game off Up next. */
 export function useStartGame() {
-  const qc = useQueryClient();
+  const updated = useEntryUpdated();
   return useMutation({
     mutationFn: (id: number) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "playing" } })),
-    onSuccess: (entry) => {
-      qc.setQueryData(keys.entry(entry.id), entry);
-      return Promise.all([qc.invalidateQueries({ queryKey: keys.library, exact: true }), invalidateDiscover(qc)]);
-    },
+    onSuccess: updated,
   });
 }

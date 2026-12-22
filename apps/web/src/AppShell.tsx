@@ -3,7 +3,7 @@ import { AppNav } from "@zeta/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddGameSheet } from "./components/AddGameSheet.tsx";
 import { LogSessionSheet } from "./components/LogSessionSheet.tsx";
-import { type AppActions, AppActionsContext } from "./lib/actions.tsx";
+import { type AppActions, AppActionsContext, type LogTarget } from "./lib/actions.tsx";
 import { destinationFor, navPaths } from "./lib/nav.ts";
 
 /** Nav (bottom bar on phone, sidebar on desktop) around the current page. */
@@ -12,7 +12,7 @@ export function AppShell() {
   const [adding, setAdding] = useState(false);
   // The target outlives `open` so the sheet keeps its contents while it animates closed.
   const [logOpen, setLogOpen] = useState(false);
-  const [logTarget, setLogTarget] = useState<Parameters<AppActions["logSession"]>[0]>({});
+  const [logTarget, setLogTarget] = useState<LogTarget>({});
   const actions = useMemo<AppActions>(
     () => ({
       addGame: () => setAdding(true),
@@ -53,7 +53,7 @@ export function AppShell() {
           id="main"
           ref={main}
           tabIndex={-1}
-          className="min-w-0 flex-1 px-5 pb-40 pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
+          className="min-w-0 flex-1 px-5 pb-[calc(--spacing(40)+env(safe-area-inset-bottom))] pt-6 outline-none md:px-10 md:pb-10 md:pt-10"
         >
           <div className="mx-auto w-full max-w-5xl">
             <Outlet />
@@ -63,8 +63,8 @@ export function AppShell() {
         <LogSessionSheet
           open={logOpen}
           onOpenChange={setLogOpen}
-          entryId={logTarget?.entryId}
-          session={logTarget?.session}
+          entryId={logTarget.entryId}
+          session={logTarget.session}
         />
       </div>
     </AppActionsContext>

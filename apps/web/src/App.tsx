@@ -1,6 +1,6 @@
 import { QueryClientProvider, type QueryClient, useQuery } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { ThemeProvider, ToastProvider, useTheme } from "@zeta/ui";
+import { applyTheme, ThemeProvider, ToastProvider, useTheme } from "@zeta/ui";
 import { type ReactNode, useEffect } from "react";
 import { authQuery, settingsQuery } from "./lib/api.ts";
 import type { AppRouter } from "./router.tsx";
@@ -18,7 +18,7 @@ export function App({ router, queryClient }: AppProps) {
     <QueryClientProvider client={queryClient}>
       <SavedTheme>
         <ToastProvider>
-          <ThemeColorMeta />
+          <PageTheme />
           <Gate router={router} />
         </ToastProvider>
       </SavedTheme>
@@ -51,11 +51,15 @@ function Gate({ router }: { router: AppRouter }) {
   return <RouterProvider router={router} />;
 }
 
-/** Keeps the browser's theme-color (phone status bar) in step with the theme. */
-function ThemeColorMeta() {
-  const bg = useTheme().theme.color.bg;
+/**
+ * Puts the theme on <html> and in the browser's theme-color too, so what shows
+ * around the app (phone status bar, overscroll, scrollbars) matches it.
+ */
+function PageTheme() {
+  const { theme } = useTheme();
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", bg);
-  }, [bg]);
+    applyTheme(theme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.color.bg);
+  }, [theme]);
   return null;
 }
