@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, constants, gzip } from "node:zlib";
@@ -14,8 +14,8 @@ const TEXT = /\.(?:js|css|html|svg|json)$/;
 const MIN_BYTES = 1024;
 
 /**
- * Writes a `.br` and a `.gz` next to each built text file, for the server to
- * send as is. Done once here, at the strongest settings, so a Raspberry Pi
+ * Writes a `.br` and a `.gz` next to each text file in the build (files from
+ * public/ too), for the server to send as is. Done once here, at the strongest settings, so a Raspberry Pi
  * spends no CPU on it. Both are lossless: the browser gets the same bytes.
  *
  * Both are needed: browsers only accept Brotli over HTTPS (or on localhost),
@@ -26,10 +26,11 @@ export function precompress(): Plugin {
     name: "zeta-precompress",
     apply: "build",
     // After the files are on disk, so nothing can change them any more.
-    async writeBundle({ dir }, bundle) {
+    async writeBundle({ dir }) {
       if (!dir) return;
+      const files = await readdir(dir, { recursive: true });
       await Promise.all(
-        Object.keys(bundle)
+        files
           .filter((name) => TEXT.test(name))
           .map(async (name) => {
             const file = join(dir, name);
