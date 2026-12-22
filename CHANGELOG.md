@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.13.2](https://github.com/erwstout/zeta/compare/v0.13.1...v0.13.2) (2026-12-22)
+
+### Performance Improvements
+
+* **web:** send the web app compressed ([#46](https://github.com/erwstout/zeta/issues/46)) ([b51f792](https://github.com/erwstout/zeta/commit/b51f79201b5efcdb2ea63a26226b1c460ae20293))
+
 ## [0.13.1](https://github.com/erwstout/zeta/compare/v0.13.0...v0.13.1) (2026-12-22)
 
 ### Bug Fixes
