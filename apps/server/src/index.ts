@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { localTimeZone } from "@zeta/shared";
 import { errorMessage } from "./errors.ts";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
@@ -10,6 +11,7 @@ import { openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { Steam } from "./steam.ts";
+import { applySavedTimeZone } from "./timeZone.ts";
 import { Updates } from "./updates.ts";
 import { version } from "./version.ts";
 import { log } from "./log.ts";
@@ -45,6 +47,8 @@ await runMigrations(database, config.migrationsDir, async (applied) => {
     process.exit(1);
   }
 });
+// Before anything that works with dates or starts a schedule.
+await applySavedTimeZone(database.db);
 const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) log.info(`Standardized platform names on ${renamed} game(s)`);
 const imports = await cleanUpImports(database.db);
@@ -84,7 +88,7 @@ const app = createApp({
   allowedHosts: config.allowedHosts,
 });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir})`);
+  log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir}, time zone: ${localTimeZone()})`);
 });
 
 function shutdown(signal: string) {

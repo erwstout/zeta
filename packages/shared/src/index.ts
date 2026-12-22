@@ -8,6 +8,7 @@ export * from "./library.ts";
 export * from "./platform.ts";
 export * from "./settings.ts";
 export * from "./stats.ts";
+export * from "./timeZone.ts";
 export * from "./updates.ts";
 /** Zod, set up for ZETA's CSP (see zod.ts). */
 export { z } from "./zod.ts";

@@ -1,19 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { localTimeZone } from "@zeta/shared";
 import { Banner, OptionCard, OptionGroup, SetupStep } from "@zeta/ui";
 import { useState } from "react";
 import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
 import { useNewPassword } from "../components/NewPassword.tsx";
+import { useSettings } from "../components/settings/useSettings.ts";
+import { TimeZoneSelect } from "../components/TimeZoneSelect.tsx";
 import { api, keys, lookupsQuery, read } from "../lib/api.ts";
 import { useLookupsUpdated } from "../lib/lookups.ts";
+import { timeIn } from "../lib/timeZone.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 
-const TOTAL = 5;
+const TOTAL = 6;
 
-/** First run: welcome, login choice, game lookups choice, bring my games, done. */
+/** First run: welcome, login choice, time zone, game lookups choice, bring my games, done. */
 export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; onDone: (to: "/library" | "/import") => void }) {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [importNext, setImportNext] = useState(false);
+  const [timeZone, setTimeZone] = useState(localTimeZone);
   const next = () => setStep((s) => Math.min(s + 1, TOTAL - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
   const finish = useMutation({
@@ -38,11 +43,12 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
     );
   }
   if (step === 1) return <LoginStep loginEnabled={loginEnabled} onNext={next} onBack={back} />;
-  if (step === 2) return <LookupsStep onNext={next} onBack={back} />;
-  if (step === 3) {
+  if (step === 2) return <TimeZoneStep timeZone={timeZone} onChange={setTimeZone} onNext={next} onBack={back} />;
+  if (step === 3) return <LookupsStep onNext={next} onBack={back} />;
+  if (step === 4) {
     return (
       <SetupStep
-        step={3}
+        step={4}
         total={TOTAL}
         title="Bring your games"
         description="Already track games somewhere? Import them. You review every match before anything is added."
@@ -70,7 +76,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
   }
   return (
     <SetupStep
-      step={4}
+      step={5}
       total={TOTAL}
       title="You're set"
       description="Add a few games, then pick what to play next in Up next. You can change any of this in Settings."
@@ -152,6 +158,37 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
   );
 }
 
+interface TimeZoneStepProps {
+  timeZone: string;
+  onChange: (timeZone: string) => void;
+  onNext: () => void;
+  onBack: () => void;
+}
+
+/** Starts on this device's time zone, so most people only press Continue. */
+function TimeZoneStep({ timeZone, onChange, onNext, onBack }: TimeZoneStepProps) {
+  const { save } = useSettings();
+  const time = timeIn(timeZone);
+  return (
+    <SetupStep
+      step={2}
+      total={TOTAL}
+      title="Time zone"
+      description="Puts your play on the right day and runs backups at night. We picked this device's."
+      nextLabel={save.isPending ? "Saving…" : "Continue"}
+      nextDisabled={save.isPending}
+      onNext={() => save.mutate({ timeZone }, { onSuccess: onNext })}
+      onBack={onBack}
+    >
+      <div className="flex flex-col gap-3">
+        <TimeZoneSelect value={timeZone} onValueChange={onChange} disabled={save.isPending} />
+        {time && <p className="text-small text-muted">It's {time} there now.</p>}
+        {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
+      </div>
+    </SetupStep>
+  );
+}
+
 function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const lookupsUpdated = useLookupsUpdated();
   const status = useQuery(lookupsQuery());
@@ -167,7 +204,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
 
   return (
     <SetupStep
-      step={2}
+      step={3}
       total={TOTAL}
       title="Game info"
       description="Covers, art and time to beat come from IGDB, through this server. Or stay fully offline and add games by hand."

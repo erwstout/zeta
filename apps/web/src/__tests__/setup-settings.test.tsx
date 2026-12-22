@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { localTimeZone } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
@@ -61,6 +62,12 @@ describe("first-run setup", () => {
     await waitFor(() => expect(setPw).toBeEnabled());
     await userEvent.click(setPw);
 
+    // Time zone: starts on this device's.
+    expect(await screen.findByRole("heading", { name: "Time zone" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Time zone")).toHaveValue(localTimeZone());
+    await userEvent.selectOptions(screen.getByLabelText("Time zone"), "America/Chicago");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
     // Lookups: stay offline.
     expect(await screen.findByRole("heading", { name: "Game info" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("radio", { name: /Fully offline/ }));
@@ -76,6 +83,7 @@ describe("first-run setup", () => {
     expect(router.state.location.pathname).toBe("/library");
 
     expect(sent(state, "PUT", "/api/auth/password")).toEqual([{ password: "correct horse" }]);
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([{ timeZone: "America/Chicago" }]);
     expect(sent(state, "PUT", "/api/lookups/enabled")).toEqual([{ enabled: false }]);
     expect(state.auth).toMatchObject({ enabled: true, onboarded: true });
   });
@@ -86,6 +94,8 @@ describe("first-run setup", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
     await userEvent.click(await screen.findByRole("radio", { name: /No login/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Anyone who can reach this server");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "Time zone" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Game info" })).toBeInTheDocument();
     expect(sent(state, "PUT", "/api/auth/password")).toEqual([]);
@@ -177,6 +187,17 @@ describe("settings", () => {
     await router.navigate({ to: "/library" });
     await screen.findByText("Tunic");
     expect(screen.getByRole("button", { name: "Show as grid" })).toBeInTheDocument();
+  });
+
+  it("changes the time zone and offers this device's", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const select = await screen.findByLabelText("Time zone", { selector: "select" });
+    expect(screen.queryByRole("button", { name: /Use this device's/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(select, "Asia/Tokyo");
+    await userEvent.click(await screen.findByRole("button", { name: /Use this device's/ }));
+    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ timeZone: "Asia/Tokyo" }, { timeZone: localTimeZone() }]));
+    await waitFor(() => expect(select).toHaveValue(localTimeZone()));
   });
 
   it("applies a custom theme and resets it", async () => {

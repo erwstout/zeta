@@ -23,6 +23,7 @@ export * from "./components/atoms/NumberBadge";
 export * from "./components/atoms/PasswordInput";
 export * from "./components/atoms/ProgressBar";
 export * from "./components/atoms/Radio";
+export * from "./components/atoms/NativeSelect";
 export * from "./components/atoms/Select";
 export * from "./components/atoms/Star";
 export * from "./components/atoms/StatusPill";

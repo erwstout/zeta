@@ -29,6 +29,7 @@ import { rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
+import { applyTimeZone } from "./timeZone.ts";
 import { RelatedGames } from "./related.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
@@ -295,10 +296,18 @@ export function authRoutes({ auth }: RouteDeps) {
 }
 
 /** Display and "what I own" settings. */
-export function settingsRoutes({ database: { db } }: RouteDeps) {
+export function settingsRoutes({ database: { db }, backups }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await getAppSettings(db)))
-    .patch("/", jsonBody(settingsPatchSchema), async (c) => c.json(await patchAppSettings(db, c.req.valid("json"))));
+    .patch("/", jsonBody(settingsPatchSchema), async (c) => {
+      const patch = c.req.valid("json");
+      const saved = await patchAppSettings(db, patch);
+      if (patch.timeZone) {
+        applyTimeZone(patch.timeZone);
+        backups.reschedule();
+      }
+      return c.json(saved);
+    });
 }
 
 /** Full JSON export (a download) and nightly SQLite backups. */

@@ -7,6 +7,7 @@ import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
 import { LoginSettings } from "../components/settings/LoginSettings.tsx";
 import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
 import { SteamSettings } from "../components/settings/SteamSettings.tsx";
+import { TimeZoneSettings } from "../components/settings/TimeZoneSettings.tsx";
 import { UpdateSettings } from "../components/settings/UpdateSettings.tsx";
 import { healthQuery } from "../lib/api.ts";
 import { Section } from "../components/Section.tsx";
@@ -28,6 +29,7 @@ export function SettingsPage() {
       <GameDatabaseSettings />
       <SteamSettings />
       <DisplaySettings />
+      <TimeZoneSettings />
       <DiscoverSettings />
       <OwnedSettings />
       <DataSettings />

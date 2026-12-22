@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
-import type { AppSettings, BackupStatus } from "@zeta/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type AppSettings, type BackupStatus, localIsoDate, localTimeZone } from "@zeta/shared";
 import { Backups } from "../src/backups.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
+import { applySavedTimeZone } from "../src/timeZone.ts";
 import { migrationsDir, testApp } from "./helpers.ts";
 
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -18,12 +19,12 @@ const json = (method: string, body?: unknown): RequestInit => ({
 describe("settings", () => {
   it("has defaults and saves only what is sent", async () => {
     const { app } = await testApp();
-    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true });
+    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: localTimeZone() });
 
     const res = await app.request("/api/settings", json("PATCH", { libraryView: "list", platforms: ["ps5", "PC", "PlayStation 5"], storefronts: ["Steam", "Steam", "Physical"] }));
     expect(res.status).toBe(200);
     const saved = (await res.json()) as AppSettings;
-    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"], discoverUnreleased: true });
+    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"], discoverUnreleased: true, timeZone: localTimeZone() });
 
     const theme = { name: "Mine", color: { accent: "#ff0066" } };
     const withTheme = (await (await app.request("/api/settings", json("PATCH", { theme }))).json()) as AppSettings;
@@ -37,6 +38,66 @@ describe("settings", () => {
     const { app } = await testApp();
     expect((await app.request("/api/settings", json("PATCH", { libraryView: "table" }))).status).toBe(400);
     expect((await app.request("/api/settings", json("PATCH", { theme: { scheme: "blue" } }))).status).toBe(400);
+  });
+});
+
+describe("time zone", () => {
+  const before = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "UTC";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  });
+  const evening = new Date("2026-12-23T02:00:00Z"); // 9 PM on the 22nd in New York
+
+  it("uses TZ until one is picked, then changes the server's dates at once", async () => {
+    const { app } = await testApp();
+    process.env.TZ = "Asia/Tokyo";
+    expect(await (await app.request("/api/settings")).json()).toMatchObject({ timeZone: "Asia/Tokyo" });
+    expect(localIsoDate(evening)).toBe("2026-12-23");
+
+    const res = await app.request("/api/settings", json("PATCH", { timeZone: "america/new_york" }));
+    expect(await res.json()).toMatchObject({ timeZone: "America/New_York" });
+    expect(localIsoDate(evening)).toBe("2026-12-22");
+  });
+
+  it("wins over TZ after a restart", async () => {
+    const { app, database } = await testApp();
+    await applySavedTimeZone(database.db);
+    expect(process.env.TZ).toBe("UTC"); // none picked
+    await app.request("/api/settings", json("PATCH", { timeZone: "America/New_York" }));
+    process.env.TZ = "UTC";
+    await applySavedTimeZone(database.db);
+    expect(localIsoDate(evening)).toBe("2026-12-22");
+  });
+
+  it("refuses unknown zones and fixed offsets", async () => {
+    const { app } = await testApp();
+    for (const timeZone of ["Mars/Olympus", "+05:00", ""]) {
+      expect((await app.request("/api/settings", json("PATCH", { timeZone }))).status).toBe(400);
+    }
+    expect(process.env.TZ).toBe("UTC");
+  });
+
+  it("moves the nightly backup to 3:00 in the new zone", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-22T12:00:00Z") });
+    const backups = new Backups("/nowhere/zeta.db", "/nowhere/backups");
+    const run = vi.spyOn(backups, "run").mockResolvedValue({ name: "x", bytes: 0, createdAt: "" });
+    backups.start();
+    run.mockClear(); // the one at startup
+    process.env.TZ = "America/New_York"; // 3:00 there is 8:00 UTC
+    backups.reschedule();
+    vi.advanceTimersByTime(19 * 3_600_000); // past 3:00 UTC
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3_600_000);
+    expect(run).toHaveBeenCalledTimes(1);
+    backups.stop();
+    backups.reschedule();
+    vi.advanceTimersByTime(48 * 3_600_000);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
 
