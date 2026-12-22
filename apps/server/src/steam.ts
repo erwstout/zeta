@@ -213,11 +213,14 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], move: boolean): Pr
     const game = byApp.get(entry.appId!);
     if (!game) continue;
     const steamMinutes = Math.max(game.minutes, entry.minutes ?? 0);
-    if (steamMinutes !== entry.minutes || game.minutes !== entry.synced) {
+    // One low answer from Steam must not make the next normal one look like new
+    // play. A catch-up takes the hours as they are: another account can have fewer.
+    const synced = move ? Math.max(game.minutes, entry.synced ?? 0) : game.minutes;
+    if (steamMinutes !== entry.minutes || synced !== entry.synced) {
       // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
       await tx
         .update(libraryEntries)
-        .set({ steamMinutes, steamSyncedMinutes: game.minutes, updatedAt: entry.updatedAt })
+        .set({ steamMinutes, steamSyncedMinutes: synced, updatedAt: entry.updatedAt })
         .where(eq(libraryEntries.id, entry.id))
         .run();
     }

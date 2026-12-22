@@ -171,11 +171,16 @@ interface EntryInput {
   finishCounts?: boolean;
 }
 
-/** Dates that follow a status: starting a game sets its start date, finishing it sets its finish date. */
+/**
+ * Dates that follow a status: starting a game sets its start date, finishing it
+ * sets its finish date. Replaying a game with only a finish date sets neither:
+ * it can't have started after it was finished.
+ */
 export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
-  if (status === "playing" && !current.startedOn) out.startedOn = localIsoDate();
-  if (status === "completed" && !current.finishedOn) out.finishedOn = localIsoDate();
+  const today = localIsoDate();
+  if (status === "playing" && !current.startedOn && (!current.finishedOn || today <= current.finishedOn)) out.startedOn = today;
+  if (status === "completed" && !current.finishedOn) out.finishedOn = today;
   return out;
 }
 

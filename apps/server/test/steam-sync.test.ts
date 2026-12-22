@@ -169,6 +169,29 @@ describe("Steam playtime sync", () => {
     expect((await get()).status).toBe("playing");
   });
 
+  it("doesn't take the hours after one low answer for new play", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    t.hades.playtime_forever = 0;
+    await t.syncNow();
+    t.hades.playtime_forever = 100;
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ status: "backlog", startedOn: null, steam: { minutes: 100 } });
+    t.hades.playtime_forever = 101;
+    await t.syncNow();
+    expect((await t.entry()).status).toBe("playing");
+  });
+
+  it.each(["one", "bulk"])("keeps a game with only a finish date editable when set to Playing by hand (%s)", async (how) => {
+    const t = await setup();
+    const path = `/api/library/${t.id}`;
+    await t.app.request(path, json("PATCH", { finishedOn: "2020-05-01" }));
+    if (how === "one") await t.app.request(path, json("PATCH", { status: "playing" }));
+    else await t.app.request("/api/library", json("PATCH", { ids: [t.id], status: "playing" }));
+    expect(await t.entry()).toMatchObject({ status: "playing", startedOn: null });
+    expect((await t.app.request(path, json("PATCH", { rating: 8 }))).status).toBe(200);
+  });
+
   it("leaves a game with only a finish date editable", async () => {
     const t = await setup();
     await t.app.request(`/api/library/${t.id}`, json("PATCH", { finishedOn: "2020-05-01" }));
