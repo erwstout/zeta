@@ -8,9 +8,13 @@ import { DAY } from "./time.ts";
 
 /** One file per day: a manual backup later the same day replaces it. */
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
+/** From before an upgrade, e.g. zeta-before-0.13.0-db9.db. Kept apart, so nightly backups never push it out. */
+const UPGRADE_NAME = /^zeta-before-[\w.-]+-db\d+\.db$/;
+const KEEP_UPGRADES = 3;
 
 /**
- * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
+ * Nightly copies of the SQLite file in /data/backups, keeping the last 7,
+ * plus one from before each database upgrade, keeping the last 3.
  *
  * Copies use SQLite's online backup API from a separate read-only connection,
  * a few hundred pages per step, so the server keeps answering while a backup
@@ -36,20 +40,24 @@ export class Backups {
     return { available: !!this.dbFile, backups: this.list(), keep: this.keep };
   }
 
-  /** Newest first. */
+  /** The daily backups, newest first. */
   list(): BackupInfo[] {
+    return this.files(NAME).sort((a, b) => b.name.localeCompare(a.name));
+  }
+
+  private files(pattern: RegExp): BackupInfo[] {
     let names: string[];
     try {
-      names = readdirSync(this.dir).filter((n) => NAME.test(n));
+      names = readdirSync(this.dir).filter((n) => pattern.test(n));
     } catch {
       return [];
     }
-    return names
-      .map((name) => {
-        const s = statSync(join(this.dir, name));
-        return { name, bytes: s.size, createdAt: s.mtime.toISOString() };
-      })
-      .sort((a, b) => b.name.localeCompare(a.name));
+    return names.map((name) => this.info(name));
+  }
+
+  private info(name: string): BackupInfo {
+    const s = statSync(join(this.dir, name));
+    return { name, bytes: s.size, createdAt: s.mtime.toISOString() };
   }
 
   /** Backs up now (replacing today's file), then deletes all but the newest `keep`. One at a time. */
@@ -60,11 +68,46 @@ export class Backups {
     return this.running;
   }
 
+  /**
+   * Backs up before `version` changes the database's layout, which the version
+   * before it may not be able to read. `applied` is how many migrations the
+   * copy has: source builds all share one version, and this tells them apart.
+   * The name stays the same across restarts, so a restart loop replaces one
+   * file instead of pushing out the others.
+   */
+  async runBeforeUpgrade(version: string, applied: number): Promise<BackupInfo> {
+    const made = await this.copyTo(`zeta-before-${version.replace(/[^\w.-]/g, "-")}-db${applied}.db`);
+    // By date: version names don't sort as text (0.9.0 and 0.10.0).
+    const old = this.files(UPGRADE_NAME)
+      .filter((b) => b.name !== made.name)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(KEEP_UPGRADES - 1);
+    this.remove(old);
+    return made;
+  }
+
   private async write(now: Date): Promise<BackupInfo> {
+    const made = await this.copyTo(`zeta-${localIsoDate(now)}.db`);
+    this.remove(this.list().slice(this.keep));
+    return made;
+  }
+
+  /** Deletes old backups. A file that won't go is only a warning: the new backup is written. */
+  private remove(old: BackupInfo[]): void {
+    for (const { name } of old) {
+      try {
+        rmSync(join(this.dir, name), { force: true });
+      } catch (err) {
+        log.warn(`Couldn't delete the old backup ${name}: ${errorMessage(err)}`);
+      }
+    }
+  }
+
+  /** Copies the database to `name` in the backups folder, replacing that file. */
+  private async copyTo(name: string): Promise<BackupInfo> {
     if (!this.dbFile) throw new AppError("Backups need a database file", 409);
     // Owner-only: a backup holds the password hash and API keys.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    const name = `zeta-${localIsoDate(now)}.db`;
     const file = join(this.dir, name);
     // Write to a temp name first, so a crash never leaves a half-written backup.
     const tmp = `${file}.tmp`;
@@ -82,9 +125,7 @@ export class Backups {
     }
     chmodSync(tmp, 0o600);
     renameSync(tmp, file);
-    for (const old of this.list().slice(this.keep)) rmSync(join(this.dir, old.name), { force: true });
-    const s = statSync(file);
-    return { name, bytes: s.size, createdAt: s.mtime.toISOString() };
+    return this.info(name);
   }
 
   /**

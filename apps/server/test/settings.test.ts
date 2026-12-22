@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -116,6 +116,47 @@ describe("backups", () => {
     const { database, backups } = await fileDatabase();
     const [a, b] = await Promise.all([backups.run(), backups.run()]);
     expect(a).toBe(b);
+    database.close();
+  });
+
+  it("keeps the last 3 upgrade backups, apart from the daily ones", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    const folder = join(dir, "backups");
+    for (const [i, version] of ["0.8.0", "0.9.0", "0.10.0"].entries()) {
+      const { name } = await backups.runBeforeUpgrade(version, 8);
+      utimesSync(join(folder, name), i + 1, i + 1);
+    }
+    await backups.runBeforeUpgrade("0.11.0", 8);
+    await backups.runBeforeUpgrade("0.11.0", 8); // a restart: replaces its own file only
+    for (const day of ["01", "02", "03", "04"]) await backups.run(new Date(`2026-12-${day}T12:00:00`));
+
+    expect(readdirSync(folder).sort()).toEqual([
+      "zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db",
+      "zeta-before-0.10.0-db8.db", "zeta-before-0.11.0-db8.db", "zeta-before-0.9.0-db8.db",
+    ]);
+    expect(backups.list()).toHaveLength(3);
+    expect(statSync(join(folder, "zeta-before-0.11.0-db8.db")).mode & 0o777).toBe(0o600);
+    database.close();
+  });
+
+  it("keeps upgrade backups apart when the version stays the same (source builds)", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    await backups.runBeforeUpgrade("0.1.0", 8);
+    await backups.runBeforeUpgrade("0.1.0", 9);
+    expect(readdirSync(join(dir, "backups")).sort()).toEqual(["zeta-before-0.1.0-db8.db", "zeta-before-0.1.0-db9.db"]);
+    database.close();
+  });
+
+  it("never deletes a copy I made, and a failed cleanup doesn't fail the backup", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    const folder = join(dir, "backups");
+    mkdirSync(join(folder, "zeta-before-0.1.0-db1.db"), { recursive: true }); // rmSync can't delete a folder
+    utimesSync(join(folder, "zeta-before-0.1.0-db1.db"), 1, 1);
+    writeFileSync(join(folder, "zeta-before-big-import.db"), "mine");
+    utimesSync(join(folder, "zeta-before-big-import.db"), 1, 1);
+    for (const n of [2, 3, 4]) await backups.runBeforeUpgrade("0.2.0", n);
+    expect(readdirSync(folder)).toContain("zeta-before-big-import.db");
+    expect(readdirSync(folder)).toContain("zeta-before-0.2.0-db4.db");
     database.close();
   });
 

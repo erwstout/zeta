@@ -37,7 +37,7 @@ docker run -d --name zeta --restart unless-stopped \
 
 Then open `http://<your-server>:8080` and follow the setup.
 
-**Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. Take a copy of a backup first (see below) if you want a way back. Settings → Updates shows when a new version is out (checked on request, or daily if you turn that on). With an optional [Watchtower](https://github.com/nicholas-fedor/watchtower) helper, ZETA can back up and update itself from there: see [docs/updating.md](docs/updating.md).
+**Update:** `docker compose pull && docker compose up -d` (or pull and re-create the container). Your data stays in the volume, and the database is upgraded on start. If an upgrade changes the database, ZETA backs it up first, so you can [go back](docs/updating.md#go-back-to-the-version-you-had). Settings → Updates shows when a new version is out (checked on request, or daily if you turn that on). With an optional [Watchtower](https://github.com/nicholas-fedor/watchtower) helper, ZETA can back up and update itself from there: see [docs/updating.md](docs/updating.md).
 
 **Tags:** `latest` is the newest release, `0.1.0` an exact version, `0.1` the newest patch of 0.1. Pin an exact version to choose when you upgrade.
 
@@ -51,7 +51,7 @@ For showing ZETA to others, not for your real library. [`render.yaml`](render.ya
 
 - **Set a password in Settings right after the first deploy.** Login starts off and the demo answers on any host name, so until then anyone with the URL could set one and lock you out. If that happens, add `ZETA_RESET_LOGIN=1` in Render's Environment, redeploy, set your password, then remove the variable.
 - Share the password with people you want to show it to.
-- Your IGDB key, once added, is used for every visitor's searches. Exports and backups leave it out.
+- Your IGDB key, once added, is used for every visitor's searches. Exports leave it out; backups include it.
 
 ### Settings and use
 
@@ -86,7 +86,7 @@ Health check: `GET /api/health`.
 
 **Import:** Settings → Import games. Upload a CSV (only a “Title” or “Game” column is needed; status, rating, platform, year, notes and dates are read when present), a Backloggd-style CSV, or a Playnite export, which brings in Epic, GOG, Xbox and other stores ([how to export from Playnite](docs/import-playnite.md), also in the app under Import → Step-by-step guide). Steam import is off by default: turn it on in Settings → Steam (it warns that Steam sees the request), then add your own [Steam Web API key](https://steamcommunity.com/dev/apikey) and SteamID64, with Steam's Game details set to Public. ZETA matches every game to your library and IGDB, then shows the matches for review. Nothing is added until you confirm, and games you already have are merged (status, notes and play log kept; Steam link and playtime added), never duplicated.
 
-**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
+**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Before an upgrade changes the database, it also writes `zeta-before-<version>-db<number>.db` there and keeps the last 3 ([going back](docs/updating.md#go-back-to-the-version-you-had)). Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
 ## Local development
 
