@@ -144,6 +144,21 @@ describe("Steam playtime sync", () => {
     expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 1000 } });
   });
 
+  it("drops a wrong account's hours when the right one is back, but not for a 0", async () => {
+    const t = await setup("playing");
+    await t.setSync(true);
+    t.hades.playtime_forever = 2000;
+    await t.app.request("/api/steam/key", json("PUT", { ...KEY, steamId: OTHER_ID }));
+    expect((await t.entry()).minutesPlayed).toBe(2000);
+    t.hades.playtime_forever = 100;
+    await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect(await t.entry()).toMatchObject({ minutesPlayed: 100, steam: { minutes: 100 } });
+    t.hades.playtime_forever = 0;
+    await t.setSync(false);
+    await t.setSync(true);
+    expect((await t.entry()).minutesPlayed).toBe(100);
+  });
+
   it("counts Steam's hours as playtime while it's on, never on top of mine", async () => {
     const t = await setup("playing");
     expect(await t.entry()).toMatchObject({ minutesPlayed: 0, steam: { minutes: 100, counted: false } });

@@ -176,4 +176,13 @@ describe("stats page", () => {
     expect(await screen.findByText("Nothing logged in 2019")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2019" })).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("sends a year with only Steam hours to all time", async () => {
+    fakeApi({ entries: [makeEntry({ id: 6, status: "playing", minutesPlayed: 600, steam: { appId: 1, minutes: 600, counted: true }, game: { title: "Celeste" } })] });
+    renderAt("/stats");
+    expect(await screen.findByText("Nothing logged in 2026")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "See all time" }));
+    expect(await screen.findByText("Played, all time")).toBeInTheDocument();
+    expect(screen.getByText("Includes 10h only Steam counted.")).toBeInTheDocument();
+  });
 });

@@ -33,8 +33,9 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
   const [startedOn, setStartedOn] = useState(entry.startedOn ?? "");
 
   // Steam's counter also holds the hours logged here: leave those out.
+  // While Steam's hours count by themselves, copying them does nothing.
   const logged = entry.minutesLogged;
-  const fromSteam = entry.steam?.minutes ? entry.steam.minutes - logged : 0;
+  const fromSteam = entry.steam?.minutes && !entry.steam.counted ? entry.steam.minutes - logged : 0;
 
   const error = save.error ?? remove.error;
   const busy = save.isPending || remove.isPending;

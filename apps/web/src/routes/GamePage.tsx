@@ -86,7 +86,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
               { label: "Store", value: entry.storefront ?? "—" },
               { label: "Played", value: <Played entry={entry} /> },
               // Left out when Played is this same number.
-              ...(entry.steam && !playedOnSteam(entry) ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
+              ...(entry.steam && !(entry.steam.counted && entry.steam.minutes === entry.minutesPlayed) ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
               { label: "Added", value: formatDate(entry.createdAt) },
               { label: "Started", value: formatDate(entry.startedOn) },
               { label: "Finished", value: <Finished entry={entry} /> },

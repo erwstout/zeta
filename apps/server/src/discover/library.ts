@@ -41,6 +41,7 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
     title: game.title,
     status: entry.status,
     rating: entry.rating,
+    // Steam's hours count here with playtime sync off too, unlike in Played: for taste, old hours are still a good sign.
     minutes: playedMinutes({ logged: logged.get(entry.id) ?? 0, earlier: entry.earlierMinutes, steam: entry.steamMinutes }),
     genres: game.genres,
     meta: game.discoverMeta ?? null,

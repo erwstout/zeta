@@ -45,12 +45,16 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
 
   const [gameId, setGameId] = useState<number | undefined>(session?.entryId ?? entryId);
   const [playedOn, setPlayedOn] = useState(session?.playedOn ?? localIsoDate());
-  const [minutes, setMinutes] = useState(session ? (session.minutes ?? 0) : 60);
+  /** The time as I set it, or null while it's still the preset. */
+  const [pickedMinutes, setPickedMinutes] = useState(session ? (session.minutes ?? 0) : null);
   const [note, setNote] = useState(session?.note ?? "");
   const [finished, setFinished] = useState(session?.finished ?? false);
 
   const entries = library.data ?? [];
   const game = entries.find((e) => e.id === gameId);
+  const onSteam = !!game && countedSteamMinutes(game) > 0;
+  // Steam already counts the time, so a note or a finish shouldn't add an hour.
+  const minutes = pickedMinutes ?? (onSteam ? 0 : 60);
   const fixedGame = session || entryId !== undefined;
   const choices = [...entries].sort((a, b) => pickOrder[a.status] - pickOrder[b.status] || a.game.title.localeCompare(b.game.title));
   const error = log.error ?? patch.error ?? del.error;
@@ -100,10 +104,11 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       </Field>
 
       <Field label="Time played" group>
-        <DurationStepper minutes={minutes} onChange={(m) => setMinutes(Math.min(MAX_DAY_MINUTES, m))} />
+        <DurationStepper minutes={minutes} onChange={(m) => setPickedMinutes(Math.min(MAX_DAY_MINUTES, m))} />
         <span className="text-small text-muted">
-          Leave at 0m if you didn't keep track.
-          {game && countedSteamMinutes(game) > 0 && " Your Steam hours already count for this game, so time played on Steam doesn't need logging."}
+          {onSteam
+            ? "Your Steam hours already count, so leave this at 0m for time played on Steam. Time played elsewhere raises Played once your own total passes Steam's."
+            : "Leave at 0m if you didn't keep track."}
         </span>
       </Field>
 

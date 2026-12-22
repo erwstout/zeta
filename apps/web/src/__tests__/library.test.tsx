@@ -277,20 +277,41 @@ describe("game page", () => {
       entries: [
         makeEntry({ id: 21, status: "playing", minutesPlayed: 600, minutesLogged: 60, steam, game: { title: "Hades" } }),
         makeEntry({ id: 22, status: "playing", minutesPlayed: 700, steam, game: { title: "Celeste" } }),
+        makeEntry({ id: 23, status: "playing", minutesPlayed: 600, earlier: { minutes: 600, until: "2026-12-01" }, steam, game: { title: "Tunic" } }),
       ],
     });
     const router = renderAt("/library/21");
     expect(await screen.findByText("From Steam")).toBeInTheDocument();
     expect(screen.queryByText("On Steam")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Add earlier hours/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Log session" }));
-    expect(await screen.findByText(/Your Steam hours already count for this game/)).toBeInTheDocument();
+    // Hours from another platform can still be more than Steam's, so they can be added; Steam's own need no copying.
+    await userEvent.click(await screen.findByRole("button", { name: /Played elsewhere/ }));
+    expect(await screen.findByRole("dialog", { name: "Earlier playtime" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /From Steam/ })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
 
     await userEvent.keyboard("{Escape}");
     await router.navigate({ to: "/library/$entryId", params: { entryId: "22" } });
     expect(await screen.findByText("11h 40m")).toBeInTheDocument();
     expect(screen.getByText("On Steam")).toBeInTheDocument();
     expect(screen.queryByText("From Steam")).not.toBeInTheDocument();
+
+    // The same number twice says nothing.
+    await router.navigate({ to: "/library/$entryId", params: { entryId: "23" } });
+    expect(await screen.findByRole("heading", { name: "Tunic" })).toBeInTheDocument();
+    expect(screen.queryByText("On Steam")).not.toBeInTheDocument();
+  });
+
+  it("adds no time by itself to a session of a game Steam counts", async () => {
+    const steam = { appId: 1, minutes: 600, counted: true };
+    const api = fakeApi({ entries: [makeEntry({ id: 21, status: "playing", minutesPlayed: 600, steam, game: { title: "Hades" } })] });
+    renderAt("/library/21");
+    await userEvent.click(await screen.findByRole("button", { name: "Log session" }));
+    const dialog = await screen.findByRole("dialog", { name: "Log session" });
+    expect(within(dialog).getByText(/Your Steam hours already count/)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Note"), "Got out");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Log session" }));
+    await waitFor(() => expect(api.sessions).toHaveLength(1));
+    expect(api.sessions[0]).toMatchObject({ note: "Got out", minutes: null });
   });
 
   it("backfills earlier playtime without logging a session", async () => {
