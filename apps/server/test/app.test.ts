@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { healthSchema } from "@zeta/shared";
 import { testApp, testDatabase } from "./helpers.ts";
@@ -64,6 +65,36 @@ describe("web app", () => {
     for (const path of ["/", "/index.html", "/library/42"]) {
       expect((await app.request(path)).headers.get("cache-control")).toBe("no-cache");
     }
+  });
+
+  it("sends the precompressed file the browser accepts, with the same content", async () => {
+    const source = "console.log('zeta');".repeat(100);
+    const file = join(webDir, "assets", "big.js");
+    writeFileSync(file, source);
+    writeFileSync(`${file}.br`, brotliCompressSync(source));
+    writeFileSync(`${file}.gz`, gzipSync(source));
+    const { app } = await testApp({ webDir });
+    const get = async (accept?: string) => {
+      const res = await app.request("/assets/big.js", { headers: accept ? { "Accept-Encoding": accept } : {} });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toMatch(/javascript/);
+      expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect(res.headers.get("vary")).toBe("Accept-Encoding");
+      return { encoding: res.headers.get("content-encoding"), body: Buffer.from(await res.arrayBuffer()) };
+    };
+
+    const https = await get("gzip, deflate, br, zstd");
+    expect(https.encoding).toBe("br");
+    expect(brotliDecompressSync(https.body).toString()).toBe(source);
+
+    // Browsers don't offer Brotli over plain HTTP.
+    const http = await get("gzip, deflate");
+    expect(http.encoding).toBe("gzip");
+    expect(gunzipSync(http.body).toString()).toBe(source);
+
+    const plain = await get();
+    expect(plain.encoding).toBeNull();
+    expect(plain.body.toString()).toBe(source);
   });
 
   it("404s missing files instead of serving index.html", async () => {

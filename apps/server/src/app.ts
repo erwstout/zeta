@@ -111,6 +111,9 @@ export type ApiRoutes = ReturnType<typeof createApi>;
  * they would be cached as immutable too.
  */
 function setCacheHeaders(path: string, c: Context) {
+  // Also on the uncompressed version, so a proxy's cache keeps them apart. Set on
+  // everything for simplicity: files with only one version (fonts) don't need it.
+  c.header("Vary", "Accept-Encoding");
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
@@ -190,7 +193,9 @@ export function createApp(options: AppOptions) {
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.
     const root = relative(process.cwd(), webDir) || ".";
-    app.use("*", serveStatic({ root, onFound: setCacheHeaders }));
+    // Precompressed: sends the .br or .gz the web build put next to a file, when the browser takes it.
+    // Accept-Encoding entries with a q-value (gzip;q=1.0) aren't matched: those rare clients get the plain file.
+    app.use("*", serveStatic({ root, precompressed: true, onFound: setCacheHeaders }));
     // SPA fallback: app routes get index.html so client routing works. Paths
     // ending in a static file extension are missing files (e.g. an old hashed
     // bundle after an upgrade) and get a real 404, never HTML served as JS.
