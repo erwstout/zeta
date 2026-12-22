@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.14.1](https://github.com/erwstout/zeta/compare/v0.14.0...v0.14.1) (2026-12-22)
+
+### Bug Fixes
+
+* **deps:** bump @tanstack/react-query from 5.108.8 to 5.108.9 ([#43](https://github.com/erwstout/zeta/issues/43)) ([32bd0b7](https://github.com/erwstout/zeta/commit/32bd0b76ddc8a3314ea3a979808035dab15c5366))
+
 ## [0.14.0](https://github.com/erwstout/zeta/compare/v0.13.2...v0.14.0) (2026-12-22)
 
 ### Features
