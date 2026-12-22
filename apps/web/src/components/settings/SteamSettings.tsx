@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SteamStatus } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, Switch, TextInput } from "@zeta/ui";
+import { Banner, Button, SettingRow, Switch, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { api, keys, read, steamQuery } from "../../lib/api.ts";
 import { Field } from "../Field.tsx";
+import { Rows, Section } from "../Section.tsx";
 
 const PRIVACY =
   "Turning this on sends your Steam key and SteamID to Steam when you import, so Steam sees that request. Nothing else leaves this server.";
@@ -28,9 +29,8 @@ export function SteamSettings() {
   const showForm = s?.enabled && (editing || !s.configured);
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Steam" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Steam">
+      <Rows>
         <SettingRow
           title="Steam import"
           hint={
@@ -80,9 +80,9 @@ export function SteamSettings() {
           />
         )}
         {showForm && <SteamKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
-      </div>
+      </Rows>
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
-    </section>
+    </Section>
   );
 }
 

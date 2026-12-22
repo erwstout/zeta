@@ -1,5 +1,19 @@
 /** A date and time in the reader's locale, e.g. "Dec 20, 2026, 9:49 PM". */
-export const dateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const formatDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** A date in the reader's locale, e.g. "Dec 20, 2026". */
-export const dateOnly = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+
+/**
+ * "2026-12-19" → "Dec 19, 2026". A full timestamp (e.g. createdAt, in UTC)
+ * is shown in the browser's time zone, so an evening add isn't dated tomorrow.
+ */
+export function formatDate(iso: string | null | undefined) {
+  if (!iso) return "—";
+  if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, dateFormat);
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!ymd) return iso;
+  return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).toLocaleDateString(undefined, dateFormat);
+}
+
+/** "1 game", "1,204 games". `many` is for words that don't just take an s. */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

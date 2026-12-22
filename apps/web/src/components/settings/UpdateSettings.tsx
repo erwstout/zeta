@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { UpdateStatus } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, Switch, useToast } from "@zeta/ui";
+import { Banner, Button, SettingRow, Switch, useToast } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { api, healthQuery, keys, read, updatesQuery } from "../../lib/api.ts";
-import { dateOnly as day, dateTime as when } from "../../lib/format.ts";
-
+import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { Rows, Section } from "../Section.tsx";
 
 const PRIVACY =
   "Asks GitHub for the newest ZETA release once a day, so GitHub sees your server's IP address. Nothing about your library is sent.";
@@ -106,9 +106,8 @@ export function UpdateSettings() {
           : `Downloading ${s?.job.target ?? "the update"}. ZETA restarts when it's ready…`;
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Updates" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Updates">
+      <Rows>
         <SettingRow
           title="Version"
           hint={versionHint(s)}
@@ -175,7 +174,7 @@ export function UpdateSettings() {
             />
           )}
         />
-      </div>
+      </Rows>
       {timedOut && !newVersion && (
         <Banner tone="warn" title="ZETA hasn't come back yet" action={{ label: "Reload", onClick: () => page.reload() }}>
           Check Watchtower's logs on your server. Your data was backed up before the update started.
@@ -185,17 +184,17 @@ export function UpdateSettings() {
       {(updates.isError && !waiting) || check.isError || auto.isError || apply.isError ? (
         <Banner tone="warn">{(apply.error ?? check.error ?? auto.error ?? updates.error)?.message}</Banner>
       ) : null}
-    </section>
+    </Section>
   );
 }
 
 function versionHint(s: UpdateStatus | undefined): string {
   if (!s) return "…";
   const current = s.current === "dev" ? "a development build" : s.current;
-  const checked = s.checkedAt ? ` Checked ${when(s.checkedAt)}.` : " Not checked yet.";
+  const checked = s.checkedAt ? ` Checked ${formatDateTime(s.checkedAt)}.` : " Not checked yet.";
   if (s.checkError) return `You're on ${current}. ${s.checkError}`;
   if (s.available && s.latest) {
-    const out = s.latest.publishedAt ? ` (out ${day(s.latest.publishedAt)})` : "";
+    const out = s.latest.publishedAt ? ` (out ${formatDate(s.latest.publishedAt)})` : "";
     return `You're on ${current}. ${s.latest.version} is available${out}.`;
   }
   if (s.latest && s.current !== "dev") return `You're on ${current}, the newest version.${checked}`;

@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banner, OptionCard, SetupStep } from "@zeta/ui";
-import { useEffect, useState } from "react";
+import { Banner, OptionCard, OptionGroup, SetupStep } from "@zeta/ui";
+import { useState } from "react";
 import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
 import { useNewPassword } from "../components/NewPassword.tsx";
 import { api, keys, lookupsQuery, read } from "../lib/api.ts";
+import { useLookupsUpdated } from "../lib/lookups.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 
 const TOTAL = 5;
 
@@ -21,9 +23,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
       qc.setQueryData(keys.auth, s);
     },
   });
-  useEffect(() => {
-    document.title = "Set up · ZETA";
-  }, []);
+  usePageTitle("Set up");
 
   if (step === 0) {
     return (
@@ -49,7 +49,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
         onNext={next}
         onBack={back}
       >
-        <div role="radiogroup" aria-label="Bring your games" className="flex flex-col gap-3">
+        <OptionGroup aria-label="Bring your games">
           <OptionCard
             icon="plus"
             title="Start fresh"
@@ -64,7 +64,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
             selected={importNext}
             onSelect={() => setImportNext(true)}
           />
-        </div>
+        </OptionGroup>
       </SetupStep>
     );
   }
@@ -114,7 +114,7 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
         <Banner title="Login is on">A password is already set. Change it any time in Settings.</Banner>
       ) : (
         <div className="flex flex-col gap-4">
-          <div role="radiogroup" aria-label="Login" className="flex flex-col gap-3">
+          <OptionGroup aria-label="Login">
             <OptionCard
               icon="lock"
               title="Use a password"
@@ -129,7 +129,7 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
               selected={choice === "off"}
               onSelect={() => setChoice("off")}
             />
-          </div>
+          </OptionGroup>
           {choice === "password" ? (
             <form
               className="flex flex-col gap-3"
@@ -153,13 +153,13 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
 }
 
 function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
-  const qc = useQueryClient();
+  const lookupsUpdated = useLookupsUpdated();
   const status = useQuery(lookupsQuery());
   const [choice, setChoice] = useState<"igdb" | "offline">("igdb");
   const setEnabled = useMutation({
     mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
     onSuccess: (s) => {
-      qc.setQueryData(keys.lookups, s);
+      lookupsUpdated(s);
       onNext();
     },
   });
@@ -177,7 +177,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
       onBack={onBack}
     >
       <div className="flex flex-col gap-4">
-        <div role="radiogroup" aria-label="Game info" className="flex flex-col gap-3">
+        <OptionGroup aria-label="Game info">
           <OptionCard
             icon="search"
             title="Look up games"
@@ -192,7 +192,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
             selected={choice === "offline"}
             onSelect={() => setChoice("offline")}
           />
-        </div>
+        </OptionGroup>
         {choice === "igdb" &&
           (configured ? <Banner title="Key saved">Searches run on this server, never in your browser.</Banner> : <IgdbKeyForm />)}
         {setEnabled.isError && <Banner tone="warn">{setEnabled.error.message}</Banner>}

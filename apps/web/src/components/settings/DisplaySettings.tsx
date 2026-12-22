@@ -1,7 +1,8 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
-import { Banner, Button, ChipGroup, parseTheme, SectionHeader, SettingRow, useTheme } from "@zeta/ui";
+import { Banner, Button, ChipGroup, parseTheme, SettingRow, Textarea, useTheme } from "@zeta/ui";
 import { useState } from "react";
 import { useSettings } from "./useSettings.ts";
+import { Rows, Section } from "../Section.tsx";
 
 const views: { value: LibraryViewSetting; label: string }[] = [
   { value: "grid", label: "Covers" },
@@ -31,9 +32,8 @@ export function DisplaySettings() {
   };
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Display" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Display">
+      <Rows>
         <SettingRow
           title="Library view"
           hint="How the library opens."
@@ -77,13 +77,13 @@ export function DisplaySettings() {
             <p className="text-small text-muted">
               Paste or edit a theme. Colors only: anything that could load from the internet is dropped.
             </p>
-            <textarea
+            <Textarea
               aria-label="Theme JSON"
               value={text}
               onChange={(e) => setText(e.target.value)}
               spellCheck={false}
               rows={12}
-              className="w-full rounded-lg border border-line bg-bg p-3 font-mono text-small text-fg outline-none focus:border-accent"
+              className="bg-bg font-mono md:text-small"
             />
             {parseError && <Banner tone="warn">{parseError}</Banner>}
             <div className="flex gap-2">
@@ -92,8 +92,8 @@ export function DisplaySettings() {
             </div>
           </div>
         )}
-      </div>
+      </Rows>
       {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
-    </section>
+    </Section>
   );
 }

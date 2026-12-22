@@ -2,12 +2,13 @@ import { eq, inArray, max, min } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { libraryEntries, upNext } from "./db/schema.ts";
-import { leavesUpNext, upNextPositions } from "./library.ts";
+import { leavesUpNext } from "@zeta/shared";
+import { upNextPositions } from "./library.ts";
 
 /**
  * Up next: the short, ordered list of what to play next. Starting a game
  * (status "playing"), finishing it or dropping it takes it off the list; see
- * `leavesUpNext` in library.ts.
+ * `leavesUpNext` in @zeta/shared.
  */
 
 /** Entry ids in queue order. */

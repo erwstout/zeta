@@ -1,4 +1,4 @@
-import { type EntryPatch, type LibraryEntry, parseYearInput } from "@zeta/shared";
+import { type EntryPatch, type LibraryEntry, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
 import { Field } from "./Field.tsx";
@@ -10,8 +10,11 @@ import { usePatchEntry } from "../lib/games.ts";
 export function EditGameSheet({ entry, open, onOpenChange }: { entry: LibraryEntry; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Edit details">
-      {/* Keyed so the form resets to the saved values each time it opens. */}
-      {open && <EditForm key={entry.updatedAt} entry={entry} onDone={() => onOpenChange(false)} />}
+      {/*
+        Radix unmounts the content once closed, so each open starts from the saved values. Not keyed by
+        updatedAt: a change from elsewhere would throw away what's being typed.
+      */}
+      <EditForm entry={entry} onDone={() => onOpenChange(false)} />
     </Sheet>
   );
 }
@@ -58,7 +61,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       {manual && (
         <div className="grid grid-cols-[1fr_6rem] gap-3">
           <Field label="Title">
-            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
+            <TextInput value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={MAX_TITLE_LENGTH} />
           </Field>
           <Field label="Year">
             <TextInput inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} aria-invalid={!yearValid} />
@@ -70,7 +73,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       </Field>
       <OwnedChips label="My platforms" values={owned.platforms} selected={platformList} onToggle={togglePlatform} />
       <Field label="Store or format">
-        <TextInput value={storefront} onChange={(e) => setStorefront(e.target.value)} maxLength={60} placeholder="Steam, Physical…" list={storeList} />
+        <TextInput value={storefront} onChange={(e) => setStorefront(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Steam, Physical…" list={storeList} />
         <OwnedList id={storeList} values={owned.storefronts} />
       </Field>
       <div className="grid grid-cols-2 gap-3">

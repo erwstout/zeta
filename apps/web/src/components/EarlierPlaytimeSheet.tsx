@@ -1,4 +1,4 @@
-import { type LibraryEntry, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
+import { isIsoDate, type LibraryEntry, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import { Banner, Button, Chip, formatMinutes, HoursInput, Sheet, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { loggedMinutes, useEarlierPlaytime } from "../lib/games.ts";
@@ -38,7 +38,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
 
   const error = save.error ?? remove.error;
   const busy = save.isPending || remove.isPending;
-  const validDate = until === "" || /^\d{4}-\d{2}-\d{2}$/.test(until);
+  const validDate = until === "" || isIsoDate(until);
   const submit = () => {
     if (minutes <= 0 || !validDate) return;
     const started = startedOn || null;

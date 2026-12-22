@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { GameAddon, LibraryEntry } from "@zeta/shared";
-import { Button, GameRow, SectionHeader, useToast } from "@zeta/ui";
+import { Button, GameRow, useToast } from "@zeta/ui";
 import { useState } from "react";
-import { addonsQuery, api, invalidateLibrary, keys, lookupsQuery, read } from "../lib/api.ts";
-import { igdbArtSeed } from "../lib/games.ts";
+import { addonsQuery, api, invalidateOwned, lookupsQuery, read } from "../lib/api.ts";
+import { igdbArtSeed, igdbIdOf } from "../lib/games.ts";
+import { Rows, Section } from "./Section.tsx";
 
 const kindLabel = { expansion: "Expansion", dlc: "DLC" } as const;
 const SHOWN = 5;
@@ -14,7 +15,7 @@ const SHOWN = 5;
  * clean; they live here, tied to the base game, and can be added from here.
  */
 export function Addons({ entry }: { entry: LibraryEntry }) {
-  const igdbId = entry.game.source === "igdb" ? Number(entry.game.sourceId) : null;
+  const igdbId = igdbIdOf(entry);
   const lookups = useQuery(lookupsQuery());
   const addons = useQuery({ ...addonsQuery(igdbId ?? 0), enabled: !!igdbId && !!lookups.data?.available });
   const [all, setAll] = useState(false);
@@ -22,33 +23,31 @@ export function Addons({ entry }: { entry: LibraryEntry }) {
   if (!igdbId || !addons.data?.length) return null;
   const list = all ? addons.data : addons.data.slice(0, SHOWN);
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Expansions and DLC" />
-      <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Expansions and DLC">
+      <Rows as="ul">
         {list.map((a) => (
           <li key={a.igdbId}>
-            <AddonRow addon={a} baseId={igdbId} />
+            <AddonRow addon={a} />
           </li>
         ))}
-      </ul>
+      </Rows>
       {addons.data.length > SHOWN && (
         <Button size="sm" className="self-start" onClick={() => setAll(!all)}>
           {all ? "Show fewer" : `Show all ${addons.data.length}`}
         </Button>
       )}
-    </section>
+    </Section>
   );
 }
 
-function AddonRow({ addon, baseId }: { addon: GameAddon; baseId: number }) {
+function AddonRow({ addon }: { addon: GameAddon }) {
   const qc = useQueryClient();
   const toast = useToast();
   const add = useMutation({
     // Same title as something in the library is fine here: it's a known add-on.
     mutationFn: () => read(api.library.$post({ json: { source: "igdb", igdbId: addon.igdbId, status: "backlog", force: true } })),
     onSuccess: (entry) => {
-      void qc.invalidateQueries({ queryKey: keys.addons(baseId) });
-      void invalidateLibrary(qc);
+      void invalidateOwned(qc);
       toast({ text: `Added ${entry.game.title} to your backlog` });
     },
     onError: (err) => toast({ text: `Couldn't add: ${err.message}` }),

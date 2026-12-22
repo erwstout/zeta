@@ -1,19 +1,10 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReleaseInfo } from "@zeta/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App.tsx";
 import { MANUAL_STEPS, page, updateTiming } from "../components/settings/UpdateSettings.tsx";
-import { createAppRouter, createQueryClient } from "../router.tsx";
 import { fakeApi } from "../test/fakeApi.ts";
-
-function renderAt(path: string) {
-  const queryClient = createQueryClient({ retry: false });
-  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
-  render(<App router={router} queryClient={queryClient} />);
-  return router;
-}
+import { renderAt } from "../test/renderAt.tsx";
 
 const release: ReleaseInfo = {
   version: "1.3.0",

@@ -2,10 +2,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ArtKind, EarlierPlaytimeInput, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
-import { api, invalidateDiscover, invalidateLibrary, keys, read, uploadArt } from "./api.ts";
+import { api, invalidateDiscover, invalidateLibrary, invalidateOwned, keys, read, uploadArt } from "./api.ts";
 
 /** Seed for a game's placeholder scene: its IGDB id, so remakes that share a title still differ. */
 export const igdbArtSeed = (igdbId: number | null | undefined) => (igdbId == null ? undefined : `igdb:${igdbId}`);
+
+/** A library game's IGDB id, or null when it was added by hand. */
+export const igdbIdOf = ({ game }: LibraryEntry): number | null => (game.source === "igdb" && game.sourceId ? Number(game.sourceId) : null);
 
 /** The UI's game shape. Ratings: API stores half stars 1–10, the UI shows 0–5. */
 export function toSummary(entry: LibraryEntry): GameSummary {
@@ -14,7 +17,7 @@ export function toSummary(entry: LibraryEntry): GameSummary {
     title: entry.game.title,
     status: entry.status,
     coverUrl: entry.game.coverUrl,
-    artSeed: entry.game.source === "igdb" && entry.game.sourceId ? `igdb:${entry.game.sourceId}` : undefined,
+    artSeed: igdbArtSeed(igdbIdOf(entry)),
     heroUrl: entry.game.heroUrl,
     platform: entry.platforms.join(", ") || undefined,
     ownership: entry.storefront ?? undefined,
@@ -29,11 +32,19 @@ export function toSummary(entry: LibraryEntry): GameSummary {
 export const loggedMinutes = (entry: LibraryEntry) => entry.minutesPlayed - (entry.earlier?.minutes ?? 0);
 
 /** Keeps the cache in step after an entry changes. */
-function useEntryUpdated() {
+export function useEntryUpdated() {
   const qc = useQueryClient();
   return (entry: LibraryEntry) => {
+    const before =
+      qc.getQueryData<LibraryEntry>(keys.entry(entry.id)) ?? qc.getQueryData<LibraryEntry[]>(keys.library)?.find((e) => e.id === entry.id);
     qc.setQueryData(keys.entry(entry.id), entry);
     qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));
+    // It left Up next, so every game behind it moved up a place.
+    if (before && before.upNextPosition !== entry.upNextPosition) void qc.invalidateQueries({ queryKey: keys.library });
+    // The play log shows each game's title and cover.
+    if (before && (before.game.title !== entry.game.title || before.game.coverUrl !== entry.game.coverUrl)) {
+      void qc.invalidateQueries({ queryKey: keys.allSessions });
+    }
     // A new rating or status changes Discover (e.g. "rate 3 more games").
     void invalidateDiscover(qc);
   };
@@ -81,11 +92,9 @@ export function useDeleteEntry(id: number) {
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
+      void invalidateOwned(qc);
       // Its sessions went with it.
       void qc.invalidateQueries({ queryKey: keys.allSessions });
-      void invalidateDiscover(qc);
-      // Search results mark games "In library": refresh them.
-      void qc.invalidateQueries({ queryKey: ["lookups", "search"] });
     },
   });
 }
@@ -124,20 +133,6 @@ export function useRestoreArt(id: number) {
     mutationFn: () => read(api.library[":id"].art.restore.$post({ param: { id: String(id) } })),
     onSuccess: updated,
   });
-}
-
-const dateFormat: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
-
-/**
- * "2026-12-19" → "Dec 19, 2026". A full timestamp (e.g. createdAt, in UTC)
- * is shown in the browser's time zone, so an evening add isn't dated tomorrow.
- */
-export function formatDate(iso: string | null | undefined) {
-  if (!iso) return "—";
-  if (iso.length > 10) return new Date(iso).toLocaleDateString(undefined, dateFormat);
-  const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!ymd) return iso;
-  return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3])).toLocaleDateString(undefined, dateFormat);
 }
 
 /**

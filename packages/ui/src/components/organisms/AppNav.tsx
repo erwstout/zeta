@@ -65,7 +65,7 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
     <>
       {showBottom && (
         <div className={cn(layout === "auto" && "md:hidden", className)}>
-          <IconButton variant="primary" icon="plus" label="Add game" onClick={onAdd} className="fixed bottom-[88px] right-5 z-40" />
+          <IconButton variant="primary" icon="plus" label="Add game" onClick={onAdd} className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-5 z-40" />
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
             <ul className="mx-auto flex max-w-lg">
               {navItems.map((it) => (

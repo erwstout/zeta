@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { hoursText, parseHours } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import { Chip } from "../atoms/Chip";
 import { IconButton } from "../atoms/IconButton";
@@ -17,9 +18,6 @@ export interface HoursInputProps {
   extra?: ReactNode;
   className?: string;
 }
-
-/** Hours as text: whole hours plain, parts of an hour to two places ("1.5"). */
-const hoursText = (minutes: number) => (minutes > 0 ? String(+(minutes / 60).toFixed(2)) : "");
 
 /**
  * Big hours entry for long totals (dozens or hundreds of hours), where a
@@ -55,8 +53,7 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
             onChange={(e) => {
               setText(e.target.value);
               // Anything that isn't a usable number of hours, too many included, is 0: never a silently capped value.
-              const n = Number(e.target.value.replace(",", "."));
-              const m = Number.isFinite(n) && n > 0 ? Math.round(n * 60) : 0;
+              const m = parseHours(e.target.value) ?? 0;
               typed.current = m <= max ? m : 0;
               onChange(typed.current);
             }}

@@ -4,8 +4,9 @@ export * from "./theme/ThemeProvider";
 
 // Utils and types
 export { cn } from "./lib/utils";
-export { formatMinutes } from "./lib/format";
+export { formatMinutes, hoursText, parseHours } from "./lib/format";
 export { landedReel, type ReelGame, type ReelRun, restingReel, type Rng, spinReel } from "./lib/reel";
+export { reducedMotion } from "./lib/reducedMotion";
 export { placeholderArt } from "./lib/placeholderArt";
 export type { GameSummary } from "./types/game";
 

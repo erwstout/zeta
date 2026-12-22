@@ -1,3 +1,6 @@
+/** Longest platform, store or format name. */
+export const MAX_NAME_LENGTH = 60;
+
 /** Lookup key: case, spaces and punctuation ignored. */
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 

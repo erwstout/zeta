@@ -1,19 +1,10 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RelatedGame } from "@zeta/shared";
-import { App } from "../App.tsx";
-import { createAppRouter, createQueryClient } from "../router.tsx";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-
-function renderAt(path: string) {
-  const queryClient = createQueryClient({ retry: false });
-  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
-  render(<App router={router} queryClient={queryClient} />);
-  return router;
-}
+import { renderAt } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 

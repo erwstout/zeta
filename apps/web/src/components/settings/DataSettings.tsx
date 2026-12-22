@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banner, Button, SectionHeader, SettingRow } from "@zeta/ui";
+import { Banner, Button, SettingRow } from "@zeta/ui";
 import { Link } from "@tanstack/react-router";
 import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
-import { dateTime as when } from "../../lib/format.ts";
-
+import { formatDateTime } from "../../lib/format.ts";
+import { Rows, Section } from "../Section.tsx";
 
 /** Unlike the export, backups are full copies of the database. */
 const BACKUP_PRIVACY = "Backups include your password hash and API keys: keep them private.";
@@ -20,9 +20,8 @@ export function DataSettings() {
   const last = b?.backups[0];
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Import, export and backup" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Import, export and backup">
+      <Rows>
         <SettingRow
           title="Import"
           hint="Bring games in from Steam, a Backloggd-style CSV, or any CSV with a title column. You review every match first."
@@ -49,7 +48,7 @@ export function DataSettings() {
               : !b.available
                 ? "Not available on this server."
                 : last
-                  ? `Last backup ${when(last.createdAt)}. Keeps ${b.keep} in /data/backups. ${BACKUP_PRIVACY}`
+                  ? `Last backup ${formatDateTime(last.createdAt)}. Keeps ${b.keep} in /data/backups. ${BACKUP_PRIVACY}`
                   : `No backup yet. Keeps ${b.keep} in /data/backups. ${BACKUP_PRIVACY}`
           }
           trailing={
@@ -58,8 +57,8 @@ export function DataSettings() {
             </Button>
           }
         />
-      </div>
+      </Rows>
       {(backups.isError || run.isError) && <Banner tone="warn">{(run.error ?? backups.error)?.message}</Banner>}
-    </section>
+    </Section>
   );
 }

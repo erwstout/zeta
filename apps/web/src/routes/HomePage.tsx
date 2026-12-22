@@ -2,38 +2,39 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
 import { Banner, Button, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
-import { useEffect } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { QueryView } from "../components/QueryView.tsx";
+import { Section } from "../components/Section.tsx";
 import { SessionList } from "../components/SessionList.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { countsAsFinished, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { useOpenGame } from "../lib/nav.ts";
+import { usePageTitle } from "../lib/usePageTitle.ts";
 import { upNextOrder, useStartGame } from "../lib/upNext.ts";
 
 /** Home: what I'm playing, a big "Log session", what's up next, recent log, quick stats. */
 export function HomePage() {
   const library = useQuery(libraryQuery());
   const actions = useAppActions();
-  useEffect(() => {
-    document.title = "Home · ZETA";
-  }, []);
+  usePageTitle("Home");
 
   return (
     <div className="flex flex-col gap-6">
       {/* The hero carries the wordmark; the heading is for screen readers. */}
       <h1 className="sr-only">Home</h1>
-      {library.isPending ? (
-        <p className="text-muted">Loading…</p>
-      ) : library.isError ? (
-        <EmptyState icon="warn" title="Couldn't load your library">{library.error.message}</EmptyState>
-      ) : library.data.length === 0 ? (
-        <EmptyState icon="home" title="Welcome to ZETA">
-          <p>Add a game to start your backlog. What you're playing and what's up next will show here.</p>
-          <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>Add a game</Button>
-        </EmptyState>
-      ) : (
-        <Home entries={library.data} />
-      )}
+      <QueryView query={library} failed="Couldn't load your library">
+        {(entries) =>
+          entries.length ? (
+            <Home entries={entries} />
+          ) : (
+            <EmptyState icon="home" title="Welcome to ZETA">
+              <p>Add a game to start your backlog. What you're playing and what's up next will show here.</p>
+              <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>Add a game</Button>
+            </EmptyState>
+          )
+        }
+      </QueryView>
     </div>
   );
 }
@@ -49,7 +50,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
     .filter((e) => e.status === "playing")
     .sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
   const queue = upNextOrder(entries);
-  const open = (id: string) => navigate({ to: "/library/$entryId", params: { entryId: id } });
+  const open = useOpenGame();
 
   return (
     <div className="flex flex-col">
@@ -78,7 +79,12 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
           games={queue.map(toSummary)}
           onOpen={(g) => open(g.id)}
           onSeeAll={() => navigate({ to: "/up-next" })}
-          onStart={(g) => start.mutate(Number(g.id), { onSuccess: () => toast({ text: `Now playing ${g.title}` }) })}
+          onStart={(g) => 
+            start.mutate(Number(g.id), {
+              onSuccess: () => toast({ text: `Now playing ${g.title}` }),
+              onError: (err) => toast({ text: `Couldn't start ${g.title}: ${err.message}` }),
+            })
+          }
         />
 
         <QuickStats entries={entries} playing={playing.length} />
@@ -112,8 +118,7 @@ function RecentLog() {
   const recent = useQuery(timelineQuery({ limit: 5 }));
   const navigate = useNavigate();
   return (
-    <section aria-label="Recent sessions" className="flex flex-col gap-3">
-      <SectionHeader title="Recent sessions" action={{ label: "See all", onClick: () => navigate({ to: "/log" }) }} />
+    <Section title="Recent sessions" action={{ label: "See all", onClick: () => navigate({ to: "/log" }) }}>
       {recent.data?.length ? (
         <SessionList sessions={recent.data} showDate />
       ) : recent.isError ? (
@@ -123,6 +128,6 @@ function RecentLog() {
           {recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}
         </p>
       )}
-    </section>
+    </Section>
   );
 }

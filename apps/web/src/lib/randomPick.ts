@@ -1,6 +1,7 @@
 import type { GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type ReelRun, type Rng } from "@zeta/ui";
-import { formatDate, timeToBeat, timeToBeatLabel } from "./games.ts";
+import { formatDate } from "./format.ts";
+import { timeToBeat, timeToBeatLabel } from "./games.ts";
 
 /** Which games go on the reel. Wishlist (not owned), playing and dropped games never do. */
 const sourceStatuses = {
@@ -22,7 +23,7 @@ const lengthFits = {
 export type PickLength = keyof typeof lengthFits;
 export const lengthLabels: Record<PickLength, string> = { any: "Any length", short: "Under 10h", medium: "10–30h", long: "30h+" };
 
-const inSource = (source: PickSource) => (e: LibraryEntry) => (sourceStatuses[source] as GameStatus[]).includes(e.status);
+const inSource = (source: PickSource) => (e: LibraryEntry) => sourceStatuses[source].some((s) => s === e.status);
 const inLength = (length: PickLength) => (e: LibraryEntry) => {
   if (length === "any") return true;
   const ttb = timeToBeat(e);

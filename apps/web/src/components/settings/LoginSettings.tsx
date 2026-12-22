@@ -1,16 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AuthStatus } from "@zeta/shared";
-import { Banner, Button, PasswordInput, SectionHeader, SettingRow, useToast } from "@zeta/ui";
+import { Banner, Button, PasswordInput, SettingRow, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { Field } from "../Field.tsx";
 import { useNewPassword } from "../NewPassword.tsx";
+import { useSessionChanged } from "../../lib/auth.ts";
 import { api, authQuery, keys, read } from "../../lib/api.ts";
+import { Rows, Section } from "../Section.tsx";
 
 type Mode = null | "enable" | "change" | "disable";
 
 /** Login on/off, change password, log out. */
 export function LoginSettings() {
   const qc = useQueryClient();
+  const sessionChanged = useSessionChanged();
   const toast = useToast();
   const auth = useQuery(authQuery());
   const [mode, setMode] = useState<Mode>(null);
@@ -34,10 +37,7 @@ export function LoginSettings() {
   });
   const logout = useMutation({
     mutationFn: () => read(api.auth.logout.$post()),
-    onSuccess: (s) => {
-      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] });
-      qc.setQueryData(keys.auth, s);
-    },
+    onSuccess: sessionChanged,
   });
   const open = (m: Mode) => {
     setMode(m);
@@ -51,9 +51,8 @@ export function LoginSettings() {
   const error = setPassword.error ?? disable.error ?? logout.error;
 
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Login" />
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Section title="Login">
+      <Rows>
         <SettingRow
           title={enabled ? "Password is on" : "Login is off"}
           hint={enabled ? "Every device needs the password. Sessions last 30 days." : "Anyone on your network can open ZETA."}
@@ -107,8 +106,8 @@ export function LoginSettings() {
             trailing={<Button size="sm" disabled={logout.isPending} onClick={() => logout.mutate()}>Log out</Button>}
           />
         )}
-      </div>
+      </Rows>
       {error && <Banner tone="warn">{error.message}</Banner>}
-    </section>
+    </Section>
   );
 }

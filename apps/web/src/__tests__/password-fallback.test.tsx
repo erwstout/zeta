@@ -1,10 +1,8 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { App } from "../App.tsx";
-import { createAppRouter, createQueryClient } from "../router.tsx";
 import { fakeApi } from "../test/fakeApi.ts";
+import { renderAt } from "../test/renderAt.tsx";
 
 // The checker's chunk fails to load (stale tab after an upgrade, flaky Wi-Fi).
 vi.mock("@zeta/shared/password", () => {
@@ -14,9 +12,7 @@ vi.mock("@zeta/shared/password", () => {
 describe("password strength check that won't load", () => {
   it("says so and falls back to the server's check instead of hanging on Checking…", async () => {
     const state = fakeApi();
-    const queryClient = createQueryClient({ retry: false });
-    const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: ["/settings"] }) });
-    render(<App router={router} queryClient={queryClient} />);
+    renderAt("/settings");
     await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
     await userEvent.type(screen.getByLabelText("New password"), "violin ember dusk");
     await userEvent.type(screen.getByLabelText("Confirm password"), "violin ember dusk");

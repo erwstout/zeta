@@ -1,19 +1,19 @@
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
-  type ApiErrorBody, apiErrorBodySchema, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, type ImportJobSummary, type LibraryEntry,
+  type ApiErrorBody, apiErrorBodySchema, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, imageTypes, type ImportJobSummary, type LibraryEntry,
   MAX_IMAGE_BYTES, type SessionQuery,
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 
+/** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
+export const API_BASE = "/api";
+
 /**
  * Typed client for the ZETA API. Request and response types come straight
  * from the server's Hono routes, so there is no codegen step.
  */
-/** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
-export const API_BASE = "/api";
-
 export function createApiClient(baseUrl = API_BASE, fetchImpl?: typeof fetch) {
   return hc<ApiRoutes>(baseUrl, fetchImpl ? { fetch: fetchImpl } : undefined);
 }
@@ -33,6 +33,12 @@ export class ApiError extends Error {
     this.body = body;
   }
 }
+
+/** Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own. */
+export const retryOnce = (count: number, err: unknown) => count < 1 && !(err instanceof ApiError && (err.status === 401 || err.status === 404));
+
+/** The server answered that this doesn't exist (as opposed to not answering at all). */
+export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
 
 /**
  * The 2xx body of a typed client response (undefined for 204). A handler that
@@ -93,7 +99,11 @@ export const keys = {
   /** Under allSessions, so any change to the play log refreshes it. */
   playtime: ["sessions", "playtime"] as const,
   lookups: ["lookups"] as const,
+  /** Every IGDB search. Results say which games are in the library. */
+  searches: ["lookups", "search"] as const,
   search: (q: string) => ["lookups", "search", q] as const,
+  /** Every add-ons list. They say which ones are in the library too. */
+  allAddons: ["lookups", "addons"] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
   steam: ["steam"] as const,
@@ -119,6 +129,18 @@ export const invalidateDiscover = (qc: QueryClient) =>
 export const invalidateLibrary = (qc: QueryClient) =>
   Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);
 
+/**
+ * Games joined or left the library: reload it, and the search results and
+ * add-on lists that mark games as "In library". Not for edits: those keep the
+ * same games, so invalidateLibrary is enough.
+ */
+export const invalidateOwned = (qc: QueryClient) =>
+  Promise.all([
+    invalidateLibrary(qc),
+    qc.invalidateQueries({ queryKey: keys.searches }),
+    qc.invalidateQueries({ queryKey: keys.allAddons }),
+  ]);
+
 /** Login and first-run state. Loaded before anything else is shown. */
 export const authQuery = () =>
   queryOptions({ queryKey: keys.auth, queryFn: () => read(api.auth.$get()), staleTime: 5 * 60_000 });
@@ -142,8 +164,6 @@ export const entryQuery = (id: number) =>
   queryOptions({
     queryKey: keys.entry(id),
     queryFn: () => read(api.library[":id"].$get({ param: { id: String(id) } })),
-    // A missing game won't appear on retry: show "not found" right away.
-    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 1,
   });
 
 /** Play log filter: `from` is YYYY-MM-DD, inclusive. */
@@ -198,6 +218,9 @@ export const relatedQuery = (igdbId: number) =>
     staleTime: 60 * 60_000,
   });
 
+/** For file inputs: the image types the server takes. */
+export const imageAccept = Object.values(imageTypes).join(",");
+
 /**
  * Uploads a cover or hero image. Multipart through XMLHttpRequest: the typed
  * client can't send a File, and fetch can't report upload progress.
@@ -240,15 +263,12 @@ export const importsQuery = () =>
     refetchInterval: (q) => (q.state.data?.some((j) => importBusy(j.status)) ? 2000 : false),
   });
 
-const notFoundNoRetry = (count: number, err: Error) => !(err instanceof ApiError && err.status === 404) && count < 1;
-
 /** An import's status and progress (small): polled while it is busy. */
 export const importStatusQuery = (id: number) =>
   queryOptions({
     queryKey: keys.importStatus(id),
     queryFn: () => read(api.imports[":id"].status.$get({ param: { id: String(id) } })),
     refetchInterval: (q) => (importBusy(q.state.data?.status) ? 1000 : false),
-    retry: notFoundNoRetry,
   });
 
 /** An import with all its items (can be large): loaded once it settles. */
@@ -256,7 +276,6 @@ export const importJobQuery = (id: number) =>
   queryOptions({
     queryKey: keys.importJob(id),
     queryFn: () => read(api.imports[":id"].$get({ param: { id: String(id) } })),
-    retry: notFoundNoRetry,
   });
 
 /** Starts a file import (multipart: the typed client can't send a File). */

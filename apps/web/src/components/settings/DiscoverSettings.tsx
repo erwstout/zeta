@@ -1,9 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { HiddenPick } from "@zeta/shared";
-import { Banner, Button, SectionHeader, SettingRow, Switch } from "@zeta/ui";
+import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { keys } from "../../lib/api.ts";
+import { Loading } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
+import { Rows, Section } from "../Section.tsx";
 
 const reasonLabel = (h: HiddenPick) =>
   h.reason === "genre" ? `Not into ${h.genre}` : h.reason === "played" ? "Already played" : h.reason === "notInterested" ? "Not interested" : "Hidden";
@@ -16,33 +18,33 @@ export function DiscoverSettings() {
   const qc = useQueryClient();
   const on = settings.data?.discoverUnreleased ?? true;
   return (
-    <section className="flex flex-col gap-3">
-      <SectionHeader title="Discover" />
+    <Section title="Discover">
       <p className="text-small text-muted">
         Picks are chosen and scored on your server. IGDB only sees the games in your library, the similar games and series
         of every game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
       </p>
-      <div className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+      <Rows>
         <SettingRow
           title="Show unreleased games in Discover"
           hint="Coming-soon games in series you play."
-          trailing={
+          trailing={({ labelId, hintId }) => (
             <Switch
-              aria-label="Show unreleased games in Discover"
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
               checked={on}
               disabled={!settings.data || save.isPending}
               onCheckedChange={(discoverUnreleased) =>
                 save.mutate({ discoverUnreleased }, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) })
               }
             />
-          }
+          )}
         />
         <div className="flex flex-col gap-2 py-4">
           <div className="font-semibold">Hidden picks</div>
-          {hidden.isPending ? (
-            <p className="text-small text-muted">Loading…</p>
-          ) : hidden.isError ? (
+          {hidden.isLoadingError ? (
             <Banner tone="warn">{hidden.error.message}</Banner>
+          ) : hidden.isPending ? (
+            <Loading />
           ) : hidden.data.length === 0 ? (
             <p className="text-small text-muted">Nothing hidden.</p>
           ) : (
@@ -56,7 +58,7 @@ export function DiscoverSettings() {
                   <Button
                     size="sm"
                     disabled={unhide.isPending && unhide.variables === h.key}
-                    onClick={() => unhide.mutate(h.key, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discoverHidden }) })}
+                    onClick={() => unhide.mutate(h.key)}
                   >
                     Restore
                   </Button>
@@ -65,8 +67,8 @@ export function DiscoverSettings() {
             </ul>
           )}
         </div>
-      </div>
+      </Rows>
       {(save.isError || unhide.isError) && <Banner tone="warn">{(save.error ?? unhide.error)?.message}</Banner>}
-    </section>
+    </Section>
   );
 }

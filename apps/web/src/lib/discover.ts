@@ -1,11 +1,11 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { keepPreviousData } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DiscoverBrowse, type DiscoverPick, type DiscoverState, errorMessage, type GameStatus, type HidePick, type LibraryEntry } from "@zeta/shared";
-import { useNavigate } from "@tanstack/react-router";
 import { useToast } from "@zeta/ui";
 import { useState } from "react";
 import type { DiscoverSearch } from "./discoverFilter.ts";
-import { api, ApiError, invalidateLibrary, keys, read } from "./api.ts";
+import { api, ApiError, invalidateOwned, keys, read } from "./api.ts";
+import { useOpenGame } from "./nav.ts";
+import { addPickAction } from "./picks.ts";
 
 /** Discover's rows. Polls while picks are being worked out. */
 export const discoverQuery = () =>
@@ -98,7 +98,7 @@ function useAddPick() {
       // Shows as owned right away, wherever the library says so.
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list && [entry, ...list]);
       // The new game may join the backlog row, so reload Discover too.
-      void invalidateLibrary(qc);
+      void invalidateOwned(qc);
     },
   });
 }
@@ -109,7 +109,7 @@ function useAddPick() {
  */
 export function useAddPicks(onOwned: (key: string) => void) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
+  const openEntry = useOpenGame();
   const toast = useToast();
   const addPick = useAddPick();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -120,10 +120,8 @@ export function useAddPicks(onOwned: (key: string) => void) {
       else next.delete(key);
       return next;
     });
-  const openEntry = (entryId: number) => void navigate({ to: "/library/$entryId", params: { entryId: String(entryId) } });
 
-  // Games not out yet can't be played: they go on the wishlist.
-  const add = async (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = pick.comingSoon ? "wishlist" : "backlog", force = false) => {
+  const add = async (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = addPickAction(pick).status, force = false) => {
     if (pick.igdbId == null) return;
     const { key } = pick;
     setPickBusy(key, true);
@@ -139,7 +137,7 @@ export function useAddPicks(onOwned: (key: string) => void) {
       const dup = err instanceof ApiError && err.status === 409 ? err.body.duplicate : undefined;
       if (dup && err instanceof ApiError && err.body.exact) {
         // Added elsewhere (another tab or device): catch up.
-        void invalidateLibrary(qc);
+        void invalidateOwned(qc);
         onOwned(key);
         toast({ text: err.message, action: { label: "Open", onClick: () => openEntry(dup.id) } });
       } else {

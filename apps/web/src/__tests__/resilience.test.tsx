@@ -1,0 +1,141 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { LibraryEntry } from "@zeta/shared";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../lib/api.ts";
+import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+import { renderApp } from "../test/renderAt.tsx";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const tunic = makeEntry({ id: 1, status: "backlog", upNextPosition: 1, game: { title: "Tunic" } });
+const celeste = makeEntry({ id: 2, status: "backlog", upNextPosition: 2, game: { title: "Celeste" } });
+
+/** Reloads everything while the server is down, like coming back to the tab before the Wi-Fi does. */
+async function failedReload(api: ReturnType<typeof fakeApi>, queryClient: ReturnType<typeof renderApp>["queryClient"]) {
+  api.down = true;
+  await act(async () => {
+    await queryClient.invalidateQueries();
+    // React Query tells the screen on the next tick.
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  expect(queryClient.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true);
+}
+
+describe("when a reload fails", () => {
+  it("keeps the game page and the notes being typed", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    const { queryClient } = renderApp("/library/1");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Notes" }), "Check the well");
+    await failedReload(api, queryClient);
+    expect(screen.queryByText("Game not found")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("Check the well");
+  });
+
+  it.each([
+    ["/", "Start Tunic"],
+    ["/library", /Tunic/],
+    ["/up-next", "Move Tunic down"],
+  ])("keeps the games on %s", async (path, name) => {
+    const api = fakeApi({ entries: [tunic, celeste] });
+    const { queryClient } = renderApp(path);
+    await screen.findByRole("button", { name });
+    await failedReload(api, queryClient);
+    expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+});
+
+describe("when the first load fails", () => {
+  it.each([
+    ["/", "Couldn't load your library"],
+    ["/library", "Couldn't load your library"],
+    ["/up-next", "Couldn't load Up next"],
+    ["/log", "Couldn't load the play log"],
+    ["/stats", "Couldn't load your stats"],
+    ["/library/1", "Couldn't load this game"],
+    ["/import/1", "Couldn't load this import"],
+  ])("says so on %s, and tries again", async (path, title) => {
+    const api = fakeApi({ entries: [tunic] });
+    api.down = true;
+    renderApp(path);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    api.down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument());
+  });
+
+  it.each(["/library/99", "/library/nope", "/import/99", "/import/nope"])("says not found on %s", async (path) => {
+    fakeApi({ entries: [tunic] });
+    renderApp(path);
+    expect(await screen.findByText(/not found/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+});
+
+describe("failed saves", () => {
+  it("says when notes aren't saved, and keeps them", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    renderApp("/library/1");
+    await userEvent.type(await screen.findByRole("textbox", { name: "Notes" }), "Check the well");
+    api.down = true;
+    await userEvent.click(screen.getByRole("button", { name: "Save notes" }));
+    expect(await screen.findByText("Couldn't save your notes")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Notes" })).toHaveValue("Check the well");
+  });
+
+  it("says when a game can't be started from Home", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    renderApp("/");
+    const start = await screen.findByRole("button", { name: "Start Tunic" });
+    api.down = true;
+    await userEvent.click(start);
+    expect(await screen.findByText(/Couldn't start Tunic/)).toBeInTheDocument();
+  });
+});
+
+describe("keeping cached lists in step", () => {
+  it("moves the queue up when a game leaves it from its page", async () => {
+    fakeApi({ entries: [tunic, celeste] });
+    const { router, queryClient } = renderApp("/up-next");
+    await screen.findByRole("button", { name: "Move Tunic down" });
+    await act(() => router.navigate({ to: "/library/$entryId", params: { entryId: "1" } }));
+    await userEvent.click(await screen.findByRole("button", { name: "Change status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Playing/ }));
+    await act(() => router.navigate({ to: "/up-next" }));
+    await waitFor(() => {
+      const list = queryClient.getQueryData<LibraryEntry[]>(keys.library);
+      expect(list?.map((e) => [e.game.title, e.upNextPosition])).toEqual([["Tunic", null], ["Celeste", 1]]);
+    });
+  });
+
+  it("forgets search results after adding a pick from Discover", async () => {
+    fakeApi({
+      discover: {
+        rows: [
+          {
+            id: "loved",
+            title: "Because you loved Tunic",
+            picks: [
+              { key: "igdb:7", igdbId: 7, entryId: null, title: "Death's Door", releaseYear: 2021, coverUrl: null, heroUrl: null, genres: [], summary: null, why: "Like Tunic", comingSoon: false },
+            ],
+          },
+        ],
+        refreshedAt: "2026-12-19T08:00:00.000Z", refreshing: false, error: null, lookups: true, rated: 5, ratedNeeded: 5,
+      },
+    });
+    const { queryClient } = renderApp("/discover");
+    queryClient.setQueryData(["lookups", "search", "door"], []);
+    await userEvent.click(within(await screen.findByRole("article", { name: "Death's Door" })).getByRole("button", { name: "Add" }));
+    await screen.findByText(/Added Death's Door/);
+    expect(queryClient.getQueryState(["lookups", "search", "door"])?.isInvalidated).toBe(true);
+  });
+});
+
+describe("theme", () => {
+  it("colors the page behind the app too", async () => {
+    fakeApi({ settings: { theme: { color: { bg: "#ffffff" }, scheme: "light" }, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } });
+    renderApp("/");
+    await screen.findByText("Welcome to ZETA");
+    await waitFor(() => expect(document.documentElement.style.getPropertyValue("--zeta-color-bg")).toBe("#ffffff"));
+  });
+});

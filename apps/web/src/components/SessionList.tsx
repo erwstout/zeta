@@ -1,13 +1,14 @@
 import type { PlaySession } from "@zeta/shared";
 import { GameRow } from "@zeta/ui";
 import { useAppActions } from "../lib/actions.tsx";
-import { formatDate } from "../lib/games.ts";
+import { formatDate } from "../lib/format.ts";
+import { Rows } from "./Section.tsx";
 
 /** Play log sessions as rows; tap one to edit it. `showDate` adds the day to each row (off when grouped by day). */
 export function SessionList({ sessions, showDate = false }: { sessions: PlaySession[]; showDate?: boolean }) {
   const actions = useAppActions();
   return (
-    <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
+    <Rows as="ul">
       {sessions.map((s) => (
         <li key={s.id}>
           <GameRow
@@ -20,6 +21,6 @@ export function SessionList({ sessions, showDate = false }: { sessions: PlaySess
           />
         </li>
       ))}
-    </ul>
+    </Rows>
   );
 }

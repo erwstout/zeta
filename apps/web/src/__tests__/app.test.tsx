@@ -1,17 +1,8 @@
-import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { App } from "../App.tsx";
 import { destinationFor } from "../lib/nav.ts";
-import { createAppRouter, createQueryClient } from "../router.tsx";
-
-function renderAt(path: string) {
-  const queryClient = createQueryClient({ retry: false });
-  const router = createAppRouter({ queryClient, history: createMemoryHistory({ initialEntries: [path] }) });
-  render(<App router={router} queryClient={queryClient} />);
-  return router;
-}
+import { renderAt } from "../test/renderAt.tsx";
 
 /** The phone bottom bar (jsdom has no media queries, so both navs render). */
 const bottomNav = () => screen.getByRole("navigation", { name: "Main" });

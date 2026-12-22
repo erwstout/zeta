@@ -1,5 +1,5 @@
 import { z } from "./zod.ts";
-import { normalizePlatforms } from "./platform.ts";
+import { MAX_NAME_LENGTH, normalizePlatforms } from "./platform.ts";
 
 /** How the library shows games by default. */
 export const libraryViews = ["grid", "list"] as const;
@@ -22,7 +22,7 @@ export const themeSchema = z.object({
 });
 export type ThemeSetting = z.infer<typeof themeSchema>;
 
-const storefront = z.string().trim().min(1).max(60);
+const storefront = z.string().trim().min(1).max(MAX_NAME_LENGTH);
 
 /** Display and "what I own" settings, as the API returns them. */
 export interface AppSettings {
@@ -41,7 +41,7 @@ export const settingsPatchSchema = z
   .object({
     theme: themeSchema.nullable(),
     libraryView: libraryViewSchema,
-    platforms: z.array(z.string().trim().min(1).max(60)).max(50).transform(normalizePlatforms),
+    platforms: z.array(z.string().trim().min(1).max(MAX_NAME_LENGTH)).max(50).transform(normalizePlatforms),
     storefronts: z
       .array(storefront)
       .max(50)

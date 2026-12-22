@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import { entryKey, type LibraryEntry } from "@zeta/shared";
 import { Button, ChipGroup, landedReel, RandomPick, restingReel, SectionHeader, spinReel, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { keys, libraryQuery } from "../lib/api.ts";
 import { hiddenPicksQuery } from "../lib/discover.ts";
 import { toSummary } from "../lib/games.ts";
+import { useOpenGame } from "../lib/nav.ts";
 import { lengthLabels, pickMeta, pickNote, pickPool, pickRandom, type RandomPickState, sourceLabels } from "../lib/randomPick.ts";
 import { useAddToUpNext, useRemoveFromUpNext, useStartGame } from "../lib/upNext.ts";
 
@@ -18,14 +18,14 @@ export function RandomPickSection() {
   // Hold the space while loading, so the rows below don't jump.
   if (library.isPending || hidden.isPending) return <div aria-hidden className="h-[468px] roomy:h-[578px]" />;
   // Discover shows its own error; without the hidden list, spin everything.
-  if (library.isError) return null;
+  if (!library.data) return null;
   const hiddenKeys = new Set(hidden.data?.map((h) => h.key));
   return <Picker entries={library.data} spinnable={library.data.filter((e) => !hiddenKeys.has(entryKey(e.id)))} />;
 }
 
 function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: LibraryEntry[] }) {
   const qc = useQueryClient();
-  const navigate = useNavigate();
+  const open = useOpenGame();
   const toast = useToast();
   const start = useStartGame();
   const queue = useAddToUpNext();
@@ -62,7 +62,6 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
     if (next.entry.game.heroUrl) new Image().src = next.entry.game.heroUrl;
     setState({ ...state, seenOnLanding: next.seen, entryId: next.entry.id, run: spinReel(pool.map(toSummary), toSummary(next.entry), state.run) });
   };
-  const open = (id: number) => void navigate({ to: "/library/$entryId", params: { entryId: String(id) } });
   const onError = (err: Error) => toast({ text: err.message });
 
   const play = (e: LibraryEntry) =>
@@ -91,7 +90,7 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
         result={picked ? { ...toSummary(picked), meta: pickMeta(picked), note: pickNote(picked) } : null}
         onSpin={spin}
         onLanded={() => rest({ ...state, seen: state.seenOnLanding, run: landedReel(state.run) })}
-        onOpen={(g) => open(Number(g.id))}
+        onOpen={(g) => open(g.id)}
         actions={
           picked &&
           (canPlay ? (

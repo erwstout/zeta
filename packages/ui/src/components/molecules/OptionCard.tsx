@@ -1,9 +1,34 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type { GameStatus } from "../../theme/tokens";
 import { statusLabels } from "../../theme/tokens";
 import { Icon, type IconName } from "../atoms/Icon";
 import { statusTone } from "../atoms/StatusPill";
+
+const arrows: Partial<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+
+/**
+ * A single-select list of OptionCard or StatusOption. Arrow keys move between
+ * the options, as screen readers announce for radios. They only move focus:
+ * picking can save and close a sheet at once, so that takes Enter or Space.
+ */
+export function OptionGroup({ className, children, ...rest }: { "aria-label": string; className?: string; children: ReactNode }) {
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by = arrows[e.key];
+    // Alt+Left is the browser's Back.
+    if (!by || e.altKey || e.ctrlKey || e.metaKey) return;
+    const options = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const at = options.findIndex((o) => o.matches(":focus"));
+    if (at < 0) return;
+    e.preventDefault();
+    options[(at + by + options.length) % options.length]?.focus();
+  };
+  return (
+    <div role="radiogroup" aria-label={rest["aria-label"]} onKeyDown={onKeyDown} className={cn("flex flex-col gap-3", className)}>
+      {children}
+    </div>
+  );
+}
 
 export interface OptionCardProps {
   title: string;
@@ -14,7 +39,7 @@ export interface OptionCardProps {
   className?: string;
 }
 
-/** A big tappable choice, used in setup and import (single-select: use inside a role="radiogroup"). */
+/** A big tappable choice, used in setup and import (inside an OptionGroup). */
 export function OptionCard({ title, description, icon, selected, onSelect, className }: OptionCardProps) {
   return (
     <button
@@ -49,7 +74,7 @@ export interface StatusOptionProps {
   className?: string;
 }
 
-/** One row of the status picker: colored dot, name, hint. */
+/** One row of the status picker (inside an OptionGroup): colored dot, name, hint. */
 export function StatusOption({ status, hint, selected, onSelect, className }: StatusOptionProps) {
   const tone = statusTone[status];
   return (
