@@ -15,8 +15,9 @@ const MIN_BYTES = 1024;
 
 /**
  * Writes a `.br` and a `.gz` next to each text file in the build (files from
- * public/ too), for the server to send as is. Done once here, at the strongest settings, so a Raspberry Pi
- * spends no CPU on it. Both are lossless: the browser gets the same bytes.
+ * public/ too), for the server to send as is. Done once here, at the strongest
+ * settings, so a Raspberry Pi spends no CPU on it. Both are lossless: the
+ * browser gets the same bytes.
  *
  * Both are needed: browsers only accept Brotli over HTTPS (or on localhost),
  * and most home servers are plain HTTP, where gzip is used.
