@@ -147,11 +147,18 @@ export function openDatabase(file: string): Database {
     let failed: { err: unknown } | undefined;
     try {
       return await start(async (tx) => {
+        const open: OpenTransaction = { id, tx, nested: Promise.resolve() };
         try {
-          return await context.run({ id, tx, nested: Promise.resolve() }, () => fn(tx));
+          return await context.run(open, () => fn(tx));
         } catch (err) {
           failed = { err };
           throw err;
+        } finally {
+          // Nested ones still queued (Promise.all rejects early) must end first: later they'd run outside any transaction.
+          for (let last: Promise<void> | undefined; last !== open.nested; ) {
+            last = open.nested;
+            await last;
+          }
         }
       }, config);
     } catch (err) {

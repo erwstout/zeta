@@ -184,6 +184,22 @@ describe("transactions", () => {
     }
   });
 
+  it("end only after every nested one has: a failure in Promise.all leaves nothing behind", async () => {
+    const { db } = await testDatabase();
+    const add = (title: string) =>
+      db.transaction(async (tx) => {
+        await tx.insert(games).values({ title }).run();
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    const fail = () =>
+      db.transaction(async () => {
+        throw new Error("part failed");
+      });
+    await expect(db.transaction(() => Promise.all([fail(), add("queued"), add("queued too")]))).rejects.toThrow("part failed");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(await db.select().from(games).all()).toEqual([]);
+  });
+
   it("keep the real error when SQLite rolls back by itself", async () => {
     const { db, sqlite } = await testDatabase();
     sqlite.exec("CREATE TRIGGER full BEFORE INSERT ON games BEGIN SELECT RAISE(ROLLBACK, 'disk is full'); END");
