@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.15.0](https://github.com/erwstout/zeta/compare/v0.14.1...v0.15.0) (2026-12-22)
+
+### Features
+
+* count Steam hours in Played while playtime sync is on ([#49](https://github.com/erwstout/zeta/issues/49)) ([a9f64bf](https://github.com/erwstout/zeta/commit/a9f64bf1371304c6f7dca15738cc07c5def0cfc4))
+
 ## [0.14.1](https://github.com/erwstout/zeta/compare/v0.14.0...v0.14.1) (2026-12-22)
 
 ### Bug Fixes
