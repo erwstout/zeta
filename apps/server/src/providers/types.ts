@@ -1,4 +1,5 @@
 import type { TimeToBeat } from "@zeta/shared";
+import { AppError } from "../errors.ts";
 import type { GameMeta } from "../discover/types.ts";
 
 /** A search hit from a game database. */
@@ -96,12 +97,12 @@ export interface GameProvider {
 }
 
 /** The provider could not be reached, or rejected us. */
-export class ProviderError extends Error {
+export class ProviderError extends AppError {
   /** True when the credentials were refused. */
   readonly badCredentials: boolean;
 
   constructor(message: string, badCredentials = false) {
-    super(message);
+    super(message, badCredentials ? 400 : 502);
     this.badCredentials = badCredentials;
   }
 }

@@ -2,12 +2,12 @@ import { chmodSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 
 import { join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { type BackupInfo, type BackupStatus, localIsoDate } from "@zeta/shared";
-import { LibraryError } from "./library.ts";
+import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
+import { DAY } from "./time.ts";
 
 /** One file per day: a manual backup later the same day replaces it. */
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
-const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * Nightly copies of the SQLite file in /data/backups, keeping the last 7.
@@ -61,7 +61,7 @@ export class Backups {
   }
 
   private async write(now: Date): Promise<BackupInfo> {
-    if (!this.dbFile) throw new LibraryError("Backups need a database file", 409);
+    if (!this.dbFile) throw new AppError("Backups need a database file", 409);
     // Owner-only: a backup holds the password hash and API keys.
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const name = `zeta-${localIsoDate(now)}.db`;
@@ -102,7 +102,7 @@ export class Backups {
       if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
       this.timer = setTimeout(() => {
         this.safeRun();
-        nightly?.().catch((err: Error) => log.error(`Nightly cleanup failed: ${err.message}`));
+        nightly?.().catch((err: unknown) => log.error(`Nightly cleanup failed: ${errorMessage(err)}`));
         schedule();
       }, next.getTime() - Date.now());
       this.timer.unref();
@@ -118,7 +118,7 @@ export class Backups {
   private safeRun() {
     this.run().then(
       (b) => log.info(`Backup written: ${b.name}`),
-      (err: Error) => log.error(`Backup failed: ${err.message}`),
+      (err: unknown) => log.error(`Backup failed: ${errorMessage(err)}`),
     );
   }
 }

@@ -1,7 +1,8 @@
-import { errorMessage, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
+import { type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
   type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError, type SeriesHighlights,
 } from "./types.ts";
+import { errorMessage } from "../errors.ts";
 import { log } from "../log.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -146,6 +147,8 @@ const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(sec
  */
 export class IgdbProvider implements GameProvider {
   private token: { value: string; expiresAt: number } | null = null;
+  /** A token request on its way: calls made meanwhile share it. */
+  private renewing: Promise<{ value: string; expiresAt: number }> | null = null;
   /** Earliest time the next API call may start. */
   private nextSlot = 0;
 
@@ -336,7 +339,7 @@ export class IgdbProvider implements GameProvider {
       throw new ProviderError(`IGDB image failed (${res.status})`);
     }
     if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const bytes = new Uint8Array(await reaching(() => res.arrayBuffer()));
     if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     log.debug({ size, imageId, kb: Math.round(bytes.length / 1024) }, "IGDB image");
     return bytes;
@@ -357,7 +360,8 @@ export class IgdbProvider implements GameProvider {
       body,
     });
     if (res.status === 401 && !retried.auth) {
-      this.token = null;
+      // Only drop the token that was refused: another call may have renewed it already.
+      if (this.token?.value === token) this.token = null;
       return this.query(endpoint, row, body, { ...retried, auth: true });
     }
     if (res.status === 401 || res.status === 403) throw new ProviderError("IGDB refused the key", true);
@@ -392,6 +396,14 @@ export class IgdbProvider implements GameProvider {
 
   private async accessToken(): Promise<string> {
     if (this.token && Date.now() < this.token.expiresAt) return this.token.value;
+    this.renewing ??= this.fetchToken().finally(() => {
+      this.renewing = null;
+    });
+    this.token = await this.renewing;
+    return this.token.value;
+  }
+
+  private async fetchToken(): Promise<{ value: string; expiresAt: number }> {
     const res = await this.request(TOKEN_URL, {
       method: "POST",
       body: new URLSearchParams({
@@ -408,15 +420,19 @@ export class IgdbProvider implements GameProvider {
     const body: RawToken = parsed.success ? parsed.data : {};
     if (!body.access_token) throw new ProviderError("Twitch sent no token");
     // Renew a minute early so a token never expires mid-request.
-    this.token = { value: body.access_token, expiresAt: Date.now() + Math.max(0, (body.expires_in ?? 3600) - 60) * 1000 };
-    return this.token.value;
+    return { value: body.access_token, expiresAt: Date.now() + Math.max(0, (body.expires_in ?? 3600) - 60) * 1000 };
   }
 
-  private async request(url: string, init: RequestInit): Promise<Response> {
-    try {
-      return await this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch (err) {
-      throw new ProviderError(`Can't reach IGDB: ${errorMessage(err)}`);
-    }
+  private request(url: string, init: RequestInit): Promise<Response> {
+    return reaching(() => this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }));
+  }
+}
+
+/** Runs a network step (a request, or reading its answer): a dropped connection or timeout is a ProviderError. */
+async function reaching<T>(step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    throw new ProviderError(`Can't reach IGDB: ${errorMessage(err)}`);
   }
 }

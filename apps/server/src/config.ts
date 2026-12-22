@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { errorMessage } from "@zeta/shared";
+import { errorMessage } from "./errors.ts";
 import { parseProxyList } from "./network.ts";
 import { DEFAULT_IMAGE, type WatchtowerConfig } from "./updates.ts";
 

@@ -1,8 +1,9 @@
 import { eq, min } from "drizzle-orm";
-import { type EarlierPlaytimeInput, type LibraryEntry, localIsoDate } from "@zeta/shared";
-import type { Db } from "./db/client.ts";
+import { addDays, type EarlierPlaytimeInput, type LibraryEntry, localIsoDate } from "@zeta/shared";
+import type { Conn, Db } from "./db/client.ts";
+import { AppError } from "./errors.ts";
 import { libraryEntries, playSessions } from "./db/schema.ts";
-import { checkEarlierStatus, checkStartFinish, type Conn, LibraryError, requireEntry } from "./library.ts";
+import { checkEarlierStatus, checkStartFinish, requireEntry } from "./library.ts";
 import { checkDate } from "./sessions.ts";
 
 /**
@@ -12,17 +13,10 @@ import { checkDate } from "./sessions.ts";
  * Setting it never changes the game's status.
  */
 
-/** The day before a date, YYYY-MM-DD. */
-function dayBefore(iso: string) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return d.toISOString().slice(0, 10);
-}
-
 /** Default "counted up to": the day before the first logged session, so the two don't overlap, or today. */
 async function defaultUntil(tx: Conn, entryId: number): Promise<string> {
   const row = await tx.select({ first: min(playSessions.playedOn) }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
-  return row?.first ? dayBefore(row.first) : localIsoDate();
+  return row?.first ? addDays(row.first, -1) : localIsoDate();
 }
 
 export async function setEarlier(db: Db, id: number, { minutes, until, startedOn }: EarlierPlaytimeInput): Promise<LibraryEntry> {
@@ -30,7 +24,7 @@ export async function setEarlier(db: Db, id: number, { minutes, until, startedOn
   if (startedOn) checkDate(startedOn);
   await db.transaction(async (tx) => {
     const current = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, id)).get();
-    if (!current) throw new LibraryError("Game not found", 404);
+    if (!current) throw new AppError("Game not found", 404);
     // A game moved to the wishlist keeps the earlier playtime it had, and it can still be edited.
     if (current.earlierMinutes == null) checkEarlierStatus(current.status, minutes);
     // "Counted up to" may be before Started: adding a game as Playing dates its start today.
@@ -52,6 +46,6 @@ export async function clearEarlier(db: Db, id: number): Promise<LibraryEntry> {
     .where(eq(libraryEntries.id, id))
     .returning({ id: libraryEntries.id })
     .all();
-  if (!res.length) throw new LibraryError("Game not found", 404);
+  if (!res.length) throw new AppError("Game not found", 404);
   return requireEntry(db, id);
 }

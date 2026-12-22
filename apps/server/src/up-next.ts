@@ -1,7 +1,8 @@
 import { eq, inArray, max, min } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
+import { AppError } from "./errors.ts";
 import { libraryEntries, upNext } from "./db/schema.ts";
-import { LibraryError, leavesUpNext, upNextPositions } from "./library.ts";
+import { leavesUpNext, upNextPositions } from "./library.ts";
 
 /**
  * Up next: the short, ordered list of what to play next. Starting a game
@@ -18,10 +19,10 @@ export async function upNextIds(db: Db): Promise<number[]> {
 export async function addToUpNext(db: Db, entryId: number, top = false): Promise<number[]> {
   await db.transaction(async (tx) => {
     const entry = await tx.select({ status: libraryEntries.status }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
-    if (!entry) throw new LibraryError("Game not found", 404);
+    if (!entry) throw new AppError("Game not found", 404);
     // Same rule that takes games off the queue: playing, completed and dropped games don't go on it.
-    if (entry.status === "playing") throw new LibraryError("You're already playing this game", 400);
-    if (leavesUpNext(entry.status)) throw new LibraryError("Finished and dropped games can't go in Up next. Change the status first.", 400);
+    if (entry.status === "playing") throw new AppError("You're already playing this game", 400);
+    if (leavesUpNext(entry.status)) throw new AppError("Finished and dropped games can't go in Up next. Change the status first.", 400);
 
     const queued = await tx.select().from(upNext).where(eq(upNext.entryId, entryId)).get();
     if (queued && !top) return;
@@ -42,7 +43,7 @@ export async function reorderUpNext(db: Db, ids: number[]): Promise<number[]> {
     const current = await tx.select({ entryId: upNext.entryId }).from(upNext).all();
     const wanted = new Set(ids);
     if (wanted.size !== ids.length || current.length !== ids.length || current.some((r) => !wanted.has(r.entryId))) {
-      throw new LibraryError("Up next changed somewhere else. Reload and try again.", 409);
+      throw new AppError("Up next changed somewhere else. Reload and try again.", 409);
     }
     for (const [i, entryId] of ids.entries()) {
       await tx.update(upNext).set({ position: i + 1 }).where(eq(upNext.entryId, entryId)).run();

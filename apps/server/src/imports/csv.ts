@@ -1,7 +1,12 @@
 import { type ImportRow, type ImportSource, localIsoDate, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus } from "@zeta/shared";
+import { AppError } from "../errors.ts";
 
 /** A file the import can't read, with a message for the person. */
-export class ImportFileError extends Error {}
+export class ImportFileError extends AppError {
+  constructor(message: string) {
+    super(message, 400);
+  }
+}
 
 /**
  * Splits CSV text into rows of cells (RFC 4180: quoted cells may hold commas,
@@ -190,8 +195,6 @@ export function rowsFromCsv(
   const scale = source === "playnite" ? 10 : ratingScale(ratings);
   // Release Date uses the same Windows format and is filled for most games: more samples.
   const dayFirst = source === "playnite" && slashDatesDayFirst(lines.flatMap((l) => [get(l, "lastPlayed"), get(l, "releaseYear")]));
-  // Announced games can be a few years out; later is a typo.
-  const maxYear = new Date().getFullYear() + 5;
 
   const rows: ImportRow[] = [];
   let skipped = 0;
@@ -203,16 +206,13 @@ export function rowsFromCsv(
     }
     const row: ImportRow = { title };
     const year = Number(get(line, "releaseYear").match(/\b(19[5-9]\d|20\d{2})\b/)?.[1]);
-    if (year && year <= maxYear) row.releaseYear = year;
+    if (isPlausibleYear(year)) row.releaseYear = year;
     const platform = get(line, "platform").split(/[,;|]/)[0]?.trim();
     if (platform) row.platform = normalizePlatform(platform).slice(0, 60);
     const status = parseImportStatus(get(line, "status"), source);
     if (status) row.status = status;
     const rating = Number.parseFloat(get(line, "rating"));
-    if (Number.isFinite(rating) && rating > 0) {
-      const half = scale === 10 ? Math.round(rating / 10) : Math.round(rating * scale);
-      row.rating = Math.min(10, Math.max(1, half));
-    }
+    if (Number.isFinite(rating) && rating > 0) row.rating = toHalfStars(scale === 10 ? rating / 10 : rating * scale);
     const notes = get(line, "notes");
     if (notes) row.notes = notes.slice(0, 10_000);
     const started = parseDate(get(line, "startedOn"));
@@ -237,8 +237,8 @@ export function rowsFromCsv(
     const lastPlayed = parseDate(lastPlayedCell) ?? (source === "playnite" ? parseLocalDate(lastPlayedCell, dayFirst) : undefined);
     if (lastPlayed) row.lastPlayedOn = lastPlayed;
     const steamId = get(line, "steamAppId") || (/^steam$/i.test(row.storefront ?? "") ? get(line, "gameId") : "");
-    const appId = /^\d+$/.test(steamId) ? Number(steamId) : Number.NaN;
-    if (Number.isSafeInteger(appId) && appId > 0) row.steamAppId = appId;
+    const appId = parseSteamAppId(steamId);
+    if (appId) row.steamAppId = appId;
     const playtime =
       parsePlaytime(get(line, "playtime"), source === "playnite" ? "seconds" : "hours") ??
       parsePlaytime(get(line, "minutesPlayed"), "minutes") ??
@@ -252,6 +252,18 @@ export function rowsFromCsv(
   if (skipped) notes.push(`${skipped} row${skipped === 1 ? "" : "s"} had no title and ${skipped === 1 ? "was" : "were"} skipped.`);
   return { rows, skipped, notice: notes.join(" ") || null };
 }
+
+/** A Steam app id from a cell or field, or undefined when it isn't one. */
+export function parseSteamAppId(value: string): number | undefined {
+  const id = /^\d+$/.test(value) ? Number(value) : 0;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+/** A release year a file can have: 1950 to a few years ahead (announced games); later is a typo. */
+export const isPlausibleYear = (year: number) => year >= 1950 && year <= new Date().getFullYear() + 5;
+
+/** A rating on ZETA's scale: whole half stars, 1 to 10. */
+export const toHalfStars = (value: number) => Math.min(10, Math.max(1, Math.round(value)));
 
 /** Steam games keep playtime as Steam playtime (as a Steam import would); others as tracked playtime. */
 export function setPlaytime(row: ImportRow, minutes: number) {

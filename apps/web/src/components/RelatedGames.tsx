@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { DiscoverPick, LibraryEntry, RelatedGame } from "@zeta/shared";
+import { type DiscoverPick, igdbKey, type LibraryEntry, type RelatedGame } from "@zeta/shared";
 import { PickRow, type PickSummary } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery, lookupsQuery, relatedQuery } from "../lib/api.ts";
@@ -34,7 +34,7 @@ function Row({ games, library }: { games: RelatedGame[]; library: LibraryEntry[]
 
   const owned = new Map(library.flatMap((e) => (e.game.source === "igdb" ? [[Number(e.game.sourceId), e.id] as const] : [])));
   const picks = games.map((g) => toPick(g, owned.get(g.igdbId) ?? null));
-  const byKey = new Map(picks.map((p) => [p.key, p]));
+  const byKey = new Map<string, DiscoverPick>(picks.map((p) => [p.key, p]));
   const openEntry = (id: number) => void navigate({ to: "/library/$entryId", params: { entryId: String(id) } });
   const act = (otherwise: (p: DiscoverPick) => void) => (s: PickSummary) => {
     const p = byKey.get(s.id);
@@ -81,7 +81,7 @@ function toSummary(p: DiscoverPick): PickSummary {
 
 /** Same key as the game's Discover pick, so adding it here takes it off Discover too. */
 const toPick = (g: RelatedGame, entryId: number | null): DiscoverPick => ({
-  key: `igdb:${g.igdbId}`,
+  key: igdbKey(g.igdbId),
   igdbId: g.igdbId,
   entryId,
   title: g.title,

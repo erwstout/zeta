@@ -142,7 +142,12 @@ export function fakeApi({
       job.status = "done";
       job.items = job.items.map((it) => ({
         ...it,
-        result: { outcome: it.target.type === "skip" ? "skipped" : it.target.type === "entry" ? "merged" : "added" },
+        result:
+          it.target.type === "skip"
+            ? { outcome: "skipped" }
+            : it.target.type === "entry"
+              ? { outcome: "merged", entryId: it.target.entryId }
+              : { outcome: "added", entryId: 1000 + it.index },
       }));
     }
   };
@@ -323,7 +328,7 @@ export function fakeApi({
     }
     if (p === "/api/discover/hidden" && method === "GET") return Response.json(state.hidden);
     if (p === "/api/discover/hidden" && method === "POST") {
-      const b = body as { key: string; reason?: HiddenPick["reason"]; genre?: string };
+      const b = body as { key: HiddenPick["key"]; reason?: HiddenPick["reason"]; genre?: string };
       const pick = state.discover.rows.flatMap((r) => r.picks).find((pk) => pk.key === b.key);
       if (!pick) return Response.json({ error: "That pick is gone. Refresh Discover." }, { status: 404 });
       const hiddenPick: HiddenPick = { key: b.key, title: pick.title, reason: b.reason ?? null, genre: b.genre ?? null, hiddenAt: "2026-12-19T09:00:00.000Z" };

@@ -134,3 +134,14 @@ export function ttbLabel(minutes: number): string {
   const hours = Math.round(minutes / 60);
   return `About ${hours} hour${hours === 1 ? "" : "s"} to beat`;
 }
+
+/** "Mar 2024", from an ISO time. */
+export const monthYear = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * Out yet: a past release date, or (with no date) ratings from players.
+ * An old game IGDB has no date for isn't "Coming soon".
+ */
+export function isReleased(g: { releaseDate: number | null; ratingCount: number }, nowSec: number): boolean {
+  return g.releaseDate != null ? g.releaseDate <= nowSec : g.ratingCount > 0;
+}

@@ -7,3 +7,10 @@ export function daysAgoIso(n: number): string {
   d.setDate(d.getDate() - n);
   return localIsoDate(d);
 }
+
+/** A YYYY-MM-DD date moved by `days` (negative = back). Calendar math, so no time zone or clock change shifts it. */
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}

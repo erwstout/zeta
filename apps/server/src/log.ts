@@ -1,4 +1,6 @@
 import { pino } from "pino";
+import { DrizzleQueryError } from "drizzle-orm";
+import { withoutQueryValues } from "./errors.ts";
 
 /**
  * Server log (pino, JSON lines). Level from ZETA_LOG_LEVEL: trace, debug,
@@ -11,5 +13,19 @@ export function parseLogLevel(value: string | undefined): pino.LevelWithSilent {
   return v === "silent" || v in pino.levels.values ? (v as pino.LevelWithSilent) : "info";
 }
 
-// No pid/hostname on every line: the container already knows.
-export const log = pino({ level: parseLogLevel(process.env.ZETA_LOG_LEVEL), base: null, timestamp: pino.stdTimeFunctions.isoTime });
+export const logOptions = {
+  level: parseLogLevel(process.env.ZETA_LOG_LEVEL),
+  // No pid/hostname on every line: the container already knows.
+  base: null,
+  timestamp: pino.stdTimeFunctions.isoTime,
+  // A failed query's error lists its values, which can be keys, the password hash or notes.
+  // Its SQL has only placeholders, so that stays: it says which query failed.
+  serializers: {
+    err: (err: unknown) => ({
+      ...pino.stdSerializers.err(withoutQueryValues(err) as Error),
+      ...(err instanceof DrizzleQueryError && { query: err.query }),
+    }),
+  },
+} satisfies pino.LoggerOptions;
+
+export const log = pino(logOptions);

@@ -1,10 +1,11 @@
 import semver from "semver";
-import { errorMessage, type ReleaseInfo, type UpdateJob, type UpdateStatus, z } from "@zeta/shared";
+import { type ReleaseInfo, type UpdateJob, type UpdateStatus, z } from "@zeta/shared";
 import type { Backups } from "./backups.ts";
 import type { Db } from "./db/client.ts";
-import { LibraryError } from "./library.ts";
+import { AppError, errorMessage } from "./errors.ts";
 import { getSetting, setSetting } from "./settings.ts";
 import { log } from "./log.ts";
+import { DAY, HOUR, MINUTE } from "./time.ts";
 
 /** Where releases are published. Only this one URL is ever asked. */
 export const RELEASES_URL = "https://api.github.com/repos/erwstout/zeta/releases/latest";
@@ -12,13 +13,11 @@ const RELEASE_PAGE = "https://github.com/erwstout/zeta/releases/";
 /** The image Watchtower is asked to update (its name, without a tag). */
 export const DEFAULT_IMAGE = "ghcr.io/erwstout/zeta";
 
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
 const RETRY_AFTER_ERROR = 4 * HOUR;
 /** Release notes longer than this are cut (the full notes are on GitHub). */
 const MAX_NOTES = 20_000;
 /** Pulling an image on a Pi can be slow. */
-const WATCHTOWER_TIMEOUT_MS = 15 * 60 * 1000;
+const WATCHTOWER_TIMEOUT_MS = 15 * MINUTE;
 
 const releaseSchema = z.object({
   tag_name: z.string(),
@@ -150,12 +149,12 @@ export class Updates {
 
   /** Backs up, then hands the update to Watchtower. Returns at once; poll status() and /api/health. */
   async start(): Promise<UpdateStatus> {
-    if (!this.watchtower) throw new LibraryError("Updating from here needs Watchtower. See the update guide.", 409);
+    if (!this.watchtower) throw new AppError("Updating from here needs Watchtower. See the update guide.", 409);
     if (this.busy()) return this.status();
     const status = await this.status();
     // Checked again: another request may have started one while status() ran.
     if (this.busy()) return this.status();
-    if (!status.latest || !status.available) throw new LibraryError("ZETA is already up to date", 409);
+    if (!status.latest || !status.available) throw new AppError("ZETA is already up to date", 409);
     this.job = { state: "backing-up", error: null, target: status.latest.version };
     void this.run(this.watchtower);
     return this.status();
@@ -167,7 +166,7 @@ export class Updates {
 
   /** Checks once an hour whether the daily check is due (when it's on). */
   startSchedule(): void {
-    const tick = () => void this.checkIfStale().catch((err: Error) => log.warn(`Update check failed: ${err.message}`));
+    const tick = () => void this.checkIfStale().catch((err: unknown) => log.warn(`Update check failed: ${errorMessage(err)}`));
     tick();
     this.timer = setInterval(tick, HOUR);
     this.timer.unref();

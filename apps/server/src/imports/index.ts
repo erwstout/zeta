@@ -1,18 +1,19 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
-  errorMessage, IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
+  IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
   type ImportSource, type MatchState, MAX_IMPORT_ROWS, type SteamKey, type SteamStatus,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
-import { LibraryError } from "../library.ts";
+import { AppError, errorMessage } from "../errors.ts";
 import type { Lookups } from "../lookups.ts";
 import { steamOwnedGames } from "../providers/steam.ts";
 import { deleteSetting, getSetting, setSetting } from "../settings.ts";
 import { applyItems } from "./apply.ts";
 import { LibraryIndex, matchRows } from "./match.ts";
 import { log } from "../log.ts";
+import { DAY } from "../time.ts";
 
 /** Write progress to the database at most this often (rows). */
 const PROGRESS_EVERY = 10;
@@ -82,7 +83,7 @@ export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interr
 
 /** Deletes imports older than IMPORT_KEEP_DAYS, except ones still working. At startup and nightly. */
 export async function removeOldImports(db: Db, now = new Date()): Promise<number> {
-  const cutoff = new Date(now.getTime() - IMPORT_KEEP_DAYS * 86_400_000).toISOString();
+  const cutoff = new Date(now.getTime() - IMPORT_KEEP_DAYS * DAY).toISOString();
   const removed = await db
     .delete(importJobs)
     .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, ["pending", "running", "applying"])))
@@ -122,19 +123,19 @@ export class Imports {
   /** Status and progress only: cheap enough to poll. */
   async summary(id: number): Promise<ImportJobSummary> {
     const row = await this.db.select(summaryColumns).from(importJobs).where(eq(importJobs.id, id)).get();
-    if (!row) throw new LibraryError("Import not found", 404);
+    if (!row) throw new AppError("Import not found", 404);
     return toSummary(row);
   }
 
   async get(id: number): Promise<ImportJob> {
     const row = await this.db.select().from(importJobs).where(eq(importJobs.id, id)).get();
-    if (!row) throw new LibraryError("Import not found", 404);
+    if (!row) throw new AppError("Import not found", 404);
     return { ...toSummary(row), items: row.results };
   }
 
   async remove(id: number): Promise<void> {
     const job = await this.summary(id);
-    if (job.status === "running" || job.status === "applying") throw new LibraryError("Wait for this import to finish", 409);
+    if (job.status === "running" || job.status === "applying") throw new AppError("Wait for this import to finish", 409);
     await this.db.delete(importJobs).where(eq(importJobs.id, id)).run();
   }
 
@@ -156,7 +157,7 @@ export class Imports {
 
   /** Checks the key and SteamID with Steam, then saves them. Only while Steam import is on. */
   async saveSteamKey(key: SteamKey): Promise<SteamStatus> {
-    if (!(await this.steamStatus()).enabled) throw new LibraryError("Turn on Steam import first", 409);
+    if (!(await this.steamStatus()).enabled) throw new AppError("Turn on Steam import first", 409);
     await steamOwnedGames(key, this.fetchImpl);
     await setSetting(this.db, "steam", key);
     return this.steamStatus();
@@ -172,12 +173,12 @@ export class Imports {
   /** Reads my Steam library now, then matches it in the background. */
   async startSteam(): Promise<ImportJobSummary> {
     const [status, key] = await Promise.all([this.steamStatus(), getSetting(this.db, "steam")]);
-    if (!status.enabled) throw new LibraryError("Steam import is off. Turn it on in Settings.", 409);
-    if (!key) throw new LibraryError("Add your Steam key and SteamID in Settings first", 409);
+    if (!status.enabled) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
+    if (!key) throw new AppError("Add your Steam key and SteamID in Settings first", 409);
     const release = this.claim();
     try {
       const owned = await steamOwnedGames(key, this.fetchImpl);
-      if (!owned.length) throw new LibraryError("Your Steam library is empty", 400);
+      if (!owned.length) throw new AppError("Your Steam library is empty", 400);
       // Very large libraries: take the most played games and say so.
       const kept = owned.length > MAX_IMPORT_ROWS ? [...owned].sort((a, b) => b.minutes - a.minutes).slice(0, MAX_IMPORT_ROWS) : owned;
       const notice =
@@ -210,13 +211,13 @@ export class Imports {
   async choose(id: number, changes: ImportChange[]): Promise<{ items: ImportItem[] }> {
     return this.db.transaction(async (tx) => {
       const row = await tx.select({ status: importJobs.status, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
-      if (!row) throw new LibraryError("Import not found", 404);
-      if (row.status !== "review") throw new LibraryError("This import can't be changed now", 409);
+      if (!row) throw new AppError("Import not found", 404);
+      if (row.status !== "review") throw new AppError("This import can't be changed now", 409);
       const items = [...row.results];
       const changed = new Map<number, ImportItem>();
       for (const { index, target, status } of changes) {
         const item = items[index];
-        if (!item) throw new LibraryError(`No game at position ${index}`, 400);
+        if (!item) throw new AppError(`No game at position ${index}`, 400);
         items[index] = { ...item, ...(target && { target }), ...(status && { row: { ...item.row, status } }) };
         changed.set(index, items[index]);
       }
@@ -236,8 +237,8 @@ export class Imports {
       // throw runs between the switch and the background step.
       const { job, items } = await this.db.transaction(async (tx) => {
         const row = await tx.select({ ...summaryColumns, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
-        if (!row) throw new LibraryError("Import not found", 404);
-        if (row.status !== "review") throw new LibraryError("This import isn't waiting for review", 409);
+        if (!row) throw new AppError("Import not found", 404);
+        if (row.status !== "review") throw new AppError("This import isn't waiting for review", 409);
         const { results, ...rest } = row;
         const set = { status: "applying" as const, progressDone: 0, progressTotal: results.length };
         await tx.update(importJobs).set(set).where(eq(importJobs.id, id)).run();
@@ -281,7 +282,7 @@ export class Imports {
 
   /** Takes the one import slot until the step is running (then `working` holds it). */
   private claim(): () => void {
-    if (this.working || this.claimed) throw new LibraryError("Another import is running. Wait for it to finish.", 409);
+    if (this.working || this.claimed) throw new AppError("Another import is running. Wait for it to finish.", 409);
     this.claimed = true;
     return () => {
       this.claimed = false;

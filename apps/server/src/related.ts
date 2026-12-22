@@ -2,16 +2,19 @@ import { and, eq } from "drizzle-orm";
 import type { RelatedGame } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { games } from "./db/schema.ts";
-import { isReleased, META_MAX_AGE_DAYS } from "./discover/index.ts";
+import { META_MAX_AGE_DAYS } from "./discover/library.ts";
+import { isReleased } from "./discover/score.ts";
 import type { GameMeta } from "./discover/types.ts";
+import { providerImageUrl } from "./images.ts";
 import type { GameProvider, ProviderCandidate } from "./providers/types.ts";
+import { DAY, HOUR } from "./time.ts";
 
 /** Most games from the same series: a long series mustn't push out the similar games. */
 const MAX_SERIES = 8;
 /** Most games in the row. */
 const MAX_RELATED = 18;
 /** A game's related games are asked for again after this. */
-const CACHE_MS = 6 * 60 * 60 * 1000;
+const CACHE_MS = 6 * HOUR;
 /** Most games whose related games are kept in memory. */
 const CACHE_MAX = 200;
 
@@ -75,8 +78,7 @@ export class RelatedGames {
       comingSoon: !isReleased(c, nowSec),
       genres: c.genres.map((g) => g.name),
       summary: c.summary,
-      // Through the server: the browser never talks to IGDB.
-      coverUrl: c.coverImageId ? `/api/lookups/cover/${c.coverImageId}` : null,
+      coverUrl: providerImageUrl("cover", c.coverImageId),
     });
     return [...series.map(toRelated("series")), ...others.map(toRelated("similar"))].slice(0, MAX_RELATED);
   }
@@ -89,6 +91,6 @@ export class RelatedGames {
       .where(and(eq(games.source, "igdb"), eq(games.sourceId, String(igdbId))))
       .get();
     if (!row?.meta || !row.at) return null;
-    return this.now().getTime() - Date.parse(row.at) < META_MAX_AGE_DAYS * 24 * 60 * 60 * 1000 ? row.meta : null;
+    return this.now().getTime() - Date.parse(row.at) < META_MAX_AGE_DAYS * DAY ? row.meta : null;
   }
 }

@@ -118,7 +118,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
 
   const { add, busy, setPickBusy } = useAddPicks((key) => setViewing((v) => (v.pick?.key === key ? { ...v, open: false } : v)));
 
-  const byKey = new Map(
+  const byKey = new Map<string, DiscoverPick>(
     [...state.rows.flatMap((r) => r.picks), ...(results ? [...results.picks, ...results.backlog] : [])].map((p) => [p.key, p]),
   );
   const openEntry = (entryId: number) => navigate({ to: "/library/$entryId", params: { entryId: String(entryId) } });

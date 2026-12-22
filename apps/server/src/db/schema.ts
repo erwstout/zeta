@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import {
-  discoverRowIds, gameSources, gameStatuses, hideReasons, type ImportItem, importJobStatuses, importSources, type MatchState,
+  discoverRowIds, gameSources, gameStatuses, hideReasons, type ImportItem, importJobStatuses, importSources, type MatchState, type PickKey,
 } from "@zeta/shared";
 import type { GameMeta } from "../discover/types.ts";
 import type { SettingValue } from "../settings.ts";
@@ -215,7 +215,7 @@ export const discoverPool = sqliteTable(
 /** Picks I hid. Kept until restored in Settings. */
 export const discoverHidden = sqliteTable("discover_hidden", {
   /** `igdb:<id>` or `entry:<id>`. */
-  key: text("key").primaryKey(),
+  key: text("key").$type<PickKey>().primaryKey(),
   title: text("title").notNull(),
   reason: text("reason", { enum: hideReasons }),
   /** For reason "genre": the genre to lower. */

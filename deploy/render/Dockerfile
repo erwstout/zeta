@@ -5,10 +5,10 @@
 # container starts as root, hands /data to the node user, then drops to it.
 # Keep the build steps in step with ../../Dockerfile (CI builds both).
 
-ARG NODE_VERSION=26
 ARG PNPM_VERSION=12.30.1
 
-FROM node:${NODE_VERSION}-slim AS build
+# Pinned by digest, like ../../Dockerfile. Dependabot keeps both current.
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS build
 ARG PNPM_VERSION
 RUN npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /repo
@@ -21,7 +21,7 @@ ARG ZETA_VERSION=demo
 RUN pnpm install --offline --frozen-lockfile --filter "@zeta/server..." --filter "@zeta/web..." \
  && ZETA_VERSION=${ZETA_VERSION} pnpm --filter "@zeta/server..." --filter "@zeta/web..." build
 
-FROM node:${NODE_VERSION}-slim
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS runtime
 ENV NODE_ENV=production \
     PORT=8080 \
     ZETA_DATA_DIR=/data \

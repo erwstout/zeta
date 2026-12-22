@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { ImportChange, ImportItem, ImportJob, MatchState } from "@zeta/shared";
+import type { ImportChange, ImportItem, ImportJob, ImportResult, MatchState } from "@zeta/shared";
 import {
   Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast,
 } from "@zeta/ui";
@@ -289,9 +289,10 @@ const ItemRow = memo(function ItemRow({
 });
 
 function Results({ job }: { job: ImportJob }) {
-  const count = (o: string) => job.items.filter((it) => it.result?.outcome === o).length;
-  const failed = job.items.filter((it) => it.result?.outcome === "failed");
-  const noted = job.items.filter((it) => it.result?.note);
+  const count = (o: ImportResult["outcome"]) => job.items.filter((it) => it.result?.outcome === o).length;
+  const line = ({ index, row }: ImportItem, text: string) => ({ index, title: row.title, text });
+  const failed = job.items.flatMap((it) => (it.result?.outcome === "failed" ? [line(it, it.result.error)] : []));
+  const noted = job.items.flatMap((it) => (it.result && "note" in it.result && it.result.note ? [line(it, it.result.note)] : []));
   return (
     <section className="flex flex-col gap-3">
       <div className="rounded-xl bg-surface p-4">
@@ -316,8 +317,8 @@ function Results({ job }: { job: ImportJob }) {
           <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
             {noted.map((it) => (
               <li key={it.index} className="py-3">
-                <div className="font-semibold">{it.row.title}</div>
-                <div className="text-small text-muted">{it.result?.note}</div>
+                <div className="font-semibold">{it.title}</div>
+                <div className="text-small text-muted">{it.text}</div>
               </li>
             ))}
           </ul>
@@ -329,8 +330,8 @@ function Results({ job }: { job: ImportJob }) {
           <ul className="flex flex-col divide-y divide-line rounded-xl bg-surface px-4">
             {failed.map((it) => (
               <li key={it.index} className="py-3">
-                <div className="font-semibold">{it.row.title}</div>
-                <div className="text-small text-muted">{it.result?.error}</div>
+                <div className="font-semibold">{it.title}</div>
+                <div className="text-small text-muted">{it.text}</div>
               </li>
             ))}
           </ul>
