@@ -18,6 +18,7 @@ import {
   settingsRoutes, statsRoutes, steamRoutes, updateRoutes, upNextRoutes,
 } from "./routes.ts";
 import { Updates, type WatchtowerConfig } from "./updates.ts";
+import { Steam } from "./steam.ts";
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
 import { version as buildVersion } from "./version.ts";
@@ -44,6 +45,8 @@ export interface AppOptions extends NetworkOptions {
   watchtower?: WatchtowerConfig | null;
   /** Update checks; the server passes one so it can stop its schedule. Default: one with no schedule. */
   updates?: Updates;
+  /** Steam settings and playtime sync; the server passes one so it can stop its schedule. Default: one with no schedule. */
+  steam?: Steam;
   /** The running version. Default: this build's. Tests pass one. */
   version?: string;
 }
@@ -120,13 +123,14 @@ function setCacheHeaders(path: string, c: Context) {
 export function createApp(options: AppOptions) {
   const {
     database, imagesDir, webDir, fetch: fetchImpl, backups: backupsOption, auth: authOption, igdbMinIntervalMs, discoverSchedule,
-    watchtower, updates: updatesOption, version = buildVersion, ...network
+    watchtower, updates: updatesOption, steam: steamOption, version = buildVersion, ...network
   } = options;
   const backups = backupsOption ?? new Backups(null, "");
   const auth = authOption ?? new Auth(database.db, undefined, network);
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
-  const imports = new Imports(database.db, lookups, images, fetchImpl);
+  const steam = steamOption ?? new Steam(database.db, fetchImpl);
+  const imports = new Imports(database.db, lookups, images, steam);
   // Next to the images folder, not in it: these are IGDB's, not mine, and are never exported.
   const art = new ArtCache(join(dirname(imagesDir), "igdb-cache"));
   const discover = new Discover(
@@ -181,6 +185,7 @@ export function createApp(options: AppOptions) {
       images,
       lookups,
       imports,
+      steam,
       discover,
       art,
       auth,

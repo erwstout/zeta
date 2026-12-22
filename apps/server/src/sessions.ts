@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, max } from "drizzle-orm";
-import { addDays, localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
+import { addDays, type GameStatus, localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -62,8 +62,11 @@ async function requireSession(db: Conn, id: number): Promise<PlaySession> {
   return toSession(row);
 }
 
+/** Playing one of these games moves it to Playing. Completed and dropped games keep their status. */
+export const startsWhenPlayed = (status: GameStatus) => status === "backlog" || status === "paused" || status === "wishlist";
+
 /** Moves the game along after a session: see the module comment. */
-async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finished, start }: { finished: boolean; start: boolean }) {
+export async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finished, start }: { finished: boolean; start: boolean }) {
   const entry = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
   if (!entry) return;
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
@@ -75,7 +78,7 @@ async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finis
     // ticked "finished" later on doesn't pull a completed game's date back.
     // Being left out of the yearly total is kept by date, so a finish on another day counts.
     if (entry.status !== "completed" || !entry.finishedOn || playedOn > entry.finishedOn) set.finishedOn = playedOn;
-  } else if (start && (entry.status === "backlog" || entry.status === "paused" || entry.status === "wishlist")) {
+  } else if (start && startsWhenPlayed(entry.status)) {
     set.status = "playing";
   }
   if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();

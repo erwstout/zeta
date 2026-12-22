@@ -1,7 +1,16 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
+import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, SteamSyncStatus, ThemeSetting } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { settings } from "./db/schema.ts";
+
+export interface SteamSyncState {
+  /** The last try, whether it worked or not. */
+  triedAt: string;
+  error: string | null;
+  /** The last sync that worked, and whose library it read. Null until one has. */
+  synced: { at: string; steamId: string } | null;
+  moved: SteamSyncStatus["moved"];
+}
 
 /** Known settings keys and their value types. */
 export interface SettingsMap {
@@ -19,6 +28,10 @@ export interface SettingsMap {
   steam: SteamKey;
   /** Steam import switched on (after the privacy warning). Missing = off. */
   steamEnabled: { enabled: boolean };
+  /** Playtime sync switched on. Missing = off. */
+  steamSync: { enabled: boolean };
+  /** What the playtime sync last did. Gone when sync goes off, so turning it on again starts fresh. */
+  steamSyncState: SteamSyncState;
   theme: ThemeSetting;
   libraryView: LibraryViewSetting;
   platforms: string[];

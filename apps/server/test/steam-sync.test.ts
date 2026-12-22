@@ -1,0 +1,180 @@
+import { eq } from "drizzle-orm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type LibraryEntry, localIsoDate, type SteamStatus } from "@zeta/shared";
+import { libraryEntries } from "../src/db/schema.ts";
+import { Steam } from "../src/steam.ts";
+import { testApp, testDatabase } from "./helpers.ts";
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+const KEY = { apiKey: "0123456789ABCDEF0123456789ABCDEF", steamId: "76561197960287930" };
+const OTHER_ID = "76561197960287931";
+const HADES = 1145360;
+
+interface Owned {
+  appid: number;
+  name: string;
+  playtime_forever: number;
+  rtime_last_played?: number;
+}
+
+/** An app with Steam import on and one game linked to Steam. */
+async function setup(status: LibraryEntry["status"] = "backlog", minutes: number | null = 100) {
+  const steamGames: Owned[] = [{ appid: HADES, name: "Hades", playtime_forever: minutes ?? 100 }];
+  const answer: { status: number; before?: () => Promise<unknown> } = { status: 200 };
+  const fetch = vi.fn(async () => {
+    await answer.before?.();
+    if (answer.status !== 200) return new Response("no", { status: answer.status });
+    return Response.json({ response: { game_count: steamGames.length, games: steamGames } });
+  });
+  const database = await testDatabase();
+  const steam = new Steam(database.db, fetch as unknown as typeof globalThis.fetch);
+  const { app } = await testApp({ database, steam });
+  const call = async <T>(path: string, init?: RequestInit) => (await (await app.request(path, init)).json()) as T;
+  const { id } = await call<LibraryEntry>("/api/library", json("POST", { source: "manual", title: "Hades", status }));
+  await database.db.update(libraryEntries).set({ steamAppId: HADES, steamMinutes: minutes }).where(eq(libraryEntries.id, id)).run();
+  await app.request("/api/steam/enabled", json("PUT", { enabled: true }));
+  await app.request("/api/steam/key", json("PUT", KEY));
+  fetch.mockClear();
+  return {
+    app, steam, fetch, answer, id, hades: steamGames[0]!, steamGames, call,
+    entry: () => call<LibraryEntry>(`/api/library/${id}`),
+    setSync: (enabled: boolean) => call<SteamStatus>("/api/steam/sync", json("PUT", { enabled })),
+    syncNow: () => call<SteamStatus>("/api/steam/sync", { method: "POST" }),
+  };
+}
+
+afterEach(() => void vi.useRealTimers());
+
+const unix = (ms: number) => Math.floor(ms / 1000);
+
+describe("Steam playtime sync", () => {
+  it("is off by default, and needs Steam import, a key and its own switch", async () => {
+    const t = await setup();
+    expect((await t.call<SteamStatus>("/api/steam")).sync.enabled).toBe(false);
+    expect((await t.app.request("/api/steam/sync", { method: "POST" })).status).toBe(409);
+    await t.steam.syncIfDue();
+    expect(t.fetch).not.toHaveBeenCalled();
+    await t.app.request("/api/steam/enabled", json("PUT", { enabled: false }));
+    expect((await t.app.request("/api/steam/sync", json("PUT", { enabled: true }))).status).toBe(409);
+  });
+
+  it("catches up hours first, then moves a played game to Playing", async () => {
+    const t = await setup();
+    await t.app.request("/api/up-next", json("POST", { entryId: t.id }));
+    // Played before sync was on: hours only.
+    t.hades.playtime_forever = 300;
+    const on = await t.setSync(true);
+    expect(on.sync).toMatchObject({ enabled: true, error: null, moved: null });
+    expect(on.sync.syncedAt).not.toBeNull();
+    expect(await t.entry()).toMatchObject({ status: "backlog", upNextPosition: 1, steam: { minutes: 300 } });
+
+    // No new hours: nothing changes.
+    await t.syncNow();
+    expect((await t.entry()).status).toBe("backlog");
+
+    const played = Date.now() - 1000;
+    Object.assign(t.hades, { playtime_forever: 360, rtime_last_played: unix(played) });
+    expect((await t.syncNow()).sync.moved?.titles).toEqual(["Hades"]);
+    expect(await t.entry()).toMatchObject({
+      status: "playing", upNextPosition: null, startedOn: localIsoDate(new Date(played)), minutesPlayed: 0, steam: { minutes: 360 },
+    });
+
+    // The last move stays on show after a sync that moves nothing.
+    expect((await t.syncNow()).sync.moved?.titles).toEqual(["Hades"]);
+  });
+
+  it.each([
+    ["paused", "playing"], ["wishlist", "playing"], ["playing", "playing"], ["completed", "completed"], ["dropped", "dropped"],
+  ] as const)("a %s game with new hours ends up %s", async (from, to) => {
+    const t = await setup(from);
+    await t.setSync(true);
+    t.hades.playtime_forever += 60;
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ status: to, steam: { minutes: 160 } });
+  });
+
+  it("keeps a status picked after the last play, and moves the game on later play", async () => {
+    const t = await setup("playing");
+    await t.setSync(true);
+    Object.assign(t.hades, { playtime_forever: 160, rtime_last_played: unix(Date.now()) - 3600 });
+    await t.app.request(`/api/library/${t.id}`, json("PATCH", { status: "paused" }));
+    await t.syncNow();
+    expect(await t.entry()).toMatchObject({ status: "paused", steam: { minutes: 160 } });
+
+    // Bulk edits count as my choice too.
+    await t.app.request("/api/library", json("PATCH", { ids: [t.id], status: "backlog" }));
+    t.hades.playtime_forever = 170;
+    await t.syncNow();
+    expect((await t.entry()).status).toBe("backlog");
+
+    Object.assign(t.hades, { playtime_forever: 200, rtime_last_played: unix(Date.now()) + 5 });
+    await t.syncNow();
+    // A clock ahead of ours never dates the start in the future.
+    expect(await t.entry()).toMatchObject({ status: "playing", startedOn: localIsoDate() });
+  });
+
+  it("doesn't take the first hours it sees for new play, and never lowers hours or adds games", async () => {
+    const t = await setup("backlog", null);
+    t.steamGames.push({ appid: 5, name: "Not in ZETA", playtime_forever: 10 });
+    t.hades.playtime_forever = 100;
+    await t.setSync(true);
+    expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 100 } });
+    t.hades.playtime_forever = 50;
+    await t.syncNow();
+    expect((await t.entry()).steam?.minutes).toBe(100);
+    expect(await t.call<LibraryEntry[]>("/api/library")).toHaveLength(1);
+  });
+
+  it("catches up again for another account, or after being off", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    t.hades.playtime_forever = 900;
+    // Saving a key syncs at once.
+    await t.app.request("/api/steam/key", json("PUT", { ...KEY, steamId: OTHER_ID }));
+    expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 900 } });
+
+    expect((await t.setSync(false)).sync).toEqual({ enabled: false, syncedAt: null, error: null, moved: null });
+    t.hades.playtime_forever = 1000;
+    await t.setSync(true);
+    expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 1000 } });
+  });
+
+  it("runs every 6 hours, and an hour after a failure", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00Z") });
+    const t = await setup();
+    await t.setSync(true);
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date("2026-12-22T17:59:00Z"));
+    await t.steam.syncIfDue();
+    expect(t.fetch).toHaveBeenCalledTimes(1);
+
+    t.answer.status = 500;
+    vi.setSystemTime(new Date("2026-12-22T18:00:00Z"));
+    await t.steam.syncIfDue();
+    expect((await t.call<SteamStatus>("/api/steam")).sync).toMatchObject({ syncedAt: "2026-12-22T12:00:00.000Z", error: "Steam request failed (500)" });
+    await t.steam.syncIfDue();
+    expect(t.fetch).toHaveBeenCalledTimes(2);
+
+    // Play during the outage still counts once Steam is back.
+    t.answer.status = 200;
+    t.hades.playtime_forever = 200;
+    vi.setSystemTime(new Date("2026-12-22T19:00:00Z"));
+    await t.steam.syncIfDue();
+    expect((await t.call<SteamStatus>("/api/steam")).sync).toMatchObject({ syncedAt: "2026-12-22T19:00:00.000Z", error: null, moved: { titles: ["Hades"] } });
+  });
+
+  it("drops Steam's answer when sync is turned off meanwhile", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    t.hades.playtime_forever = 500;
+    t.answer.before = async () => t.app.request("/api/steam/enabled", json("PUT", { enabled: false }));
+    await t.steam.syncNow();
+    expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 100 } });
+    expect((await t.call<SteamStatus>("/api/steam"))).toMatchObject({ enabled: false, configured: false, sync: { enabled: false, syncedAt: null } });
+  });
+});

@@ -1,0 +1,1 @@
+ALTER TABLE `library_entries` ADD `status_set_at` text;

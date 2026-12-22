@@ -322,6 +322,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
       await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
     }
     const set: Partial<typeof libraryEntries.$inferInsert> = { ...entryPatch, ...statusDates };
+    if (entryPatch.status && entryPatch.status !== current.status) set.statusSetAt = new Date().toISOString();
     const finish = set.finishedOn !== undefined ? set.finishedOn : current.finishedOn;
     const moved = finish !== current.finishedOn;
     if (moved || counts !== undefined) {
@@ -349,7 +350,7 @@ export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Pro
       changed++;
       await tx
         .update(libraryEntries)
-        .set({ status, ...datesFor(status, row) })
+        .set({ status, statusSetAt: new Date().toISOString(), ...datesFor(status, row) })
         .where(eq(libraryEntries.id, row.id))
         .run();
     }

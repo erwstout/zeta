@@ -170,7 +170,9 @@ describe("CSV parsing", () => {
 describe("Steam settings", () => {
   it("is off by default and needs to be turned on before a key is saved", async () => {
     const { app, services } = await setup();
-    expect(await (await app.request("/api/steam")).json()).toEqual({ enabled: false, configured: false, steamId: null } satisfies SteamStatus);
+    expect(await (await app.request("/api/steam")).json()).toEqual({
+      enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null },
+    } satisfies SteamStatus);
     expect((await app.request("/api/steam/key", json("PUT", KEY))).status).toBe(409);
     expect((await app.request("/api/imports/steam", { method: "POST" })).status).toBe(409);
     expect(services.calls).not.toContain("steam");
@@ -184,7 +186,7 @@ describe("Steam settings", () => {
     expect((await app.request("/api/steam/key", json("PUT", { ...KEY, steamId: "123" }))).status).toBe(400);
     const res = await app.request("/api/steam/key", json("PUT", KEY));
     const status = (await res.json()) as SteamStatus;
-    expect(status).toEqual({ enabled: true, configured: true, steamId: KEY.steamId });
+    expect(status).toMatchObject({ enabled: true, configured: true, steamId: KEY.steamId });
     expect(JSON.stringify(status)).not.toContain(KEY.apiKey);
     const exported = await (await app.request("/api/data/export")).text();
     expect(exported).not.toContain(KEY.apiKey);
@@ -273,7 +275,7 @@ describe("Steam import", () => {
     const { app } = await setup();
     await enableSteam(app);
     const off = (await (await app.request("/api/steam/enabled", json("PUT", { enabled: false }))).json()) as SteamStatus;
-    expect(off).toEqual({ enabled: false, configured: false, steamId: null });
+    expect(off).toMatchObject({ enabled: false, configured: false, steamId: null });
   });
 
   it("takes the 5,000 most played games of a bigger library, and says so", async () => {

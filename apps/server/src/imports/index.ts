@@ -1,15 +1,14 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
   IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
-  type ImportSource, type MatchState, MAX_IMPORT_ROWS, type SteamKey, type SteamStatus,
+  type ImportSource, type MatchState, MAX_IMPORT_ROWS,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
 import { AppError, errorMessage } from "../errors.ts";
 import type { Lookups } from "../lookups.ts";
-import { steamOwnedGames } from "../providers/steam.ts";
-import { deleteSetting, getSetting, setSetting } from "../settings.ts";
+import type { Steam } from "../steam.ts";
 import { applyItems } from "./apply.ts";
 import { LibraryIndex, matchRows } from "./match.ts";
 import { log } from "../log.ts";
@@ -106,13 +105,13 @@ export class Imports {
   private readonly db: Db;
   private readonly lookups: Lookups;
   private readonly images: ImageStore;
-  private readonly fetchImpl: typeof fetch;
+  private readonly steam: Steam;
 
-  constructor(db: Db, lookups: Lookups, images: ImageStore, fetchImpl: typeof fetch = fetch) {
+  constructor(db: Db, lookups: Lookups, images: ImageStore, steam: Steam) {
     this.db = db;
     this.lookups = lookups;
     this.images = images;
-    this.fetchImpl = fetchImpl;
+    this.steam = steam;
   }
 
   async list(): Promise<ImportJobSummary[]> {
@@ -139,45 +138,14 @@ export class Imports {
     await this.db.delete(importJobs).where(eq(importJobs.id, id)).run();
   }
 
-  // ── Steam settings ────────────────────────────────────────────────
-
-  async steamStatus(): Promise<SteamStatus> {
-    const [key, enabled] = await Promise.all([getSetting(this.db, "steam"), getSetting(this.db, "steamEnabled")]);
-    return { enabled: enabled?.enabled ?? false, configured: !!key, steamId: key?.steamId ?? null };
-  }
-
-  /** Off also removes the saved key: off means nothing of Steam's is kept. */
-  async setSteamEnabled(enabled: boolean): Promise<SteamStatus> {
-    await this.db.transaction(async (tx) => {
-      await setSetting(tx, "steamEnabled", { enabled });
-      if (!enabled) await deleteSetting(tx, "steam");
-    });
-    return this.steamStatus();
-  }
-
-  /** Checks the key and SteamID with Steam, then saves them. Only while Steam import is on. */
-  async saveSteamKey(key: SteamKey): Promise<SteamStatus> {
-    if (!(await this.steamStatus()).enabled) throw new AppError("Turn on Steam import first", 409);
-    await steamOwnedGames(key, this.fetchImpl);
-    await setSetting(this.db, "steam", key);
-    return this.steamStatus();
-  }
-
-  async clearSteamKey(): Promise<SteamStatus> {
-    await deleteSetting(this.db, "steam");
-    return this.steamStatus();
-  }
-
   // ── Starting and applying ─────────────────────────────────────────
 
   /** Reads my Steam library now, then matches it in the background. */
   async startSteam(): Promise<ImportJobSummary> {
-    const [status, key] = await Promise.all([this.steamStatus(), getSetting(this.db, "steam")]);
-    if (!status.enabled) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
-    if (!key) throw new AppError("Add your Steam key and SteamID in Settings first", 409);
+    const key = await this.steam.requireKey();
     const release = this.claim();
     try {
-      const owned = await steamOwnedGames(key, this.fetchImpl);
+      const owned = await this.steam.ownedGames(key);
       if (!owned.length) throw new AppError("Your Steam library is empty", 400);
       // Very large libraries: take the most played games and say so.
       const kept = owned.length > MAX_IMPORT_ROWS ? [...owned].sort((a, b) => b.minutes - a.minutes).slice(0, MAX_IMPORT_ROWS) : owned;

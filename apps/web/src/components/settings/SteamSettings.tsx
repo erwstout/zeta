@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SteamStatus } from "@zeta/shared";
+import { STEAM_SYNC_HOURS, type SteamStatus, type SteamSyncStatus } from "@zeta/shared";
 import { Banner, Button, SettingRow, Switch, TextInput } from "@zeta/ui";
 import { useState } from "react";
-import { api, keys, read, steamQuery } from "../../lib/api.ts";
+import { api, invalidateLibrary, keys, read, steamQuery } from "../../lib/api.ts";
+import { formatDate, formatDateTime, plural } from "../../lib/format.ts";
 import { Field } from "../Field.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 const PRIVACY =
-  "Turning this on sends your Steam key and SteamID to Steam when you import, so Steam sees that request. Nothing else leaves this server.";
+  "Turning this on sends your Steam key and SteamID to Steam when you save them or import, so Steam sees that request. Nothing else leaves this server.";
+
+const SYNC_PRIVACY = `Steam then sees a request every ${STEAM_SYNC_HOURS} hours.`;
 
 /** Steam library import: off by default, a privacy warning before it turns on, then my own key + SteamID. */
 export function SteamSettings() {
@@ -80,11 +83,78 @@ export function SteamSettings() {
           />
         )}
         {showForm && <SteamKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
+        {s?.enabled && s.configured && <SteamSyncRows sync={s.sync} />}
       </Rows>
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
     </Section>
   );
 }
+
+/** The scheduled playtime sync: its own switch, what it last did, and "Sync now". */
+function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
+  const qc = useQueryClient();
+  const done = (s: SteamStatus) => {
+    qc.setQueryData(keys.steam, s);
+    // New hours, and maybe new statuses.
+    void invalidateLibrary(qc);
+  };
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => read(api.steam.sync.$put({ json: { enabled } })),
+    onSuccess: done,
+  });
+  const run = useMutation({ mutationFn: () => read(api.steam.sync.$post()), onSuccess: done });
+  const failed = toggle.error ?? run.error;
+  const { moved } = sync;
+
+  return (
+    <>
+      <SettingRow
+        title="Sync playtime"
+        hint={`${sync.enabled ? "" : "Off by default. "}Updates Steam hours on games you have, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
+        trailing={({ labelId, hintId }) => (
+          <Switch
+            aria-labelledby={labelId}
+            aria-describedby={hintId}
+            checked={toggle.isPending ? toggle.variables : sync.enabled}
+            disabled={toggle.isPending}
+            onCheckedChange={(on) => toggle.mutate(on)}
+          />
+        )}
+      />
+      {sync.enabled && (
+        <SettingRow
+          title="Last sync"
+          hint={
+            <>
+              {sync.syncedAt ? `${formatDateTime(sync.syncedAt)}.` : "Not synced yet."}
+              {moved && (
+                <span className="block">
+                  Moved to Playing on {formatDate(moved.at)}: {movedTitles(moved.titles)}.
+                </span>
+              )}
+            </>
+          }
+          trailing={
+            <Button size="sm" icon="refresh" disabled={run.isPending || toggle.isPending} onClick={() => run.mutate()}>
+              {run.isPending ? "Syncing…" : "Sync now"}
+            </Button>
+          }
+        />
+      )}
+      {(failed || (sync.enabled && sync.error)) && (
+        <div className="py-4">
+          <Banner tone="warn" title="Steam sync failed">{failed?.message ?? sync.error}</Banner>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Titles named in the "moved" line; the rest are counted. */
+const MAX_TITLES = 3;
+
+const movedTitles = (titles: string[]) =>
+  titles.length > MAX_TITLES ? `${titles.slice(0, MAX_TITLES).join(", ")} and ${plural(titles.length - MAX_TITLES, "more", "more")}` : titles.join(", ");
 
 function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: () => void }) {
   const qc = useQueryClient();
