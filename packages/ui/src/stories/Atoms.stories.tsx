@@ -11,6 +11,7 @@ import { NumberBadge } from "../components/atoms/NumberBadge";
 import { PasswordInput } from "../components/atoms/PasswordInput";
 import { PageDots, ProgressBar } from "../components/atoms/ProgressBar";
 import { Radio, RadioGroup } from "../components/atoms/Radio";
+import { NativeSelect } from "../components/atoms/NativeSelect";
 import { Select } from "../components/atoms/Select";
 import { Star } from "../components/atoms/Star";
 import { StatusPill } from "../components/atoms/StatusPill";
@@ -77,13 +78,20 @@ export const All: StoryObj = {
             <Radio value="b" aria-label="B" />
           </RadioGroup>
         </Section>
-        <Section title="TextInput · Select · Textarea">
+        <Section title="TextInput · Select · NativeSelect · Textarea">
           <div className="flex w-full flex-col gap-2">
             <Label htmlFor="note" caps>Note</Label>
             <TextInput id="note" placeholder="e.g. Beat chapter 3" />
             <PasswordInput aria-label="Password" defaultValue="violin ember dusk" />
             <Select aria-label="Platform" placeholder="Platform" options={[{ value: "pc", label: "PC" }, { value: "switch", label: "Switch" }]} />
             <Select size="sm" aria-label="Sort" defaultValue="recent" options={[{ value: "recent", label: "Recently played" }, { value: "az", label: "A–Z" }]} />
+            <NativeSelect
+              aria-label="Time zone" value="America/New_York" onValueChange={() => {}}
+              groups={[
+                { label: "America", options: [{ value: "America/New_York", label: "New York" }] },
+                { label: "Europe", options: [{ value: "Europe/Paris", label: "Paris" }] },
+              ]}
+            />
             <Textarea placeholder="Notes" />
           </div>
         </Section>

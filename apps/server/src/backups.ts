@@ -23,6 +23,8 @@ const KEEP_UPGRADES = 3;
  */
 export class Backups {
   private timer: NodeJS.Timeout | null = null;
+  /** Sets the timer for the next night. Null until started. */
+  private schedule: (() => void) | null = null;
   private running: Promise<BackupInfo> | null = null;
 
   /** The live database file, or null when there is none (in-memory tests). */
@@ -137,21 +139,28 @@ export class Backups {
     if (!this.dbFile) return;
     const newest = this.list()[0];
     if (!newest || Date.now() - Date.parse(newest.createdAt) > DAY) this.safeRun();
-    const schedule = () => {
+    this.schedule = () => {
       const next = new Date();
       next.setHours(hour, 0, 0, 0);
       if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
       this.timer = setTimeout(() => {
         this.safeRun();
         nightly?.().catch((err: unknown) => log.error(`Nightly cleanup failed: ${errorMessage(err)}`));
-        schedule();
+        this.schedule?.();
       }, next.getTime() - Date.now());
       this.timer.unref();
     };
-    schedule();
+    this.schedule();
+  }
+
+  /** After the time zone changes: 3:00 is now another moment. Does nothing before start(). */
+  reschedule(): void {
+    if (this.timer) clearTimeout(this.timer);
+    this.schedule?.();
   }
 
   stop(): void {
+    this.schedule = null;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
   }

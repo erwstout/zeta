@@ -1,5 +1,6 @@
 import { z } from "./zod.ts";
 import { MAX_NAME_LENGTH, normalizePlatforms } from "./platform.ts";
+import { canonicalTimeZone } from "./timeZone.ts";
 
 /** How the library shows games by default. */
 export const libraryViews = ["grid", "list"] as const;
@@ -35,7 +36,19 @@ export interface AppSettings {
   storefronts: string[];
   /** Discover's series row shows games that aren't out yet. Default on. */
   discoverUnreleased: boolean;
+  /** The server's time zone, e.g. "America/New_York": decides the day for start and finish dates and Steam play, and when nightly backups run. */
+  timeZone: string;
 }
+
+const timeZoneSchema = z
+  .string()
+  .max(100)
+  .transform((name, ctx) => {
+    const timeZone = canonicalTimeZone(name);
+    if (timeZone) return timeZone;
+    ctx.addIssue({ code: "custom", message: "The server doesn't know that time zone" });
+    return z.NEVER;
+  });
 
 export const settingsPatchSchema = z
   .object({
@@ -47,6 +60,7 @@ export const settingsPatchSchema = z
       .max(50)
       .transform((list) => [...new Set(list)]),
     discoverUnreleased: z.boolean(),
+    timeZone: timeZoneSchema,
   })
   .partial();
 export type SettingsPatch = z.output<typeof settingsPatchSchema>;

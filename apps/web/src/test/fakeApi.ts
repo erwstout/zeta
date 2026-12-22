@@ -2,7 +2,7 @@ import type {
   AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, PlaytimeStats, RelatedGame, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
-import { localIsoDate } from "@zeta/shared";
+import { localIsoDate, localTimeZone } from "@zeta/shared";
 import { vi } from "vitest";
 
 let nextId = 100;
@@ -62,7 +62,7 @@ export function fakeApi({
   related = [] as RelatedGame[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
-  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } as AppSettings,
+  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: localTimeZone() } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
   steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,

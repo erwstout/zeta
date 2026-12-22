@@ -19,6 +19,7 @@ export * from "./components/atoms/FilterPill";
 export * from "./components/atoms/Icon";
 export * from "./components/atoms/IconButton";
 export * from "./components/atoms/Label";
+export * from "./components/atoms/NativeSelect";
 export * from "./components/atoms/NumberBadge";
 export * from "./components/atoms/PasswordInput";
 export * from "./components/atoms/ProgressBar";

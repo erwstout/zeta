@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, SteamSyncStatus, ThemeSetting } from "@zeta/shared";
+import { localTimeZone } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { settings } from "./db/schema.ts";
 
@@ -38,6 +39,8 @@ export interface SettingsMap {
   storefronts: string[];
   /** Discover shows games that aren't out yet. Missing = on. */
   discoverUnreleased: { enabled: boolean };
+  /** Picked in setup or Settings. Missing = the TZ variable's, or UTC. */
+  timeZone: string;
   /** When Discover's new-game picks were last worked out. */
   discoverRefreshedAt: { at: string };
   /** Check GitHub for a new release once a day. Missing = off. */
@@ -68,12 +71,13 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
 
 /** Display and "what I own" settings, with defaults filled in. */
 export async function getAppSettings(db: Conn): Promise<AppSettings> {
-  const [theme, libraryView, platforms, storefronts, discoverUnreleased] = await Promise.all([
+  const [theme, libraryView, platforms, storefronts, discoverUnreleased, timeZone] = await Promise.all([
     getSetting(db, "theme"),
     getSetting(db, "libraryView"),
     getSetting(db, "platforms"),
     getSetting(db, "storefronts"),
     getSetting(db, "discoverUnreleased"),
+    getSetting(db, "timeZone"),
   ]);
   return {
     theme,
@@ -81,6 +85,7 @@ export async function getAppSettings(db: Conn): Promise<AppSettings> {
     platforms: platforms ?? [],
     storefronts: storefronts ?? [],
     discoverUnreleased: discoverUnreleased?.enabled ?? true,
+    timeZone: timeZone ?? localTimeZone(),
   };
 }
 
@@ -93,6 +98,7 @@ export async function patchAppSettings(db: Db, patch: SettingsPatch): Promise<Ap
     if (patch.platforms) await setSetting(tx, "platforms", patch.platforms);
     if (patch.storefronts) await setSetting(tx, "storefronts", patch.storefronts);
     if (patch.discoverUnreleased !== undefined) await setSetting(tx, "discoverUnreleased", { enabled: patch.discoverUnreleased });
+    if (patch.timeZone) await setSetting(tx, "timeZone", patch.timeZone);
   });
   return getAppSettings(db);
 }

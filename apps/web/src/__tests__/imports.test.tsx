@@ -205,6 +205,8 @@ describe("import", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
     await userEvent.click(await screen.findByRole("radio", { name: /No login/ }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByLabelText("Time zone");
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await userEvent.click(await screen.findByRole("radio", { name: /Fully offline/ }));
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     await userEvent.click(await screen.findByRole("radio", { name: /Import my games/ }));

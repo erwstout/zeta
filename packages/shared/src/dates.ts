@@ -1,4 +1,4 @@
-/** A date as YYYY-MM-DD in the local time zone (the server's TZ, or the browser's). */
+/** A date as YYYY-MM-DD in the local time zone (the server's, see its timeZone.ts, or the browser's). */
 export const localIsoDate = (d: Date = new Date()): string => d.toLocaleDateString("en-CA");
 
 /** YYYY-MM-DD for `n` days before today, in the local time zone. */

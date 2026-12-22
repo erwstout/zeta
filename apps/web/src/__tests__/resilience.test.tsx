@@ -169,7 +169,7 @@ describe("keeping cached lists in step", () => {
 
 describe("theme", () => {
   it("colors the page behind the app too", async () => {
-    fakeApi({ settings: { theme: { color: { bg: "#ffffff" }, scheme: "light" }, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true } });
+    fakeApi({ settings: { theme: { color: { bg: "#ffffff" }, scheme: "light" }, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: "UTC" } });
     renderApp("/");
     await screen.findByText("Welcome to ZETA");
     await waitFor(() => expect(document.documentElement.style.getPropertyValue("--zeta-color-bg")).toBe("#ffffff"));

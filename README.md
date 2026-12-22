@@ -26,7 +26,7 @@ A privacy-focused, self-hosted video game backlog tracker.
 
 ZETA is one Docker container with one volume. Images are published to GitHub Container Registry for amd64 and arm64 (Raspberry Pi 4/5, 64-bit OS).
 
-**Docker Compose** (recommended): save [`docker-compose.yml`](docker-compose.yml), set your `TZ` in it, then:
+**Docker Compose** (recommended): save [`docker-compose.yml`](docker-compose.yml), then:
 
 ```sh
 docker compose up -d
@@ -36,7 +36,7 @@ docker compose up -d
 
 ```sh
 docker run -d --name zeta --restart unless-stopped \
-  -p 8080:8080 -e TZ=America/New_York -v zeta-data:/data \
+  -p 8080:8080 -v zeta-data:/data \
   ghcr.io/erwstout/zeta:latest
 ```
 
@@ -65,7 +65,7 @@ For showing ZETA to others, not for your real library. [`render.yaml`](render.ya
 | `PORT` | `8080` | HTTP port |
 | `HOST` | `0.0.0.0` | Interface to listen on |
 | `ZETA_DATA_DIR` | `/data` | Database (`zeta.db`), images and backups |
-| `TZ` | `Etc/UTC` | Time zone for dates and nightly backups |
+| `TZ` | `Etc/UTC` | Time zone until you pick one in setup or Settings, which then wins |
 | `ZETA_TRUST_PROXY` | off | Set to `1` behind a reverse proxy: trust its `X-Forwarded-For` and `X-Forwarded-Host` |
 | `ZETA_TRUSTED_PROXIES` | loopback | With `ZETA_TRUST_PROXY`: the proxy's IPs or CIDR ranges, comma separated (e.g. `172.18.0.0/16`). Forwarded headers from other addresses are ignored |
 | `ZETA_ALLOWED_HOSTS` | none | Extra host names (comma separated) ZETA answers to while login is off, e.g. `zeta.example.com` |
@@ -81,7 +81,7 @@ Health check: `GET /api/health`.
 
 **Bind mounts:** ZETA runs as uid 1000. For a host folder (`./zeta-data:/data`), run `sudo chown -R 1000:1000 ./zeta-data` first, or set `user: "<uid>:<gid>"` to the folder's owner. If the folder isn't writable, ZETA stops at startup and says how to fix it.
 
-**First run:** ZETA walks you through setup: an optional password, then game lookups or fully offline.
+**First run:** ZETA walks you through setup: an optional password, your time zone (your device's is already picked), then game lookups or fully offline. You can change the time zone later in Settings → Time zone.
 
 **Login (optional):** one password (scrypt-hashed), with an httpOnly session cookie that lasts 30 days. The cookie is marked Secure when ZETA is reached over HTTPS (directly or via a proxy that sets `X-Forwarded-Proto`). With login off, anyone on your network can open ZETA, so only do that on a network you trust. Wrong passwords are limited to 5 per 15 minutes per address, and 30 an hour from all addresses together. A device you've logged in on before keeps its own count, so someone guessing can't lock it out (a new device can be locked out while guessing goes on). Changing the password makes ZETA forget every other device. Files holding secrets (the database and backups) are readable by ZETA's user only. Forgot the password? Start ZETA with `ZETA_RESET_LOGIN=1`, set a new password in Settings, then remove the variable. It only resets once: restarts with the variable still set leave the new password alone.
 
@@ -91,9 +91,9 @@ Health check: `GET /api/health`.
 
 **Import:** Settings → Import games. Upload a CSV (only a “Title” or “Game” column is needed; status, rating, platform, year, notes and dates are read when present), a Backloggd-style CSV, or a Playnite export, which brings in Epic, GOG, Xbox and other stores ([how to export from Playnite](docs/import-playnite.md), also in the app under Import → Step-by-step guide). Steam import is off by default: turn it on in Settings → Steam (it warns that Steam sees the request), then add your own [Steam Web API key](https://steamcommunity.com/dev/apikey) and SteamID64, with Steam's Game details set to Public. ZETA matches every game to your library and IGDB, then shows the matches for review. Nothing is added until you confirm, and games you already have are merged (status, notes and play log kept; Steam link and playtime added), never duplicated.
 
-**Steam playtime sync:** Settings → Steam → Sync playtime, once Steam import is on and your key is saved. Off by default. Every 6 hours it reads your hours from Steam for games you have linked (an import links them), counts them as the game's playtime, adds new play to your play log on the day you last played (marked “From Steam”), and moves a backlog, paused or wishlist game to Playing. The first sync only catches up the hours (turn sync off and on to read them afresh, e.g. after a wrong SteamID), a status you pick after playing is kept, and completed or dropped games never move. It never adds games. If you also entered hours yourself (sessions or earlier playtime), Played shows whichever is more, so nothing is counted twice. If you log a session for the same game and day, the longer one counts. Set `TZ` to your time zone, or evening play can land on the next day and count twice. Hours from before you turned sync on have no day, so they are in the all time stats but not in a year's or "this week". Turning sync off leaves Steam's total out of Played again; what is in the play log stays.
+**Steam playtime sync:** Settings → Steam → Sync playtime, once Steam import is on and your key is saved. Off by default. Every 6 hours it reads your hours from Steam for games you have linked (an import links them), counts them as the game's playtime, adds new play to your play log on the day you last played (marked “From Steam”), and moves a backlog, paused or wishlist game to Playing. The first sync only catches up the hours (turn sync off and on to read them afresh, e.g. after a wrong SteamID), a status you pick after playing is kept, and completed or dropped games never move. It never adds games. If you also entered hours yourself (sessions or earlier playtime), Played shows whichever is more, so nothing is counted twice. If you log a session for the same game and day, the longer one counts. Check Settings → Time zone, or evening play can land on the next day and count twice. Hours from before you turned sync on have no day, so they are in the all time stats but not in a year's or "this week". Turning sync off leaves Steam's total out of Played again; what is in the play log stays.
 
-**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (server `TZ`) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Before an upgrade changes the database, it also writes `zeta-before-<version>-db<number>.db` there and keeps the last 3 ([going back](docs/updating.md#go-back-to-the-version-you-had)). Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
+**Export and backups:** Settings → Export downloads everything as one JSON file (no passwords or keys). Every night at 3:00 (your time zone from Settings) ZETA copies the database to `$ZETA_DATA_DIR/backups/zeta-YYYY-MM-DD.db` and keeps the last 7. Before an upgrade changes the database, it also writes `zeta-before-<version>-db<number>.db` there and keeps the last 3 ([going back](docs/updating.md#go-back-to-the-version-you-had)). Backups are full copies, so unlike the export they include the password hash and your IGDB and Steam keys: keep them private. To restore, stop ZETA, delete `zeta.db-wal` and `zeta.db-shm`, and replace `zeta.db` with a backup file.
 
 ## Local development
 
