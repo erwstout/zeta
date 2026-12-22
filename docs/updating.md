@@ -57,7 +57,7 @@ Good to know:
 Anything you added after the upgrade isn't in the backup, so it's lost if you put one back.
 
 1. Stop ZETA: `docker compose stop zeta`.
-2. In `/data/backups`, find the `zeta-before-…` files for versions newer than the one you're going back to, and pick the lowest of those versions. To list the folder while ZETA is stopped:
+2. In `/data/backups`, find the `zeta-before-…` files for versions newer than the one you're going back to. Pick the one with the lowest `db` number, and if several share it, the newest by date. To list the folder while ZETA is stopped:
 
    ```sh
    docker compose run --rm --entrypoint ls zeta -l /data/backups
