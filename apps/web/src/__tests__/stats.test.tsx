@@ -163,7 +163,7 @@ describe("stats page", () => {
     renderAt("/stats");
     const shelf = await screen.findByRole("region", { name: "Finished in 2026 · 30" });
     expect(within(shelf).getAllByRole("listitem")).toHaveLength(24);
-    await userEvent.click(within(shelf).getByRole("button", { name: "Show all" }));
+    await userEvent.click(within(shelf).getByRole("button", { name: "Show all 30" }));
     expect(within(shelf).getAllByRole("listitem")).toHaveLength(30);
   });
 

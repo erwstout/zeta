@@ -216,10 +216,7 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
   const [open, setOpen] = useState(false);
   const title = period === "all" ? "Finished" : `Finished in ${period}`;
   return (
-    <Section
-      title={entries.length ? `${title} · ${entries.length}` : title}
-      action={entries.length > SHELF ? { label: open ? "Show less" : "Show all", onClick: () => setOpen(!open) } : undefined}
-    >
+    <Section title={entries.length ? `${title} · ${entries.length}` : title}>
       {entries.length === 0 ? (
         <p className="text-muted">No finished games{period === "all" ? " yet" : ` in ${period}`}.</p>
       ) : (
@@ -235,6 +232,11 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
             </li>
           ))}
         </ul>
+      )}
+      {entries.length > SHELF && (
+        <Button size="sm" className="self-start" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? "Show less" : `Show all ${entries.length}`}
+        </Button>
       )}
     </Section>
   );
