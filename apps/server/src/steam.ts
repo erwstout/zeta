@@ -225,8 +225,9 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     // account can have fewer, unless Steam has none for any game.
     const steamMinutes = !catchUp || !hasHours ? Math.max(game.minutes, entry.minutes ?? 0) : game.minutes;
     // With playtime hidden there's nothing to compare the next hours with: they'd all look like new play.
-    const caughtUp = hasHours ? game.minutes : null;
-    const synced = catchUp ? caughtUp : Math.max(game.minutes, entry.synced ?? 0);
+    // Keep what was last seen, or nothing if this is a catch-up.
+    const before = catchUp ? null : entry.synced;
+    const synced = hasHours ? Math.max(game.minutes, before ?? 0) : before;
     if (steamMinutes !== entry.minutes || synced !== entry.synced) {
       // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
       await tx

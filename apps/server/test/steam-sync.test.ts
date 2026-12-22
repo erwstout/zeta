@@ -226,6 +226,8 @@ describe("Steam playtime sync", () => {
     const t = await setup("completed", null);
     t.hades.playtime_forever = 0;
     await t.setSync(true);
+    // Still hidden at the next sync.
+    await t.syncNow();
     t.hades.playtime_forever = 5000;
     await t.syncNow();
     expect(await t.call<PlaySession[]>("/api/sessions")).toEqual([]);
