@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cn } from "../../lib/utils";
 import { Chip } from "../atoms/Chip";
 import type { IconName } from "../atoms/Icon";
@@ -21,10 +21,20 @@ export interface ChipGroupProps<V extends string = string> {
   className?: string;
 }
 
-/** Single-select chips; scrolls sideways when long. */
+/** Single-select chips; scrolls sideways when long, and opens with the selected one in view. */
 export function ChipGroup<V extends string = string>({ options, value, onChange, wrap, className, ...rest }: ChipGroupProps<V>) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const row = ref.current;
+    const chip = row?.querySelector("[data-selected]");
+    if (!row || !chip) return;
+    // Only the row moves, never the page.
+    const past = chip.getBoundingClientRect().right - row.getBoundingClientRect().right;
+    if (past > 0) row.scrollLeft += past + 20;
+  }, []);
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={rest["aria-label"]}
       className={cn(

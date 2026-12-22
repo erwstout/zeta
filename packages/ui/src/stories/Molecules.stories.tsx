@@ -4,6 +4,7 @@ import { Button } from "../components/atoms/Button";
 import { Chip } from "../components/atoms/Chip";
 import { Switch } from "../components/atoms/Switch";
 import { Banner } from "../components/molecules/Banner";
+import { BarChart } from "../components/molecules/BarChart";
 import { ChipGroup } from "../components/molecules/ChipGroup";
 import { DurationStepper } from "../components/molecules/DurationStepper";
 import { HoursInput } from "../components/molecules/HoursInput";
@@ -12,6 +13,7 @@ import { GameRow } from "../components/molecules/GameRow";
 import { MetaGrid, ScreenHeader, SectionHeader } from "../components/molecules/MetaGrid";
 import { OptionCard, StatusOption } from "../components/molecules/OptionCard";
 import { PasswordStrengthMeter } from "../components/molecules/PasswordStrengthMeter";
+import { RankRow } from "../components/molecules/RankRow";
 import { SearchField } from "../components/molecules/SearchField";
 import { SettingRow } from "../components/molecules/SettingRow";
 import { StarRating } from "../components/molecules/StarRating";
@@ -61,6 +63,17 @@ export const All: StoryObj = {
             <StatBlock value="23h 50m" label="This month" tone="accent" />
             <StatBlock value={12} label="Completed" />
           </div>
+        </Card>
+        <Card title="BarChart">
+          <BarChart
+            title="Playtime by month"
+            format={(m) => `${m}h`}
+            bars={["January", "February", "March", "April", "May", "June"].map((name, i) => ({ name, label: name[0]!, value: [12, 31, 0, 8, 24, 17][i]! }))}
+          />
+        </Card>
+        <Card title="RankRow">
+          <RankRow title="Hollow Tide" value="41h" fraction={1} onPress={() => {}} />
+          <RankRow title="Role-playing" subtitle="3 games" value="18h" fraction={0.44} />
         </Card>
         <Card title="StarRating"><StarRating value={rating} onChange={setRating} /><StarRating value={4.5} size={18} /></Card>
         <Card title="DurationStepper"><DurationStepper minutes={mins} onChange={setMins} /></Card>

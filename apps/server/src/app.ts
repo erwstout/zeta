@@ -14,7 +14,7 @@ import { Auth } from "./auth.ts";
 import { Backups } from "./backups.ts";
 import {
   authRoutes, dataRoutes, discoverRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
-  settingsRoutes, steamRoutes, updateRoutes, upNextRoutes,
+  settingsRoutes, statsRoutes, steamRoutes, updateRoutes, upNextRoutes,
 } from "./routes.ts";
 import { Updates, type WatchtowerConfig } from "./updates.ts";
 import { Imports } from "./imports/index.ts";
@@ -63,6 +63,7 @@ export function createApi(deps: RouteDeps) {
     .route("/data", dataRoutes(deps))
     .route("/library", libraryRoutes(deps))
     .route("/sessions", sessionRoutes(deps))
+    .route("/stats", statsRoutes(deps))
     .route("/up-next", upNextRoutes(deps))
     .route("/lookups", lookupRoutes(deps))
     .route("/steam", steamRoutes(deps))
