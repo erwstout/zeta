@@ -64,6 +64,11 @@ export const libraryEntries = sqliteTable(
     notes: text("notes"),
     startedOn: text("started_on"),
     finishedOn: text("finished_on"),
+    /**
+     * Finish dates I left out of the yearly "Finished in" total. Kept by date, so
+     * each finish keeps its own choice when finishedOn moves to another finish.
+     */
+    uncountedFinishes: text("uncounted_finishes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     /** My own time to beat, in minutes. Only allowed when the game has none from the database. */
     customTtbMinutes: integer("custom_ttb_minutes"),
     /** Linked Steam app, from a Steam import. One entry per app. */

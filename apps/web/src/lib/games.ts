@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ArtKind, EarlierPlaytimeInput, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
-import { formatMinutes, type GameSummary } from "@zeta/ui";
+import type { ArtKind, BulkPatch, EarlierPlaytimeInput, EntryPatch, LibraryEntry } from "@zeta/shared";
+import { formatMinutes, type GameSummary, useToast } from "@zeta/ui";
 import { api, invalidateDiscover, invalidateLibrary, keys, read, uploadArt } from "./api.ts";
 
 /** Seed for a game's placeholder scene: its IGDB id, so remakes that share a title still differ. */
@@ -62,12 +62,45 @@ export function useEarlierPlaytime(id: number) {
   return { save, remove };
 }
 
-export function useBulkStatus() {
+export function useBulkPatch() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { ids: number[]; status: GameStatus }) => read(api.library.$patch({ json: body })),
+    mutationFn: (body: BulkPatch) => read(api.library.$patch({ json: body })),
     onSettled: () => invalidateLibrary(qc),
   });
+}
+
+/** Does this game count in the year's "Finished in" total? */
+export const countsAsFinished = (entry: LibraryEntry, year = new Date().getFullYear()) =>
+  entry.status === "completed" && entry.finishCounts && !!entry.finishedOn?.startsWith(String(year));
+
+/** Longer than a normal toast: it asks something. */
+const FINISH_TOAST_MS = 8000;
+
+/**
+ * Toast for games just marked completed. If any count in this year's total,
+ * it offers "Don't count". The toast outlives the sheet or page that raised it.
+ */
+export function useCompletedToast() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { mutate: exclude } = useMutation({
+    mutationFn: (ids: number[]) => read(api.library.$patch({ json: { ids, finishCounts: false } })),
+    onSuccess: (_, ids) =>
+      toast({ text: `${ids.length === 1 ? "Not" : `${ids.length} games not`} counted in “Finished in ${new Date().getFullYear()}”` }),
+    onError: (err) => toast({ text: `Couldn't update: ${err.message}` }),
+    onSettled: () => invalidateLibrary(qc),
+  });
+  return (text: string, completed: LibraryEntry[]) => {
+    const ids = completed.filter((e) => countsAsFinished(e)).map((e) => e.id);
+    toast(ids.length ? { text, action: { label: "Don't count", onClick: () => exclude(ids) }, duration: FINISH_TOAST_MS } : { text });
+  };
+}
+
+/** Games in the cached library, by id. For after a change has reloaded it. */
+export function useCachedEntries() {
+  const qc = useQueryClient();
+  return (ids: number[]) => qc.getQueryData<LibraryEntry[]>(keys.library)?.filter((e) => ids.includes(e.id)) ?? [];
 }
 
 export function useDeleteEntry(id: number) {

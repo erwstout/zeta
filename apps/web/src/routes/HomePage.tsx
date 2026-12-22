@@ -7,7 +7,7 @@ import { EmptyState } from "../components/EmptyState.tsx";
 import { SessionList } from "../components/SessionList.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
-import { progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { countsAsFinished, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { upNextOrder, useStartGame } from "../lib/upNext.ts";
 
 /** Home: what I'm playing, a big "Log session", what's up next, recent log, quick stats. */
@@ -92,8 +92,8 @@ function QuickStats({ entries, playing }: { entries: LibraryEntry[]; playing: nu
   // The last 7 days, today included.
   const week = useQuery(timelineQuery({ from: daysAgoIso(6), limit: 500 }));
   const weekMinutes = week.data?.reduce((sum, s) => sum + (s.minutes ?? 0), 0);
-  const year = String(new Date().getFullYear());
-  const finishedThisYear = entries.filter((e) => e.status === "completed" && e.finishedOn?.startsWith(year)).length;
+  const year = new Date().getFullYear();
+  const finishedThisYear = entries.filter((e) => countsAsFinished(e, year)).length;
   const backlog = entries.filter((e) => e.status === "backlog").length;
   return (
     <section aria-label="Quick stats" className="flex flex-col gap-3">

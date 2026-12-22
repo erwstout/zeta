@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { type ArtKind, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
+import { type ArtKind, type BulkPatch, type EntryPatch, type GameStatus, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
@@ -37,6 +37,15 @@ export async function upNextPositions(db: Conn): Promise<Map<number, number>> {
   return new Map(rows.map((r, i) => [r.entryId, i + 1]));
 }
 
+/** Does the current finish count in the yearly total? */
+const finishCounts = (e: { finishedOn: string | null; uncountedFinishes: string[] }) => !e.finishedOn || !e.uncountedFinishes.includes(e.finishedOn);
+
+/** The left-out finish dates after one finish is set to count or not. */
+export const withFinish = (uncounted: string[], date: string, counts: boolean) => {
+  const others = uncounted.filter((d) => d !== date);
+  return counts ? others : [...others, date];
+};
+
 const columns = { entry: libraryEntries, game: games };
 type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$inferSelect };
 
@@ -52,6 +61,7 @@ function toEntry({ entry, game }: Row, minutesLogged: number, upNextPosition: nu
     notes: entry.notes,
     startedOn: entry.startedOn,
     finishedOn: entry.finishedOn,
+    finishCounts: finishCounts(entry),
     customTtbMinutes: entry.customTtbMinutes,
     minutesPlayed: minutesLogged + (entry.earlierMinutes ?? 0),
     earlier: entry.earlierMinutes != null && entry.earlierUntil != null ? { minutes: entry.earlierMinutes, until: entry.earlierUntil } : null,
@@ -295,7 +305,7 @@ export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | 
 
 export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
   const current = await requireEntry(db, id);
-  const { title, releaseYear, ...entryPatch } = patch;
+  const { title, releaseYear, finishCounts: counts, ...entryPatch } = patch;
 
   if ((title !== undefined || releaseYear !== undefined) && current.game.source !== "manual") {
     throw new LibraryError("Title and year come from IGDB and can't be edited", 400);
@@ -313,28 +323,46 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
     if (title !== undefined || releaseYear !== undefined) {
       await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
     }
-    const set = { ...entryPatch, ...statusDates };
+    const set: Partial<typeof libraryEntries.$inferInsert> = { ...entryPatch, ...statusDates };
+    const finish = set.finishedOn !== undefined ? set.finishedOn : current.finishedOn;
+    const moved = finish !== current.finishedOn;
+    if (moved || counts !== undefined) {
+      const row = await tx.select({ uncounted: libraryEntries.uncountedFinishes }).from(libraryEntries).where(eq(libraryEntries.id, id)).get();
+      let uncounted = row?.uncounted ?? [];
+      // Correcting a finish's date keeps its choice. Clearing it, or completing the game anew, starts over.
+      if (moved && current.finishedOn) uncounted = withFinish(uncounted, current.finishedOn, true);
+      const completing = set.status === "completed" && current.status !== "completed";
+      if (finish) uncounted = withFinish(uncounted, finish, counts ?? (completing || current.finishCounts));
+      set.uncountedFinishes = uncounted;
+    }
     if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, id)).run();
     if (entryPatch.status && leavesUpNext(entryPatch.status)) await tx.delete(upNext).where(eq(upNext.entryId, id)).run();
   });
   return requireEntry(db, id);
 }
 
-/** Sets one status on many games. Returns how many changed. */
-export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Promise<number> {
+/** Changes many games at once. Returns how many changed. */
+export async function patchEntries(db: Db, { ids, status, finishCounts: counts }: BulkPatch): Promise<number> {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
     let changed = 0;
     for (const row of rows) {
-      if (row.status === status) continue;
+      const set: Partial<typeof libraryEntries.$inferInsert> = {};
+      if (status && status !== row.status) Object.assign(set, { status }, datesFor(status, row));
+      // Without a finish date there is nothing to count or leave out.
+      const after = { ...row, ...set };
+      if (counts !== undefined && after.finishedOn && counts !== finishCounts(after)) {
+        set.uncountedFinishes = withFinish(row.uncountedFinishes, after.finishedOn, counts);
+      }
+      if (!Object.keys(set).length) continue;
       changed++;
       await tx
         .update(libraryEntries)
-        .set({ status, ...datesFor(status, row) })
+        .set(set)
         .where(eq(libraryEntries.id, row.id))
         .run();
     }
-    if (leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
+    if (status && leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
     return changed;
   });
 }

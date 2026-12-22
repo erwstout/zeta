@@ -4,7 +4,7 @@ import type { Db } from "./db/client.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
-import { type Conn, LibraryError } from "./library.ts";
+import { type Conn, LibraryError, withFinish } from "./library.ts";
 
 /**
  * The play log. Logging a session also moves the game along: a backlog or
@@ -74,6 +74,7 @@ async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finis
     set.status = "completed";
     // A fresh finish, or a replay's, is dated by this session. An older session
     // ticked "finished" later on doesn't pull a completed game's date back.
+    // Being left out of the yearly total is kept by date, so a finish on another day counts.
     if (entry.status !== "completed" || !entry.finishedOn || playedOn > entry.finishedOn) set.finishedOn = playedOn;
   } else if (start && (entry.status === "backlog" || entry.status === "paused" || entry.status === "wishlist")) {
     set.status = "playing";
@@ -108,6 +109,30 @@ async function latestFinish(tx: Conn, entryId: number): Promise<string | null> {
   return row?.playedOn ?? null;
 }
 
+/**
+ * Being left out of the yearly total follows its finish: `from` is the date a
+ * finished session had, `to` its new date, or null when it's no longer a finish.
+ * Runs after the change. The old date stays while something else still uses it.
+ */
+async function moveChoice(tx: Conn, entryId: number, from: string, to: string | null): Promise<void> {
+  const entry = await tx
+    .select({ finishedOn: libraryEntries.finishedOn, uncounted: libraryEntries.uncountedFinishes })
+    .from(libraryEntries)
+    .where(eq(libraryEntries.id, entryId))
+    .get();
+  if (!entry?.uncounted.includes(from)) return;
+  const sameDay = await tx
+    .select({ id: playSessions.id })
+    .from(playSessions)
+    .where(and(eq(playSessions.entryId, entryId), eq(playSessions.finished, true), eq(playSessions.playedOn, from)))
+    .get();
+  if (sameDay) return;
+  let uncountedFinishes = entry.uncounted;
+  if (entry.finishedOn !== from) uncountedFinishes = withFinish(uncountedFinishes, from, true);
+  if (to) uncountedFinishes = withFinish(uncountedFinishes, to, false);
+  await tx.update(libraryEntries).set({ uncountedFinishes }).where(eq(libraryEntries.id, entryId)).run();
+}
+
 export async function patchSession(db: Db, id: number, patch: SessionPatch): Promise<PlaySession> {
   if (patch.playedOn) checkDate(patch.playedOn);
   await db.transaction(async (tx) => {
@@ -132,12 +157,21 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
           .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, finishBefore)))
           .run();
       }
+      const stillFinished = patch.finished !== false;
+      if (!stillFinished || playedOn !== current.playedOn) await moveChoice(tx, current.entryId, current.playedOn, stillFinished ? playedOn : null);
     }
   });
   return requireSession(db, id);
 }
 
 export async function deleteSession(db: Db, id: number): Promise<void> {
-  const res = await db.delete(playSessions).where(eq(playSessions.id, id)).returning({ id: playSessions.id }).all();
-  if (!res.length) throw new LibraryError("Session not found", 404);
+  await db.transaction(async (tx) => {
+    const gone = await tx
+      .delete(playSessions)
+      .where(eq(playSessions.id, id))
+      .returning({ entryId: playSessions.entryId, playedOn: playSessions.playedOn, finished: playSessions.finished })
+      .get();
+    if (!gone) throw new LibraryError("Session not found", 404);
+    if (gone.finished) await moveChoice(tx, gone.entryId, gone.playedOn, null);
+  });
 }

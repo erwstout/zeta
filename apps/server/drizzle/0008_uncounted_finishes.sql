@@ -1,0 +1,1 @@
+ALTER TABLE `library_entries` ADD `uncounted_finishes` text DEFAULT '[]' NOT NULL;

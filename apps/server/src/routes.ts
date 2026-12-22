@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import {
-  type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
+  type ApiErrorBody, type ArtKind, bulkPatchSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
   type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, importChoicesSchema, loginSchema,
   earlierPlaytimeSchema, lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
   setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
@@ -16,8 +16,8 @@ import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
 import { ImageError, type ImageStore } from "./images.ts";
 import {
-  addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
-  listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
+  addFromProvider, addManual, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
+  listEntries, patchEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import type { Updates } from "./updates.ts";
@@ -102,10 +102,7 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       if (!provider) return c.json(lookupsOff, 409);
       return c.json(await addFromProvider(db, provider, images, input), 201);
     })
-    .patch("/", jsonBody(bulkStatusSchema), async (c) => {
-      const { ids, status } = c.req.valid("json");
-      return c.json({ updated: await bulkStatus(db, ids, status) });
-    })
+    .patch("/", jsonBody(bulkPatchSchema), async (c) => c.json({ updated: await patchEntries(db, c.req.valid("json")) }))
     .get("/:id", async (c) => {
       const entry = await getEntry(db, entryId(c.req.param("id")));
       return entry ? c.json(entry) : c.json({ error: "Game not found" }, 404);
