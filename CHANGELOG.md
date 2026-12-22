@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/erwstout/zeta/compare/v0.10.0...v0.11.0) (2026-12-22)
+
+### Features
+
+* **discover:** random pick with a spinning reel of my covers ([#40](https://github.com/erwstout/zeta/issues/40)) ([8dfadb5](https://github.com/erwstout/zeta/commit/8dfadb56ede59c16e442c6453ae1970dfe1d03a6))
+* stats page with playtime, top games and finished games ([#39](https://github.com/erwstout/zeta/issues/39)) ([90d6951](https://github.com/erwstout/zeta/commit/90d6951b366834c20a1debe4d283308469115c3a))
+
 ## [0.10.0](https://github.com/erwstout/zeta/compare/v0.9.0...v0.10.0) (2026-12-22)
 
 ### Features
