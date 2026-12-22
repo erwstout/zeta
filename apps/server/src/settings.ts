@@ -1,7 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, ThemeSetting } from "@zeta/shared";
-import type { Db } from "./db/client.ts";
-import type { Conn } from "./library.ts";
+import type { Conn, Db } from "./db/client.ts";
 import { settings } from "./db/schema.ts";
 
 /** Known settings keys and their value types. */

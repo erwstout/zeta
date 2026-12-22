@@ -1,5 +1,5 @@
 import { type ImportRow, MAX_IMPORT_ROWS, normalizePlatform, z } from "@zeta/shared";
-import { ImportFileError, parseDate, setPlaytime } from "./csv.ts";
+import { ImportFileError, isPlausibleYear, parseDate, parseSteamAppId, setPlaytime, toHalfStars } from "./csv.ts";
 
 /** A field that doesn't fit is left out; the rest of the game still imports. */
 const text = z.string().trim().min(1).optional().catch(undefined);
@@ -49,15 +49,13 @@ export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; skipped:
     const row: ImportRow = { title };
     if (g.Platform && g.Platform !== "Unknown") row.platform = normalizePlatform(g.Platform).slice(0, 60);
     if (g.Sources && g.Sources !== "Unknown") row.storefront = g.Sources.slice(0, 60);
-    // Same range as file imports: 1950 to a few years ahead.
     const year = Number((g.ReleaseDate && parseDate(g.ReleaseDate))?.slice(0, 4) ?? 0);
-    if (year >= 1950 && year <= new Date().getFullYear() + 5) row.releaseYear = year;
+    if (isPlausibleYear(year)) row.releaseYear = year;
     const lastPlayed = g.LastPlayed && parseDate(g.LastPlayed);
     if (lastPlayed) row.lastPlayedOn = lastPlayed;
-    if (g.UserScore !== undefined && g.UserScore > 0) row.rating = Math.min(10, Math.max(1, Math.round(g.UserScore / 10)));
-    const steamId = String(g.SteamId ?? "");
-    const appId = /^\d+$/.test(steamId) ? Number(steamId) : Number.NaN;
-    if (Number.isSafeInteger(appId) && appId > 0) row.steamAppId = appId;
+    if (g.UserScore !== undefined && g.UserScore > 0) row.rating = toHalfStars(g.UserScore / 10);
+    const appId = parseSteamAppId(String(g.SteamId ?? ""));
+    if (appId) row.steamAppId = appId;
     // Playnite keeps playtime in seconds.
     if (g.Playtime !== undefined && g.Playtime >= 60) setPlaytime(row, Math.round(g.Playtime / 60));
     rows.push(row);

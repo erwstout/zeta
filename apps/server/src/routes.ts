@@ -5,26 +5,26 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import {
   type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
-  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, importChoicesSchema, loginSchema,
+  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, IMPORT_TOO_LARGE, importChoicesSchema, loginSchema,
   earlierPlaytimeSchema, lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
   setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
-import { type Auth, AuthError, TooManyAttemptsError, WeakPasswordError } from "./auth.ts";
+import type { Auth } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
-import { ImageError, type ImageStore } from "./images.ts";
+import { AppError } from "./errors.ts";
+import { type ImageStore, providerImageUrl } from "./images.ts";
 import {
-  addFromProvider, addManual, bulkStatus, deleteEntry, DuplicateError, entryIdForIgdb, getEntry, LibraryError,
-  listEntries, patchEntry, removeCustomArt, restoreProviderArt, setCustomArt,
+  addFromProvider, addManual, bulkStatus, deleteEntry, entryIdForIgdb, listEntries, patchEntry, removeCustomArt, requireEntry, restoreProviderArt, setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
 import { type ImageSize, ProviderError } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
-import { ImportFileError, rowsFromCsv } from "./imports/csv.ts";
+import { rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
@@ -53,88 +53,77 @@ export interface RouteDeps {
 
 /** Turns known errors into JSON answers; anything else is a real 500. */
 export function handleError(err: Error, c: Context) {
-  const known = err instanceof DuplicateError || err instanceof LibraryError || err instanceof AuthError ||
-    err instanceof TooManyAttemptsError || err instanceof ImageError || err instanceof ImportFileError || err instanceof WeakPasswordError;
   const where = { method: c.req.method, path: c.req.path };
-  if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
-  else if (known) log.debug(where, err.message);
-  if (err instanceof DuplicateError) {
-    return c.json({ error: err.message, duplicate: err.existing, exact: err.exact } satisfies ApiErrorBody, 409);
+  if (err instanceof AppError) {
+    if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
+    else log.debug(where, err.message);
+    return c.json(err.body(), err.status, err.headers);
   }
-  if (err instanceof LibraryError || err instanceof AuthError) return c.json({ error: err.message }, err.status);
-  if (err instanceof TooManyAttemptsError) {
-    return c.json({ error: err.message }, 429, { "Retry-After": String(err.retryAfter) });
-  }
-  if (err instanceof ImageError || err instanceof ImportFileError || err instanceof WeakPasswordError) return c.json({ error: err.message }, 400);
-  if (err instanceof ProviderError) return c.json({ error: err.message }, err.badCredentials ? 400 : 502);
   if (err instanceof HTTPException) return err.getResponse();
-  log.error({ err, method: c.req.method, path: c.req.path }, "Unhandled error");
-  return c.json({ error: "Something went wrong" }, 500);
+  log.error({ err, ...where }, "Unhandled error");
+  return c.json({ error: "Something went wrong" } satisfies ApiErrorBody, 500);
 }
 
-/** A positive id from the URL (library entry, session or IGDB game). Anything else is a 404. */
-function entryId(param: string, notFound = "Game not found"): number {
+/** A form upload's size limit: the file, plus room for the form around it. */
+const uploadLimit = (maxBytes: number, error: string) =>
+  bodyLimit({ maxSize: maxBytes + 64 * 1024, onError: (c) => c.json({ error } satisfies ApiErrorBody, 413) });
+
+/** A positive id from the URL (library entry, session, import or IGDB game). Anything else is a 404. */
+function idParam(param: string, notFound = "Game not found"): number {
   const id = /^[1-9][0-9]{0,15}$/.test(param) ? Number(param) : Number.NaN;
-  if (!Number.isSafeInteger(id)) throw new LibraryError(notFound, 404);
+  if (!Number.isSafeInteger(id)) throw new AppError(notFound, 404);
   return id;
 }
 
-const lookupsOff = { error: "Game lookups are off or no IGDB key is set" } as const;
-
 /** Library: list, add, edit, bulk status, delete, cover upload. */
 export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
-  const imageLimit = bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: IMAGE_TOO_LARGE }, 413) });
+  const imageLimit = uploadLimit(MAX_IMAGE_BYTES, IMAGE_TOO_LARGE);
   type ArtContext = Context<BlankEnv, `/:id/${ArtKind}`>;
   const uploadArt = (kind: ArtKind) => async (c: ArtContext) => {
     const body = await c.req.parseBody();
     const file = body.file;
     if (!(file instanceof File)) return c.json({ error: "Send the image as the form field “file”" }, 400);
     const bytes = new Uint8Array(await file.arrayBuffer());
-    return c.json(await setCustomArt(db, images, entryId(c.req.param("id")), kind, bytes));
+    return c.json(await setCustomArt(db, images, idParam(c.req.param("id")), kind, bytes));
   };
   const removeArt = (kind: ArtKind) => async (c: ArtContext) =>
-    c.json(await removeCustomArt(db, images, entryId(c.req.param("id")), kind));
+    c.json(await removeCustomArt(db, images, idParam(c.req.param("id")), kind));
 
   return new Hono()
     .get("/", async (c) => c.json(await listEntries(db)))
     .post("/", jsonBody(newGameSchema), async (c) => {
       const input = c.req.valid("json");
       if (input.source === "manual") return c.json(await addManual(db, input), 201);
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
+      const provider = await lookups.requireProvider();
       return c.json(await addFromProvider(db, provider, images, input), 201);
     })
     .patch("/", jsonBody(bulkStatusSchema), async (c) => {
       const { ids, status } = c.req.valid("json");
       return c.json({ updated: await bulkStatus(db, ids, status) });
     })
-    .get("/:id", async (c) => {
-      const entry = await getEntry(db, entryId(c.req.param("id")));
-      return entry ? c.json(entry) : c.json({ error: "Game not found" }, 404);
-    })
+    .get("/:id", async (c) => c.json(await requireEntry(db, idParam(c.req.param("id")))))
     .patch("/:id", jsonBody(entryPatchSchema), async (c) =>
-      c.json(await patchEntry(db, entryId(c.req.param("id")), c.req.valid("json"))),
+      c.json(await patchEntry(db, idParam(c.req.param("id")), c.req.valid("json"))),
     )
     .delete("/:id", async (c) => {
-      await deleteEntry(db, images, entryId(c.req.param("id")));
+      await deleteEntry(db, images, idParam(c.req.param("id")));
       return c.body(null, 204);
     })
-    .get("/:id/sessions", async (c) => c.json(await listSessions(db, { entryId: entryId(c.req.param("id")), limit: 500 })))
+    .get("/:id/sessions", async (c) => c.json(await listSessions(db, { entryId: idParam(c.req.param("id")), limit: 500 })))
     .post("/:id/sessions", jsonBody(newSessionSchema), async (c) =>
-      c.json(await createSession(db, entryId(c.req.param("id")), c.req.valid("json")), 201),
+      c.json(await createSession(db, idParam(c.req.param("id")), c.req.valid("json")), 201),
     )
     .put("/:id/earlier", jsonBody(earlierPlaytimeSchema), async (c) =>
-      c.json(await setEarlier(db, entryId(c.req.param("id")), c.req.valid("json"))),
+      c.json(await setEarlier(db, idParam(c.req.param("id")), c.req.valid("json"))),
     )
-    .delete("/:id/earlier", async (c) => c.json(await clearEarlier(db, entryId(c.req.param("id")))))
+    .delete("/:id/earlier", async (c) => c.json(await clearEarlier(db, idParam(c.req.param("id")))))
     .put("/:id/cover", imageLimit, uploadArt("cover"))
     .delete("/:id/cover", removeArt("cover"))
     .put("/:id/hero", imageLimit, uploadArt("hero"))
     .delete("/:id/hero", removeArt("hero"))
     .post("/:id/art/restore", async (c) => {
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
-      return c.json(await restoreProviderArt(db, provider, images, entryId(c.req.param("id"))));
+      const provider = await lookups.requireProvider();
+      return c.json(await restoreProviderArt(db, provider, images, idParam(c.req.param("id"))));
     });
 }
 
@@ -143,10 +132,10 @@ export function sessionRoutes({ database: { db } }: RouteDeps) {
   return new Hono()
     .get("/", queryParams(sessionQuerySchema), async (c) => c.json(await listSessions(db, c.req.valid("query"))))
     .patch("/:id", jsonBody(sessionPatchSchema), async (c) =>
-      c.json(await patchSession(db, entryId(c.req.param("id"), "Session not found"), c.req.valid("json"))),
+      c.json(await patchSession(db, idParam(c.req.param("id"), "Session not found"), c.req.valid("json"))),
     )
     .delete("/:id", async (c) => {
-      await deleteSession(db, entryId(c.req.param("id"), "Session not found"));
+      await deleteSession(db, idParam(c.req.param("id"), "Session not found"));
       return c.body(null, 204);
     });
 }
@@ -165,7 +154,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
       return c.json({ ids: await addToUpNext(db, id, top) });
     })
     .put("/", jsonBody(upNextOrderSchema), async (c) => c.json({ ids: await reorderUpNext(db, c.req.valid("json").ids) }))
-    .delete("/:entryId", async (c) => c.json({ ids: await removeFromUpNext(db, [entryId(c.req.param("entryId"))]) }));
+    .delete("/:entryId", async (c) => c.json({ ids: await removeFromUpNext(db, [idParam(c.req.param("entryId"))]) }));
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
@@ -186,8 +175,7 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       return c.json(await lookups.status());
     })
     .get("/search", async (c) => {
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
+      const provider = await lookups.requireProvider();
       const hits = await provider.search(c.req.query("q") ?? "");
       const inLibrary = await entryIdForIgdb(db, hits.map((h) => h.id));
       const results: GameSearchResult[] = hits.map((h) => ({
@@ -195,16 +183,14 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
         title: h.title,
         releaseYear: h.releaseYear,
         platforms: h.platforms,
-        // Thumbnails come through the server: the browser never talks to IGDB.
-        coverUrl: h.coverImageId ? `/api/lookups/thumb/${h.coverImageId}` : null,
+        coverUrl: providerImageUrl("thumb", h.coverImageId),
         inLibrary: inLibrary.get(h.id) ?? null,
       }));
       return c.json(results);
     })
     .get("/addons/:igdbId", async (c) => {
-      const igdbId = entryId(c.req.param("igdbId"));
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
+      const igdbId = idParam(c.req.param("igdbId"));
+      const provider = await lookups.requireProvider();
       const addons = await provider.addons(igdbId);
       const inLibrary = await entryIdForIgdb(db, addons.map((a) => a.id));
       const out: GameAddon[] = addons.map((a) => ({
@@ -212,15 +198,14 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
         title: a.title,
         kind: a.kind,
         releaseYear: a.releaseYear,
-        coverUrl: a.coverImageId ? `/api/lookups/thumb/${a.coverImageId}` : null,
+        coverUrl: providerImageUrl("thumb", a.coverImageId),
         inLibrary: inLibrary.get(a.id) ?? null,
       }));
       return c.json(out);
     })
     .get("/related/:igdbId", async (c) => {
-      const igdbId = entryId(c.req.param("igdbId"));
-      const provider = await lookups.provider();
-      if (!provider) return c.json(lookupsOff, 409);
+      const igdbId = idParam(c.req.param("igdbId"));
+      const provider = await lookups.requireProvider();
       return c.json(await related.get(provider, igdbId));
     })
     .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
@@ -236,8 +221,7 @@ async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, art?:
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
   let bytes = art && size !== "thumb" ? await art.read(size, imageId) : null;
   if (!bytes) {
-    const provider = await lookups.provider();
-    if (!provider) return c.json(lookupsOff, 409);
+    const provider = await lookups.requireProvider();
     // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
     bytes = await provider.image(imageId, size);
   }
@@ -250,7 +234,7 @@ export function discoverRoutes({ discover, lookups }: RouteDeps) {
     .get("/", async (c) => c.json(await discover.state()))
     .get("/browse", queryParams(discoverBrowseSchema), async (c) => c.json(await discover.browse(c.req.valid("query"))))
     .post("/refresh", async (c) => {
-      if (!(await lookups.status()).available) return c.json(lookupsOff, 409);
+      await lookups.requireProvider();
       discover.refreshInBackground();
       return c.json(await discover.state(), 202);
     })
@@ -355,14 +339,14 @@ export function importRoutes({ imports }: RouteDeps) {
     .post("/steam", async (c) => c.json(await imports.startSteam(), 202))
     .post(
       "/file",
-      bodyLimit({ maxSize: MAX_IMPORT_BYTES + 64 * 1024, onError: (c) => c.json({ error: "The file is larger than 5 MB" }, 413) }),
+      uploadLimit(MAX_IMPORT_BYTES, IMPORT_TOO_LARGE),
       async (c) => {
         const body = await c.req.parseBody();
         const file = body.file;
         const source = fileImportSourceSchema.safeParse(body.source);
         if (!(file instanceof File)) return c.json({ error: "Send the file as the form field “file”" }, 400);
         if (!source.success) return c.json({ error: "Pick Backloggd, Playnite or CSV" }, 400);
-        if (file.size > MAX_IMPORT_BYTES) return c.json({ error: "The file is larger than 5 MB" }, 413);
+        if (file.size > MAX_IMPORT_BYTES) return c.json({ error: IMPORT_TOO_LARGE }, 413);
         let text: string;
         try {
           text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
@@ -376,14 +360,14 @@ export function importRoutes({ imports }: RouteDeps) {
         return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
       },
     )
-    .get("/:id", async (c) => c.json(await imports.get(entryId(c.req.param("id"), "Import not found"))))
-    .get("/:id/status", async (c) => c.json(await imports.summary(entryId(c.req.param("id"), "Import not found"))))
+    .get("/:id", async (c) => c.json(await imports.get(idParam(c.req.param("id"), "Import not found"))))
+    .get("/:id/status", async (c) => c.json(await imports.summary(idParam(c.req.param("id"), "Import not found"))))
     .patch("/:id", jsonBody(importChoicesSchema), async (c) =>
-      c.json(await imports.choose(entryId(c.req.param("id"), "Import not found"), c.req.valid("json").changes)),
+      c.json(await imports.choose(idParam(c.req.param("id"), "Import not found"), c.req.valid("json").changes)),
     )
-    .post("/:id/apply", async (c) => c.json(await imports.apply(entryId(c.req.param("id"), "Import not found")), 202))
+    .post("/:id/apply", async (c) => c.json(await imports.apply(idParam(c.req.param("id"), "Import not found")), 202))
     .delete("/:id", async (c) => {
-      await imports.remove(entryId(c.req.param("id"), "Import not found"));
+      await imports.remove(idParam(c.req.param("id"), "Import not found"));
       return c.body(null, 204);
     });
 }

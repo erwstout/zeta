@@ -1,0 +1,118 @@
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { igdbKey, type PickKey } from "@zeta/shared";
+import type { Db } from "../db/client.ts";
+import { shownArt } from "../db/art.ts";
+import { games, libraryEntries, upNext } from "../db/schema.ts";
+import { igdbIdOf, minutesByEntry, normalizeTitle } from "../library.ts";
+import type { GameProvider } from "../providers/types.ts";
+import { DAY } from "../time.ts";
+import { type LibraryGame, playedMinutes } from "./score.ts";
+
+/** My library as Discover sees it, and which new games it rules out. */
+
+/** Library details from IGDB are fetched again after this. */
+export const META_MAX_AGE_DAYS = 30;
+
+export interface LibraryRow extends LibraryGame {
+  createdAt: string;
+  coverPath: string | null;
+  heroPath: string | null;
+  releaseYear: number | null;
+  summary: string | null;
+  ttbMinutes: number | null;
+  queued: boolean;
+}
+
+/** Every library game with what scoring needs. */
+export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
+  const [rows, logged, queued] = await Promise.all([
+    db
+      .select({ entry: libraryEntries, game: games })
+      .from(libraryEntries)
+      .innerJoin(games, eq(games.id, libraryEntries.gameId))
+      .all(),
+    minutesByEntry(db),
+    db.select({ entryId: upNext.entryId }).from(upNext).all(),
+  ]);
+  const inQueue = new Set(queued.map((q) => q.entryId));
+  return rows.map(({ entry, game }) => ({
+    entryId: entry.id,
+    igdbId: igdbIdOf(game),
+    title: game.title,
+    status: entry.status,
+    rating: entry.rating,
+    minutes: playedMinutes({ logged: logged.get(entry.id) ?? 0, earlier: entry.earlierMinutes, steam: entry.steamMinutes }),
+    genres: game.genres,
+    meta: game.discoverMeta ?? null,
+    createdAt: entry.createdAt,
+    coverPath: shownArt(game, "cover"),
+    heroPath: shownArt(game, "hero"),
+    releaseYear: game.releaseYear,
+    summary: game.summary,
+    ttbMinutes: entry.customTtbMinutes ?? game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete,
+    queued: inQueue.has(entry.id),
+  }));
+}
+
+/** Fetches IGDB details for library games that have none, or old ones. */
+export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
+  const cutoff = new Date(now.getTime() - META_MAX_AGE_DAYS * DAY).toISOString();
+  const stale = await db
+    .select({ id: games.id, sourceId: games.sourceId })
+    .from(games)
+    .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
+    .where(and(eq(games.source, "igdb"), or(isNull(games.discoverMetaAt), lt(games.discoverMetaAt, cutoff))))
+    .all();
+  const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
+  if (!byIgdb.size) return;
+  const found = await provider.discoverMeta([...byIgdb.keys()], false);
+  const at = now.toISOString();
+  await db.transaction(async (tx) => {
+    for (const c of found) {
+      const id = byIgdb.get(c.id);
+      if (id == null) continue;
+      const meta = { genres: c.genres, themes: c.themes, developers: c.developers, series: c.series, similar: c.similar };
+      await tx.update(games).set({ discoverMeta: meta, discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` }).where(eq(games.id, id)).run();
+    }
+    // Games IGDB no longer knows: mark them checked so they aren't asked for on every refresh.
+    const known = new Set(found.map((c) => c.id));
+    const missing = [...byIgdb].filter(([igdbId]) => !known.has(igdbId)).map(([, id]) => id);
+    if (missing.length) {
+      await tx.update(games).set({ discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` }).where(inArray(games.id, missing)).run();
+    }
+  });
+}
+
+/**
+ * Whether a new game can be suggested: not in my library (by IGDB id, or by
+ * title for games added by hand) and not hidden.
+ */
+export function suggestable(library: LibraryRow[], hidden: ReadonlySet<PickKey>) {
+  const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
+  const ownedByHand = handAdded(library);
+  return (g: { igdbId: number; title: string; releaseYear: number | null }) =>
+    !owned.has(g.igdbId) && !ownedByHand(g) && !hidden.has(igdbKey(g.igdbId));
+}
+
+/**
+ * Whether a suggestion matches a game I added by hand (no IGDB id to compare).
+ * Title and year must both match, so owning a 2005 game doesn't hide its
+ * 2018 reboot. A missing year on either side matches on title alone.
+ */
+function handAdded(library: { igdbId: number | null; title: string; releaseYear: number | null }[]) {
+  const byTitle = new Map<string, (number | null)[]>();
+  for (const g of library) {
+    if (g.igdbId != null) continue;
+    const key = normalizeTitle(g.title);
+    byTitle.set(key, [...(byTitle.get(key) ?? []), g.releaseYear]);
+  }
+  return (c: { title: string; releaseYear: number | null }) =>
+    (byTitle.get(normalizeTitle(c.title)) ?? []).some((y) => y == null || c.releaseYear == null || y === c.releaseYear);
+}
+
+/** "Not into this genre" hides, counted per genre. */
+export function genreHides(rows: { reason: string | null; genre: string | null }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) if (r.reason === "genre" && r.genre) out.set(r.genre, (out.get(r.genre) ?? 0) + 1);
+  return out;
+}

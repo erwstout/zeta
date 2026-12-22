@@ -8,6 +8,11 @@ import * as schema from "./schema.ts";
 
 export type Db = SqliteRemoteDatabase<typeof schema>;
 
+type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/** The database, or an open transaction: functions that take this work inside or outside one. */
+export type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
+
 export interface Database {
   db: Db;
   sqlite: DatabaseSync;
@@ -27,6 +32,9 @@ const STATEMENT_CACHE_SIZE = 200;
  * So inside a transaction, never await a promise whose query started outside
  * it (e.g. a shared or cached lookup): that query waits for the lock and the
  * transaction waits for the query, a deadlock. Start such queries inside.
+ *
+ * `db.transaction()` inside a transaction joins it as a savepoint, so functions
+ * that open their own can be combined into one bigger all-or-nothing step.
  */
 export function openDatabase(file: string): Database {
   if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
@@ -71,14 +79,14 @@ export function openDatabase(file: string): Database {
 
   // Transaction lock. The owner's queries (tracked through async context) go
   // straight through; everyone else waits for the transaction to finish.
-  const context = new AsyncLocalStorage<symbol>();
+  const context = new AsyncLocalStorage<{ id: symbol; tx?: Transaction }>();
+  const isOwner = () => owner !== null && context.getStore()?.id === owner;
   let owner: symbol | null = null;
   let released: Promise<void> = Promise.resolve();
   const waitTurn = async () => {
-    while (owner && context.getStore() !== owner) await released;
+    while (owner && !isOwner()) await released;
   };
   const withLock = async <T>(fn: () => Promise<T>): Promise<T> => {
-    if (owner && context.getStore() === owner) return fn(); // nested: savepoint
     // Inline wait, so taking the lock happens in the same tick as the check.
     while (owner) await released;
     const me = Symbol("transaction");
@@ -88,7 +96,7 @@ export function openDatabase(file: string): Database {
     });
     owner = me;
     try {
-      return await context.run(me, fn);
+      return await context.run({ id: me }, fn);
     } finally {
       owner = null;
       release();
@@ -119,7 +127,13 @@ export function openDatabase(file: string): Database {
   );
 
   const transaction = db.transaction.bind(db);
-  db.transaction = ((fn, config) => withLock(() => transaction(fn, config))) as Db["transaction"];
+  /** Runs `fn` with its transaction in the async context, so a nested db.transaction() finds it. */
+  const inside = <T>(tx: Transaction, fn: (tx: Transaction) => Promise<T>) => context.run({ id: owner!, tx }, () => fn(tx));
+  db.transaction = (fn, config) => {
+    const open = isOwner() ? context.getStore()?.tx : undefined;
+    if (open) return open.transaction((tx) => inside(tx, fn));
+    return withLock(() => transaction((tx) => inside(tx, fn), config));
+  };
 
   return {
     db,

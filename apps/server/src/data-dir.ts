@@ -1,6 +1,6 @@
 import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { errorMessage } from "@zeta/shared";
+import { errorMessage } from "./errors.ts";
 
 /**
  * Makes sure the data dir exists and is writable, with a clear fix when not.

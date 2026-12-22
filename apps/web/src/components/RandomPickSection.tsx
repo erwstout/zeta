@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { LibraryEntry } from "@zeta/shared";
+import { entryKey, type LibraryEntry } from "@zeta/shared";
 import { Button, ChipGroup, landedReel, RandomPick, restingReel, SectionHeader, spinReel, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { keys, libraryQuery } from "../lib/api.ts";
@@ -20,7 +20,7 @@ export function RandomPickSection() {
   // Discover shows its own error; without the hidden list, spin everything.
   if (library.isError) return null;
   const hiddenKeys = new Set(hidden.data?.map((h) => h.key));
-  return <Picker entries={library.data} spinnable={library.data.filter((e) => !hiddenKeys.has(`entry:${e.id}`))} />;
+  return <Picker entries={library.data} spinnable={library.data.filter((e) => !hiddenKeys.has(entryKey(e.id)))} />;
 }
 
 function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: LibraryEntry[] }) {

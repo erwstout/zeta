@@ -1,10 +1,11 @@
 import { and, desc, eq, gte, max } from "drizzle-orm";
-import { localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
-import type { Db } from "./db/client.ts";
+import { addDays, localIsoDate, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
+import type { Conn, Db } from "./db/client.ts";
+import { AppError } from "./errors.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
-import { type Conn, LibraryError, withFinish } from "./library.ts";
+import { withFinish } from "./library.ts";
 
 /**
  * The play log. Logging a session also moves the game along: a backlog or
@@ -35,9 +36,7 @@ const joined = (db: Conn) =>
 
 /** A browser ahead of the server's clock may log "tomorrow", nothing later. */
 export function checkDate(playedOn: string) {
-  const tomorrow = new Date(`${localIsoDate()}T00:00:00Z`);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  if (playedOn > tomorrow.toISOString().slice(0, 10)) throw new LibraryError("That date is in the future", 400);
+  if (playedOn > addDays(localIsoDate(), 1)) throw new AppError("That date is in the future", 400);
 }
 
 export async function listSessions(
@@ -46,7 +45,7 @@ export async function listSessions(
 ): Promise<PlaySession[]> {
   if (entryId !== undefined) {
     const entry = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
-    if (!entry) throw new LibraryError("Game not found", 404);
+    if (!entry) throw new AppError("Game not found", 404);
   }
   const rows = await joined(db)
     .where(and(entryId !== undefined ? eq(playSessions.entryId, entryId) : undefined, from ? gte(playSessions.playedOn, from) : undefined))
@@ -59,7 +58,7 @@ export async function listSessions(
 
 async function requireSession(db: Conn, id: number): Promise<PlaySession> {
   const row = await joined(db).where(eq(playSessions.id, id)).get();
-  if (!row) throw new LibraryError("Session not found", 404);
+  if (!row) throw new AppError("Session not found", 404);
   return toSession(row);
 }
 
@@ -87,7 +86,7 @@ export async function createSession(db: Db, entryId: number, input: NewSession):
   checkDate(input.playedOn);
   const id = await db.transaction(async (tx) => {
     const entry = await tx.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
-    if (!entry) throw new LibraryError("Game not found", 404);
+    if (!entry) throw new AppError("Game not found", 404);
     const row = await tx
       .insert(playSessions)
       .values({ entryId, playedOn: input.playedOn, minutes: input.minutes ?? null, note: input.note || null, finished: input.finished })
@@ -137,7 +136,7 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
   if (patch.playedOn) checkDate(patch.playedOn);
   await db.transaction(async (tx) => {
     const current = await tx.select().from(playSessions).where(eq(playSessions.id, id)).get();
-    if (!current) throw new LibraryError("Session not found", 404);
+    if (!current) throw new AppError("Session not found", 404);
     const finishBefore = current.finished ? await latestFinish(tx, current.entryId) : null;
     const set = { ...patch, ...(patch.note !== undefined && { note: patch.note || null }) };
     if (Object.keys(set).length) await tx.update(playSessions).set(set).where(eq(playSessions.id, id)).run();
@@ -171,7 +170,7 @@ export async function deleteSession(db: Db, id: number): Promise<void> {
       .where(eq(playSessions.id, id))
       .returning({ entryId: playSessions.entryId, playedOn: playSessions.playedOn, finished: playSessions.finished })
       .get();
-    if (!gone) throw new LibraryError("Session not found", 404);
+    if (!gone) throw new AppError("Session not found", 404);
     if (gone.finished) await moveChoice(tx, gone.entryId, gone.playedOn, null);
   });
 }

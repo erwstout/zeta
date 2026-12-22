@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
-import { errorMessage, type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
-import type { Db } from "../db/client.ts";
+import { type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
+import type { Conn, Db } from "../db/client.ts";
+import { AppError, errorMessage } from "../errors.ts";
 import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
-import { addFromProvider, addManual, DuplicateError, LibraryError, normalizeTitle } from "../library.ts";
+import { addFromProvider, addManual, DuplicateError, normalizeTitle } from "../library.ts";
+import { LOOKUPS_OFF } from "../lookups.ts";
 import type { GameProvider } from "../providers/types.ts";
 
 export interface ApplyOptions {
@@ -16,7 +18,7 @@ export interface ApplyOptions {
 
 /**
  * Applies the chosen targets, one game at a time. A failed game is recorded
- * and the rest carry on. Returns the items with their results.
+ * (with nothing of it half-saved) and the rest carry on. Returns the items with their results.
  *
  * Merging never changes a game's status, notes, ratings or play log that are
  * already set: it only fills empty fields and adds the Steam link and playtime.
@@ -26,6 +28,8 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
   const out: ImportItem[] = [];
   // Games added by hand in this run, by title: a second row merges into the first.
   const manualAdded = new Map<string, number>();
+  // One transaction per game: a merge that fails halfway leaves the game as it was.
+  const merge = (entryId: number, row: ImportRow) => db.transaction((tx) => mergeInto(tx, entryId, row, source));
 
   for (const [i, item] of items.entries()) {
     const { row, target } = item;
@@ -34,26 +38,28 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       if (target.type === "skip") {
         result = { outcome: "skipped" };
       } else if (target.type === "entry") {
-        result = { outcome: "merged", entryId: target.entryId, ...(await mergeInto(db, target.entryId, row, source)) };
+        result = { outcome: "merged", entryId: target.entryId, ...(await merge(target.entryId, row)) };
       } else if (target.type === "manual") {
         const key = normalizeTitle(row.title);
         const existing = manualAdded.get(key);
         if (existing) {
-          result = { outcome: "merged", entryId: existing, ...(await mergeInto(db, existing, row, source)) };
+          result = { outcome: "merged", entryId: existing, ...(await merge(existing, row)) };
         } else {
-          const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
-          manualAdded.set(key, entry.id);
-          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row, source)) };
+          result = await db.transaction(async (tx) => {
+            const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
+            return { outcome: "added", entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
+          });
+          manualAdded.set(key, result.entryId);
         }
       } else {
-        if (!provider) throw new LibraryError("Game lookups are off or no IGDB key is set", 409);
+        if (!provider) throw new AppError(LOOKUPS_OFF, 409);
         try {
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
-          result = { outcome: "added", entryId: entry.id, ...(await fillNew(db, entry.id, row, source)) };
+          result = { outcome: "added", entryId: entry.id, ...(await db.transaction((tx) => fillNew(tx, entry.id, row, source))) };
         } catch (err) {
           // Already in the library (an earlier row of this import, or added meanwhile): merge.
           if (!(err instanceof DuplicateError && err.exact)) throw err;
-          result = { outcome: "merged", entryId: err.existing.id, ...(await mergeInto(db, err.existing.id, row, source)) };
+          result = { outcome: "merged", entryId: err.existing.id, ...(await merge(err.existing.id, row)) };
         }
       }
     } catch (err) {
@@ -84,7 +90,7 @@ const CAPPED_NOTE = `Its playtime was over ${maxHours}, so ${maxHours} was kept`
  * play log yet: my own hours are never doubled, and importing again doesn't
  * add it twice.
  */
-async function addPlaytime(db: Db, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<Playtime> {
+async function addPlaytime(db: Conn, entryId: number, row: ImportRow, minutes = row.minutesPlayed): Promise<Playtime> {
   if (!minutes) return "none";
   const entry = await db
     .select({ status: libraryEntries.status, earlier: libraryEntries.earlierMinutes })
@@ -111,7 +117,7 @@ const joinNotes = (...notes: (string | undefined)[]) => notes.filter(Boolean).jo
  * (a Steam import keeps its playtime apart from the play log, so it only
  * says so).
  */
-async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
+async function linkAndPlaytime(db: Conn, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const { note, refused } = await linkSteam(db, entryId, row);
   const own = await addPlaytime(db, entryId, row);
   const capped = own === "capped" ? CAPPED_NOTE : undefined;
@@ -126,7 +132,7 @@ async function linkAndPlaytime(db: Db, entryId: number, row: ImportRow, source: 
  * finished game must not date it today. Dates that don't fit the status
  * (it may have been changed on review) are left out.
  */
-async function fillNew(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
+async function fillNew(db: Conn, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const status = row.status ?? "backlog";
   const ended = status === "completed" || status === "dropped";
   await db
@@ -143,9 +149,9 @@ async function fillNew(db: Db, entryId: number, row: ImportRow, source: ImportSo
 }
 
 /** Fills only what the existing game lacks, and links Steam. Status is never changed. */
-async function mergeInto(db: Db, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
+async function mergeInto(db: Conn, entryId: number, row: ImportRow, source: ImportSource): Promise<{ note?: string }> {
   const current = await db.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
-  if (!current) throw new LibraryError("That game is no longer in your library", 404);
+  if (!current) throw new AppError("That game is no longer in your library", 404);
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
   if (current.rating == null && row.rating) set.rating = row.rating;
   if (!current.notes && row.notes) set.notes = row.notes;
@@ -165,7 +171,7 @@ async function mergeInto(db: Db, entryId: number, row: ImportRow, source: Import
  * the note says why. Playtime only grows: a row without it, or an older
  * export with less, never lowers what is saved.
  */
-async function linkSteam(db: Db, entryId: number, row: ImportRow): Promise<{ note?: string; refused: boolean }> {
+async function linkSteam(db: Conn, entryId: number, row: ImportRow): Promise<{ note?: string; refused: boolean }> {
   if (row.steamAppId == null) return { refused: false };
   const other = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.steamAppId, row.steamAppId)).get();
   if (other && other.id !== entryId) return { refused: true, note: "This Steam app is already linked to another game, so it wasn't linked here" };

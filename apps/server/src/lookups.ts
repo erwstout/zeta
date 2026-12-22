@@ -2,7 +2,11 @@ import type { IgdbCredentials, LookupStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { IgdbProvider } from "./providers/igdb.ts";
 import type { GameProvider } from "./providers/types.ts";
+import { AppError } from "./errors.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
+
+/** Shown when something needs IGDB and it can't be used. */
+export const LOOKUPS_OFF = "Game lookups are off or no IGDB key is set";
 
 /**
  * Game database lookups: whether they are on, and the provider to use.
@@ -33,6 +37,13 @@ export class Lookups {
     const [creds, lookups] = await Promise.all([getSetting(this.db, "igdb"), getSetting(this.db, "lookups")]);
     if (!creds || lookups?.enabled === false) return null;
     return this.providerFor(creds);
+  }
+
+  /** The provider, for requests that can't do without it: a 409 when lookups are off or no key is saved. */
+  async requireProvider(): Promise<GameProvider> {
+    const provider = await this.provider();
+    if (!provider) throw new AppError(LOOKUPS_OFF, 409);
+    return provider;
   }
 
   /** Checks the key with Twitch, then saves it. Throws ProviderError if refused. */

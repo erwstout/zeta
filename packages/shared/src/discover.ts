@@ -15,11 +15,23 @@ export const DISCOVER_MIN_RATED = 5;
  * A pick's key: `igdb:<id>` for a game to add, `entry:<id>` for a game
  * already in the library (backlog row).
  */
-export const pickKeySchema = z.string().regex(/^(igdb|entry):[1-9][0-9]{0,15}$/, "Unknown pick");
+export type PickKey = `${"igdb" | "entry"}:${number}`;
+const pickKey = /^(igdb|entry):([1-9][0-9]{0,15})$/;
+export const pickKeySchema = z.custom<PickKey>((v) => typeof v === "string" && pickKey.test(v), "Unknown pick");
+
+/** The key of an IGDB game to add. */
+export const igdbKey = (igdbId: number): PickKey => `igdb:${igdbId}`;
+/** The key of a game already in the library. */
+export const entryKey = (entryId: number): PickKey => `entry:${entryId}`;
+
+/** A pick key's parts. */
+export function parsePickKey(key: PickKey): { kind: "igdb" | "entry"; id: number } {
+  return { kind: key.startsWith("igdb:") ? "igdb" : "entry", id: Number(key.slice(key.indexOf(":") + 1)) };
+}
 
 /** One suggestion. */
 export interface DiscoverPick {
-  key: string;
+  key: PickKey;
   /** Set for games to add. */
   igdbId: number | null;
   /** Set for games already in the library. */
@@ -61,7 +73,7 @@ export interface DiscoverState {
 
 /** A hidden pick, as Settings lists it. */
 export interface HiddenPick {
-  key: string;
+  key: PickKey;
   title: string;
   reason: HideReason | null;
   /** For reason "genre". */

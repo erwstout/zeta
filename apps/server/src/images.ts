@@ -3,6 +3,8 @@ import { mkdirSync } from "node:fs";
 import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES } from "@zeta/shared";
+import { AppError } from "./errors.ts";
+import type { ImageSize } from "./providers/types.ts";
 
 const types = {
   jpg: "image/jpeg",
@@ -48,7 +50,12 @@ export async function writeAtomic(dir: string, file: string, bytes: Uint8Array):
   await rename(tmp, file);
 }
 
-export class ImageError extends Error {}
+/** An image that can't be used. */
+export class ImageError extends AppError {
+  constructor(message: string) {
+    super(message, 400);
+  }
+}
 
 /** Game art on disk, under the data dir's images folder. */
 export class ImageStore {
@@ -87,6 +94,12 @@ export class ImageStore {
     if (NAME.test(name)) await rm(join(this.dir, name), { force: true });
   }
 }
+
+/**
+ * URL the web app loads a game database image from, before a game is in the
+ * library. It goes through this server: the browser never talks to IGDB.
+ */
+export const providerImageUrl = (size: ImageSize, imageId: string | null) => (imageId ? `/api/lookups/${size}/${imageId}` : null);
 
 /** URL the web app loads a stored image from. */
 export const imageUrl = (name: string | null) => (name ? `/api/images/${name}` : null);

@@ -3,8 +3,8 @@ import type { ImportCandidate, ImportItem, ImportRow, ImportTarget } from "@zeta
 import type { Db } from "../db/client.ts";
 import { games, libraryEntries } from "../db/schema.ts";
 import { shownCoverPath } from "../db/art.ts";
-import { imageUrl } from "../images.ts";
-import { normalizeTitle } from "../library.ts";
+import { imageUrl, providerImageUrl } from "../images.ts";
+import { igdbIdOf, normalizeTitle } from "../library.ts";
 import type { GameProvider, ProviderSearchHit } from "../providers/types.ts";
 
 /** Most candidates offered for one game on the review screen. */
@@ -49,7 +49,7 @@ export class LibraryIndex {
         releaseYear: r.releaseYear,
         platforms: r.platforms,
         coverUrl: imageUrl(r.coverPath),
-        igdbId: r.source === "igdb" && r.sourceId ? Number(r.sourceId) : null,
+        igdbId: igdbIdOf(r),
         steamAppId: r.steamAppId,
       });
     }
@@ -79,7 +79,7 @@ const igdbCandidate = (h: ProviderSearchHit): ImportCandidate => ({
   title: h.title,
   releaseYear: h.releaseYear,
   platforms: h.platforms,
-  coverUrl: h.coverImageId ? `/api/lookups/thumb/${h.coverImageId}` : null,
+  coverUrl: providerImageUrl("thumb", h.coverImageId),
 });
 
 const targetOf = (c: ImportCandidate): ImportTarget =>
@@ -147,7 +147,7 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
                 title: details.title,
                 releaseYear: details.releaseYear,
                 platforms: details.platforms,
-                coverUrl: details.coverImageId ? `/api/lookups/thumb/${details.coverImageId}` : null,
+                coverUrl: providerImageUrl("thumb", details.coverImageId),
               }
             : steamGame;
           item("review", { type: "igdb", igdbId }, [igdb, ...sameTitle.map(entryCandidate)], sameTitleReason(row, sameTitle));

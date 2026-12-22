@@ -3,6 +3,7 @@ import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { sniffImage, writeAtomic } from "../images.ts";
 import { log } from "../log.ts";
+import { HOUR } from "../time.ts";
 import { IMAGE_ID } from "../providers/igdb.ts";
 import type { GameProvider, ImageSize } from "../providers/types.ts";
 
@@ -15,7 +16,7 @@ export interface ArtRef {
 }
 
 /** A temp file older than this was left by a crash. */
-const STALE_TMP_MS = 60 * 60 * 1000;
+const STALE_TMP_MS = HOUR;
 
 /** Downloads at once while warming. */
 const CONCURRENCY = 4;

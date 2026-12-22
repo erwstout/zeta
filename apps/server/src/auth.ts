@@ -5,11 +5,12 @@ import { and, count, eq, gt, lte } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus } from "@zeta/shared";
-import type { Db } from "./db/client.ts";
-import type { Conn } from "./library.ts";
+import type { Conn, Db } from "./db/client.ts";
+import { AppError } from "./errors.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries, settings } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
+import { DAY, MINUTE } from "./time.ts";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
 
@@ -30,7 +31,6 @@ export const DEVICE_COOKIE = "zeta_device";
 const DEVICE_PATH = "/api/auth";
 const DEVICE_DAYS = 400;
 const SESSION_DAYS = 30;
-const DAY = 24 * 60 * 60 * 1000;
 
 /** Hashes a password as `scrypt$N$r$p$salt$hash` (base64), so the cost can change later. */
 export async function hashPassword(password: string): Promise<string> {
@@ -64,8 +64,6 @@ export interface ThrottleOptions {
   globalWindowMs?: number;
   now?: () => number;
 }
-
-const MINUTE = 60 * 1000;
 
 /**
  * Wrong-password throttle: 5 tries per 15 minutes from one address, and 30
@@ -125,12 +123,9 @@ export class LoginThrottle {
 }
 
 /** A refused password: 401 when logging in, 403 when confirming a change while logged in. */
-export class AuthError extends Error {
-  readonly status: 401 | 403;
-
+export class AuthError extends AppError {
   constructor(message: string, status: 401 | 403) {
-    super(message);
-    this.status = status;
+    super(message, status);
   }
 }
 
@@ -142,14 +137,16 @@ let passwordModule: Promise<typeof import("@zeta/shared/password")> | undefined;
 const loadPasswordModule = () => (passwordModule ??= import("@zeta/shared/password"));
 
 /** A new password that's too easy to guess (400). */
-export class WeakPasswordError extends Error {}
+export class WeakPasswordError extends AppError {
+  constructor(message: string) {
+    super(message, 400);
+  }
+}
 
-export class TooManyAttemptsError extends Error {
-  readonly retryAfter: number;
-
+/** Too many wrong passwords. `retryAfter` is in seconds. */
+export class TooManyAttemptsError extends AppError {
   constructor(retryAfter: number) {
-    super(`Too many wrong passwords. Try again in ${Math.ceil(retryAfter / 60)} min.`);
-    this.retryAfter = retryAfter;
+    super(`Too many wrong passwords. Try again in ${Math.ceil(retryAfter / 60)} min.`, 429, { "Retry-After": String(retryAfter) });
   }
 }
 
@@ -214,7 +211,10 @@ export class Auth {
     const login = await getSetting(this.db, "login");
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
-    const token = await this.db.transaction((tx) => newSession(tx));
+    const token = await this.db.transaction(async (tx) => {
+      await requireSameLogin(tx, login.hash, 401);
+      return newSession(tx);
+    });
     setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
     await this.rememberDevice(c);
   }
@@ -239,6 +239,7 @@ export class Auth {
     const hash = await hashPassword(password);
     // One transaction: old sessions never outlive a password change.
     const token = await this.db.transaction(async (tx) => {
+      await requireSameLogin(tx, login?.hash ?? null, 403);
       await setSetting(tx, "login", { hash });
       // A new device key: old device cookies stop counting. This device gets a fresh one below.
       await deleteSetting(tx, "deviceKey");
@@ -255,6 +256,7 @@ export class Auth {
     if (!login) return;
     await this.checkPassword(c, password, login.hash);
     await this.db.transaction(async (tx) => {
+      await requireSameLogin(tx, login.hash, 403);
       await deleteSetting(tx, "login");
       await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
@@ -308,7 +310,7 @@ export class Auth {
     setCookie(c, DEVICE_COOKIE, `${id}.${signDevice(stored.key, id)}`, {
       ...cookieOptions(c, this.network),
       path: DEVICE_PATH,
-      maxAge: DEVICE_DAYS * 24 * 60 * 60,
+      maxAge: (DEVICE_DAYS * DAY) / 1000,
     });
   }
 }
@@ -340,6 +342,17 @@ export async function resetLoginOnce(db: Db, enabled: boolean, markerFile: strin
   return had ? "reset" : "no-password";
 }
 
+/**
+ * Checking a password takes a moment, and another request may change it
+ * meanwhile. Called inside the transaction that acts on the check: without
+ * this, a login with the old password could finish just after the change and
+ * keep its session.
+ */
+async function requireSameLogin(tx: Conn, checkedHash: string | null, status: 401 | 403): Promise<void> {
+  const now = await getSetting(tx, "login");
+  if ((now?.hash ?? null) !== checkedHash) throw new AuthError("The password was just changed. Try again.", status);
+}
+
 /** Stores a new session and returns its token (for the cookie). Tidies expired ones. */
 async function newSession(db: Conn): Promise<string> {
   const token = randomBytes(32).toString("base64url");
@@ -354,5 +367,5 @@ const signDevice = (key: string, id: string) => createHmac("sha256", key).update
 function cookieOptions(c: Context, network: NetworkOptions) {
   // Secure only over HTTPS (directly, or behind a trusted proxy): most home servers are plain HTTP.
   const https = requestOrigin(c, network)?.startsWith("https:") ?? false;
-  return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: SESSION_DAYS * 24 * 60 * 60 } as const;
+  return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: (SESSION_DAYS * DAY) / 1000 } as const;
 }

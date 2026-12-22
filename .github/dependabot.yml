@@ -28,9 +28,11 @@ updates:
       actions:
         patterns: ["*"]
 
-  # The Node base image is pinned by digest: this keeps it patched.
+  # The Node base image is pinned by digest in both Dockerfiles: this keeps it patched.
   - package-ecosystem: "docker"
-    directory: "/"
+    directories:
+      - "/"
+      - "/deploy/render"
     schedule:
       interval: "weekly"
     commit-message:

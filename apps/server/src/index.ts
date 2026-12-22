@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { errorMessage } from "@zeta/shared";
+import { errorMessage } from "./errors.ts";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";

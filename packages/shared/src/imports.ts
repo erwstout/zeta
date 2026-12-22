@@ -71,6 +71,17 @@ export type ImportCandidate =
 export const matchStates = ["auto", "review", "notFound"] as const;
 export type MatchState = (typeof matchStates)[number];
 
+/** What became of an imported game. */
+export type ImportResult =
+  | {
+      outcome: "added" | "merged";
+      entryId: number;
+      /** Something worth knowing that didn't stop it (e.g. a Steam link kept as it was). */
+      note?: string;
+    }
+  | { outcome: "skipped" }
+  | { outcome: "failed"; error: string };
+
 export interface ImportItem {
   /** Position in the import, used to change its target. */
   index: number;
@@ -81,13 +92,7 @@ export interface ImportItem {
   target: ImportTarget;
   candidates: ImportCandidate[];
   /** Filled in once applied. */
-  result?: {
-    outcome: "added" | "merged" | "skipped" | "failed";
-    entryId?: number;
-    error?: string;
-    /** Something worth knowing that didn't stop it (e.g. a Steam link kept as it was). */
-    note?: string;
-  };
+  result?: ImportResult;
 }
 
 export interface ImportJobSummary {
@@ -138,6 +143,7 @@ export type FileImportSource = (typeof fileImportSources)[number];
 
 /** Biggest file an import accepts. */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+export const IMPORT_TOO_LARGE = `The file is larger than ${MAX_IMPORT_BYTES / 1024 / 1024} MB`;
 /** Most games in one import. */
 export const MAX_IMPORT_ROWS = 5000;
 

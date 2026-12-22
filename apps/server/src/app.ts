@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
-import { type Context, Hono } from "hono";
+import { type Context, Hono, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
-import type { Health } from "@zeta/shared";
+import type { ApiErrorBody, Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
 import { ImageStore } from "./images.ts";
 import { ArtCache } from "./discover/artCache.ts";
@@ -53,6 +54,20 @@ const STATIC_EXTENSIONS = new Set([
   ".html", ".ico", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif",
   ".woff", ".woff2", ".ttf", ".otf",
 ]);
+
+/** Most bytes in a JSON request. The biggest real one (every choice of a 5,000 game import) is about half of this. */
+export const MAX_JSON_BYTES = 1024 * 1024;
+
+/**
+ * Caps every request body, before login: anyone can call /api/auth/login, and
+ * a huge body there would fill the server's memory. File uploads are the
+ * exception: their routes set their own limit, need a login, and no JSON route
+ * reads a multipart body.
+ */
+function limitBodies(): MiddlewareHandler {
+  const limit = bodyLimit({ maxSize: MAX_JSON_BYTES, onError: (c) => c.json({ error: "Request too large" } satisfies ApiErrorBody, 413) });
+  return (c, next) => (/^multipart\/form-data\b/i.test(c.req.header("content-type")?.trim() ?? "") ? next() : limit(c, next));
+}
 
 /** The JSON API, mounted at /api. Chained so its routes stay in the type. */
 export function createApi(deps: RouteDeps) {
@@ -146,11 +161,15 @@ export function createApp(options: AppOptions) {
         styleSrc: ["'self'", "'unsafe-inline'"],
         objectSrc: ["'none'"],
         frameAncestors: ["'self'"],
+        // These two don't fall back to defaultSrc.
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
       },
     }),
   );
   app.use("/api/*", localHostsOnly(() => auth.enabled(), network));
   app.use("/api/*", sameOriginWrites(network));
+  app.use("/api/*", limitBodies());
   app.use("/api/*", auth.guard());
   app.route(
     "/api",
