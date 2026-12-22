@@ -1,14 +1,9 @@
-import { NativeSelect } from "@zeta/ui";
+import { NativeSelect, type NativeSelectProps } from "@zeta/ui";
 import { useMemo } from "react";
 import { timeZoneGroups } from "../lib/timeZone.ts";
 
-export interface TimeZoneSelectProps {
-  value: string;
-  onValueChange: (timeZone: string) => void;
-  disabled?: boolean;
-}
-
-export function TimeZoneSelect({ value, ...props }: TimeZoneSelectProps) {
+/** Picks a time zone. `value` is in the browser's spelling (see browserTimeZone). Label it. */
+export function TimeZoneSelect({ value, ...props }: Omit<NativeSelectProps, "groups">) {
   const groups = useMemo(() => timeZoneGroups(value), [value]);
-  return <NativeSelect aria-label="Time zone" groups={groups} value={value} {...props} />;
+  return <NativeSelect groups={groups} value={value} {...props} />;
 }

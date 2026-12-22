@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { localTimeZone } from "@zeta/shared";
+import { canonicalTimeZone, localTimeZone } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
@@ -64,7 +64,7 @@ describe("first-run setup", () => {
 
     // Time zone: starts on this device's.
     expect(await screen.findByRole("heading", { name: "Time zone" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Time zone")).toHaveValue(localTimeZone());
+    expect(await screen.findByLabelText("Time zone")).toHaveValue(localTimeZone());
     await userEvent.selectOptions(screen.getByLabelText("Time zone"), "America/Chicago");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -95,10 +95,21 @@ describe("first-run setup", () => {
     await userEvent.click(await screen.findByRole("radio", { name: /No login/ }));
     expect(screen.getByRole("alert")).toHaveTextContent("Anyone who can reach this server");
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("heading", { name: "Time zone" })).toBeInTheDocument();
+    expect(await screen.findByLabelText("Time zone")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByRole("heading", { name: "Game info" })).toBeInTheDocument();
     expect(sent(state, "PUT", "/api/auth/password")).toEqual([]);
+  });
+});
+
+describe("time zone in setup", () => {
+  it("keeps the saved zone after a reload", async () => {
+    const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: false } });
+    state.settings.timeZone = "Asia/Tokyo";
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("combobox", { name: "Time zone" })).toHaveValue("Asia/Tokyo");
   });
 });
 
@@ -189,15 +200,34 @@ describe("settings", () => {
     expect(screen.getByRole("button", { name: "Show as grid" })).toBeInTheDocument();
   });
 
-  it("changes the time zone and offers this device's", async () => {
+  it("saves the time zone only on Save, and offers this device's", async () => {
     const state = fakeApi();
     renderAt("/settings");
-    const select = await screen.findByLabelText("Time zone", { selector: "select" });
+    const select = await screen.findByRole("combobox", { name: "Server time zone" });
+    expect(select).toHaveAccessibleDescription(/start and finish dates/);
     expect(screen.queryByRole("button", { name: /Use this device's/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(select, "Asia/Seoul");
     await userEvent.selectOptions(select, "Asia/Tokyo");
-    await userEvent.click(await screen.findByRole("button", { name: /Use this device's/ }));
-    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ timeZone: "Asia/Tokyo" }, { timeZone: localTimeZone() }]));
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Save time zone" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save time zone" })).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: /Use this device's/ }));
     await waitFor(() => expect(select).toHaveValue(localTimeZone()));
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([{ timeZone: "Asia/Tokyo" }, { timeZone: localTimeZone() }]);
+  });
+
+  it("knows a zone the server spells another way", async () => {
+    // This runtime's own spelling is one of the two; the server sends the other.
+    const mine = canonicalTimeZone("Asia/Kolkata")!;
+    const other = mine === "Asia/Kolkata" ? "Asia/Calcutta" : "Asia/Kolkata";
+    const state = fakeApi();
+    state.settings.timeZone = other;
+    renderAt("/settings");
+    const select = await screen.findByRole("combobox", { name: "Server time zone" });
+    expect(select).toHaveValue(mine);
+    expect(screen.queryByRole("button", { name: "Save time zone" })).not.toBeInTheDocument();
+    expect(within(select).getAllByRole("option", { name: "Kolkata" })).toHaveLength(1);
+    expect(within(select).queryByRole("option", { name: "Calcutta" })).not.toBeInTheDocument();
   });
 
   it("applies a custom theme and resets it", async () => {

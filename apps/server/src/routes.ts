@@ -303,7 +303,8 @@ export function settingsRoutes({ database: { db }, backups }: RouteDeps) {
       const patch = c.req.valid("json");
       const saved = await patchAppSettings(db, patch);
       if (patch.timeZone) {
-        applyTimeZone(patch.timeZone);
+        // As stored: another save may have come in between.
+        applyTimeZone(saved.timeZone);
         backups.reschedule();
       }
       return c.json(saved);
