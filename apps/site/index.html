@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>ZETA: a game backlog you host yourself</title>
+    <meta name="description" content="Track what you're playing, what's next and what you finished, on your own server. Free, open source, no account and no tracking." />
+    <meta name="theme-color" content="#0D0E12" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="canonical" href="%SITE_URL%" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="%SITE_URL%" />
+    <meta property="og:title" content="ZETA: a game backlog you host yourself" />
+    <meta property="og:description" content="Track what you're playing, what's next and what you finished, on your own server." />
+    <meta property="og:image" content="%SITE_URL%og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The ZETA wordmark over art from 0 A.D." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <img id="hero-art" data-art="0ad" src="./src/art/0ad-hero.webp" alt="" width="1920" height="960" fetchpriority="high" />
+      <div class="scrim"></div>
+      <nav class="wrap bar" aria-label="Main">
+        <span class="wordmark" role="img" aria-label="ZETA">ZETA</span>
+        <a href="https://github.com/erwstout/zeta">GitHub</a>
+      </nav>
+      <div class="wrap pitch">
+        <h1>Your game backlog, on your own server</h1>
+        <p class="tagline">Track what you're playing, what's next and what you finished. No account, no tracking.</p>
+        <div class="actions">
+          <a class="button primary" href="#install">Install</a>
+          <a class="button" href="https://github.com/erwstout/zeta">View on GitHub</a>
+        </div>
+        <ul class="covers" aria-label="Game art">
+          <!-- art:buttons -->
+        </ul>
+        <p class="art-credit" aria-live="polite">Art: <a href="#credits" id="hero-credit">0 A.D. · Wildfire Games</a></p>
+      </div>
+    </header>
+
+    <main>
+      <section class="wrap" aria-labelledby="look">
+        <h2 id="look">Your games, front and center</h2>
+        <p class="lede">Big art, one tap to log a session, and made for your phone first.</p>
+        <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so the keyboard can scroll it on small screens -->
+        <ul class="screens" tabindex="0" aria-label="Screenshots">
+          <li>
+            <img src="./src/screens/home.webp" alt="Home: Unknown Horizons fills the top as the game being played, with a Log session button and the Up next queue under it." width="780" height="1688" loading="lazy" />
+            <h3>Home</h3>
+            <p>What you're playing now, and the queue behind it.</p>
+          </li>
+          <li>
+            <img src="./src/screens/library.webp" alt="Library: a grid of nine game covers, each marked playing, backlog, paused or completed." width="780" height="1688" loading="lazy" />
+            <h3>Library</h3>
+            <p>Every game you own, by status, platform or title.</p>
+          </li>
+          <li>
+            <img src="./src/screens/discover.webp" alt="Discover: a reel of covers from the backlog under the title What should I play?" width="780" height="1688" loading="lazy" />
+            <h3>Discover</h3>
+            <p>Can't decide? Spin your backlog, or see what fits this weekend.</p>
+          </li>
+          <li>
+            <img src="./src/screens/stats.webp" alt="Stats: 44 hours 15 minutes played in 2026, with a chart of playtime by month." width="780" height="1688" loading="lazy" />
+            <h3>Stats</h3>
+            <p>Where your time went, by month and by year.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="wrap split" aria-labelledby="private">
+        <div>
+          <h2 id="private">Your library stays home</h2>
+          <p class="lede">ZETA is one container on your own machine, with one folder of data.</p>
+        </div>
+        <dl class="facts">
+          <div>
+            <dt>No tracking</dt>
+            <dd>No sign-up, no analytics, no ads.</dd>
+          </div>
+          <div>
+            <dt>Works offline</dt>
+            <dd>Game lookups use your own free IGDB key. Turn them off and add games by hand.</dd>
+          </div>
+          <div>
+            <dt>Yours to keep</dt>
+            <dd>Backed up every night, and exported to one file whenever you like.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="wrap split" aria-labelledby="import">
+        <div>
+          <h2 id="import">Bring the games you have</h2>
+          <p class="lede">You check every match before anything is added, and games you already have are never doubled.</p>
+        </div>
+        <dl class="facts">
+          <div>
+            <dt>Steam</dt>
+            <dd>Import your library and keep playtime in sync. Off until you turn it on.</dd>
+          </div>
+          <div>
+            <dt>Playnite</dt>
+            <dd>Brings in Epic, GOG, Xbox and other stores.</dd>
+          </div>
+          <div>
+            <dt>Backloggd or any CSV</dt>
+            <dd>All it needs is a column of titles.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="wrap" aria-labelledby="install">
+        <h2 id="install">Install</h2>
+        <p class="lede">You need Docker. It runs on a PC, a NAS or a Raspberry Pi 4 or 5.</p>
+        <div class="command">
+          <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so the keyboard can scroll it on small screens -->
+          <pre tabindex="0"><code id="command">docker run -d --name zeta --restart unless-stopped \
+  -p 8080:8080 -v zeta-data:/data \
+  ghcr.io/erwstout/zeta:latest</code></pre>
+          <button type="button" id="copy" class="button" aria-live="polite" hidden>Copy</button>
+        </div>
+        <p>Then open <code>http://&lt;your-server&gt;:8080</code>. Prefer Compose? <a href="https://github.com/erwstout/zeta#install">See the README</a>.</p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <ul class="links">
+          <li><a href="https://github.com/erwstout/zeta">Source code</a></li>
+          <li><a href="https://github.com/erwstout/zeta/issues/new">Report a bug</a></li>
+          <li><a href="https://github.com/erwstout/zeta/releases">What's new</a></li>
+          <li><a href="https://github.com/erwstout/zeta/blob/main/LICENSE">MIT license</a></li>
+        </ul>
+        <h2 id="credits">Art credits</h2>
+        <p class="fine">Every game pictured is open source. Thank you to the people who made them. The art is cropped to fit, stays under its own license, and its makers aren't affiliated with ZETA.</p>
+        <ul class="credits">
+          <!-- art:credits -->
+        </ul>
+        <p class="fine">The app looks games up on <a href="https://www.igdb.com">IGDB</a>.</p>
+      </div>
+    </footer>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

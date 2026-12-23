@@ -105,6 +105,7 @@ Needs Node 26 LTS (see `.nvmrc`) and pnpm 12. It's a pnpm workspaces monorepo (T
 | --- | --- |
 | [`apps/web`](apps/web) | `@zeta/web`: the web app (Vite + React, TanStack Router + Query, typed Hono client) |
 | [`apps/server`](apps/server) | `@zeta/server`: Hono API, serves the web app, SQLite via `node:sqlite` + Drizzle |
+| [`apps/site`](apps/site) | `@zeta/site`: the marketing site on GitHub Pages (its game art has its own licenses) |
 | [`packages/shared`](packages/shared) | `@zeta/shared`: Zod schemas and types for server and web |
 | [`packages/ui`](packages/ui) | `@zeta/ui`: design tokens, theming and the component library |
 

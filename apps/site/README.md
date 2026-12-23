@@ -1,0 +1,32 @@
+# @zeta/site
+
+ZETA's marketing site: one static page (Vite, no framework) on GitHub Pages. [`pages.yml`](../../.github/workflows/pages.yml) publishes it when it changes on `main`.
+
+```sh
+pnpm --filter "@zeta/site..." build   # @zeta/ui first (colors and fonts), then the site
+pnpm --filter @zeta/site dev
+```
+
+Commit changes as `docs(site): …` so they don't release a new version of the app.
+
+**Custom domain:** set it in the repo's Settings → Pages, then run the Site workflow again so the share links use it. Asset paths are relative, so nothing else changes.
+
+## Art
+
+The MIT license doesn't cover the images in `src/art`, `src/screens` and `public/og.jpg`. They show art from open source games, cropped and resized, under these licenses:
+
+| Game | Original | By | License |
+| --- | --- | --- | --- |
+| [0 A.D.](https://play0ad.com) | `pregame/backgrounds/hellenes1-1`, `hellenes1-2` (layered) | Wildfire Games | CC BY-SA 3.0 |
+| [Unknown Horizons](https://unknown-horizons.org) | `background/mainmenu/bg_4.png` | Unknown Horizons Team | CC BY-SA 3.0 |
+| [The Battle for Wesnoth](https://www.wesnoth.org) | `story/landscape-mountains-04.jpg` | Wesnoth contributors | GPL 2.0+ |
+| [FreedroidRPG](https://www.freedroid.org) | `backgrounds/title_wide.jpg` | FreedroidRPG Team | GPL 2.0+ |
+| [Warzone 2100](https://wz2100.net) | `texpages/bdrops/backdrop0.png` | Warzone 2100 Project | GPL 2.0+ |
+| [Widelands](https://www.widelands.org) | `loadscreens/splash.jpg` | Widelands Development Team | GPL 2.0+ |
+| [SuperTuxKart](https://supertuxkart.net) | `tracks/cornfield_crossing/screenshot.jpg` | Jean-Manuel Clémençon | CC BY-SA 4.0 |
+| [Flare: Empyrean Campaign](https://flarerpg.org) | `menus/backgrounds/fire_temple.png` | Clint Bellanger and others | CC BY-SA 3.0 |
+| [Endless Sky](https://endless-sky.github.io) | `scene/sagittarius a.png` | Maximilian Korber | CC BY-SA 4.0 |
+
+The screenshots in `src/screens` are the app with these games in its library. `public/og.jpg` uses the 0 A.D. art.
+
+To swap a game, replace its files, then edit [`src/art.ts`](src/art.ts) and this table. Don't add covers from IGDB: they belong to each game's publisher, and an IGDB key doesn't give the right to republish them here.
