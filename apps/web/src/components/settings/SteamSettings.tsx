@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STEAM_SYNC_HOURS, type SteamStatus, type SteamSyncStatus } from "@zeta/shared";
+import { Link } from "@tanstack/react-router";
 import { Banner, Button, SettingRow, Switch, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { api, invalidateLibrary, keys, read, steamQuery } from "../../lib/api.ts";
@@ -40,8 +41,8 @@ export function SteamSettings() {
           title="Steam import"
           hint={
             s?.enabled
-              ? "Imports your owned games and playtime from Steam. Turning it off also removes your saved key."
-              : "Off by default. Imports your owned games and playtime from Steam."
+              ? "Lets you import your owned games and playtime from Steam. Turning it off also removes your saved key."
+              : "Off by default. Lets you import your owned games and playtime from Steam."
           }
           trailing={({ labelId, hintId }) => (
             <Switch
@@ -85,6 +86,17 @@ export function SteamSettings() {
           />
         )}
         {showForm && <SteamKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
+        {s?.enabled && s.configured && (
+          <SettingRow
+            title="Steam library"
+            hint="Saving a key adds no games. Import them here: you review every match first."
+            trailing={
+              <Button size="sm" icon="import" asChild>
+                <Link to="/import">Import library</Link>
+              </Button>
+            }
+          />
+        )}
         {s?.enabled && s.configured && <SteamSyncRows sync={s.sync} />}
       </Rows>
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
@@ -113,7 +125,7 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
     <>
       <SettingRow
         title="Sync playtime"
-        hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, logs new play by day, and moves a backlog, paused or wishlist game to Playing when you play it. ${SYNC_PRIVACY}`}
+        hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, logs new play by day, and moves a backlog, paused or wishlist game to Playing when you play it. It never adds games. ${SYNC_PRIVACY}`}
         trailing={({ labelId, hintId }) => (
           <Switch
             aria-labelledby={labelId}
