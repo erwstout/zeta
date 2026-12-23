@@ -14,19 +14,18 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./styles.css": "./dist/styles.css",
     "./theme.css": "./dist/theme.css",
     "./tokens.css": "./dist/tokens.css",
-    "./fonts.css": "./dist/fonts.css"
+    "./fonts.css": "./dist/fonts.css",
+    "./vite": "./vite/preloadFonts.ts"
   },
   "files": [
     "dist"
   ],
   "scripts": {
     "gen:tokens": "node scripts/gen-tokens.ts",
-    "build": "pnpm gen:tokens && tsup && tsc -p tsconfig.build.json && pnpm build:css && node scripts/copy-css.ts",
-    "build:css": "tailwindcss -i ./src/styles/index.css -o ./dist/styles.css --minify",
-    "dev": "tsup --watch",
+    "build": "pnpm gen:tokens && tsup && tsc -p tsconfig.build.json && node scripts/copy-css.ts",
+    "dev": "pnpm build && tsup --watch src",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "storybook": "storybook dev -p 6006",
@@ -47,7 +46,6 @@
   },
   "devDependencies": {
     "@storybook/react-vite": "^11.0.7",
-    "@tailwindcss/cli": "^4.3.5",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

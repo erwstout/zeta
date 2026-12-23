@@ -6,33 +6,49 @@
 version: 2
 updates:
   - package-ecosystem: "npm" # See documentation for possible values
-    directories: 
-    - "/"
+    directory: "/"
     schedule:
       interval: "weekly"
+    # Give a bad release a few days to be found. Also keeps clear of pnpm's own
+    # 24-hour wait, which fails the install. Security updates don't wait.
+    cooldown:
+      default-days: 3
     # Conventional Commits, so semantic-release can read them. Runtime bumps are
     # "fix(deps)" so they ship a patch release; dev bumps are "chore(deps-dev)".
     commit-message:
       prefix: "fix"
       prefix-development: "chore"
       include: "scope"
+    # Majors stay on their own, so each can be read and tested. Runtime and dev
+    # bumps stay apart too: only runtime ones ship a release.
+    groups:
+      runtime:
+        dependency-type: "production"
+        update-types: ["minor", "patch"]
+      dev:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
 
   # Actions are pinned by commit SHA: this moves the pins to new releases.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/setup"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 3
     commit-message:
       prefix: "ci"
     groups:
       actions:
         patterns: ["*"]
 
-  # The Node base image is pinned by digest in both Dockerfiles: this keeps it patched.
+  # The Node base image is pinned by digest: this keeps it patched. The Render and
+  # Home Assistant Dockerfiles build on ZETA's own image; the Release workflow
+  # moves those.
   - package-ecosystem: "docker"
-    directories:
-      - "/"
-      - "/deploy/render"
+    directory: "/"
     schedule:
       interval: "weekly"
     commit-message:

@@ -10,7 +10,6 @@ Built on [shadcn/ui](https://ui.shadcn.com) conventions (Radix primitives + Tail
 
 ```tsx
 import "@zeta/ui/fonts.css";   // self-hosted Inter + Bricolage Grotesque (no Google Fonts calls)
-import "@zeta/ui/styles.css";  // prebuilt CSS
 import { ThemeProvider, ToastProvider, Button } from "@zeta/ui";
 
 <ThemeProvider defaultTheme={savedUserTheme} onThemeChange={saveTheme}>
@@ -20,7 +19,7 @@ import { ThemeProvider, ToastProvider, Button } from "@zeta/ui";
 </ThemeProvider>
 ```
 
-Apps that run Tailwind v4 themselves can skip `styles.css` and use the tokens as utilities (`bg-surface`, `text-accent`, `bg-status-playing/16`…):
+The app runs Tailwind v4 and imports the theme, which also gives it the tokens as utilities (`bg-surface`, `text-accent`, `bg-status-playing/16`…):
 
 ```css
 @import "tailwindcss";
@@ -63,7 +62,7 @@ The task sheets (LogSession, AddGame, Status, Finish, BacklogPicker) are app flo
 ## Scripts
 
 ```sh
-pnpm --filter @zeta/ui build       # dist/index.js, index.d.ts, styles.css
+pnpm --filter @zeta/ui build       # dist/: index.js, index.d.ts and the CSS files
 pnpm --filter @zeta/ui test        # vitest + Testing Library
 pnpm --filter @zeta/ui typecheck
 pnpm --filter @zeta/ui storybook   # http://localhost:6006

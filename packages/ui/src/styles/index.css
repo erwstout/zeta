@@ -1,4 +1,4 @@
-/* Prebuilt stylesheet: `import "@zeta/ui/styles.css"` in apps that don't run Tailwind. */
+/* Storybook's stylesheet. Apps write their own: see "Use it" in the README. */
 @import "tailwindcss";
 @import "./theme.css";
 @source "../components";

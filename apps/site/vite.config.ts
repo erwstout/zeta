@@ -1,3 +1,4 @@
+import { preloadFonts } from "@zeta/ui/vite";
 import { defineConfig, type Plugin } from "vite";
 import { art, artHtml } from "./src/art.ts";
 
@@ -20,4 +21,4 @@ function page(): Plugin {
 }
 
 // Relative asset paths: the same build works at erwstout.github.io/zeta and at the root of a custom domain.
-export default defineConfig({ base: "./", plugins: [page()] });
+export default defineConfig({ base: "./", plugins: [page(), preloadFonts()] });

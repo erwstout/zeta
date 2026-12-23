@@ -1,6 +1,6 @@
 // Generates src/styles/tokens.css from defaultTheme in src/theme/tokens.ts.
 // Run with `pnpm gen:tokens` (Node 22+ strips the types).
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { defaultTheme, themeToCssVars } from "../src/theme/tokens.ts";
 
 const vars = Object.entries(themeToCssVars(defaultTheme))
@@ -16,5 +16,9 @@ const css = `/*
 ${vars}
 }
 `;
-writeFileSync(new URL("../src/styles/tokens.css", import.meta.url), css);
-console.log("wrote src/styles/tokens.css");
+const file = new URL("../src/styles/tokens.css", import.meta.url);
+// Only when it differs: `pnpm dev` watches src/, so a write would start another build.
+if (readFileSync(file, "utf8") !== css) {
+  writeFileSync(file, css);
+  console.log("wrote src/styles/tokens.css");
+}

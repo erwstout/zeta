@@ -1,0 +1,18 @@
+name: Set up pnpm, Node and dependencies
+description: pnpm from package.json "packageManager", Node from .nvmrc, then a locked install.
+inputs:
+  filter:
+    description: Install one workspace package only, e.g. "zeta" for the root's tools (release, commit checks).
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+    - shell: bash
+      env:
+        FILTER: ${{ inputs.filter }}
+      run: pnpm install --frozen-lockfile ${FILTER:+--filter "$FILTER"}

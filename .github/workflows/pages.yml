@@ -8,8 +8,12 @@ on:
     paths:
       - apps/site/**
       - packages/ui/package.json # the fonts
+      - packages/ui/scripts/**
       - packages/ui/src/styles/**
       - packages/ui/src/theme/**
+      - packages/ui/vite/**
+      - pnpm-lock.yaml
+      - .github/actions/setup/**
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -26,19 +30,19 @@ jobs:
     name: Build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          filter: "@zeta/site..."
       - id: pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - run: pnpm install --frozen-lockfile --filter "@zeta/site..."
       - run: pnpm --filter "@zeta/site..." build
         env:
           # The github.io address, or the custom domain once one is set.
@@ -51,6 +55,7 @@ jobs:
     name: Deploy
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pages: write
       id-token: write

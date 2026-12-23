@@ -54,7 +54,7 @@ Then open `http://<your-server>:8080` and follow the setup.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/erwstout/zeta)
 
-For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) built from [`deploy/render/Dockerfile`](deploy/render/Dockerfile).
+For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) running the newest release through [`deploy/render/Dockerfile`](deploy/render/Dockerfile).
 
 - **Set a password in Settings right after the first deploy.** Login starts off and the demo answers on any host name, so until then anyone with the URL could set one and lock you out. If that happens, add `ZETA_RESET_LOGIN=1` in Render's Environment, redeploy, set your password, then remove the variable.
 - Share the password with people you want to show it to.
@@ -123,6 +123,8 @@ pnpm build
 pnpm storybook
 ```
 
+CI also checks that `pnpm build` and `pnpm --filter @zeta/server db:generate` leave no uncommitted files.
+
 ### Database
 
 SQLite file at `$ZETA_DATA_DIR/zeta.db`. Migrations run on startup.
@@ -130,12 +132,10 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 ### Releasing
 
-Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:` and `perf:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
+Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:`, `perf:` and `revert:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
 
-On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64, smoke-tests both, tags it (`0.1.0`, `0.1`, `latest`), then creates the `v0.1.0` git tag, updates `CHANGELOG.md` and the Home Assistant app's version, and publishes a GitHub release with the notes. The version shows in `GET /api/health`.
+On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, and publishes a GitHub release with the notes. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
 
 #### Commit messages
 
-Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, e.g. `feat(discover): hide picks by genre` or `fix(server): keep Steam playtime on relink`. PRs are squash-merged, so the PR title is the commit that counts; CI checks the title and every commit. `pnpm install` adds a git hook that checks commits locally.
-
-After the first release, one time: to let anyone pull without logging in, open the package (GitHub → your profile → Packages → zeta → Package settings) and change its visibility to Public.
+Use [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, e.g. `feat(discover): hide picks by genre` or `fix(server): keep Steam playtime on relink`. PRs are squash-merged under the PR title (or, for a PR with one commit, that commit's message); CI checks the title and every commit. `pnpm install` adds a git hook that checks commits locally.

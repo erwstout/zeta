@@ -75,6 +75,8 @@ Anything you added after the upgrade isn't in the backup, so it's lost if you pu
 
 4. Set the older version in `docker-compose.yml`, for example `image: ghcr.io/erwstout/zeta:0.12.0`, and run `docker compose up -d`.
 
+With `docker run` instead of Compose, use `docker stop zeta` in step 1. In steps 2 and 3, replace `docker compose run --rm --entrypoint ls zeta` (or `… sh zeta`) with `docker run --rm -v zeta-data:/data --entrypoint ls ghcr.io/erwstout/zeta` (or `… sh ghcr.io/erwstout/zeta`). In step 4, `docker rm zeta` and create it again with the older version's tag.
+
 Good to know:
 
 - Only the last 3 of these files are kept, and versions up to 0.12.0 didn't write them. To go back further than your oldest one, put back a nightly backup (`zeta-YYYY-MM-DD.db`) from before that upgrade instead.

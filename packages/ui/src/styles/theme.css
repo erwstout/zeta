@@ -1,6 +1,6 @@
 /*
  * Maps ZETA tokens to Tailwind v4 theme values.
- * Apps that use Tailwind v4 can import this instead of the prebuilt styles.css:
+ * Apps import this in their Tailwind stylesheet:
  *
  *   @import "tailwindcss";
  *   @import "@zeta/ui/theme.css";
