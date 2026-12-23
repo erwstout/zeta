@@ -424,7 +424,7 @@ describe("Steam playtime sync", () => {
     const t = await setup();
     const lines: string[] = [];
     const write = (...args: unknown[]) => void lines.push(JSON.stringify(args));
-    for (const level of ["info", "warn"] as const) vi.spyOn(log, level).mockImplementation(write);
+    for (const level of ["debug", "info", "warn", "error"] as const) vi.spyOn(log, level).mockImplementation(write);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       t.answer.before = async () => vi.advanceTimersByTime(10_000);
@@ -434,6 +434,7 @@ describe("Steam playtime sync", () => {
       vi.restoreAllMocks();
     }
     expect(lines.some((l) => l.includes("PUT /api/steam/key is still running after 10 seconds"))).toBe(true);
+    expect(lines.some((l) => l.includes("PUT /api/steam/key ended with 200 after"))).toBe(true);
     expect(lines.some((l) => l.includes("Steam answered"))).toBe(true);
     expect(lines.join()).not.toContain(KEY.apiKey);
   });

@@ -2,6 +2,7 @@ import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@ta
 import { ApiError, keys, retryOnce } from "./lib/api.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
+import { UnreachableError } from "./lib/reach.ts";
 import { pathId } from "./lib/nav.ts";
 import { ErrorPage } from "./routes/ErrorPage.tsx";
 import { GamePage } from "./routes/GamePage.tsx";
@@ -120,7 +121,13 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
-    mutationCache: new MutationCache({ onError }),
+    mutationCache: new MutationCache({
+      onError: (err) => {
+        onError(err);
+        // The change may have been saved. Loading now would fail too: only mark everything stale, so it reloads when I come back to it.
+        if (err instanceof UnreachableError) void client.invalidateQueries({ refetchType: "none" });
+      },
+    }),
     defaultOptions: {
       // "always": ZETA is on my own network, which can be up while the browser says it's offline.
       // The default would hold requests back without a word, and a save would just seem to hang.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, read, retryOnce } from "../lib/api.ts";
-import { CHECK_AFTER_MS, reachingFetch, SIGN_OF_LIFE, UnreachableError } from "../lib/reach.ts";
+import { CHECK_AFTER_MS, CHECK_BUSY_MS, GIVE_UP_AFTER_MS, MAX_AT_ONCE, reachingFetch, SIGN_OF_LIFE, UnreachableError } from "../lib/reach.ts";
 
 /** Silence, like a phone that left the Wi-Fi: only giving up ends it. */
 const silence = (init?: RequestInit) => new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
@@ -33,6 +33,8 @@ describe("requests to ZETA", () => {
     const err = await key;
     expect(err).toBeInstanceOf(UnreachableError);
     expect(await off).toBeInstanceOf(UnreachableError);
+    // Only the answer may be missing.
+    expect((err as Error).message).toMatch(/may have been saved/);
     expect(fetch.mock.calls.filter(([input]) => isCheck(input))).toHaveLength(1);
     // The wait was long enough: no silent second round.
     expect(retryOnce(0, err)).toBe(false);
@@ -63,6 +65,62 @@ describe("requests to ZETA", () => {
     );
     const failed = reachingFetch("/api/library").catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
+    expect(await failed).toBeInstanceOf(UnreachableError);
+  });
+
+  it("run a few at a time, so the check gets a connection, and those in line fail along unsent", async () => {
+    const fetch = vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init));
+    vi.stubGlobal("fetch", fetch);
+    const all = Array.from({ length: MAX_AT_ONCE + 2 }, () => reachingFetch("/api/sessions", { method: "POST" }).catch((e: Error) => e.message));
+    await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
+    const messages = await Promise.all(all);
+    expect(messages.filter((m) => /may have been saved/.test(String(m)))).toHaveLength(MAX_AT_ONCE);
+    expect(messages.slice(MAX_AT_ONCE).every((m) => /then try again/.test(String(m)))).toBe(true);
+    expect(fetch.mock.calls.filter(([input]) => !isCheck(input))).toHaveLength(MAX_AT_ONCE);
+    // Every place is free again.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async () => new Response("ok")),
+    );
+    const after = await Promise.all(Array.from({ length: MAX_AT_ONCE + 2 }, () => reachingFetch("/api/library")));
+    expect(after.every((r) => r.ok)).toBe(true);
+  });
+
+  it("can be cancelled while sent or in line, with their own error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init)),
+    );
+    const cancel = new AbortController();
+    const all = Array.from({ length: MAX_AT_ONCE + 1 }, () => reachingFetch("/api/lookups/search", { signal: cancel.signal }).catch((e: unknown) => e));
+    await vi.advanceTimersByTimeAsync(1000);
+    cancel.abort();
+    for (const err of await Promise.all(all)) expect(err).toMatchObject({ name: "AbortError" });
+  });
+
+  it("give the check longer while pictures load", async () => {
+    const img = document.body.appendChild(document.createElement("img"));
+    Object.defineProperty(img, "complete", { value: false });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init)),
+    );
+    const done = vi.fn();
+    void reachingFetch("/api/library").catch(done);
+    await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(CHECK_BUSY_MS);
+    expect(done).toHaveBeenCalled();
+    img.remove();
+  });
+
+  it("don't wait forever for a lost answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => (isCheck(input) ? Promise.resolve(new Response("ok")) : silence(init))),
+    );
+    const failed = reachingFetch("/api/library").catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS + CHECK_AFTER_MS);
     expect(await failed).toBeInstanceOf(UnreachableError);
   });
 

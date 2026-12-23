@@ -86,7 +86,7 @@ export async function read<R extends ClientResponse<unknown, number, string>>(re
 
 /**
  * Reads a raw fetch (multipart, query strings) to the route `E` names, e.g.
- * `readRaw<typeof api.sessions.$get>(fetch(...))`: typed as that route's 2xx body.
+ * `readRaw<typeof api.sessions.$get>(reachingFetch(...))`: typed as that route's 2xx body.
  */
 export async function readRaw<E extends Endpoint>(res: Response | Promise<Response>): Promise<OkBody<Awaited<ReturnType<E>>>> {
   return (await parse(await res)) as OkBody<Awaited<ReturnType<E>>>;
@@ -220,7 +220,8 @@ export const lookupsQuery = () => queryOptions({ queryKey: keys.lookups, queryFn
 export const searchQuery = (q: string) =>
   queryOptions({
     queryKey: keys.search(q),
-    queryFn: () => read(api.lookups.search.$get({ query: { q } })),
+    // The signal: a search I typed past is cancelled, so it doesn't hold a connection other requests need.
+    queryFn: ({ signal }) => read(api.lookups.search.$get({ query: { q } }, { init: { signal } })),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
   });
