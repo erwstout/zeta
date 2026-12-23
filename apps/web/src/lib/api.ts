@@ -14,6 +14,7 @@ import {
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
+import { reachingFetch, UnreachableError } from "./reach.ts";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
 const API_BASE = "/api";
@@ -22,8 +23,8 @@ const API_BASE = "/api";
  * Typed client for the ZETA API. Request and response types come straight
  * from the server's Hono routes, so there is no codegen step.
  */
-export function createApiClient(baseUrl = API_BASE, fetchImpl?: typeof fetch) {
-  return hc<ApiRoutes>(baseUrl, fetchImpl ? { fetch: fetchImpl } : undefined);
+export function createApiClient(baseUrl = API_BASE, fetchImpl: typeof fetch = reachingFetch) {
+  return hc<ApiRoutes>(baseUrl, { fetch: fetchImpl });
 }
 
 export type ApiClient = ReturnType<typeof createApiClient>;
@@ -42,8 +43,12 @@ export class ApiError extends Error {
   }
 }
 
-/** Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own. */
-export const retryOnce = (count: number, err: unknown) => count < 1 && !(err instanceof ApiError && (err.status === 401 || err.status === 404));
+/**
+ * Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own.
+ * Nor after waiting for a ZETA that didn't answer: the message is overdue.
+ */
+export const retryOnce = (count: number, err: unknown) =>
+  count < 1 && !(err instanceof ApiError && (err.status === 401 || err.status === 404)) && !(err instanceof UnreachableError && err.waited);
 
 /** The server answered that this doesn't exist (as opposed to not answering at all). */
 export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
@@ -81,7 +86,7 @@ export async function read<R extends ClientResponse<unknown, number, string>>(re
 
 /**
  * Reads a raw fetch (multipart, query strings) to the route `E` names, e.g.
- * `readRaw<typeof api.sessions.$get>(fetch(...))`: typed as that route's 2xx body.
+ * `readRaw<typeof api.sessions.$get>(reachingFetch(...))`: typed as that route's 2xx body.
  */
 export async function readRaw<E extends Endpoint>(res: Response | Promise<Response>): Promise<OkBody<Awaited<ReturnType<E>>>> {
   return (await parse(await res)) as OkBody<Awaited<ReturnType<E>>>;
@@ -192,7 +197,7 @@ function fetchSessions(filter: SessionFilter) {
   // Plain fetch: the typed client wants the validator's output types (numbers) for a query string.
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(filter)) if (v !== undefined) query.set(k, String(v));
-  return readRaw<typeof api.sessions.$get>(fetch(`${API_BASE}/sessions?${query}`));
+  return readRaw<typeof api.sessions.$get>(reachingFetch(`${API_BASE}/sessions?${query}`));
 }
 
 /** The play log across games, newest first. */
@@ -215,7 +220,8 @@ export const lookupsQuery = () => queryOptions({ queryKey: keys.lookups, queryFn
 export const searchQuery = (q: string) =>
   queryOptions({
     queryKey: keys.search(q),
-    queryFn: () => read(api.lookups.search.$get({ query: { q } })),
+    // The signal: a search I typed past is cancelled, so it doesn't hold a connection other requests need.
+    queryFn: ({ signal }) => read(api.lookups.search.$get({ query: { q } }, { init: { signal } })),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
   });
@@ -300,5 +306,5 @@ export async function uploadImport(file: File, source: FileImportSource): Promis
   const form = new FormData();
   form.set("file", file);
   form.set("source", source);
-  return readRaw<typeof api.imports.file.$post>(fetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
+  return readRaw<typeof api.imports.file.$post>(reachingFetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
 }

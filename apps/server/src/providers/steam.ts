@@ -1,4 +1,5 @@
 import { type SteamKey, z } from "@zeta/shared";
+import { log } from "../log.ts";
 import { ProviderError, reaching } from "./types.ts";
 
 const OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
@@ -59,12 +60,16 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
     format: "json",
   }).toString();
 
+  const asked = Date.now();
+  log.debug("Asking Steam for my games");
   const res = await reaching("Steam", () => fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { Accept: "application/json" } }));
   if (res.status === 401 || res.status === 403) throw new ProviderError("Steam refused the API key", true);
   if (res.status === 400) throw new ProviderError("Steam didn't accept that SteamID", true);
+  if (res.status === 429) throw new ProviderError("Steam is limiting requests from your network. Wait a while, then try again.");
   if (!res.ok) throw new ProviderError(`Steam request failed (${res.status})`);
 
   const body = parseAnswer(await reaching("Steam", () => res.text()));
+  log.info({ games: body.response?.game_count ?? null, ms: Date.now() - asked }, "Steam answered");
   // A private profile answers 200 with an empty response.
   if (!body.response || body.response.game_count === undefined) {
     throw new ProviderError(`Steam sent no games. ${NO_GAMES_HELP}`);

@@ -107,6 +107,32 @@ function limitBodies(): MiddlewareHandler {
   return (c, next) => (/^multipart\/form-data\b/i.test(c.req.header("content-type")?.trim() ?? "") ? next() : limit(c, next));
 }
 
+/** A request still running after this long is worth a line in the log. */
+const SLOW_REQUEST_MS = 10_000;
+
+/**
+ * Logs a request that is taking long while it runs, and then how it ended. Its
+ * own log line is at debug and only comes at the end, so a stuck one would leave no trace.
+ */
+function logSlowRequests(): MiddlewareHandler {
+  return async (c, next) => {
+    const started = performance.now();
+    const what = `${c.req.method} ${c.req.path}`;
+    let slow = false;
+    const timer = setTimeout(() => {
+      slow = true;
+      log.info(`${what} is still running after ${SLOW_REQUEST_MS / 1000} seconds`);
+    }, SLOW_REQUEST_MS);
+    timer.unref();
+    try {
+      await next();
+    } finally {
+      clearTimeout(timer);
+      if (slow) log.info(`${what} ended with ${c.res.status} after ${Math.round((performance.now() - started) / 1000)} seconds`);
+    }
+  };
+}
+
 /** The JSON API, mounted at /api. Chained so its routes stay in the type. */
 export function createApi(deps: RouteDeps) {
   const { database, version } = deps;
@@ -195,6 +221,7 @@ export function createApp(options: AppOptions) {
   const updates = updatesOption ?? new Updates({ db: database.db, backups, version, fetch: fetchImpl, watchtower });
   const app = new Hono();
   app.onError(handleError);
+  app.use("/api/*", logSlowRequests());
   // One line per API call, at debug (errors at error). Method and path only:
   // headers carry the session cookie and query strings can hold searches.
   app.use(
