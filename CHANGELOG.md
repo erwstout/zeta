@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.0](https://github.com/erwstout/zeta/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+### Features
+
+* pick the time zone in setup and Settings ([#51](https://github.com/erwstout/zeta/issues/51)) ([e7eb6c7](https://github.com/erwstout/zeta/commit/e7eb6c7e056de31f8facbe20d1db40222d994ead))
+
 ## [0.16.0](https://github.com/erwstout/zeta/compare/v0.15.0...v0.16.0) (2026-12-22)
 
 ### Features
