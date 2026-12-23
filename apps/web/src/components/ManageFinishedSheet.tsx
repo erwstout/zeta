@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { LibraryEntry } from "@zeta/shared";
 import { Art, Banner, Button, Checkbox, Sheet, useToast } from "@zeta/ui";
-import { useState } from "react";
+import { memo, useCallback, useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
 import { byTitle, completedIn, toSummary, useFinishCounts } from "../lib/games.ts";
@@ -26,6 +26,8 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
   const out = games.filter(excluded).length;
   const allOut = out === games.length;
   const changed = games.filter((e) => excluded(e) === e.finishCounts);
+
+  const onChange = useCallback((id: number, left: boolean) => setPicks((prev) => new Map(prev).set(id, left)), []);
 
   const submit = () => {
     const ids = (left: boolean) => changed.filter((e) => excluded(e) === left).map((e) => e.id);
@@ -53,38 +55,53 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
               {save.error.message}
             </Banner>
           )}
+          <p aria-live="polite" className="text-small text-muted">
+            {out} excluded, {games.length - out} count
+          </p>
           <Button variant="primary" block disabled={!changed.length || save.isPending} onClick={submit}>
             {save.isPending ? "Saving…" : "Save"}
           </Button>
         </div>
       }
     >
-      <div className="flex items-center justify-between gap-3">
-        <p aria-live="polite" className="text-small text-muted">
-          {out} excluded, {games.length - out} count
-        </p>
-        <Button size="sm" onClick={() => setPicks(new Map(games.map((e) => [e.id, !allOut])))}>
+      <div className="flex justify-end">
+        <Button size="sm" disabled={save.isPending} onClick={() => setPicks(new Map(games.map((e) => [e.id, !allOut])))}>
           {allOut ? "Clear all" : "Select all"}
         </Button>
       </div>
       <ul className="mt-2 flex flex-col divide-y divide-line">
-        {games.map((e) => {
-          const game = toSummary(e);
-          return (
-            <li key={e.id}>
-              {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
-              <label className="flex min-h-touch cursor-pointer items-center gap-3 py-2">
-                <Checkbox checked={excluded(e)} onCheckedChange={(v) => setPicks((prev) => new Map(prev).set(e.id, v === true))} />
-                <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={40} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{game.title}</span>
-                  <span className="block text-small text-muted">{formatDate(e.finishedOn)}</span>
-                </span>
-              </label>
-            </li>
-          );
-        })}
+        {games.map((e) => (
+          <Row key={e.id} entry={e} excluded={excluded(e)} disabled={save.isPending} onChange={onChange} />
+        ))}
       </ul>
     </Sheet>
   );
 }
+
+/** Memoized: a year can hold hundreds of games after an import. */
+const Row = memo(function Row({
+  entry,
+  excluded,
+  disabled,
+  onChange,
+}: {
+  entry: LibraryEntry;
+  excluded: boolean;
+  disabled: boolean;
+  onChange: (id: number, excluded: boolean) => void;
+}) {
+  const game = toSummary(entry);
+  return (
+    <li>
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
+      <label className="flex min-h-touch cursor-pointer items-center gap-3 py-2">
+        <Checkbox checked={excluded} disabled={disabled} onCheckedChange={(v) => onChange(entry.id, v === true)} />
+        <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{game.title}</span>
+          <span className="block text-small text-muted">{formatDate(entry.finishedOn)}</span>
+        </span>
+      </label>
+    </li>
+  );
+});

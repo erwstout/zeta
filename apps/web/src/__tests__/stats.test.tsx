@@ -237,6 +237,31 @@ describe("stats page", () => {
     expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument();
   });
 
+  it("takes no ticks while saving, and keeps them when it fails", async () => {
+    fakeApi({ entries: structuredClone(entries) });
+    const real = globalThis.fetch;
+    let fail = () => {};
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/finishes")
+        ? new Promise<Response>((resolve) => {
+            fail = () => resolve(Response.json({ error: "Disk full" }, { status: 500 }));
+          })
+        : real(input, init),
+    );
+    renderAt("/stats");
+    await userEvent.click(await screen.findByRole("button", { name: "Manage" }));
+    const sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: /Hades/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await within(sheet).findByRole("button", { name: "Saving…" })).toBeDisabled();
+    for (const box of within(sheet).getAllByRole("checkbox")) expect(box).toBeDisabled();
+    expect(within(sheet).getByRole("button", { name: "Clear all" })).toBeDisabled();
+    fail();
+    expect(await within(sheet).findByText("Disk full")).toBeInTheDocument();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).toBeEnabled();
+  });
+
   it("says so when a year is empty", async () => {
     fakeApi({ entries, sessions: [session({})] });
     renderAt("/stats?year=2019");
