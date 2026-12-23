@@ -20,6 +20,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "@zeta/shared": "workspace:*",
+    "bowser": "^2.15.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.3",
     "hono-pino": "^0.10.3",

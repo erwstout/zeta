@@ -267,7 +267,7 @@ export function imageRoutes({ images }: RouteDeps) {
   });
 }
 
-/** Login status, log in and out, password on/off. */
+/** Login status, log in and out, logged-in devices, password on/off. */
 export function authRoutes({ auth }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await auth.status(c)))
@@ -279,6 +279,15 @@ export function authRoutes({ auth }: RouteDeps) {
     .post("/logout", async (c) => {
       await auth.logout(c);
       return c.json(await auth.status(c));
+    })
+    .get("/devices", async (c) => c.json(await auth.devices(c)))
+    .delete("/devices", async (c) => {
+      await auth.logoutOtherDevices(c);
+      return c.json(await auth.devices(c));
+    })
+    .delete("/devices/:id", async (c) => {
+      await auth.logoutDevice(c, c.req.param("id"));
+      return c.json(await auth.devices(c));
     })
     .put("/password", jsonBody(setPasswordSchema), async (c) => {
       const { password, currentPassword } = c.req.valid("json");
