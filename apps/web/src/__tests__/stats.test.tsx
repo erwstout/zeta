@@ -110,6 +110,8 @@ describe("periodStats", () => {
 it("lists years with sessions or finishes, and always this one", () => {
   expect(statYears(entries, playtime, 2027)).toEqual([2027, 2026, 2025]);
   expect(statYears([], { months: [], days: [] }, 2026)).toEqual([2026]);
+  // Its only finish is left out: the year stays, as the way back to it.
+  expect(statYears([tunic], { months: [], days: [] }, 2027)).toEqual([2027, 2026]);
 });
 
 it("gives mistyped years no chip, bar or link, but counts them in all time", () => {
@@ -203,6 +205,61 @@ describe("stats page", () => {
     expect(within(shelf).getAllByRole("listitem")).toHaveLength(24);
     await userEvent.click(within(shelf).getByRole("button", { name: "Show all 30" }));
     expect(within(shelf).getAllByRole("listitem")).toHaveLength(30);
+  });
+
+  it("leaves many games out of the year at once, and brings them back", async () => {
+    const api = fakeApi({ entries: structuredClone(entries) });
+    renderAt("/stats");
+    await userEvent.click(await screen.findByRole("button", { name: "Manage" }));
+    let sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    // Every game finished this year, the ones left out already ticked.
+    expect(within(sheet).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(sheet).getByRole("checkbox", { name: /Tunic/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).not.toBeChecked();
+    expect(within(sheet).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Select all" }));
+    expect(within(sheet).getByText("2 excluded, 0 count")).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    // Only what changed is sent.
+    expect(api.requests).toContainEqual(expect.objectContaining({ method: "PATCH", path: "/api/library/finishes", body: { include: [], exclude: [1] } }));
+    expect(await screen.findByText("No finished games in 2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // With none left the button stays, to undo it.
+    await userEvent.click(screen.getByRole("button", { name: "Manage" }));
+    sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: /Hades/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("region", { name: "Finished in 2026 · 1" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All time" }));
+    expect(await screen.findByRole("region", { name: "Finished · 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument();
+  });
+
+  it("takes no ticks while saving, and keeps them when it fails", async () => {
+    fakeApi({ entries: structuredClone(entries) });
+    const real = globalThis.fetch;
+    let fail = () => {};
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/finishes")
+        ? new Promise<Response>((resolve) => {
+            fail = () => resolve(Response.json({ error: "Disk full" }, { status: 500 }));
+          })
+        : real(input, init),
+    );
+    renderAt("/stats");
+    await userEvent.click(await screen.findByRole("button", { name: "Manage" }));
+    const sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: /Hades/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await within(sheet).findByRole("button", { name: "Saving…" })).toBeDisabled();
+    for (const box of within(sheet).getAllByRole("checkbox")) expect(box).toBeDisabled();
+    expect(within(sheet).getByRole("button", { name: "Clear all" })).toBeDisabled();
+    fail();
+    expect(await within(sheet).findByText("Disk full")).toBeInTheDocument();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).toBeEnabled();
   });
 
   it("says so when a year is empty", async () => {

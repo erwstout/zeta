@@ -230,6 +230,12 @@ export const bulkStatusSchema = z.object({
   status: gameStatusSchema,
 });
 
+const entryIds = z.array(entryIdSchema).max(5000);
+
+/** Games whose finish should, or shouldn't, count in its year's total. Games in neither list stay as they are. */
+export const finishCountsSchema = z.object({ include: entryIds, exclude: entryIds });
+export type FinishCountsInput = z.infer<typeof finishCountsSchema>;
+
 /** One IGDB search hit. `coverUrl` is proxied through the server. */
 export interface GameSearchResult {
   igdbId: number;

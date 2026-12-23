@@ -154,6 +154,25 @@ describe("library", () => {
     expect(await done.json()).toMatchObject({ finishCounts: true });
   });
 
+  it("leaves many finishes out of the yearly total at once, and brings them back", async () => {
+    const a = (await add(t.app, { title: "A", status: "completed" })).body;
+    const b = (await add(t.app, { title: "B", status: "completed", finishCounts: false })).body;
+    const c = (await add(t.app, { title: "C", status: "backlog" })).body;
+    const finishes = async (body: object) => await (await t.app.request("/api/library/finishes", json("PATCH", body))).json();
+    // C has no finish to leave out.
+    expect(await finishes({ exclude: [a.id, c.id], include: [b.id] })).toEqual({ updated: 2 });
+    const list = (await (await t.app.request("/api/library")).json()) as LibraryEntry[];
+    expect(list.map((e) => [e.game.title, e.status, e.finishCounts])).toEqual([
+      ["C", "backlog", true],
+      ["B", "completed", true],
+      ["A", "completed", false],
+    ]);
+    expect(list.find((e) => e.id === a.id)?.finishedOn).toBe(a.finishedOn);
+    expect(await finishes({ exclude: [a.id], include: [] })).toEqual({ updated: 0 });
+    const done = await t.app.request(`/api/library/${c.id}`, json("PATCH", { status: "completed" }));
+    expect(await done.json()).toMatchObject({ finishCounts: true });
+  });
+
   it("counts a new finish again, unless told not to", async () => {
     const { body } = await add(t.app, { title: "A", status: "completed" });
     const patch = async (p: object) => (await (await t.app.request(`/api/library/${body.id}`, json("PATCH", p))).json()) as LibraryEntry;

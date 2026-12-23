@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ArtKind, EarlierPlaytimeInput, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
+import type { ArtKind, EarlierPlaytimeInput, EntryPatch, FinishCountsInput, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, invalidateDiscover, invalidateLibrary, invalidateOwned, keys, read, uploadArt, writeLibrary } from "./api.ts";
 import { useLateError } from "./useLateError.ts";
@@ -99,9 +99,22 @@ export function useBulkStatus() {
   });
 }
 
+/** Completed, with a finish date in this year, whether or not it counts in the year's total. */
+export const completedIn = (entry: LibraryEntry, year: number) => entry.status === "completed" && !!entry.finishedOn?.startsWith(String(year));
+
 /** Does this game count in the year's "Finished in" total? */
-export const countsAsFinished = (entry: LibraryEntry, year = new Date().getFullYear()) =>
-  entry.status === "completed" && entry.finishCounts && !!entry.finishedOn?.startsWith(String(year));
+export const countsAsFinished = (entry: LibraryEntry, year = new Date().getFullYear()) => entry.finishCounts && completedIn(entry, year);
+
+/** Counts many finishes in their year, or leaves them out. */
+export function useFinishCounts() {
+  const qc = useQueryClient();
+  const onError = useLateError("Couldn't save");
+  return useMutation({
+    mutationFn: (body: FinishCountsInput) => read(api.library.finishes.$patch({ json: body })),
+    onError,
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.library }),
+  });
+}
 
 export function useDeleteEntry(id: number) {
   const qc = useQueryClient();

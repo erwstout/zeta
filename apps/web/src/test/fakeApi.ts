@@ -5,6 +5,7 @@ import type {
   DiscoverBrowse,
   DiscoverPick,
   DiscoverState,
+  FinishCountsInput,
   GameAddon,
   GameMonth,
   HiddenPick,
@@ -432,6 +433,14 @@ export function fakeApi({
         if (status === "completed") e.finishedOn ??= localIsoDate();
       }
       return Response.json({ updated: ids.length });
+    }
+    if (p === "/api/library/finishes" && method === "PATCH") {
+      const { include, exclude } = body as FinishCountsInput;
+      for (const e of state.entries) {
+        if (include.includes(e.id)) e.finishCounts = true;
+        if (exclude.includes(e.id)) e.finishCounts = false;
+      }
+      return Response.json({ updated: include.length + exclude.length });
     }
     if (p === "/api/up-next" && method === "GET") return Response.json({ ids: queueIds() });
     if (p === "/api/up-next" && method === "POST") {
