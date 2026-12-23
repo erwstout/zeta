@@ -10,11 +10,16 @@
 		"includes": [
 			"**",
 			"!**/drizzle/meta",
-			"!**/src/generated"
+			"!**/src/generated",
+			"!packages/ui/src/styles/tokens.css",
+			"!**/storybook.lock",
+			"!**/*.md"
 		]
 	},
 	"formatter": {
-		"enabled": false
+		"enabled": true,
+		"indentStyle": "space",
+		"lineWidth": 160
 	},
 	"css": {
 		"parser": {
