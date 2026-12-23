@@ -10,6 +10,7 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { LoadFailed, QueryView } from "../components/QueryView.tsx";
 import { PickSheet } from "../components/PickSheet.tsx";
 import { RandomPickSection } from "../components/RandomPickSection.tsx";
+import { WeekendSection } from "../components/WeekendSection.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { keys } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
@@ -78,6 +79,7 @@ export function DiscoverPage() {
         onChange={setFilter}
       />
       {!filtered && <RandomPickSection />}
+      {!filtered && <WeekendSection />}
       {noResults ? (
         <LoadFailed title="Couldn't filter Discover" error={browse.error} onRetry={() => void browse.refetch()} />
       ) : (
