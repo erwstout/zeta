@@ -110,6 +110,8 @@ describe("periodStats", () => {
 it("lists years with sessions or finishes, and always this one", () => {
   expect(statYears(entries, playtime, 2027)).toEqual([2027, 2026, 2025]);
   expect(statYears([], { months: [], days: [] }, 2026)).toEqual([2026]);
+  // Its only finish is left out: the year stays, as the way back to it.
+  expect(statYears([tunic], { months: [], days: [] }, 2027)).toEqual([2027, 2026]);
 });
 
 it("gives mistyped years no chip, bar or link, but counts them in all time", () => {

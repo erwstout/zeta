@@ -1,6 +1,6 @@
 import { type LibraryEntry, type PlaytimeStats, z } from "@zeta/shared";
 import type { Bar } from "@zeta/ui";
-import { countedSteamMinutes, countsAsFinished, timeToBeat } from "./games.ts";
+import { completedIn, countedSteamMinutes, countsAsFinished, timeToBeat } from "./games.ts";
 import { optionalParam } from "./search.ts";
 
 /** A calendar year, or everything. */
@@ -57,12 +57,12 @@ export interface Stats {
 
 const yearOf = (month: string) => Number(month.slice(0, 4));
 
-/** Years to pick from, newest first: this one, and any with a session or a counted finish. */
+/** Years to pick from, newest first: this one, and any with a session or a finish. A finish left out keeps its year here, so it can be brought back. */
 export function statYears(entries: LibraryEntry[], playtime: PlaytimeStats, thisYear = new Date().getFullYear()): number[] {
   const years = new Set([thisYear, ...playtime.days.map((d) => d.year).filter(inRange)]);
   for (const e of entries) {
     const year = Number(e.finishedOn?.slice(0, 4));
-    if (inRange(year) && countsAsFinished(e, year)) years.add(year);
+    if (inRange(year) && completedIn(e, year)) years.add(year);
   }
   return [...years].sort((a, b) => b - a);
 }
