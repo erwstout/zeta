@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.19.0](https://github.com/erwstout/zeta/compare/v0.18.0...v0.19.0) (2026-12-23)
+
+### Features
+
+* show the phone model in the device list ([#55](https://github.com/erwstout/zeta/issues/55)) ([639ae1a](https://github.com/erwstout/zeta/commit/639ae1a067117d72e235e5c923a69a90eadca91e))
+
 ## [0.18.0](https://github.com/erwstout/zeta/compare/v0.17.0...v0.18.0) (2026-12-23)
 
 ### Features
