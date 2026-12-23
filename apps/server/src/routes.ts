@@ -93,7 +93,7 @@ export interface RouteDeps {
 export function handleError(err: Error, c: Context) {
   const where = { method: c.req.method, path: c.req.path };
   if (err instanceof AppError) {
-    if (err instanceof ProviderError) log.warn(where, `Game database: ${err.message}`);
+    if (err instanceof ProviderError) log.warn(where, err.message);
     else log.debug(where, err.message);
     return c.json(err.body(), err.status, err.headers);
   }
