@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReleaseInfo } from "@zeta/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +97,28 @@ describe("updates in Settings", () => {
     state.updates.job = { state: "failed", error: "Watchtower refused the token", target: "1.3.0" };
     expect(await screen.findByText("Watchtower refused the token")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update to 1.3.0" })).toBeInTheDocument();
+  });
+
+  it("picks up an update that was started before the page opened", async () => {
+    const reload = vi.spyOn(page, "reload").mockImplementation(() => {});
+    const state = fakeApi({
+      updates: { method: "watchtower", latest: release, available: true, job: { state: "backing-up", error: null, target: "1.3.0" } },
+    });
+    renderAt("/settings");
+    expect(await screen.findByText("Backing up your data…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Update to 1.3.0" })).not.toBeInTheDocument();
+    Object.assign(state.updates, { current: "1.3.0", available: false, job: { state: "idle", error: null, target: null } });
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  });
+
+  it("selects the steps when the browser has no clipboard, as on plain http", async () => {
+    fakeApi({ updates: { latest: release, available: true } });
+    renderAt("/settings");
+    const copy = await screen.findByRole("button", { name: "Copy" });
+    vi.stubGlobal("navigator", new Proxy(navigator, { get: (t, k) => (k === "clipboard" ? undefined : Reflect.get(t, k, t)) }));
+    fireEvent.click(copy);
+    expect(await screen.findByText(/doesn't allow copying here/)).toBeInTheDocument();
+    expect(window.getSelection()?.toString()).toBe(MANUAL_STEPS);
   });
 
   it("says so when ZETA comes back on the same version", async () => {

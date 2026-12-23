@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localTimeZone } from "@zeta/shared";
 import { Banner, OptionCard, OptionGroup, SetupStep } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
 import { useNewPassword } from "../components/NewPassword.tsx";
 import { useSettings } from "../components/settings/useSettings.ts";
@@ -30,64 +30,77 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
   });
   usePageTitle("Set up");
 
-  if (step === 0) {
+  // A new step replaces the button that had focus: start from its title, so a screen reader reads it.
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(step);
+  useEffect(() => {
+    if (shown.current === step) return;
+    shown.current = step;
+    main.current?.querySelector("h1")?.focus();
+  }, [step]);
+
+  return <main ref={main}>{renderStep()}</main>;
+
+  function renderStep() {
+    if (step === 0) {
+      return (
+        <SetupStep
+          step={0}
+          total={TOTAL}
+          title="Your games, your server"
+          description="ZETA keeps your backlog on this machine. No accounts, no ads, no tracking."
+          nextLabel="Get started"
+          onNext={next}
+        />
+      );
+    }
+    if (step === 1) return <LoginStep loginEnabled={loginEnabled} onNext={next} onBack={back} />;
+    if (step === 2) return <TimeZoneStep picked={timeZone} onChange={setTimeZone} onNext={next} onBack={back} />;
+    if (step === 3) return <LookupsStep onNext={next} onBack={back} />;
+    if (step === 4) {
+      return (
+        <SetupStep
+          step={4}
+          total={TOTAL}
+          title="Bring your games"
+          description="Already track games somewhere? Import them. You review every match before anything is added."
+          onNext={next}
+          onBack={back}
+        >
+          <OptionGroup aria-label="Bring your games">
+            <OptionCard
+              icon="plus"
+              title="Start fresh"
+              description="Add games one by one."
+              selected={!importNext}
+              onSelect={() => setImportNext(false)}
+            />
+            <OptionCard
+              icon="import"
+              title="Import my games"
+              description="From a Backloggd-style CSV or any CSV. Steam import can be turned on in Settings."
+              selected={importNext}
+              onSelect={() => setImportNext(true)}
+            />
+          </OptionGroup>
+        </SetupStep>
+      );
+    }
     return (
       <SetupStep
-        step={0}
+        step={5}
         total={TOTAL}
-        title="Your games, your server"
-        description="ZETA keeps your backlog on this machine. No accounts, no ads, no tracking."
-        nextLabel="Get started"
-        onNext={next}
-      />
-    );
-  }
-  if (step === 1) return <LoginStep loginEnabled={loginEnabled} onNext={next} onBack={back} />;
-  if (step === 2) return <TimeZoneStep picked={timeZone} onChange={setTimeZone} onNext={next} onBack={back} />;
-  if (step === 3) return <LookupsStep onNext={next} onBack={back} />;
-  if (step === 4) {
-    return (
-      <SetupStep
-        step={4}
-        total={TOTAL}
-        title="Bring your games"
-        description="Already track games somewhere? Import them. You review every match before anything is added."
-        onNext={next}
+        title="You're set"
+        description="Add a few games, then pick what to play next in Up next. You can change any of this in Settings."
+        nextLabel={finish.isPending ? "Saving…" : importNext ? "Import my games" : "Go to my library"}
+        nextDisabled={finish.isPending}
+        onNext={() => finish.mutate()}
         onBack={back}
       >
-        <OptionGroup aria-label="Bring your games">
-          <OptionCard
-            icon="plus"
-            title="Start fresh"
-            description="Add games one by one."
-            selected={!importNext}
-            onSelect={() => setImportNext(false)}
-          />
-          <OptionCard
-            icon="import"
-            title="Import my games"
-            description="From a Backloggd-style CSV or any CSV. Steam import can be turned on in Settings."
-            selected={importNext}
-            onSelect={() => setImportNext(true)}
-          />
-        </OptionGroup>
+        {finish.isError && <Banner tone="warn">{finish.error.message}</Banner>}
       </SetupStep>
     );
   }
-  return (
-    <SetupStep
-      step={5}
-      total={TOTAL}
-      title="You're set"
-      description="Add a few games, then pick what to play next in Up next. You can change any of this in Settings."
-      nextLabel={finish.isPending ? "Saving…" : importNext ? "Import my games" : "Go to my library"}
-      nextDisabled={finish.isPending}
-      onNext={() => finish.mutate()}
-      onBack={back}
-    >
-      {finish.isError && <Banner tone="warn">{finish.error.message}</Banner>}
-    </SetupStep>
-  );
 }
 
 function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; onNext: () => void; onBack: () => void }) {
@@ -99,7 +112,6 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
     onSuccess: (s) => {
       // Keep setup showing: only "Go to my library" finishes it.
       qc.setQueryData(keys.auth, { ...s, onboarded: false });
-      pw.reset();
       onNext();
     },
   });

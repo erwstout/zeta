@@ -186,8 +186,7 @@ function Breakdown({ stats }: { stats: Stats }) {
                         title={game.title}
                         value={bigTime(minutes)}
                         fraction={minutes / top}
-                        // Hidden: the row already names the game.
-                        leading={<span aria-hidden className="shrink-0"><Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={40} /></span>}
+                        leading={<Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="square" width={40} />}
                         onPress={() => openGame(entry.id)}
                       />
                     </li>

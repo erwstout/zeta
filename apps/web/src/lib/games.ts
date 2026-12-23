@@ -2,7 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ArtKind, EarlierPlaytimeInput, EntryPatch, GameStatus, LibraryEntry } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
-import { api, invalidateDiscover, invalidateLibrary, invalidateOwned, keys, read, uploadArt } from "./api.ts";
+import { api, invalidateDiscover, invalidateLibrary, invalidateOwned, keys, read, uploadArt, writeLibrary } from "./api.ts";
+import { useLateError } from "./useLateError.ts";
 
 /** Seed for a game's placeholder scene: its IGDB id, so remakes that share a title still differ. */
 export const igdbArtSeed = (igdbId: number | null | undefined) => (igdbId == null ? undefined : `igdb:${igdbId}`);
@@ -29,7 +30,7 @@ export function toSummary(entry: LibraryEntry): GameSummary {
 }
 
 /** Minutes I entered myself: earlier playtime plus the play log. */
-export const ownMinutes = (entry: LibraryEntry) => entry.minutesLogged + (entry.earlier?.minutes ?? 0);
+const ownMinutes = (entry: LibraryEntry) => entry.minutesLogged + (entry.earlier?.minutes ?? 0);
 
 /** Steam's hours, when they count as playtime (sync is on), or 0. */
 export const countedSteamMinutes = ({ steam }: LibraryEntry) => (steam?.counted ? (steam.minutes ?? 0) : 0);
@@ -40,11 +41,13 @@ export const playedOnSteam = (entry: LibraryEntry) => countedSteamMinutes(entry)
 /** Keeps the cache in step after an entry changes. */
 export function useEntryUpdated() {
   const qc = useQueryClient();
-  return (entry: LibraryEntry) => {
+  return async (entry: LibraryEntry) => {
     const before =
       qc.getQueryData<LibraryEntry>(keys.entry(entry.id)) ?? qc.getQueryData<LibraryEntry[]>(keys.library)?.find((e) => e.id === entry.id);
-    qc.setQueryData(keys.entry(entry.id), entry);
-    qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));
+    await writeLibrary(qc, () => {
+      qc.setQueryData(keys.entry(entry.id), entry);
+      qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));
+    });
     // It left Up next, so every game behind it moved up a place.
     if (before && before.upNextPosition !== entry.upNextPosition) void qc.invalidateQueries({ queryKey: keys.library });
     // The play log shows each game's title and cover.
@@ -56,28 +59,38 @@ export function useEntryUpdated() {
   };
 }
 
+/** Saves my details. Saves to one game go out one at a time, so the last one I made is the one that stays. */
 export function usePatchEntry(id: number) {
   const updated = useEntryUpdated();
+  const onError = useLateError("Couldn't save");
   return useMutation({
+    scope: { id: `entry-${id}` },
     mutationFn: (patch: EntryPatch) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: patch })),
     onSuccess: updated,
+    onError,
   });
 }
 
 /** Set or remove earlier playtime: hours played before ZETA, not a session. */
 export function useEarlierPlaytime(id: number) {
   const updated = useEntryUpdated();
+  const onError = useLateError("Couldn't save your earlier playtime");
   const param = { id: String(id) };
   const save = useMutation({
     mutationFn: (body: EarlierPlaytimeInput) => read(api.library[":id"].earlier.$put({ param, json: body })),
     onSuccess: updated,
+    onError,
   });
   const remove = useMutation({
     mutationFn: () => read(api.library[":id"].earlier.$delete({ param })),
     onSuccess: updated,
+    onError,
   });
   return { save, remove };
 }
+
+/** A–Z, for lists to pick from. */
+export const byTitle = (a: LibraryEntry, b: LibraryEntry) => a.game.title.localeCompare(b.game.title, undefined, { sensitivity: "base", numeric: true });
 
 export function useBulkStatus() {
   const qc = useQueryClient();
@@ -98,6 +111,7 @@ export function useDeleteEntry(id: number) {
     onSuccess: () => {
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
       qc.removeQueries({ queryKey: keys.entry(id) });
+      qc.removeQueries({ queryKey: keys.noteDraft(id) });
       void invalidateOwned(qc);
       // Its sessions went with it.
       void qc.invalidateQueries({ queryKey: keys.allSessions });

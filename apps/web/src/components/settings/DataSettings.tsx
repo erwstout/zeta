@@ -3,6 +3,7 @@ import { Banner, Button, SettingRow } from "@zeta/ui";
 import { Link } from "@tanstack/react-router";
 import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
 import { formatDateTime } from "../../lib/format.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 /** Unlike the export, backups are full copies of the database. */
@@ -44,7 +45,7 @@ export function DataSettings() {
           title="Nightly backup"
           hint={
             !b
-              ? "…"
+              ? undefined
               : !b.available
                 ? "Not available on this server."
                 : last
@@ -58,7 +59,8 @@ export function DataSettings() {
           }
         />
       </Rows>
-      {(backups.isError || run.isError) && <Banner tone="warn">{(run.error ?? backups.error)?.message}</Banner>}
+      <PartFailed title="Couldn't load your backups" query={backups} />
+      {run.isError && <Banner tone="warn">{run.error.message}</Banner>}
     </Section>
   );
 }

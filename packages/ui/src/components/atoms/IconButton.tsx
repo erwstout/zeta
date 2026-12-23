@@ -8,12 +8,14 @@ export const iconButtonVariants = cva(
   {
     variants: {
       variant: {
-        ghost: "size-11 bg-fg/12 text-fg hover:bg-fg/18",
+        ghost: "size-touch bg-fg/12 text-fg hover:bg-fg/18",
         /** On game art: dark glass so it reads over any image. */
-        overlay: "size-11 bg-shade/45 text-on-art backdrop-blur-sm hover:bg-shade/60",
+        overlay: "size-touch bg-shade/45 text-on-art backdrop-blur-sm hover:bg-shade/60",
         /** The floating Add button (FAB). */
         primary: "size-[58px] bg-accent text-on-accent shadow-float hover:bg-accent/90",
       },
+      /** Looks smaller, for tight spots. Its hit area stays 44px. */
+      compact: { true: "relative size-9 before:absolute before:-inset-[6px] before:content-['']" },
     },
     defaultVariants: { variant: "ghost" },
   },
@@ -28,13 +30,13 @@ export interface IconButtonProps
   ref?: Ref<HTMLButtonElement>;
 }
 
-export function IconButton({ icon, label, variant, className, type, ...props }: IconButtonProps) {
+export function IconButton({ icon, label, variant, compact, className, type, ...props }: IconButtonProps) {
   return (
     <button
       type={type ?? "button"}
       aria-label={label}
       title={label}
-      className={cn(iconButtonVariants({ variant }), className)}
+      className={cn(iconButtonVariants({ variant, compact }), className)}
       {...props}
     >
       <Icon name={icon} size={variant === "primary" ? 26 : 20} />

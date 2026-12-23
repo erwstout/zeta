@@ -1,7 +1,7 @@
 import { type GameStatus, MAX_EARLIER_MINUTES, MAX_NAME_LENGTH } from "@zeta/shared";
 import { Button, ChipGroup, parseHours, statusOptions, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
-import { Field } from "../Field.tsx";
+import { BAD_HOURS, Field, FieldError } from "../Field.tsx";
 import { IgnoreInYearSwitch } from "../IgnoreInYearSwitch.tsx";
 import { OwnedList, useOwned } from "../Owned.tsx";
 
@@ -62,10 +62,13 @@ export function StoreField({ details: d }: Details) {
 export function EarlierHoursField({ details: d }: Details) {
   if (d.status === "wishlist") return null;
   return (
-    <Field label="Already played some? (optional)">
-      <TextInput inputMode="decimal" value={d.hours} onChange={(e) => d.setHours(e.target.value)} aria-invalid={!d.valid} placeholder="Hours, e.g. 108" />
-      <span className="text-small text-muted">Saved as earlier playtime, not a session.</span>
-    </Field>
+    <>
+      <Field label="Already played some? (optional)">
+        <TextInput inputMode="decimal" value={d.hours} onChange={(e) => d.setHours(e.target.value)} aria-invalid={!d.valid} placeholder="Hours, e.g. 108" />
+        <span className="text-small text-muted">Saved as earlier playtime, not a session.</span>
+      </Field>
+      {!d.valid && <FieldError>{BAD_HOURS}</FieldError>}
+    </>
   );
 }
 

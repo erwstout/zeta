@@ -4,7 +4,10 @@ import { Banner, Button, SettingRow, Switch, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { api, invalidateLibrary, keys, read, steamQuery } from "../../lib/api.ts";
 import { formatDate, formatDateTime, plural } from "../../lib/format.ts";
+import { usePlayLogChanged } from "../../lib/sessions.ts";
+import { useReturnFocus } from "../../lib/useReturnFocus.ts";
 import { Field } from "../Field.tsx";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 const PRIVACY =
@@ -18,6 +21,7 @@ export function SteamSettings() {
   const status = useQuery(steamQuery());
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
+  const change = useReturnFocus(editing);
   const done = (s: SteamStatus) => {
     qc.setQueryData(keys.steam, s);
     // Turning Steam off or removing the key also stops sync, so its hours no longer count.
@@ -77,7 +81,7 @@ export function SteamSettings() {
             trailing={
               s.configured && !editing ? (
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={() => setEditing(true)}>Change</Button>
+                  <Button ref={change} size="sm" onClick={() => setEditing(true)}>Change</Button>
                   <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
                 </div>
               ) : undefined
@@ -87,6 +91,7 @@ export function SteamSettings() {
         {showForm && <SteamKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
         {s?.enabled && s.configured && <SteamSyncRows sync={s.sync} />}
       </Rows>
+      <PartFailed title="Couldn't load this section" query={status} />
       {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
     </Section>
   );
@@ -95,11 +100,11 @@ export function SteamSettings() {
 /** The scheduled playtime sync: its own switch, what it last did, and "Sync now". */
 function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
   const qc = useQueryClient();
+  const playLogChanged = usePlayLogChanged();
   const done = (s: SteamStatus) => {
     qc.setQueryData(keys.steam, s);
     // New hours and sessions, and maybe new statuses.
-    void invalidateLibrary(qc);
-    void qc.invalidateQueries({ queryKey: keys.allSessions });
+    void playLogChanged();
   };
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.steam.sync.$put({ json: { enabled } })),
@@ -173,6 +178,7 @@ const movedTitles = (titles: string[]) =>
 
 function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: () => void }) {
   const qc = useQueryClient();
+  const playLogChanged = usePlayLogChanged();
   const [apiKey, setApiKey] = useState("");
   const [steamId, setSteamId] = useState("");
   const save = useMutation({
@@ -180,10 +186,7 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
     onSuccess: (s) => {
       qc.setQueryData(keys.steam, s);
       // With sync on, saving a key syncs too.
-      if (s.sync.enabled) {
-        void invalidateLibrary(qc);
-        void qc.invalidateQueries({ queryKey: keys.allSessions });
-      }
+      if (s.sync.enabled) void playLogChanged();
       setApiKey("");
       onSaved();
     },
@@ -201,7 +204,8 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
         privacy settings, set Game details to Public. ZETA checks both with Steam before saving.
       </p>
       <Field label="Steam Web API key">
-        <TextInput type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" required />
+        {/* With a Cancel, I just opened the form with a button: start typing. */}
+        <TextInput autoFocus={!!onCancel} type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" required />
       </Field>
       <Field label="SteamID64">
         <TextInput value={steamId} onChange={(e) => setSteamId(e.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} required />

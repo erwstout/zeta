@@ -52,12 +52,12 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
           onClear={() => setGenre(undefined)}
         />
         {any && (
-          <button type="button" onClick={() => onChange({})} className="min-h-11 px-2 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg">
+          <button type="button" onClick={() => onChange({})} className="min-h-touch px-2 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg">
             Clear all
           </button>
         )}
       </div>
-      <div role="group" aria-label="Released" className="-mx-5 flex gap-2 overflow-x-auto px-5 md:mx-0 md:flex-wrap md:px-0">
+      <div role="group" aria-label="Released" className="-mx-5 -my-[6px] flex gap-2 overflow-x-auto px-5 py-[6px] md:mx-0 md:flex-wrap md:px-0">
         <Chip selected={filter.released == null} count={browse?.anyTime} onClick={() => setReleased(undefined)}>
           Any time
         </Chip>
@@ -157,7 +157,7 @@ function GenreSheet({ open, onOpenChange, browse, value, released, onPick }: Pic
       className="md:max-w-2xl"
     >
       <div className="flex flex-col gap-3 pb-3">
-        <Chip selected={value == null} onClick={() => onPick(undefined)} className="min-h-11 w-full justify-center">
+        <Chip selected={value == null} onClick={() => onPick(undefined)} className="min-h-touch w-full justify-center">
           Any genre
         </Chip>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3">

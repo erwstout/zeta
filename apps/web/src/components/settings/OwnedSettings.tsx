@@ -2,10 +2,11 @@ import { MAX_NAME_LENGTH, platformNames } from "@zeta/shared";
 import { Banner, Button, Chip, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { useSettings } from "./useSettings.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 /** Common storefronts and formats; anything else can be typed in. */
-export const STOREFRONTS = ["Steam", "Epic Games Store", "GOG", "PlayStation Store", "Nintendo eShop", "Xbox Store", "itch.io", "Physical"];
+const STOREFRONTS = ["Steam", "Epic Games Store", "GOG", "PlayStation Store", "Nintendo eShop", "Xbox Store", "itch.io", "Physical"];
 
 /** Platforms and storefronts I own: offered first when adding or editing a game. */
 export function OwnedSettings() {
@@ -31,6 +32,7 @@ export function OwnedSettings() {
           onChange={(storefronts) => save.mutate({ storefronts })}
         />
       </Rows>
+      <PartFailed title="Couldn't load this section" query={settings} />
       {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
     </Section>
   );

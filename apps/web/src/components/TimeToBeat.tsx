@@ -2,7 +2,8 @@ import { hasTimeToBeat, type LibraryEntry, MAX_SESSION_MINUTES } from "@zeta/sha
 import { Button, formatMinutes, hoursText, parseHours, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { usePatchEntry } from "../lib/games.ts";
-import { Field } from "./Field.tsx";
+import { useReturnFocus } from "../lib/useReturnFocus.ts";
+import { BAD_HOURS, Field, FieldError } from "./Field.tsx";
 import { Section } from "./Section.tsx";
 
 /**
@@ -41,9 +42,17 @@ export function TimeToBeat({ entry }: { entry: LibraryEntry }) {
 function CustomEstimate({ entry }: { entry: LibraryEntry }) {
   const patch = usePatchEntry(entry.id);
   const [editing, setEditing] = useState(false);
-  const [hours, setHours] = useState(hoursText(entry.customTtbMinutes ?? 0));
+  const [hours, setHours] = useState("");
+  const button = useReturnFocus(editing);
   const minutes = parseHours(hours);
   const valid = minutes !== null && minutes <= MAX_SESSION_MINUTES;
+
+  const edit = () => {
+    // From the saved number each time, not from what was typed and cancelled before.
+    setHours(hoursText(entry.customTtbMinutes ?? 0));
+    patch.reset();
+    setEditing(true);
+  };
 
   if (!editing) {
     return (
@@ -58,7 +67,7 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
             <div className="text-muted">IGDB has no time to beat for this game. Add your own estimate.</div>
           )}
         </div>
-        <Button size="sm" icon={entry.customTtbMinutes ? "edit" : "plus"} onClick={() => setEditing(true)}>
+        <Button ref={button} size="sm" icon={entry.customTtbMinutes ? "edit" : "plus"} onClick={edit}>
           {entry.customTtbMinutes ? "Edit" : "Add"}
         </Button>
       </div>
@@ -79,10 +88,11 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
       <Field label="Estimated hours">
         <TextInput inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} autoFocus aria-invalid={hours !== "" && !valid} />
       </Field>
-      {patch.isError && <p role="alert" className="text-small text-status-dropped">{patch.error.message}</p>}
+      {hours !== "" && !valid && <FieldError>{BAD_HOURS}</FieldError>}
+      {patch.isError && <FieldError>{patch.error.message}</FieldError>}
       <div className="flex gap-2">
         <Button type="submit" size="sm" variant="primary" disabled={!valid || patch.isPending}>Save</Button>
-        {entry.customTtbMinutes && <Button type="button" size="sm" onClick={() => save(null)}>Remove</Button>}
+        {entry.customTtbMinutes && <Button type="button" size="sm" disabled={patch.isPending} onClick={() => save(null)}>Remove</Button>}
         <Button type="button" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
       </div>
     </form>

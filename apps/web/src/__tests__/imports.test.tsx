@@ -1,8 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ImportItem } from "@zeta/shared";
+import type { ImportItem, ImportJob, ImportJobStatus } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeApi } from "../test/fakeApi.ts";
+import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -38,6 +38,11 @@ const items: ImportItem[] = [
   },
   { index: 2, row: { title: "Mystery" }, state: "notFound", reason: "Not found on IGDB", target: { type: "manual" }, candidates: [] },
 ];
+
+const job = (status: ImportJobStatus): ImportJob => ({
+  id: 7, source: "csv", status, label: "mine.csv", error: null, notice: null, items,
+  progress: { done: 0, total: items.length }, counts: { auto: 1, review: 1, notFound: 1 }, createdAt: "2026-12-19T08:00:00.000Z", finishedAt: null,
+});
 
 const syncOff = { enabled: false, syncedAt: null, error: null, moved: null };
 
@@ -159,6 +164,27 @@ describe("import", () => {
     await userEvent.click(screen.getByRole("button", { name: "Import" }));
     expect(await screen.findByText(para(/^Added 1, merged 1, skipped 1\.$/), {}, slow)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to my library" })).toBeInTheDocument();
+  });
+
+  it("asks before discarding a review", async () => {
+    const state = fakeApi({ importItems: items, jobs: [job("review")] });
+    const router = renderAt("/import/7");
+    await userEvent.click(await screen.findByRole("button", { name: "Discard import" }));
+    const confirm = await screen.findByRole("dialog", { name: "Discard this import?" });
+    expect(sent(state, "DELETE", "/api/imports/7")).toHaveLength(0);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/import"));
+    expect(sent(state, "DELETE", "/api/imports/7")).toHaveLength(1);
+  });
+
+  it("reloads the library when an import finishes while I'm on another page", async () => {
+    const state = fakeApi({ jobs: [job("applying")] });
+    renderAt("/library");
+    await screen.findByText("Your library is empty");
+    await waitFor(() => expect(sent(state, "GET", "/api/imports").length).toBeGreaterThan(0));
+    state.jobs[0]!.status = "done";
+    state.entries.push(makeEntry({ game: { title: "Doom" } }));
+    expect(await screen.findByRole("button", { name: /Doom/ }, slow)).toBeInTheDocument();
   });
 
   it("explains how to export from Playnite, with a link to the guide", async () => {

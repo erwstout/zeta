@@ -51,7 +51,7 @@ export function StarRating({ value, onChange, size = 28, label = "Rating", class
           data-star={i + 1}
           aria-hidden
           onClick={() => tap(i)}
-          className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center"
+          className="flex min-h-touch min-w-touch cursor-pointer items-center justify-center"
         >
           <Star fill={fillFor(value, i)} size={size} />
         </span>

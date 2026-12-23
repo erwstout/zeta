@@ -17,23 +17,24 @@ function useDebounced<T>(value: T, ms = 300) {
 }
 
 export interface SearchStepProps {
+  q: string;
+  onQueryChange: (q: string) => void;
   onPick: (hit: GameSearchResult) => void;
   onManual: () => void;
   onClose: () => void;
 }
 
 /** Find the game on IGDB. One already in the library opens instead. */
-export function SearchStep({ onPick, onManual, onClose }: SearchStepProps) {
-  const [q, setQ] = useState("");
+export function SearchStep({ q, onQueryChange, onPick, onManual, onClose }: SearchStepProps) {
   const query = useDebounced(q.trim());
   const search = useQuery(searchQuery(query));
   const openGame = useOpenGame();
 
   return (
     <div className="flex flex-col gap-4">
-      <SearchField value={q} onChange={setQ} placeholder="Search IGDB" autoFocus />
+      <SearchField value={q} onChange={onQueryChange} placeholder="Search IGDB" autoFocus />
       {search.isLoadingError ? (
-        <PartFailed title="Search failed" error={search.error} onRetry={() => void search.refetch()} />
+        <PartFailed title="Search failed" query={search} />
       ) : query.length < 2 ? (
         <p className="text-small text-muted">Type at least two letters.</p>
       ) : search.isPending ? (

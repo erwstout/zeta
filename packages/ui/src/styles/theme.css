@@ -61,6 +61,9 @@
   /* How far a HeroSheet slides up over the hero above it. Heroes pad their bottom by the same amount. */
   --spacing-sheet-overlap: 24px;
 
+  /* The least a control may measure for a thumb. In px: 11 spacing steps come to 41px at this root font size. */
+  --spacing-touch: 44px;
+
   /* Elevation: flat surfaces; float for sheets, toasts and the FAB. */
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
 

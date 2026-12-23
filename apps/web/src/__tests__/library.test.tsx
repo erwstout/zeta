@@ -45,6 +45,13 @@ describe("library", () => {
     expect(screen.getByRole("button", { name: /Tunic/ })).toBeInTheDocument();
   });
 
+  it("finds accented titles typed without accents", async () => {
+    fakeApi({ entries: [tunic, makeEntry({ id: 8, game: { title: "Pokémon Émeraude" } })] });
+    renderAt("/library?q=emeraude");
+    expect(await screen.findByRole("button", { name: /Pokémon/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Tunic/ })).not.toBeInTheDocument();
+  });
+
   it("shows an empty state", async () => {
     fakeApi();
     renderAt("/library");
@@ -470,6 +477,7 @@ describe("game page", () => {
 });
 
 describe("add game", () => {
+  const hit = (igdbId: number, title: string) => ({ igdbId, title, releaseYear: 2019, platforms: [], coverUrl: null, inLibrary: null });
   const openAdd = async () => {
     await userEvent.click((await screen.findAllByRole("button", { name: "Add game" }))[0]!);
     return screen.findByRole("dialog");
@@ -514,8 +522,20 @@ describe("add game", () => {
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
   });
 
+  it("keeps the search when I go back from a result, and as the title to add by hand", async () => {
+    fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds")] });
+    renderAt("/library");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Add game" }))[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Add game" });
+    await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Outer Wilds/ }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Back(?!log)/ }));
+    expect(await within(dialog).findByRole("searchbox")).toHaveValue("outer");
+    await userEvent.click(within(dialog).getByRole("button", { name: /by hand/i }));
+    expect(await within(dialog).findByLabelText("Title")).toHaveValue("outer");
+  });
+
   it("sends the yearly stats switch only for a game added as completed", async () => {
-    const hit = (igdbId: number, title: string) => ({ igdbId, title, releaseYear: 2019, platforms: [], coverUrl: null, inLibrary: null });
     const api = fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds"), hit(8, "Tunic")] });
     renderAt("/");
     const addAs = async (title: string, thenStatus?: string) => {

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { formatMinutes } from "../../lib/format";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
@@ -23,7 +23,8 @@ export interface GameRowProps {
   className?: string;
 }
 
-export function GameRow({ game, variant = "status", minutes, subtitle, trailing, onPress, pressed, className }: GameRowProps) {
+/** Memoized, like GameCover. */
+export const GameRow = memo(function GameRow({ game, variant = "status", minutes, subtitle, trailing, onPress, pressed, className }: GameRowProps) {
   const sub = subtitle ?? [game.platform, game.ownership].filter(Boolean).join(" · ");
   const right =
     trailing ??
@@ -50,4 +51,4 @@ export function GameRow({ game, variant = "status", minutes, subtitle, trailing,
   ) : (
     <div className={cls}>{content}</div>
   );
-}
+});

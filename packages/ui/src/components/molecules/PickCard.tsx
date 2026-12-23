@@ -73,7 +73,7 @@ export function PickCard({ pick, actionLabel, actionIcon = "plus", onAction, onO
         >
           <span className="truncate">{pick.actionLabel ?? actionLabel}</span>
         </Button>
-        {onHide && <IconButton icon="hide" label={`Hide ${pick.title}`} className="size-9 shrink-0" onClick={() => onHide(pick)} />}
+        {onHide && <IconButton icon="hide" label={`Hide ${pick.title}`} compact onClick={() => onHide(pick)} />}
       </div>
     </article>
   );

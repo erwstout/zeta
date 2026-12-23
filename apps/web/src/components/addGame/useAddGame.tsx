@@ -3,33 +3,37 @@ import { errorMessage, type NewGame } from "@zeta/shared";
 import { Banner, Button, useToast } from "@zeta/ui";
 import { api, ApiError, invalidateOwned, keys, read, uploadArt } from "../../lib/api.ts";
 import { useOpenGame } from "../../lib/nav.ts";
+import { useLateError } from "../../lib/useLateError.ts";
 
-/** Adds a game, with its cover if one was picked. A duplicate comes back as the error (see AddError). */
-export function useAddGame(onDone: () => void) {
+/**
+ * Adds a game, with its cover if one was picked. A duplicate comes back as the
+ * error (see AddError). Close the form from mutate()'s own onSuccess: that is
+ * skipped once the form is gone, so a slow add can't close a sheet opened since.
+ */
+export function useAddGame() {
   const qc = useQueryClient();
   const toast = useToast();
   const openGame = useOpenGame();
+  const onError = useLateError("Couldn't add the game");
   return useMutation({
     mutationFn: async ({ game, cover }: { game: NewGame; cover?: File | null }) => {
-      let entry = await read(api.library.$post({ json: game }));
-      if (cover) {
-        try {
-          entry = await uploadArt(entry.id, "cover", cover);
-        } catch (err) {
-          toast({ text: `Added, but the cover failed: ${errorMessage(err)}` });
-        }
+      const entry = await read(api.library.$post({ json: game }));
+      if (!cover) return { entry };
+      try {
+        return { entry: await uploadArt(entry.id, "cover", cover) };
+      } catch (err) {
+        return { entry, coverError: errorMessage(err) };
       }
-      return entry;
     },
-    onSuccess: (entry) => {
+    onSuccess: ({ entry, coverError }) => {
       qc.setQueryData(keys.entry(entry.id), entry);
       void invalidateOwned(qc);
       toast({
-        text: `Added ${entry.game.title}`,
+        text: coverError ? `Added ${entry.game.title}, but not its cover: ${coverError}` : `Added ${entry.game.title}`,
         action: { label: "View", onClick: () => openGame(entry.id) },
       });
-      onDone();
     },
+    onError,
   });
 }
 

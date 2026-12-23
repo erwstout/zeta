@@ -1,3 +1,4 @@
+import { useSettling } from "../../lib/useSettling";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
 import { Button } from "../atoms/Button";
@@ -8,15 +9,19 @@ export interface UpNextStripProps {
   /** Queue order. Only the first five show. */
   games: GameSummary[];
   onStart: (game: GameSummary) => void;
+  /** A game is being started: the button waits. */
+  starting?: boolean;
   onOpen?: (game: GameSummary) => void;
   onSeeAll?: () => void;
   className?: string;
 }
 
 /** Home's peek at the queue: first five covers, with Start on the first. */
-export function UpNextStrip({ games, onStart, onOpen, onSeeAll, className }: UpNextStripProps) {
+export function UpNextStrip({ games, onStart, starting, onOpen, onSeeAll, className }: UpNextStripProps) {
   const shown = games.slice(0, 5);
   const first = shown[0];
+  // Once a game starts, this button is for the next one.
+  const settling = useSettling(first?.id);
   return (
     <section aria-label="Up next" className={cn("flex flex-col gap-3", className)}>
       <SectionHeader title="Up next" action={onSeeAll && { label: "See all", onClick: onSeeAll }} />
@@ -32,8 +37,8 @@ export function UpNextStrip({ games, onStart, onOpen, onSeeAll, className }: UpN
             ))}
           </ol>
           {first && (
-            <Button variant="ghost" icon="play" onClick={() => onStart(first)}>
-              Start {first.title}
+            <Button variant="ghost" icon="play" disabled={starting} onClick={() => !settling() && onStart(first)}>
+              <span className="min-w-0 truncate">Start {first.title}</span>
             </Button>
           )}
         </>

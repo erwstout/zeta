@@ -1,14 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { ImportChange, ImportItem, ImportJob, ImportResult, MatchState } from "@zeta/shared";
+import { type GameStatus, IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportResult, type MatchState } from "@zeta/shared";
 import {
   Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast,
 } from "@zeta/ui";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, invalidateOwned, isNotFound, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, read } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { pathId } from "../lib/nav.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
@@ -47,7 +48,7 @@ export function ImportJobPage({ id }: { id: number }) {
   const settled = !!status && !importBusy(status);
   const job = useQuery({ ...importJobQuery(id), enabled: settled });
   usePageTitle("Import");
-  // A step finished while this page watched: reload the items, and after adding games the library and the list.
+  // A step finished while this page watched: reload the items and the list (ImportWatcher reloads the library from that).
   // Not on opening the page: everything was just loaded, and past imports changed nothing.
   const seen = useRef(status);
   useEffect(() => {
@@ -55,24 +56,23 @@ export function ImportJobPage({ id }: { id: number }) {
     seen.current = status;
     if (!status || !before || before === status || importBusy(status)) return;
     void qc.invalidateQueries({ queryKey: keys.importJob(id), exact: true });
-    if (status === "done") {
-      void invalidateOwned(qc);
-      void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
-    }
+    void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
   }, [status, id, qc]);
 
   const apply = useMutation({
     mutationFn: () => read(api.imports[":id"].apply.$post({ param: { id: String(id) } })),
-    onSuccess: (s) => qc.setQueryData(keys.importStatus(id), s),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.importStatus(id), s);
+      void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
+    },
   });
   const discard = useMutation({
     mutationFn: () => read(api.imports[":id"].$delete({ param: { id: String(id) } })),
-    onSuccess: () => {
-      qc.removeQueries({ queryKey: keys.importJob(id) });
-      void qc.invalidateQueries({ queryKey: keys.imports });
-      void navigate({ to: "/import" });
-    },
+    // Only the list: asking for this import again would get "not found" while its page is still up.
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.imports, exact: true }),
   });
+  const [discarding, setDiscarding] = useState(false);
+  const doDiscard = () => discard.mutate(undefined, { onSuccess: () => void navigate({ to: "/import" }) });
 
   if (isNotFound(summary.error) || isNotFound(job.error)) return <ImportNotFound />;
   // A poll that fails now and then keeps the progress on screen; the next one catches up.
@@ -92,10 +92,11 @@ export function ImportJobPage({ id }: { id: number }) {
         <h1 className="font-display text-display-l font-extrabold">{title}</h1>
       </div>
 
-      {(j.status === "running" || j.status === "pending" || j.status === "applying") && (
-        <section className="flex flex-col gap-3 rounded-xl bg-surface p-4" aria-live="polite">
+      {importBusy(j.status) && (
+        <section className="flex flex-col gap-3 rounded-xl bg-surface p-4">
           <p className="font-semibold">
-            {j.status === "applying" ? "Adding games" : "Matching games"}… {j.progress.done} of {j.progress.total}
+            {/* Only the step is announced: the count changes every second. */}
+            <span role="status">{j.status === "applying" ? "Adding games" : "Matching games"}…</span> {j.progress.done} of {j.progress.total}
           </p>
           <ProgressBar value={pct} label="Import progress" />
           <p className="text-small text-muted">You can leave this page; it keeps going on the server.</p>
@@ -115,13 +116,24 @@ export function ImportJobPage({ id }: { id: number }) {
 
       {j.status !== "running" && j.status !== "applying" && (
         <div>
-          <Button size="sm" icon="trash" disabled={discard.isPending} onClick={() => discard.mutate()}>
+          {/* A review can hold many choices, so that one asks first. */}
+          <Button size="sm" icon="trash" disabled={discard.isPending} onClick={() => (j.status === "review" ? setDiscarding(true) : doDiscard())}>
             {j.status === "review" ? "Discard import" : "Remove from list"}
           </Button>
           <p className="mt-2 text-small text-muted">
-            Finished imports keep only titles and results, and every import is deleted after 30 days.
+            Finished imports keep only titles and results, and every import is deleted after {IMPORT_KEEP_DAYS} days.
           </p>
-          {discard.isError && <Banner tone="warn">{discard.error.message}</Banner>}
+          {discard.isError && !discarding && <Banner tone="warn">{discard.error.message}</Banner>}
+          <ConfirmSheet
+            open={discarding}
+            onOpenChange={setDiscarding}
+            title="Discard this import?"
+            description="Nothing is added, and the choices you made here are lost."
+            action="Discard"
+            onConfirm={doDiscard}
+            pending={discard.isPending}
+            error={discard.error}
+          />
         </div>
       )}
     </div>
@@ -129,11 +141,16 @@ export function ImportJobPage({ id }: { id: number }) {
 }
 
 /** Apply changes to the cached job right away; the server's copy replaces them. */
-const applyChanges = (items: ImportItem[], changes: ImportChange[]) =>
-  items.map((it) => {
-    const c = changes.find((x) => x.index === it.index);
+const applyChanges = (items: ImportItem[], changes: ImportChange[]) => {
+  const byIndex = new Map(changes.map((c) => [c.index, c]));
+  return items.map((it) => {
+    const c = byIndex.get(it.index);
     return c ? { ...it, ...(c.target && { target: c.target }), ...(c.status && { row: { ...it.row, status: c.status } }) } : it;
   });
+};
+
+/** Rows of a group shown at first, and added by "Show more": each has two pickers, so hundreds at once are slow on a phone. */
+const PAGE = 50;
 
 function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean; onApply: () => void }) {
   const qc = useQueryClient();
@@ -141,15 +158,19 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
   const [statusOpen, setStatusOpen] = useState(false);
+  /** Rows shown of each group. */
+  const [shown, setShown] = useState<Partial<Record<MatchState, number>>>({});
   const choose = useMutation({
+    // One at a time, in the order I made them: the last one is pending until all are saved, and so is Import.
+    scope: { id: `import-${job.id}` },
     mutationFn: (changes: ImportChange[]) =>
       read(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
     onMutate: (changes) => qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j)),
     // Only the changed items come back: put them in place.
-    onSuccess: ({ items }) =>
-      qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) =>
-        j ? { ...j, items: j.items.map((it) => items.find((c) => c.index === it.index) ?? it) } : j,
-      ),
+    onSuccess: ({ items }) => {
+      const changed = new Map(items.map((it) => [it.index, it]));
+      qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: j.items.map((it) => changed.get(it.index) ?? it) } : j));
+    },
     onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
   });
   const p = plan(job.items);
@@ -174,6 +195,21 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   const picked = job.items.filter((it) => selected.has(it.index));
   const adding = picked.filter((it) => it.target.type === "igdb" || it.target.type === "manual").length;
   const merging = picked.filter((it) => it.target.type === "entry").length;
+
+  const setStatus = async (status: GameStatus) => {
+    try {
+      // Not a mutate() callback: changing a row meanwhile would drop it.
+      await choose.mutateAsync(chosen.map((index) => ({ index, status })));
+    } catch {
+      return; // Shown above the list.
+    }
+    toast({
+      text: [`Set for ${plural(adding, "game")}.`, merging ? `${plural(merging, "merged game keeps its", "merged games keep their")} own status.` : ""]
+        .filter(Boolean)
+        .join(" "),
+    });
+    stopSelecting();
+  };
 
   return (
     <>
@@ -209,7 +245,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             />
             <p className="text-small text-muted">{g.hint}</p>
             <Rows as="ul">
-              {items.map((it) => (
+              {items.slice(0, shown[g.state] ?? PAGE).map((it) => (
                 <ItemRow
                   key={it.index}
                   item={it}
@@ -220,6 +256,11 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                 />
               ))}
             </Rows>
+            {items.length > (shown[g.state] ?? PAGE) && (
+              <Button className="self-center" onClick={() => setShown((n) => ({ ...n, [g.state]: (n[g.state] ?? PAGE) + PAGE }))}>
+                Show more · {items.length - (shown[g.state] ?? PAGE)} left
+              </Button>
+            )}
           </section>
         );
       })}
@@ -229,24 +270,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
         open={statusOpen}
         onOpenChange={setStatusOpen}
         title={`Status for ${plural(chosen.length, "game")}`}
-        onPick={(status) =>
-          choose.mutate(
-            chosen.map((index) => ({ index, status })),
-            {
-              onSuccess: () => {
-                toast({
-                  text: [
-                    `Set for ${plural(adding, "game")}.`,
-                    merging ? `${plural(merging, "merged game keeps its", "merged games keep their")} own status.` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" "),
-                });
-                stopSelecting();
-              },
-            },
-          )
-        }
+        onPick={(status) => void setStatus(status)}
       />
     </>
   );
