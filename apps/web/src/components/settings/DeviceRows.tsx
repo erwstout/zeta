@@ -66,8 +66,12 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
       ))}
       {others.length > 0 && (
         <SettingRow
-          title="All other devices"
-          hint="Don't recognize one? Change your password: that logs them all out too."
+          title={others.length > 1 ? "All other devices" : "Don't recognize a device?"}
+          hint={
+            others.length > 1
+              ? "Don't recognize one? Change your password: that logs them all out too."
+              : "Change your password: that logs it out too."
+          }
           trailing={
             // With one other device, its own button does this.
             others.length > 1 && (

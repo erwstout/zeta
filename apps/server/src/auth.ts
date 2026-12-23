@@ -227,9 +227,16 @@ export class Auth {
     }
   }
 
+  /** This request's session, or null while login is off. Refuses (401) one that ended after the guard let it in. */
+  private async currentSession(c: Context): Promise<string | null> {
+    const id = await this.sessionId(c);
+    if (!id && (await this.enabled())) throw new AuthError("Log in first", 401);
+    return id;
+  }
+
   /** Every logged-in device, this one first, then the last used. Empty while login is off. */
   async devices(c: Context): Promise<LoggedInDevice[]> {
-    const current = await this.sessionId(c);
+    const current = await this.currentSession(c);
     const rows = await this.db.select().from(authSessions).where(liveSession()).orderBy(desc(authSessions.lastSeenAt), desc(authSessions.createdAt));
     return rows
       .map((r) => ({ id: r.id, name: r.device, loggedInAt: r.createdAt, lastSeenAt: r.lastSeenAt, current: r.id === current }))
@@ -238,7 +245,7 @@ export class Auth {
 
   /** Logs out one other device and forgets it: its next login counts as a new device's. */
   async logoutDevice(c: Context, id: string): Promise<void> {
-    const current = await this.sessionId(c);
+    const current = await this.currentSession(c);
     if (id === current) throw new AppError("That's this device. Use Log out instead.", 400);
     await this.db.transaction(async (tx) => {
       if (current) await requireLiveSession(tx, current);
@@ -253,7 +260,7 @@ export class Auth {
 
   /** Logs out and forgets every device but this one. */
   async logoutOtherDevices(c: Context): Promise<void> {
-    const current = await this.sessionId(c);
+    const current = await this.currentSession(c);
     // Login is off: there are no sessions.
     if (!current) return;
     const cookie = await this.db.transaction(async (tx) => {

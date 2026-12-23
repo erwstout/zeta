@@ -51,6 +51,7 @@ describe("login", () => {
     expect(sent(state, "DELETE", "/api/auth/devices/b")).toHaveLength(1);
     // One other left: its own button is enough.
     expect(screen.queryByRole("button", { name: "Log out all" })).not.toBeInTheDocument();
+    expect(screen.getByText("Don't recognize a device?")).toBeInTheDocument();
   });
 
   it("says why a device couldn't be logged out, and shows what's true now", async () => {

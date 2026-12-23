@@ -343,14 +343,15 @@ describe("logged-in devices", () => {
   const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   const start = async (throttle?: LoginThrottle) => {
     const database = await testDatabase();
-    const { app } = await testApp({ database, auth: new Auth(database.db, throttle) });
+    const auth = new Auth(database.db, throttle);
+    const { app } = await testApp({ database, auth });
     const as = (cookie: string, userAgent = CHROME_ANDROID) => ({ headers: { "Content-Type": "application/json", Cookie: cookie, "User-Agent": userAgent } });
     const login = async (userAgent: string, cookie = "", password = "correct horse") =>
       app.request("/api/auth/login", { method: "POST", ...as(cookie, userAgent), body: JSON.stringify({ password }) });
     const setup = await app.request("/api/auth/password", { method: "PUT", ...as(""), body: JSON.stringify({ password: "correct horse" }) });
     const list = async (cookie: string) => (await (await app.request("/api/auth/devices", as(cookie))).json()) as LoggedInDevice[];
     const status = async (cookie: string) => (await app.request("/api/library", as(cookie))).status;
-    return { app, db: database.db, as, login, list, status, phone: cookies(setup) };
+    return { app, auth, db: database.db, as, login, list, status, phone: cookies(setup) };
   };
   afterEach(() => vi.useRealTimers());
 
@@ -466,6 +467,25 @@ describe("logged-in devices", () => {
       spy.mockRestore();
       expect(res.status).toBe(401);
       expect(res.headers.getSetCookie()).toEqual([]);
+      expect(await status(phone)).toBe(200);
+    }
+  });
+
+  it("refuses a session that ends right after it was let in", async () => {
+    const { app, auth, as, db, list, login, status, phone } = await start();
+    const id = (await list(phone))[0]!.id;
+    for (const [method, path] of [["GET", "/api/auth/devices"], ["DELETE", "/api/auth/devices"], ["DELETE", `/api/auth/devices/${id}`]] as const) {
+      const laptop = cookies(await login(FIREFOX_WINDOWS));
+      const sessionId = auth.sessionId.bind(auth);
+      const spy = vi.spyOn(auth, "sessionId").mockImplementationOnce(async (c) => {
+        const current = await sessionId(c);
+        await db.delete(authSessions).where(eq(authSessions.id, current!));
+        return current;
+      });
+      const res = await app.request(path, { method, ...as(laptop) });
+      spy.mockRestore();
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect(await res.json()).toEqual({ error: "Log in first" });
       expect(await status(phone)).toBe(200);
     }
   });
