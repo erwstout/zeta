@@ -390,6 +390,22 @@ describe("logged-in devices", () => {
     expect((await login(SAFARI_IPHONE, tablet)).status).toBe(200);
   });
 
+  it("forgets a device from before device ids were kept, too", async () => {
+    const { app, db, as, login, list, status, phone } = await start(new LoginThrottle({ globalMax: 1 }));
+    const laptop = cookies(await login(FIREFOX_WINDOWS));
+    const id = (await list(phone)).find((d) => d.name === "Firefox on Windows")!.id;
+    await db.update(authSessions).set({ deviceId: null }).where(eq(authSessions.id, id));
+    const res = await app.request(`/api/auth/devices/${id}`, { method: "DELETE", ...as(phone) });
+    expect(res.status).toBe(200);
+    expect(await status(laptop)).toBe(401);
+    expect(await status(phone)).toBe(200);
+
+    // With no id to forget, every device cookie but this one's (sent anew) stops skipping the shared limit.
+    expect((await login(FIREFOX_WINDOWS, "", "nope")).status).toBe(401);
+    expect((await login(FIREFOX_WINDOWS, laptop)).status).toBe(429);
+    expect((await login(CHROME_ANDROID, cookies(res))).status).toBe(200);
+  });
+
   it("won't log out this device that way", async () => {
     const { app, as, list, status, phone } = await start();
     const [me] = await list(phone);
