@@ -58,7 +58,7 @@ describe("when a save gets no answer", () => {
     await screen.findByRole("button", { name: /Tunic/ });
     api.down = true;
     const save = queryClient.getMutationCache().build(queryClient, { mutationFn: () => reachingFetch("/api/library", { method: "POST" }) });
-    await expect(save.execute(undefined)).rejects.toThrow(/may have been saved/);
+    await expect(save.execute(undefined)).rejects.toThrow(/may have gone through/);
     expect(queryClient.getQueryState(keys.library)?.isInvalidated).toBe(true);
   });
 });

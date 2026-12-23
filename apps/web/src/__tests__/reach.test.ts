@@ -9,11 +9,9 @@ const isCheck = (input: RequestInfo | URL) => String(input) === SIGN_OF_LIFE;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  // Fake timers don't reach the real one.
-  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-    const c = new AbortController();
-    setTimeout(() => c.abort(new DOMException("Timed out", "TimeoutError")), ms);
-    return c.signal;
+  // Missing on iPhones before iOS 17.4: nothing here may need it.
+  vi.spyOn(AbortSignal, "any").mockImplementation(() => {
+    throw new TypeError("AbortSignal.any is not a function");
   });
 });
 
@@ -34,7 +32,7 @@ describe("requests to ZETA", () => {
     expect(err).toBeInstanceOf(UnreachableError);
     expect(await off).toBeInstanceOf(UnreachableError);
     // Only the answer may be missing.
-    expect((err as Error).message).toMatch(/may have been saved/);
+    expect((err as Error).message).toMatch(/may have gone through/);
     expect(fetch.mock.calls.filter(([input]) => isCheck(input))).toHaveLength(1);
     // The wait was long enough: no silent second round.
     expect(retryOnce(0, err)).toBe(false);
@@ -74,7 +72,7 @@ describe("requests to ZETA", () => {
     const all = Array.from({ length: MAX_AT_ONCE + 2 }, () => reachingFetch("/api/sessions", { method: "POST" }).catch((e: Error) => e.message));
     await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
     const messages = await Promise.all(all);
-    expect(messages.filter((m) => /may have been saved/.test(String(m)))).toHaveLength(MAX_AT_ONCE);
+    expect(messages.filter((m) => /may have gone through/.test(String(m)))).toHaveLength(MAX_AT_ONCE);
     expect(messages.slice(MAX_AT_ONCE).every((m) => /then try again/.test(String(m)))).toBe(true);
     expect(fetch.mock.calls.filter(([input]) => !isCheck(input))).toHaveLength(MAX_AT_ONCE);
     // Every place is free again.
@@ -110,6 +108,21 @@ describe("requests to ZETA", () => {
     await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(CHECK_BUSY_MS);
+    expect(done).toHaveBeenCalled();
+    img.remove();
+  });
+
+  it("don't count lazy pictures far off the screen as loading", async () => {
+    const img = document.body.appendChild(document.createElement("img"));
+    Object.defineProperties(img, { complete: { value: false }, loading: { value: "lazy" } });
+    vi.spyOn(img, "getBoundingClientRect").mockReturnValue({ top: 9000, bottom: 9100 } as DOMRect);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init)),
+    );
+    const done = vi.fn();
+    void reachingFetch("/api/library").catch(done);
+    await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 2);
     expect(done).toHaveBeenCalled();
     img.remove();
   });

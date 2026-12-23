@@ -24,11 +24,11 @@ export class UnreachableError extends Error {
   /** It took a wait to find out, so trying again on its own would only make that longer. */
   readonly waited: boolean;
 
-  /** `maybeSaved`: a change was sent, and only its answer may be missing. */
-  constructor({ waited, maybeSaved }: { waited: boolean; maybeSaved: boolean }) {
+  /** `maybeDone`: more than a read was sent, and only its answer may be missing. */
+  constructor({ waited, maybeDone }: { waited: boolean; maybeDone: boolean }) {
     super(
-      maybeSaved
-        ? `ZETA isn't answering. Your change may have been saved. ${CHECK}, then see if it's there before you try again.`
+      maybeDone
+        ? `ZETA isn't answering. This may have gone through anyway. ${CHECK}, then look before you try again.`
         : `ZETA isn't answering. ${CHECK}, then try again.`,
     );
     this.waited = waited;
@@ -55,19 +55,30 @@ function heard(signal: AbortSignal): Promise<true> {
   });
 }
 
+/** How far off the screen browsers already load lazy pictures, at most. */
+const LAZY_LOAD_PX = 2_500;
+
+/** Whether a picture is loading now. A lazy one far off the screen isn't, though it isn't complete either. */
+function isLoading(img: HTMLImageElement): boolean {
+  if (img.complete) return false;
+  if (img.loading !== "lazy") return true;
+  const { top, bottom } = img.getBoundingClientRect();
+  return bottom > -LAZY_LOAD_PX && top < window.innerHeight + LAZY_LOAD_PX;
+}
+
 /** Whether ZETA answers at all, whatever it says. Requests that wait together share one check. */
 function answers(): Promise<boolean> {
   checking ??= (async () => {
-    const loading = [...document.images].some((img) => !img.complete);
     const done = new AbortController();
-    const signal = AbortSignal.any([done.signal, AbortSignal.timeout(loading ? CHECK_BUSY_MS : CHECK_AFTER_MS)]);
-    const check = fetch(SIGN_OF_LIFE, { cache: "no-store", signal }).then(
+    const timer = setTimeout(() => done.abort(), [...document.images].some(isLoading) ? CHECK_BUSY_MS : CHECK_AFTER_MS);
+    const check = fetch(SIGN_OF_LIFE, { cache: "no-store", signal: done.signal }).then(
       () => true,
       () => false,
     );
     try {
       return await Promise.race([check, heard(done.signal)]);
     } finally {
+      clearTimeout(timer);
       done.abort();
       checking = null;
     }
@@ -118,7 +129,7 @@ function leavePlace(): void {
 
 /** ZETA is gone: those in line needn't each find that out. */
 function failQueue(): void {
-  for (const waiting of queue) waiting.fail(new UnreachableError({ waited: true, maybeSaved: false }));
+  for (const waiting of queue) waiting.fail(new UnreachableError({ waited: true, maybeDone: false }));
   queue.clear();
 }
 
@@ -130,10 +141,16 @@ function failQueue(): void {
  * waiting server for a sign of life, and gives up without one.
  *
  * The body is read here too: the connection can also go silent halfway through.
+ *
+ * One controller takes both the caller's cancel and giving up: AbortSignal.any
+ * is missing on iPhones before iOS 17.4.
  */
 export async function reachingFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   await takePlace(init?.signal);
-  const gone = new AbortController();
+  const stop = new AbortController();
+  const cancel = () => stop.abort(init?.signal?.reason);
+  init?.signal?.addEventListener("abort", cancel);
+  let gone = false;
   const sentAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
@@ -143,25 +160,28 @@ export async function reachingFetch(input: RequestInfo | URL, init?: RequestInit
       if (settled) return;
       if (there && Date.now() - sentAt < GIVE_UP_AFTER_MS) return watch();
       if (!there) failQueue();
-      gone.abort();
+      gone = true;
+      stop.abort();
     }, CHECK_AFTER_MS);
   };
   watch();
   try {
-    const signal = init?.signal ? AbortSignal.any([init.signal, gone.signal]) : gone.signal;
-    const res = await fetch(input, { ...init, signal });
+    // Cancelled in the moment between getting a place and now.
+    if (init?.signal?.aborted) cancel();
+    const res = await fetch(input, { ...init, signal: stop.signal });
     const body = await res.arrayBuffer();
     // A 204 can't be given a body, not even an empty one.
     return new Response(body.byteLength ? body : null, { status: res.status, statusText: res.statusText, headers: res.headers });
   } catch (err) {
-    const maybeSaved = (init?.method ?? "GET").toUpperCase() !== "GET";
-    if (gone.signal.aborted) throw new UnreachableError({ waited: true, maybeSaved });
+    const maybeDone = (init?.method ?? "GET").toUpperCase() !== "GET";
+    if (gone) throw new UnreachableError({ waited: true, maybeDone });
     // What fetch throws when there's no connection. Its own words ("Failed to fetch") say little.
-    if (err instanceof TypeError) throw new UnreachableError({ waited: false, maybeSaved });
+    if (err instanceof TypeError) throw new UnreachableError({ waited: false, maybeDone });
     throw err;
   } finally {
     settled = true;
     clearTimeout(timer);
+    init?.signal?.removeEventListener("abort", cancel);
     leavePlace();
   }
 }
