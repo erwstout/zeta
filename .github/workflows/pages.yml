@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - apps/site/**
+      - packages/ui/package.json # the fonts
       - packages/ui/src/styles/**
       - packages/ui/src/theme/**
       - .github/workflows/pages.yml

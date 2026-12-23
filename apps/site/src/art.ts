@@ -27,7 +27,7 @@ export const art: GameArt[] = [
   { slug: "unknown-horizons", title: "Unknown Horizons", url: "https://unknown-horizons.org", credit: "Unknown Horizons Team", license: "CC BY-SA 3.0", hero: true },
   { slug: "wesnoth", title: "The Battle for Wesnoth", url: "https://www.wesnoth.org", credit: "Wesnoth contributors", license: "GPL 2.0+", hero: true },
   { slug: "freedroidrpg", title: "FreedroidRPG", url: "https://www.freedroid.org", credit: "FreedroidRPG Team", license: "GPL 2.0+", hero: true },
-  { slug: "warzone-2100", title: "Warzone 2100", url: "https://wz2100.net", credit: "Warzone 2100 Project", license: "GPL 2.0+", hero: true },
+  { slug: "warzone-2100", title: "Warzone 2100", url: "https://wz2100.net", credit: "Bruce V. Edwards", license: "CC BY-SA 3.0", hero: true },
   { slug: "widelands", title: "Widelands", url: "https://www.widelands.org", credit: "Widelands Development Team", license: "GPL 2.0+", hero: true },
   { slug: "supertuxkart", title: "SuperTuxKart", url: "https://supertuxkart.net", credit: "Jean-Manuel Clémençon", license: "CC BY-SA 4.0" },
   { slug: "flare", title: "Flare: Empyrean Campaign", url: "https://flarerpg.org", credit: "Clint Bellanger and others", license: "CC BY-SA 3.0" },

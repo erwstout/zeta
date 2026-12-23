@@ -21,11 +21,13 @@ The MIT license doesn't cover the images in `src/art`, `src/screens` and `public
 | [Unknown Horizons](https://unknown-horizons.org) | `background/mainmenu/bg_4.png` | Unknown Horizons Team | CC BY-SA 3.0 |
 | [The Battle for Wesnoth](https://www.wesnoth.org) | `story/landscape-mountains-04.jpg` | Wesnoth contributors | GPL 2.0+ |
 | [FreedroidRPG](https://www.freedroid.org) | `backgrounds/title_wide.jpg` | FreedroidRPG Team | GPL 2.0+ |
-| [Warzone 2100](https://wz2100.net) | `texpages/bdrops/backdrop0.png` | Warzone 2100 Project | GPL 2.0+ |
+| [Warzone 2100](https://wz2100.net) | `texpages/bdrops/backdrop0.png` | Bruce V. Edwards | CC BY-SA 3.0 |
 | [Widelands](https://www.widelands.org) | `loadscreens/splash.jpg` | Widelands Development Team | GPL 2.0+ |
 | [SuperTuxKart](https://supertuxkart.net) | `tracks/cornfield_crossing/screenshot.jpg` | Jean-Manuel Clémençon | CC BY-SA 4.0 |
 | [Flare: Empyrean Campaign](https://flarerpg.org) | `menus/backgrounds/fire_temple.png` | Clint Bellanger and others | CC BY-SA 3.0 |
 | [Endless Sky](https://endless-sky.github.io) | `scene/sagittarius a.png` | Maximilian Korber | CC BY-SA 4.0 |
+
+The GPL text is in [`src/art/LICENSE-GPL-2.0.txt`](src/art/LICENSE-GPL-2.0.txt).
 
 The screenshots in `src/screens` are the app with these games in its library. `public/og.jpg` uses the 0 A.D. art.
 

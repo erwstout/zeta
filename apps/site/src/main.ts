@@ -1,6 +1,6 @@
 const heroes = import.meta.glob<string>("./art/*-hero.webp", { eager: true, query: "?url", import: "default" });
 
-const hero = document.querySelector<HTMLImageElement>("#hero-art");
+const hero = document.querySelector<HTMLImageElement>(".hero-art");
 const credit = document.querySelector<HTMLElement>("#hero-credit");
 const covers = [...document.querySelectorAll<HTMLButtonElement>("button[data-art]")];
 let wanted = "";
@@ -19,13 +19,16 @@ async function show(button: HTMLButtonElement) {
   const loaded = await next.decode().then(() => true, () => false);
   if (!loaded || wanted !== slug) return;
 
-  const swap = () => {
-    hero.src = src;
-    hero.dataset.art = slug;
-    credit.textContent = button.dataset.credit ?? "";
-  };
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(swap);
-  else swap();
+  // Fade out a copy of the old art on top of the new. The page stays clickable meanwhile.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const old = hero.cloneNode() as HTMLImageElement;
+    old.decoding = "sync";
+    hero.after(old);
+    old.animate({ opacity: [1, 0] }, { duration: 300, easing: "ease-out" }).onfinish = () => old.remove();
+  }
+  hero.src = src;
+  hero.dataset.art = slug;
+  credit.textContent = button.dataset.credit ?? "";
 }
 
 for (const c of covers) c.addEventListener("click", () => void show(c));

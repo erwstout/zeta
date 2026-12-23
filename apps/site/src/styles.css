@@ -142,7 +142,7 @@ dd,
   color: var(--on-art);
 }
 
-#hero-art,
+.hero-art,
 .scrim {
   position: absolute;
   inset: 0;
@@ -151,16 +151,16 @@ dd,
   height: 100%;
 }
 
-#hero-art {
+.hero-art {
   object-fit: cover;
   object-position: 44% 0;
 }
 
-#hero-art[data-art="unknown-horizons"] {
+.hero-art[data-art="unknown-horizons"] {
   object-position: 22% 0;
 }
 
-#hero-art[data-art="freedroidrpg"] {
+.hero-art[data-art="freedroidrpg"] {
   object-position: 66% 0;
 }
 
@@ -189,12 +189,12 @@ dd,
 
 .pitch {
   margin-top: auto;
-  padding-block: 220px 28px;
+  padding-block: clamp(72px, 26svh, 220px) 28px;
 }
 
 h1 {
   max-width: 11em;
-  font-size: clamp(42px, 7.4vw, 84px);
+  font-size: clamp(34px, 10.8vw, 52px);
   line-height: 0.95;
 }
 
@@ -245,8 +245,23 @@ h1 {
 }
 
 .art-credit {
-  margin-top: 14px;
+  margin-top: 10px;
   font-size: 13px;
+}
+
+/* High contrast mode drops shadows. */
+@media (forced-colors: active) {
+  .cover[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
+/* Easy to tap */
+.art-credit a,
+.credits a {
+  display: inline-block;
+  padding-block: 4px;
 }
 
 /* Sections */
@@ -356,11 +371,16 @@ footer h2 {
 
 .credits > li > a {
   display: block;
+  width: fit-content;
   color: var(--zeta-color-text);
   font-weight: 600;
 }
 
 @media (min-width: 760px) {
+  h1 {
+    font-size: clamp(52px, 7.4vw, 84px);
+  }
+
   .tagline {
     font-size: 20px;
   }
@@ -394,6 +414,13 @@ footer h2 {
   }
 }
 
+/* A phone on its side. */
+@media (max-height: 450px) {
+  h1 {
+    font-size: 34px;
+  }
+}
+
 @media (min-width: 1000px) {
   .screens {
     grid-auto-columns: 1fr;
@@ -414,7 +441,7 @@ footer h2 {
   }
 
   /* Moves the figures clear of the headline, fading the art's left edge out. */
-  #hero-art[data-art="0ad"] {
+  .hero-art[data-art="0ad"] {
     left: 24%;
     width: 76%;
     mask-image: linear-gradient(90deg, transparent, black 30%);
