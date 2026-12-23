@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { LibraryEntry } from "@zeta/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { finishable, fitsWeekend, weekendWhy } from "../lib/weekend.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
@@ -49,10 +49,14 @@ describe("what fits a weekend", () => {
     expect(why(library[1]!)).toBe("~8h to beat");
     expect(why(library[8]!)).toBe("Up next, ~4h to beat");
     expect(why(entry(1, "Mine", "backlog", null, { customTtbMinutes: 180 }))).toBe("~3h to beat (your est.)");
+    // Rounded to the half hour once over an hour.
+    expect(why(entry(1, "A", "playing", 10, { minutesPlayed: 301 }))).toBe("Playing, ~5h left");
+    expect(why(entry(1, "A", "playing", 10, { minutesPlayed: 555 }))).toBe("Playing, ~45m left");
   });
 });
 
 describe("Finish this weekend on Discover", () => {
+  afterEach(() => void vi.unstubAllGlobals());
   const section = () => screen.findByRole("region", { name: "Finish this weekend" });
   const titles = (s: HTMLElement) => within(s).queryAllByRole("article").map((a) => a.getAttribute("aria-label"));
 
@@ -82,11 +86,63 @@ describe("Finish this weekend on Discover", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Elden Ring");
   });
 
-  it("says when nothing fits, and goes away when no game has time left to beat", async () => {
+  it("keeps a game I start in its place until the hours change", async () => {
+    fakeApi({ entries: library });
+    renderAt("/discover");
+    const s = await section();
+    const celeste = () => within(s).getByRole("article", { name: "Celeste" });
+    await userEvent.click(within(celeste()).getByRole("button", { name: "Play" }));
+    expect(await within(celeste()).findByRole("button", { name: "Log" })).toBeInTheDocument();
+    expect(titles(s)).toEqual(["Elden Ring", "Hades", "Inside", "Celeste", "Gris"]);
+    await userEvent.click(within(s).getByRole("button", { name: "15h" }));
+    expect(titles(s)).toEqual(["Elden Ring", "Celeste", "Hades", "Inside", "Tunic", "Gris"]);
+  });
+
+  it("starts the list over when the hours change", async () => {
+    fakeApi({ entries: library });
+    renderAt("/discover");
+    const s = await section();
+    const list = within(s).getByRole("list");
+    list.scrollLeft = 900;
+    await userEvent.click(within(s).getByRole("button", { name: "15h" }));
+    expect(within(s).getByRole("list").scrollLeft).toBe(0);
+    // The chips stay put, and keep focus.
+    expect(within(s).getByRole("button", { name: "15h" })).toHaveFocus();
+  });
+
+  it("reports each failed start, and keeps each button busy until its own answer", async () => {
+    fakeApi({ entries: library });
+    const answers: (() => void)[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? new Promise<Response>((resolve) => answers.push(() => resolve(Response.json({ error: "Disk full" }, { status: 500 }))))
+        : real(input, init),
+    );
+    renderAt("/discover");
+    const s = await section();
+    const play = (name: string) => within(within(s).getByRole("article", { name })).getByRole("button", { name: "Play" });
+    await userEvent.click(play("Celeste"));
+    await userEvent.click(play("Gris"));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(play("Celeste")).toBeDisabled();
+    expect(play("Gris")).toBeDisabled();
+    answers[0]!();
+    expect(await screen.findByText("Couldn't start Celeste: Disk full")).toBeInTheDocument();
+    expect(play("Celeste")).toBeEnabled();
+    expect(play("Gris")).toBeDisabled();
+    answers[1]!();
+    expect(await screen.findByText("Couldn't start Gris: Disk full")).toBeInTheDocument();
+  });
+
+  it("says when nothing fits, without a count", async () => {
     fakeApi({ entries: [entry(1, "Persona 5", "backlog", 100)] });
     renderAt("/discover");
     expect(await within(await section()).findByText("Nothing fits in 10h. Try more time.")).toBeInTheDocument();
-    document.body.innerHTML = "";
+    expect(screen.queryByText(/you could finish in/)).not.toBeInTheDocument();
+  });
+
+  it("goes away when no game has time left to beat", async () => {
     fakeApi({ entries: [entry(1, "Mystery", "backlog", null)] });
     renderAt("/discover");
     expect(await screen.findByRole("region", { name: "Random pick" })).toBeInTheDocument();
@@ -100,5 +156,9 @@ describe("Finish this weekend on Discover", () => {
     expect(titles(s)).toHaveLength(12);
     await userEvent.click(screen.getByRole("button", { name: "Show all 15" }));
     expect(titles(s)).toHaveLength(15);
+    // The button is gone: focus is on the first card it added.
+    expect(within(s).getAllByRole("article")[12]).toContainElement(document.activeElement as HTMLElement);
+    // None are started, so the hint doesn't say so.
+    expect(within(s).getByText("15 games you could finish in 10h.")).toBeInTheDocument();
   });
 });

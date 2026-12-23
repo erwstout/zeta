@@ -54,9 +54,12 @@ export function fitsWeekend(games: WeekendGame[], hours: WeekendHours): WeekendG
     .map(({ game }) => game);
 }
 
+/** An estimate reads better without odd minutes: over an hour, to the nearest half hour. */
+const roughly = (minutes: number) => formatMinutes(minutes > 60 ? Math.round(minutes / 30) * 30 : minutes);
+
 /** "Paused, ~3h left", "Up next, ~8h to beat". Short: a card has two lines for it. */
 export function weekendWhy({ entry, minutesLeft, mine }: WeekendGame): string {
-  const time = `~${formatMinutes(minutesLeft)} ${entry.minutesPlayed > 0 ? "left" : "to beat"}${mine ? " (your est.)" : ""}`;
+  const time = `~${roughly(minutesLeft)} ${entry.minutesPlayed > 0 ? "left" : "to beat"}${mine ? " (your est.)" : ""}`;
   if (entry.status === "playing") return `Playing, ${time}`;
   if (entry.status === "paused") return `Paused, ${time}`;
   return entry.upNextPosition != null ? `Up next, ${time}` : time;
