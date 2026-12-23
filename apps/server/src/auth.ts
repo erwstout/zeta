@@ -6,7 +6,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
-import { requestDevice } from "./deviceName.ts";
+import { hasDeviceHints, requestDevice } from "./deviceName.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
@@ -209,12 +209,17 @@ export class Auth {
     const now = Date.now();
     // Logins from before device ids were kept get theirs from the first request that has the cookie (only /api/auth calls do).
     const foundDevice = row.deviceId ? null : await this.knownDevice(c);
-    if (foundDevice || !row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
+    // Without the model (plain HTTP, or a page from before it was asked for), the name already kept is as good or better.
+    const hinted = hasDeviceHints(c);
+    const device = hinted ? requestDevice(c) : (row.device ?? requestDevice(c));
+    // Saved at once when the model is news, so it shows on the first visit after an update.
+    const renamed = hinted && device !== row.device;
+    if (foundDevice || renamed || !row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
       await this.db
         .update(authSessions)
         .set({
           lastSeenAt: new Date(now).toISOString(),
-          device: requestDevice(c),
+          device,
           deviceId: row.deviceId ?? foundDevice,
         })
         .where(eq(authSessions.id, row.id));

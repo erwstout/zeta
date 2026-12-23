@@ -339,7 +339,6 @@ describe("device names", () => {
     expect(deviceName(FIREFOX_WINDOWS, '""')).toBe("Firefox on Windows");
     expect(deviceName(CHROME_ANDROID, "not quoted")).toBe("Chrome on Android");
     expect(deviceName(CHROME_ANDROID, `"${"x".repeat(500)}"`)!.length).toBeLessThanOrEqual(60);
-    expect(deviceName(undefined, '"Pixel 10 Pro"')).toBe("Pixel 10 Pro");
   });
 
   it("copes with missing, odd and huge user agents", () => {
@@ -528,14 +527,34 @@ describe("logged-in devices", () => {
     update.mockRestore();
   });
 
-  it("keeps the model a device sends, and adds it to a login that had none", async () => {
+  it("takes the model at login", async () => {
+    const { app, as, list } = await start();
+    const res = await app.request("/api/auth/login", {
+      method: "POST",
+      headers: { ...as("").headers, "Sec-CH-UA-Model": '"Pixel 10 Pro"' },
+      body: JSON.stringify({ password: "correct horse" }),
+    });
+    expect((await list(cookies(res)))[0]!.name).toBe("Chrome on Pixel 10 Pro");
+  });
+
+  it("adds the model to an earlier login at once, and keeps it when a later request leaves it out", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T12:00:00Z") });
-    const { app, as, list, phone } = await start();
+    const { app, as, db, list, status, phone } = await start();
     expect((await list(phone))[0]!.name).toBe("Chrome on Android");
-    vi.setSystemTime(new Date("2027-01-01T12:10:00Z"));
-    const { headers } = as(phone);
-    await app.request("/api/library", { headers: { ...headers, "Sec-CH-UA-Model": '"Pixel 10 Pro"' } });
+    const withModel = () => app.request("/api/library", { headers: { ...as(phone).headers, "Sec-CH-UA-Model": '"Pixel 10 Pro"' } });
+    vi.setSystemTime(new Date("2027-01-01T12:01:00Z"));
+    await withModel();
     expect((await list(phone))[0]!.name).toBe("Chrome on Pixel 10 Pro");
+
+    // The same name again isn't written on every request.
+    const update = vi.spyOn(db, "update");
+    await withModel();
+    expect(update).not.toHaveBeenCalled();
+    update.mockRestore();
+
+    vi.setSystemTime(new Date("2027-01-01T12:10:00Z"));
+    await status(phone);
+    expect((await list(phone))[0]).toMatchObject({ name: "Chrome on Pixel 10 Pro", lastSeenAt: "2027-01-01T12:10:00.000Z" });
   });
 
   it("keeps the last use, to within a few minutes", async () => {
