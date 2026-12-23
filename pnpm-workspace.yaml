@@ -6,6 +6,11 @@ allowBuilds:
   esbuild: true
   "@parcel/watcher": true
 
+# drizzle-kit (dev only) still pulls in an esbuild with GHSA-67mh-4wv8-2f99.
+# Remove this once `pnpm audit` is clean without it.
+overrides:
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+
 permissions:
   "@tanstack/react-router":
     skills: [migrate-from-react-router, react-router, router-query]
