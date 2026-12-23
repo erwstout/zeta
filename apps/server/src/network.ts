@@ -16,6 +16,8 @@ export interface NetworkOptions {
   trustedProxies?: string[];
   /** Extra host names allowed with login off (ZETA_ALLOWED_HOSTS), e.g. a domain behind a proxy. "*" allows any. */
   allowedHosts?: string[];
+  /** Running as a Home Assistant app: messages name its options, not env vars. */
+  homeAssistant?: boolean;
 }
 
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
@@ -141,10 +143,10 @@ export function localHostsOnly(loginEnabled: () => Promise<boolean>, network: Ne
   return async (c, next) => {
     const host = requestHost(c, network);
     if (isLocalHost(host, network.allowedHosts) || (await loginEnabled())) return next();
-    return c.json(
-      { error: `ZETA doesn't answer to “${host}” while login is off. Add it to ZETA_ALLOWED_HOSTS, or turn login on.` },
-      421,
-    );
+    const fix = network.homeAssistant
+      ? "Open ZETA by IP address, or add this name to Allowed host names in the app's configuration in Home Assistant."
+      : "Add it to ZETA_ALLOWED_HOSTS, or turn login on.";
+    return c.json({ error: `ZETA doesn't answer to “${host}” while login is off. ${fix}` }, 421);
   };
 }
 

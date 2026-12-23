@@ -20,8 +20,11 @@ backup: cold
 # ZETA gives itself 10 seconds to stop.
 timeout: 15
 options:
+  allowed_hosts: []
   log_level: info
   reset_login: false
 schema:
+  allowed_hosts:
+    - str
   log_level: list(debug|info|warn|error)
   reset_login: bool

@@ -1,4 +1,9 @@
 configuration:
+  allowed_hosts:
+    name: Allowed host names
+    description: >-
+      Other names you open ZETA on while its login is off, such as
+      homeassistant.fritz.box. IP addresses and homeassistant.local always work.
   log_level:
     name: Log level
     description: How much ZETA writes to the Log tab. Debug adds every request.

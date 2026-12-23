@@ -1,6 +1,11 @@
 # ZETA for Home Assistant: the published image plus a start script.
 # Home Assistant builds this on install and passes the version in config.yaml
 # as BUILD_VERSION. No RUN steps, so there is nothing to compile.
+#
+# This folder comes from main, so it can be newer than the image under it
+# (before a release, or after restoring an old backup): keep run.mjs working
+# with older images. Installed apps only get a change here with a release, so
+# commit it as fix: or feat:.
 ARG BUILD_VERSION
 FROM ghcr.io/erwstout/zeta:${BUILD_VERSION}
 

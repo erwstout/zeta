@@ -37,7 +37,7 @@ node_ids=$(docker run --rm --entrypoint stat zeta:home-assistant -c %u:%g /home/
 expect_node_owner() { [ -z "$(sudo find "$data/zeta" \( ! -uid "${node_ids%:*}" -o ! -gid "${node_ids#*:}" \) -print -quit)" ] || fail "$1: not all files belong to node"; }
 
 sudo chown root:root "$data" && sudo chmod 755 "$data"
-start '{"log_level": "info", "reset_login": false}'
+start '{"allowed_hosts": ["zeta.example.com"], "log_level": "info", "reset_login": false}'
 expect_node_owner "first start"
 # With --init, ZETA is the child of process 1. No root ids and no extra groups may be left.
 status=$(docker exec "$name" sh -c 'cat /proc/$(cat /proc/1/task/1/children | cut -d" " -f1)/status')
@@ -46,10 +46,17 @@ for want in 'Uid:	1000	1000	1000	1000' 'Gid:	1000	1000	1000	1000' 'Groups:	1000 
 done
 grep -q '"method":"home-assistant"' <<< "$(curl -fsS http://localhost:9382/api/updates)" || fail "updates don't point to Home Assistant"
 
-# A restored backup comes back owned by root.
+host_status() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" http://localhost:9382/api/settings; }
+[ "$(host_status zeta.example.com)" = 200 ] || fail "allowed_hosts didn't reach ZETA"
+[ "$(host_status other.example.com)" = 421 ] || fail "ZETA answers to any host name"
+
+# A restored backup comes back owned by root. A link in it must not hand over
+# what it points at (/app belongs to root in the image).
 docker stop "$name" >/dev/null
-sudo chown -R root:root "$data"
-start '{"log_level": "warn", "reset_login": true}'
+sudo ln -s /app "$data/zeta/link"
+sudo chown -hR root:root "$data"
+start '{"allowed_hosts": [], "log_level": "warn", "reset_login": true}'
+[ "$(docker exec "$name" stat -c %u /app /app/run.mjs | sort -u)" = 0 ] || fail "the chown followed a link out of the data folder"
 expect_node_owner "after a restore"
-grep -q 'ZETA_RESET_LOGIN' <<< "$(docker logs "$name" 2>&1)" || fail "reset_login didn't reach ZETA"
+grep -q 'turn off Reset login' <<< "$(docker logs "$name" 2>&1)" || fail "reset_login didn't reach ZETA, or its message is wrong"
 echo "Home Assistant smoke test passed"

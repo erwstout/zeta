@@ -9,14 +9,17 @@ ZETA opens at `http://<your Home Assistant address>:9382`. Bookmark it, or add i
 
 ZETA doesn't open inside Home Assistant's sidebar yet, and Home Assistant Cloud's remote address doesn't reach it.
 
+If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.
+
 ## Options
 
+- **Allowed host names**: other names you open ZETA on while its login is off.
 - **Log level**: how much ZETA writes to the **Log** tab.
 - **Reset login**: for a forgotten password. Turn it on, save and restart ZETA. Set a new password in ZETA's Settings, then turn it off again.
 
 ## Backups
 
-Home Assistant's backups include your whole ZETA library: the database, art and ZETA's own nightly copies. ZETA stops for a moment while one is made, and each one also holds a copy of the app itself (roughly 100 MB). They also hold your password hash and any IGDB or Steam keys, so keep them private.
+Home Assistant's backups include your whole ZETA library: the database, art and ZETA's own nightly copies. ZETA stops for a moment while one is made, and each one also holds a copy of the app itself (roughly 100 MB) and the art Discover has downloaded. They also hold your password hash and any IGDB or Steam keys, so keep them private.
 
 Uninstalling ZETA can delete its data. Make a backup first, or use Settings → Export in ZETA.
 

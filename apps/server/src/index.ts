@@ -56,9 +56,12 @@ if (imports.interrupted) log.warn(`${imports.interrupted} import(s) were stopped
 if (imports.removed) log.info(`Removed ${imports.removed} import(s) older than 30 days`);
 
 const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
-if (reset === "reset") log.warn("ZETA_RESET_LOGIN: password removed, login is off. Set a new one in Settings, then remove ZETA_RESET_LOGIN.");
-if (reset === "no-password") log.warn("ZETA_RESET_LOGIN: no password was set. Remove ZETA_RESET_LOGIN.");
-if (reset === "already-done") log.warn("ZETA_RESET_LOGIN is still set but already ran once, so it was ignored. Remove it.");
+const [resetName, turnOff] = config.homeAssistant
+  ? ["Reset login", "turn off Reset login in the app's configuration in Home Assistant"]
+  : ["ZETA_RESET_LOGIN", "remove ZETA_RESET_LOGIN"];
+if (reset === "reset") log.warn(`${resetName}: password removed, login is off. Set a new one in ZETA's Settings, then ${turnOff}.`);
+if (reset === "no-password") log.warn(`${resetName}: no password was set. Now ${turnOff}.`);
+if (reset === "already-done") log.warn(`${resetName} is still on but already ran once, so it was ignored. Now ${turnOff}.`);
 
 // Nightly, with the backup: remove imports past their 30 days.
 backups.start(3, () =>
@@ -86,6 +89,7 @@ const app = createApp({
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
   allowedHosts: config.allowedHosts,
+  homeAssistant: config.homeAssistant,
 });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir}, time zone: ${localTimeZone()})`);
