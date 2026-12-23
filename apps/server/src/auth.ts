@@ -1,11 +1,12 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
-import { and, count, eq, gt, lte } from "drizzle-orm";
+import { and, count, desc, eq, gt, lte, ne, or } from "drizzle-orm";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
-import type { AuthStatus } from "@zeta/shared";
+import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
+import { deviceName } from "./deviceName.ts";
 import { AppError } from "./errors.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
@@ -30,7 +31,12 @@ export const SESSION_COOKIE = "zeta_session";
 export const DEVICE_COOKIE = "zeta_device";
 const DEVICE_PATH = "/api/auth";
 const DEVICE_DAYS = 400;
+/** A session ends after this long without use… */
 const SESSION_DAYS = 30;
+/** …and this long after its login however much it is used, so a stolen cookie can't be kept alive forever. */
+const SESSION_MAX_DAYS = 90;
+/** How stale a session's last use may get: saves a write on every request. */
+const SEEN_EVERY = 5 * MINUTE;
 
 /** Hashes a password as `scrypt$N$r$p$salt$hash` (base64), so the cost can change later. */
 export async function hashPassword(password: string): Promise<string> {
@@ -186,19 +192,66 @@ export class Auth {
     const token = getCookie(c, SESSION_COOKIE);
     if (!token || token.length > 200) return null;
     const id = tokenId(token);
-    const row = await this.db
-      .select({ expiresAt: authSessions.expiresAt })
-      .from(authSessions)
-      .where(and(eq(authSessions.id, id), gt(authSessions.expiresAt, new Date().toISOString())))
-      .get();
+    const row = await this.db.select().from(authSessions).where(and(eq(authSessions.id, id), liveSession())).get();
     if (!row) return null;
-    // Sliding expiry: renew sessions that are past half their life.
-    if (Date.parse(row.expiresAt) - Date.now() < (SESSION_DAYS / 2) * DAY) {
-      const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
-      await this.db.update(authSessions).set({ expiresAt }).where(eq(authSessions.id, id));
-      setCookie(c, SESSION_COOKIE, token, cookieOptions(c, this.network));
+    const now = Date.now();
+    if (!row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
+      await this.db
+        .update(authSessions)
+        .set({
+          lastSeenAt: new Date(now).toISOString(),
+          device: deviceName(c.req.header("user-agent")),
+          // Logins from before the id was kept. The cookie only comes with /api/auth calls.
+          deviceId: row.deviceId ?? (await this.knownDevice(c)),
+        })
+        .where(eq(authSessions.id, id));
+    }
+    // Sliding expiry: renew sessions that are past half their life, up to the hard limit.
+    const expires = sessionExpiry(Date.parse(row.createdAt), now);
+    if (Date.parse(row.expiresAt) - now < (SESSION_DAYS / 2) * DAY && expires > Date.parse(row.expiresAt)) {
+      await this.db.update(authSessions).set({ expiresAt: new Date(expires).toISOString() }).where(eq(authSessions.id, id));
+      setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(c, this.network), maxAge: Math.floor((expires - now) / 1000) });
     }
     return id;
+  }
+
+  /** Every logged-in device, this one first, then the last used. Empty while login is off. */
+  async devices(c: Context): Promise<LoggedInDevice[]> {
+    const current = await this.sessionId(c);
+    const rows = await this.db.select().from(authSessions).where(liveSession()).orderBy(desc(authSessions.lastSeenAt), desc(authSessions.createdAt));
+    return rows
+      .map((r) => ({ id: r.id, name: r.device, loggedInAt: r.createdAt, lastSeenAt: r.lastSeenAt, current: r.id === current }))
+      .sort((a, b) => Number(b.current) - Number(a.current));
+  }
+
+  /** Logs out one other device and forgets it: its next login counts as a new device's. */
+  async logoutDevice(c: Context, id: string): Promise<void> {
+    if (id === (await this.sessionId(c))) throw new AppError("That's this device. Use Log out instead.", 400);
+    await this.db.transaction(async (tx) => {
+      const [gone] = await tx.delete(authSessions).where(eq(authSessions.id, id)).returning({ deviceId: authSessions.deviceId });
+      if (!gone) throw new AppError("That device is already logged out", 404);
+      const stored = await getSetting(tx, "deviceKey");
+      if (stored && gone.deviceId) {
+        await setSetting(tx, "deviceKey", { ...stored, forgotten: [...(stored.forgotten ?? []), gone.deviceId] });
+      }
+    });
+  }
+
+  /** Logs out and forgets every device but this one. */
+  async logoutOtherDevices(c: Context): Promise<void> {
+    const current = await this.sessionId(c);
+    // Login is off: there are no sessions.
+    if (!current) return;
+    const device = await this.db.transaction(async (tx) => {
+      const id = await this.knownDevice(c, tx);
+      // A new device key, as for a password change: every other device cookie stops counting.
+      await deleteSetting(tx, "deviceKey");
+      await tx.delete(authSessions).where(ne(authSessions.id, current));
+      const trusted = await this.trustDevice(tx, id);
+      await tx.update(authSessions).set({ deviceId: trusted.id }).where(eq(authSessions.id, current));
+      return trusted;
+    });
+    this.setDeviceCookie(c, device.cookie);
   }
 
   async status(c: Context): Promise<AuthStatus> {
@@ -292,7 +345,7 @@ export class Auth {
     const [id, sig] = getCookie(c, DEVICE_COOKIE)?.split(".") ?? [];
     if (!id || !sig || id.length > 64) return null;
     const stored = await getSetting(db, "deviceKey");
-    if (!stored) return null;
+    if (!stored || stored.forgotten?.includes(id)) return null;
     const expected = Buffer.from(signDevice(stored.key, id));
     const actual = Buffer.from(sig);
     return actual.length === expected.length && timingSafeEqual(actual, expected) ? id : null;
@@ -305,19 +358,28 @@ export class Auth {
    * the new key of a password change, and trust a device that knew only the old one.
    */
   private async startSession(tx: Conn, c: Context): Promise<LoginCookies> {
-    const id = (await this.knownDevice(c, tx)) ?? randomBytes(16).toString("base64url");
+    const device = await this.trustDevice(tx, await this.knownDevice(c, tx));
+    return { session: await newSession(tx, device.id, deviceName(c.req.header("user-agent"))), device: device.cookie };
+  }
+
+  /** Signs a device's id (a new one unless it is known) for its cookie, making the server's device key if there is none. */
+  private async trustDevice(tx: Conn, knownId: string | null): Promise<{ id: string; cookie: string }> {
+    const id = knownId ?? randomBytes(16).toString("base64url");
     let key = (await getSetting(tx, "deviceKey"))?.key;
     if (!key) {
       key = randomBytes(32).toString("base64url");
       await setSetting(tx, "deviceKey", { key });
     }
-    return { session: await newSession(tx), device: `${id}.${signDevice(key, id)}` };
+    return { id, cookie: `${id}.${signDevice(key, id)}` };
   }
 
   private setLoginCookies(c: Context, { session, device }: LoginCookies): void {
-    const options = cookieOptions(c, this.network);
-    setCookie(c, SESSION_COOKIE, session, options);
-    setCookie(c, DEVICE_COOKIE, device, { ...options, path: DEVICE_PATH, maxAge: (DEVICE_DAYS * DAY) / 1000 });
+    setCookie(c, SESSION_COOKIE, session, cookieOptions(c, this.network));
+    this.setDeviceCookie(c, device);
+  }
+
+  private setDeviceCookie(c: Context, device: string): void {
+    setCookie(c, DEVICE_COOKIE, device, { ...cookieOptions(c, this.network), path: DEVICE_PATH, maxAge: (DEVICE_DAYS * DAY) / 1000 });
   }
 }
 
@@ -365,12 +427,28 @@ async function requireSameLogin(tx: Conn, checkedHash: string | null, status: 40
   if ((now?.hash ?? null) !== checkedHash) throw new AuthError("The password was just changed. Try again.", status);
 }
 
-/** Stores a new session and returns its token (for the cookie). Tidies expired ones. */
-async function newSession(db: Conn): Promise<string> {
+/** The oldest login that still counts. */
+const oldestLogin = () => new Date(Date.now() - SESSION_MAX_DAYS * DAY).toISOString();
+
+/** Sessions that haven't expired. */
+const liveSession = () => and(gt(authSessions.expiresAt, new Date().toISOString()), gt(authSessions.createdAt, oldestLogin()));
+
+/** When a session used at `now` ends: SESSION_DAYS later, but no more than SESSION_MAX_DAYS after its login. */
+const sessionExpiry = (loggedInAt: number, now: number) => Math.min(now + SESSION_DAYS * DAY, loggedInAt + SESSION_MAX_DAYS * DAY);
+
+/**
+ * Stores a new session and returns its token (for the cookie). Tidies expired
+ * ones, and this device's last one: a browser that logs in again has lost it.
+ */
+async function newSession(db: Conn, deviceId: string, device: string | null): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  await db.delete(authSessions).where(lte(authSessions.expiresAt, new Date().toISOString()));
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * DAY).toISOString();
-  await db.insert(authSessions).values({ id: tokenId(token), expiresAt });
+  const now = Date.now();
+  const at = new Date(now).toISOString();
+  await db
+    .delete(authSessions)
+    .where(or(lte(authSessions.expiresAt, at), lte(authSessions.createdAt, oldestLogin()), eq(authSessions.deviceId, deviceId)));
+  const expiresAt = new Date(sessionExpiry(now, now)).toISOString();
+  await db.insert(authSessions).values({ id: tokenId(token), createdAt: at, expiresAt, deviceId, device, lastSeenAt: at });
   return token;
 }
 

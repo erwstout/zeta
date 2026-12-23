@@ -1,5 +1,5 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, ImportItem, ImportJob, LibraryEntry, LookupStatus,
+  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, LoggedInDevice, ImportItem, ImportJob, LibraryEntry, LookupStatus,
   PlaySession, PlaytimeStats, RelatedGame, ReleaseInfo, SteamStatus, UpdateStatus,
 } from "@zeta/shared";
 import { localIsoDate, localTimeZone } from "@zeta/shared";
@@ -62,6 +62,8 @@ export function fakeApi({
   related = [] as RelatedGame[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
+  /** Logged-in devices, while login is on. */
+  devices = [] as LoggedInDevice[],
   settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: localTimeZone() } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
@@ -84,6 +86,7 @@ export function fakeApi({
     sessions: sessions.map((s) => structuredClone(s)),
     lookups,
     auth: { ...auth },
+    devices: devices.map((d) => ({ ...d })),
     settings: structuredClone(settings),
     password,
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
@@ -207,6 +210,12 @@ export function fakeApi({
     }
     // Everything else needs a session when login is on.
     if (state.auth.enabled && !state.auth.authenticated) return Response.json({ error: "Log in first" }, { status: 401 });
+    if (p === "/api/auth/devices" && method === "DELETE") state.devices = state.devices.filter((d) => d.current);
+    if (p === "/api/auth/devices") return Response.json(state.devices);
+    if (p.startsWith("/api/auth/devices/")) {
+      state.devices = state.devices.filter((d) => !p.endsWith(`/${d.id}`));
+      return Response.json(state.devices);
+    }
     if (p === "/api/settings" && method === "PATCH") Object.assign(state.settings, body);
     if (p === "/api/settings") return Response.json(state.settings);
     if (p === "/api/data/backups" && method === "POST") {

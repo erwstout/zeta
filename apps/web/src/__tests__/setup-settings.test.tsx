@@ -34,6 +34,34 @@ describe("login", () => {
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
   });
 
+  const devices = [
+    { id: "a", name: "Chrome on Android", loggedInAt: "2026-12-01T10:00:00.000Z", lastSeenAt: "2026-12-20T10:00:00.000Z", current: true },
+    { id: "b", name: "Firefox on Windows", loggedInAt: "2026-12-02T10:00:00.000Z", lastSeenAt: "2026-12-19T10:00:00.000Z", current: false },
+    { id: "c", name: null, loggedInAt: "2026-11-02T10:00:00.000Z", lastSeenAt: null, current: false },
+  ];
+
+  it("lists logged-in devices and logs one out", async () => {
+    const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
+    renderAt("/settings");
+    expect(await screen.findByText(/^Chrome on Android\. Logged in/)).toBeInTheDocument();
+    expect(screen.getByText("Unknown device")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log out Firefox on Windows" }));
+    expect(await screen.findByText("Firefox on Windows is logged out")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Log out Firefox on Windows" })).not.toBeInTheDocument();
+    expect(sent(state, "DELETE", "/api/auth/devices/b")).toHaveLength(1);
+    // One other left: its own button is enough.
+    expect(screen.queryByRole("button", { name: "Log out all" })).not.toBeInTheDocument();
+  });
+
+  it("logs out all other devices", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Log out all" }));
+    expect(await screen.findByText("Every other device is logged out")).toBeInTheDocument();
+    expect(screen.queryByText("Unknown device")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
   it("shows the login screen when any call gets a 401", async () => {
     const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
     renderAt("/");
