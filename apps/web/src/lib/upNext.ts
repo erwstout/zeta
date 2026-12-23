@@ -63,9 +63,9 @@ export function useUndoRemove() {
   return useMutation({
     mutationFn: async ({ entryId, order }: { entryId: number; order: number[] }) => {
       const { ids } = await read(api["up-next"].$post({ json: { entryId } }));
-      const now = new Set(ids);
-      // Changed since: leave the rest as it is, with this game last.
-      if (ids.length !== order.length || !order.every((id) => now.has(id))) return { ids };
+      // Moved, added to or shortened since: leave the rest as it is, with this game last.
+      const others = order.filter((id) => id !== entryId);
+      if (ids.length !== order.length || !others.every((id, i) => ids[i] === id)) return { ids };
       return read(api["up-next"].$put({ json: { ids: order } }));
     },
     onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),

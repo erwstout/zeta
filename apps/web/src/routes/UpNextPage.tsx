@@ -96,25 +96,35 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
     setMoved(`${entry.game.title} is now number ${to + 1} of ${ids.length}`);
   };
 
-  const startGame = (entry: LibraryEntry) => {
+  // These await instead of using mutate()'s callbacks: when the last game leaves, so does this list, and they'd be skipped.
+  const startGame = async (entry: LibraryEntry) => {
     if (settling()) return;
     clearErrors();
-    start.mutate(entry.id, { onSuccess: () => toast({ text: `Now playing ${entry.game.title}` }) });
+    try {
+      await start.mutateAsync(entry.id);
+    } catch {
+      return; // Shown above the list.
+    }
+    toast({ text: `Now playing ${entry.game.title}` });
   };
 
-  const removeGame = (entry: LibraryEntry) => {
+  const undoRemove = async (entryId: number) => {
+    try {
+      await undo.mutateAsync({ entryId, order: ids });
+    } catch (err) {
+      toast({ text: `Couldn't undo: ${errorMessage(err)}` });
+    }
+  };
+
+  const removeGame = async (entry: LibraryEntry) => {
     if (settling()) return;
     clearErrors();
-    remove.mutate(entry.id, {
-      onSuccess: () =>
-        toast({
-          text: `Took ${entry.game.title} off Up next`,
-          action: {
-            label: "Undo",
-            onClick: () => undo.mutate({ entryId: entry.id, order: ids }, { onError: (err) => toast({ text: `Couldn't undo: ${err.message}` }) }),
-          },
-        }),
-    });
+    try {
+      await remove.mutateAsync(entry.id);
+    } catch {
+      return; // Shown above the list.
+    }
+    toast({ text: `Took ${entry.game.title} off Up next`, action: { label: "Undo", onClick: () => void undoRemove(entry.id) } });
   };
 
   return (
@@ -135,8 +145,8 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
             onMove={(dir) => move(index, dir === "up" ? index - 1 : index + 1)}
             onOpen={() => open(entry.id)}
             busy={leaving}
-            onStart={() => startGame(entry)}
-            onRemove={() => removeGame(entry)}
+            onStart={() => void startGame(entry)}
+            onRemove={() => void removeGame(entry)}
           />
         ))}
       </ol>
