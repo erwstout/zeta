@@ -27,7 +27,10 @@ export async function addToUpNext(db: Db, entryId: number, top = false): Promise
 
     const queued = await tx.select().from(upNext).where(eq(upNext.entryId, entryId)).get();
     if (queued && !top) return;
-    const ends = await tx.select({ first: min(upNext.position), last: max(upNext.position) }).from(upNext).get();
+    const ends = await tx
+      .select({ first: min(upNext.position), last: max(upNext.position) })
+      .from(upNext)
+      .get();
     const position = top ? (ends?.first ?? 1) - 1 : (ends?.last ?? 0) + 1;
     if (queued) await tx.update(upNext).set({ position }).where(eq(upNext.entryId, entryId)).run();
     else await tx.insert(upNext).values({ entryId, position }).run();
@@ -47,7 +50,11 @@ export async function reorderUpNext(db: Db, ids: number[]): Promise<number[]> {
       throw new AppError("Up next changed somewhere else. Reload and try again.", 409);
     }
     for (const [i, entryId] of ids.entries()) {
-      await tx.update(upNext).set({ position: i + 1 }).where(eq(upNext.entryId, entryId)).run();
+      await tx
+        .update(upNext)
+        .set({ position: i + 1 })
+        .where(eq(upNext.entryId, entryId))
+        .run();
     }
   });
   return upNextIds(db);

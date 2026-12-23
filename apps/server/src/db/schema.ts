@@ -1,15 +1,20 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import {
-  discoverRowIds, gameSources, gameStatuses, hideReasons, type ImportItem, importJobStatuses, importSources, type MatchState, type PickKey,
+  discoverRowIds,
+  gameSources,
+  gameStatuses,
+  hideReasons,
+  type ImportItem,
+  importJobStatuses,
+  importSources,
+  type MatchState,
+  type PickKey,
 } from "@zeta/shared";
 import type { GameMeta } from "../discover/types.ts";
 import type { SettingValue } from "../settings.ts";
 
-const createdAt = () =>
-  text("created_at")
-    .notNull()
-    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
+const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
 
 const updatedAt = () =>
   text("updated_at")
@@ -89,10 +94,7 @@ export const libraryEntries = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex("library_entries_game_uq").on(t.gameId),
-    uniqueIndex("library_entries_steam_uq").on(t.steamAppId),
-  ],
+  (t) => [uniqueIndex("library_entries_game_uq").on(t.gameId), uniqueIndex("library_entries_steam_uq").on(t.steamAppId)],
 );
 
 /** The ordered "Up next" queue. */
@@ -152,10 +154,7 @@ export const importJobs = sqliteTable("import_jobs", {
   progressDone: integer("progress_done").notNull().default(0),
   progressTotal: integer("progress_total").notNull().default(0),
   /** How many matched with confidence, need a look, or weren't found. Kept apart so lists don't parse results. */
-  counts: text("counts", { mode: "json" })
-    .$type<Record<MatchState, number>>()
-    .notNull()
-    .default(sql`'{"auto":0,"review":0,"notFound":0}'`),
+  counts: text("counts", { mode: "json" }).$type<Record<MatchState, number>>().notNull().default(sql`'{"auto":0,"review":0,"notFound":0}'`),
   /** A note about how the file was read (rating scale, skipped rows). */
   notice: text("notice"),
   /** Match results for the review screen. Trimmed to titles and outcomes once done. */
@@ -238,7 +237,5 @@ export const discoverHidden = sqliteTable("discover_hidden", {
   reason: text("reason", { enum: hideReasons }),
   /** For reason "genre": the genre to lower. */
   genre: text("genre"),
-  hiddenAt: text("hidden_at")
-    .notNull()
-    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+  hiddenAt: text("hidden_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
 });

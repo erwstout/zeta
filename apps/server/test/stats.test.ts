@@ -6,8 +6,7 @@ type App = Awaited<ReturnType<typeof testApp>>["app"];
 
 const send = (app: App, method: string, path: string, body: unknown) =>
   app.request(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-const add = async (app: App, title: string) =>
-  ((await (await send(app, "POST", "/api/library", { source: "manual", title })).json()) as LibraryEntry).id;
+const add = async (app: App, title: string) => ((await (await send(app, "POST", "/api/library", { source: "manual", title })).json()) as LibraryEntry).id;
 const playtime = async (app: App) => (await (await app.request("/api/stats/playtime")).json()) as PlaytimeStats;
 
 describe("stats", () => {
@@ -35,7 +34,10 @@ describe("stats", () => {
         { entryId: b, month: "2026-03", minutes: 20, sessions: 1, untimed: 0 },
         { entryId: b, month: "2026-04", minutes: 0, sessions: 1, untimed: 1 },
       ],
-      days: [{ year: 2025, days: 1 }, { year: 2026, days: 3 }],
+      days: [
+        { year: 2025, days: 1 },
+        { year: 2026, days: 3 },
+      ],
     });
   });
 

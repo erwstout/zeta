@@ -12,9 +12,7 @@ export interface StatBlockProps {
 export function StatBlock({ value, label, tone = "default", className }: StatBlockProps) {
   return (
     <div className={cn("rounded-xl bg-surface p-4", className)}>
-      <div className={cn("font-display text-number font-extrabold tabular-nums", tone === "accent" ? "text-accent" : "text-fg")}>
-        {value}
-      </div>
+      <div className={cn("font-display text-number font-extrabold tabular-nums", tone === "accent" ? "text-accent" : "text-fg")}>{value}</div>
       <div className="mt-1.5 text-label font-bold uppercase text-muted">{label}</div>
     </div>
   );

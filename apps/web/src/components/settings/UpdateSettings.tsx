@@ -8,8 +8,7 @@ import { formatDate, formatDateTime } from "../../lib/format.ts";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
-const PRIVACY =
-  "Asks GitHub for the newest ZETA release once a day, so GitHub sees your server's IP address. Nothing about your library is sent.";
+const PRIVACY = "Asks GitHub for the newest ZETA release once a day, so GitHub sees your server's IP address. Nothing about your library is sent.";
 
 /** What to run on the server when ZETA can't update itself. */
 export const MANUAL_STEPS = "docker compose pull\ndocker compose up -d";
@@ -139,21 +138,19 @@ export function UpdateSettings() {
             </div>
             {s.latest.notes && (
               // Plain text: the notes come from outside, so they are never rendered as HTML.
-              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-bg p-3 font-body text-small text-muted">
-                {s.latest.notes}
-              </pre>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg bg-bg p-3 font-body text-small text-muted">{s.latest.notes}</pre>
             )}
             {s.method === "watchtower" ? (
               confirming ? (
                 <Banner tone="warn" title={`Update to ${s.latest.version}?`}>
-                  <p>
-                    ZETA backs up your data first, then restarts on the new version. It's offline for a minute or two.
-                  </p>
+                  <p>ZETA backs up your data first, then restarts on the new version. It's offline for a minute or two.</p>
                   <div className="mt-3 flex gap-2">
                     <Button size="sm" variant="primary" disabled={apply.isPending} onClick={() => apply.mutate()}>
                       Update now
                     </Button>
-                    <Button size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
+                    <Button size="sm" onClick={() => setConfirming(false)}>
+                      Cancel
+                    </Button>
                   </div>
                 </Banner>
               ) : (
@@ -191,10 +188,12 @@ export function UpdateSettings() {
           Check Watchtower's logs on your server. Your data was backed up before the update started.
         </Banner>
       )}
-      {failed && <Banner tone="warn" title="Update failed">{failed}</Banner>}
-      {check.isError || auto.isError || apply.isError ? (
-        <Banner tone="warn">{(apply.error ?? check.error ?? auto.error)?.message}</Banner>
-      ) : null}
+      {failed && (
+        <Banner tone="warn" title="Update failed">
+          {failed}
+        </Banner>
+      )}
+      {check.isError || auto.isError || apply.isError ? <Banner tone="warn">{(apply.error ?? check.error ?? auto.error)?.message}</Banner> : null}
     </Section>
   );
 }
@@ -235,9 +234,13 @@ function ManualSteps() {
         </Link>
         .
       </p>
-      <pre ref={steps} className="overflow-auto rounded-lg bg-bg p-3 font-mono text-small">{MANUAL_STEPS}</pre>
+      <pre ref={steps} className="overflow-auto rounded-lg bg-bg p-3 font-mono text-small">
+        {MANUAL_STEPS}
+      </pre>
       <div>
-        <Button size="sm" onClick={() => void copy()}>Copy</Button>
+        <Button size="sm" onClick={() => void copy()}>
+          Copy
+        </Button>
       </div>
     </div>
   );

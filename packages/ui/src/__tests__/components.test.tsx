@@ -3,9 +3,31 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Art, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NativeSelect, NowPlayingHero, OptionCard, OptionGroup, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
-  StarRating, StatusPill, UpNextStrip, Wordmark,
-  formatMinutes, hoursText, parseHours, type GameSummary,
+  AppNav,
+  Art,
+  Button,
+  DurationStepper,
+  HoursInput,
+  GameHero,
+  HeroSheet,
+  IconButton,
+  LibraryGrid,
+  NativeSelect,
+  NowPlayingHero,
+  OptionCard,
+  OptionGroup,
+  PasswordInput,
+  PasswordStrengthMeter,
+  QueueCard,
+  Sheet,
+  StarRating,
+  StatusPill,
+  UpNextStrip,
+  Wordmark,
+  formatMinutes,
+  hoursText,
+  parseHours,
+  type GameSummary,
 } from "../index";
 
 const games: GameSummary[] = [
@@ -22,7 +44,11 @@ describe("atoms", () => {
 
   it("Button defaults to type=button and calls onClick", async () => {
     const onClick = vi.fn();
-    render(<Button variant="primary" onClick={onClick}>Save</Button>);
+    render(
+      <Button variant="primary" onClick={onClick}>
+        Save
+      </Button>,
+    );
     const b = screen.getByRole("button", { name: "Save" });
     expect(b).toHaveAttribute("type", "button");
     await userEvent.click(b);
@@ -49,7 +75,13 @@ describe("atoms", () => {
   it("NativeSelect shows a placeholder that can't be picked, then reports a pick", async () => {
     const onValueChange = vi.fn();
     render(
-      <NativeSelect aria-label="Game" placeholder="Pick a game" value="" onValueChange={onValueChange} groups={[{ label: "Playing", options: [{ value: "1", label: "Tunic" }] }]} />,
+      <NativeSelect
+        aria-label="Game"
+        placeholder="Pick a game"
+        value=""
+        onValueChange={onValueChange}
+        groups={[{ label: "Playing", options: [{ value: "1", label: "Tunic" }] }]}
+      />,
     );
     const select = screen.getByRole("combobox", { name: "Game" });
     expect(select).toHaveDisplayValue("Pick a game");
@@ -190,7 +222,11 @@ describe("organisms", () => {
   });
 
   it("HeroSheet renders its children and merges className", () => {
-    render(<HeroSheet className="px-5"><p>Details</p></HeroSheet>);
+    render(
+      <HeroSheet className="px-5">
+        <p>Details</p>
+      </HeroSheet>,
+    );
     const sheet = screen.getByText("Details").parentElement!;
     expect(sheet).toHaveClass("-mt-sheet-overlap", "px-5");
     expect(sheet.style.borderTopLeftRadius).toContain("--hero-p");
@@ -265,7 +301,9 @@ describe("review fixes", () => {
     const { ThemeProvider } = await import("../theme/ThemeProvider");
     render(
       <ThemeProvider theme={{ color: { accent: "#00ffcc" } }}>
-        <Sheet open onOpenChange={() => {}} title="Themed"><p>x</p></Sheet>
+        <Sheet open onOpenChange={() => {}} title="Themed">
+          <p>x</p>
+        </Sheet>
       </ThemeProvider>,
     );
     expect(screen.getByRole("dialog").style.getPropertyValue("--zeta-color-accent")).toBe("#00ffcc");
@@ -282,14 +320,7 @@ describe("AppNav", () => {
   });
 
   it("renders real links with renderLink, and no current item when active is null", () => {
-    render(
-      <AppNav
-        layout="sidebar"
-        active={null}
-        onAdd={() => {}}
-        renderLink={({ destination, ...props }) => <a href={`/${destination}`} {...props} />}
-      />,
-    );
+    render(<AppNav layout="sidebar" active={null} onAdd={() => {}} renderLink={({ destination, ...props }) => <a href={`/${destination}`} {...props} />} />);
     expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/library");
     expect(screen.getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toHaveLength(0);
   });
@@ -306,7 +337,9 @@ describe("OptionGroup", () => {
     const onSelect = vi.fn();
     render(
       <OptionGroup aria-label="Start">
-        {["One", "Two", "Three"].map((title) => <OptionCard key={title} title={title} onSelect={() => onSelect(title)} />)}
+        {["One", "Two", "Three"].map((title) => (
+          <OptionCard key={title} title={title} onSelect={() => onSelect(title)} />
+        ))}
       </OptionGroup>,
     );
     screen.getByRole("radio", { name: "One" }).focus();

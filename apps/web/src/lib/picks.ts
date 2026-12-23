@@ -5,7 +5,9 @@ import { igdbArtSeed } from "./games.ts";
 
 /** What adding a pick does, in words. Games not out yet can't be played: they go on the wishlist. */
 export const addPickAction = (p: Pick<DiscoverPick, "comingSoon">) =>
-  p.comingSoon ? ({ status: "wishlist", label: "Add to wishlist", icon: "star" } as const) : ({ status: "backlog", label: "Add to backlog", icon: "plus" } as const);
+  p.comingSoon
+    ? ({ status: "wishlist", label: "Add to wishlist", icon: "star" } as const)
+    : ({ status: "backlog", label: "Add to backlog", icon: "plus" } as const);
 
 /** A pick as a card shows it. */
 export function pickSummary(p: DiscoverPick): PickSummary {

@@ -26,11 +26,7 @@ export interface LibraryRow extends LibraryGame {
 /** Every library game with what scoring needs. */
 export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
   const [rows, logged, queued] = await Promise.all([
-    db
-      .select({ entry: libraryEntries, game: games })
-      .from(libraryEntries)
-      .innerJoin(games, eq(games.id, libraryEntries.gameId))
-      .all(),
+    db.select({ entry: libraryEntries, game: games }).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).all(),
     minutesByEntry(db),
     db.select({ entryId: upNext.entryId }).from(upNext).all(),
   ]);
@@ -73,13 +69,21 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
       const id = byIgdb.get(c.id);
       if (id == null) continue;
       const meta = { genres: c.genres, themes: c.themes, developers: c.developers, series: c.series, similar: c.similar };
-      await tx.update(games).set({ discoverMeta: meta, discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` }).where(eq(games.id, id)).run();
+      await tx
+        .update(games)
+        .set({ discoverMeta: meta, discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` })
+        .where(eq(games.id, id))
+        .run();
     }
     // Games IGDB no longer knows: mark them checked so they aren't asked for on every refresh.
     const known = new Set(found.map((c) => c.id));
     const missing = [...byIgdb].filter(([igdbId]) => !known.has(igdbId)).map(([, id]) => id);
     if (missing.length) {
-      await tx.update(games).set({ discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` }).where(inArray(games.id, missing)).run();
+      await tx
+        .update(games)
+        .set({ discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` })
+        .where(inArray(games.id, missing))
+        .run();
     }
   });
 }
@@ -91,8 +95,7 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
 export function suggestable(library: LibraryRow[], hidden: ReadonlySet<PickKey>) {
   const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
   const ownedByHand = handAdded(library);
-  return (g: { igdbId: number; title: string; releaseYear: number | null }) =>
-    !owned.has(g.igdbId) && !ownedByHand(g) && !hidden.has(igdbKey(g.igdbId));
+  return (g: { igdbId: number; title: string; releaseYear: number | null }) => !owned.has(g.igdbId) && !ownedByHand(g) && !hidden.has(igdbKey(g.igdbId));
 }
 
 /**

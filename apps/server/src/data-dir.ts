@@ -18,7 +18,7 @@ export function ensureWritableDataDir(dir: string): void {
         `ZETA can't write to its data folder ${dir} (running as uid ${uid}, gid ${gid}).`,
         "If it is a bind mount, give it to that user on the host, e.g.:",
         `  sudo chown -R ${uid}:${gid} /path/to/zeta-data`,
-        "or run the container as the folder's owner with `user: \"<uid>:<gid>\"` in docker-compose.yml.",
+        'or run the container as the folder\'s owner with `user: "<uid>:<gid>"` in docker-compose.yml.',
         `(${errorMessage(err)})`,
       ].join("\n"),
     );

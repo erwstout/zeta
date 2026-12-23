@@ -21,9 +21,7 @@ export const iconButtonVariants = cva(
   },
 );
 
-export interface IconButtonProps
-  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">,
-    VariantProps<typeof iconButtonVariants> {
+export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">, VariantProps<typeof iconButtonVariants> {
   icon: IconName;
   /** Required: icon-only buttons need an accessible name. */
   label: string;
@@ -32,13 +30,7 @@ export interface IconButtonProps
 
 export function IconButton({ icon, label, variant, compact, className, type, ...props }: IconButtonProps) {
   return (
-    <button
-      type={type ?? "button"}
-      aria-label={label}
-      title={label}
-      className={cn(iconButtonVariants({ variant, compact }), className)}
-      {...props}
-    >
+    <button type={type ?? "button"} aria-label={label} title={label} className={cn(iconButtonVariants({ variant, compact }), className)} {...props}>
       <Icon name={icon} size={variant === "primary" ? 26 : 20} />
     </button>
   );

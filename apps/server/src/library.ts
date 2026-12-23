@@ -1,7 +1,17 @@
 import { and, desc, eq, inArray, sql, sum } from "drizzle-orm";
 import {
-  type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, hasTimeToBeat, leavesUpNext, type LibraryEntry,
-  localIsoDate, type NewGame, normalizePlatforms,
+  type ApiErrorBody,
+  type ArtKind,
+  entryKey,
+  type EntryPatch,
+  type GameSource,
+  type GameStatus,
+  hasTimeToBeat,
+  leavesUpNext,
+  type LibraryEntry,
+  localIsoDate,
+  type NewGame,
+  normalizePlatforms,
 } from "@zeta/shared";
 import { checkDate, checkStartFinish } from "./dates.ts";
 import type { Conn, Db } from "./db/client.ts";
@@ -100,7 +110,11 @@ function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: co
 /** Minutes in the play log, per entry (see playDays). Entries with no sessions are left out. */
 export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<number, number>> {
   const days = playDays(db, ids);
-  const rows = await db.select({ entryId: days.entryId, total: sum(days.minutes) }).from(days).groupBy(days.entryId).all();
+  const rows = await db
+    .select({ entryId: days.entryId, total: sum(days.minutes) })
+    .from(days)
+    .groupBy(days.entryId)
+    .all();
   return new Map(rows.map((r) => [r.entryId, Number(r.total)]));
 }
 
@@ -112,9 +126,7 @@ export async function listEntries(db: Db): Promise<LibraryEntry[]> {
     upNextPositions(db),
     steamCounts(db),
   ]);
-  return rows.map((r) =>
-    toEntry(r, { logged: minutes.get(r.entry.id) ?? 0, upNextPosition: queue.get(r.entry.id) ?? null, steamCounts: counted }),
-  );
+  return rows.map((r) => toEntry(r, { logged: minutes.get(r.entry.id) ?? 0, upNextPosition: queue.get(r.entry.id) ?? null, steamCounts: counted }));
 }
 
 async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
@@ -212,7 +224,11 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
       const existing = await findByTitle(tx, input.title);
       if (existing) throw new DuplicateError(existing, false);
     }
-    const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
+    const game = await tx
+      .insert(games)
+      .values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null })
+      .returning({ id: games.id })
+      .get();
     const entry = await tx
       .insert(libraryEntries)
       .values(newEntry(game.id, input, input.platform))
@@ -228,12 +244,7 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
  * kept locally, so the game page shows them without calling out. Only its
  * expansions and DLC list asks IGDB, and only while lookups are on.
  */
-export async function addFromProvider(
-  db: Db,
-  provider: GameProvider,
-  images: ImageStore,
-  input: EntryInput & { igdbId: number },
-): Promise<LibraryEntry> {
+export async function addFromProvider(db: Db, provider: GameProvider, images: ImageStore, input: EntryInput & { igdbId: number }): Promise<LibraryEntry> {
   checkEarlierStatus(input.status, input.earlierMinutes);
   const already = (await entryIdForIgdb(db, [input.igdbId])).get(input.igdbId);
   if (already) throw new DuplicateError(await requireEntry(db, already), true);
@@ -390,7 +401,10 @@ export async function deleteEntry(db: Db, images: ImageStore, id: number): Promi
     const entry = await requireEntry(tx, id);
     const gone = await tx.delete(games).where(eq(games.id, entry.game.id)).returning().get();
     // A Discover hide of this game would be left pointing at nothing.
-    await tx.delete(discoverHidden).where(eq(discoverHidden.key, entryKey(id))).run();
+    await tx
+      .delete(discoverHidden)
+      .where(eq(discoverHidden.key, entryKey(id)))
+      .run();
     return gone;
   });
   await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
@@ -417,7 +431,11 @@ async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind
   const column = customColumn[kind];
   const old = await db.transaction(async (tx) => {
     const row = await tx.select({ path: games[column] }).from(games).where(eq(games.id, gameId)).get();
-    await tx.update(games).set({ [column]: name }).where(eq(games.id, gameId)).run();
+    await tx
+      .update(games)
+      .set({ [column]: name })
+      .where(eq(games.id, gameId))
+      .run();
     return row;
   });
   // No row: the game was deleted during the upload, so nothing shows the new file. The caller answers 404.
@@ -443,16 +461,16 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
   const failed = got.find((r) => r.status === "rejected");
   if (failed) {
     // All or nothing: don't leave half the art changed, or a saved file unused.
-    await removeUnusedImages(db, images, got.map((r) => (r.status === "fulfilled" ? r.value : null)));
+    await removeUnusedImages(
+      db,
+      images,
+      got.map((r) => (r.status === "fulfilled" ? r.value : null)),
+    );
     throw failed.reason;
   }
   const [coverPath, heroPath] = got.map((r) => (r.status === "fulfilled" ? r.value : null));
   const old = await db.transaction(async (tx) => {
-    const row = await tx
-      .select({ a: games.coverPath, b: games.heroPath })
-      .from(games)
-      .where(eq(games.id, entry.game.id))
-      .get();
+    const row = await tx.select({ a: games.coverPath, b: games.heroPath }).from(games).where(eq(games.id, entry.game.id)).get();
     const fresh = { ...(coverPath && { coverPath }), ...(heroPath && { heroPath }) };
     if (Object.keys(fresh).length) await tx.update(games).set(fresh).where(eq(games.id, entry.game.id)).run();
     return row;
@@ -467,9 +485,7 @@ async function removeUnusedImages(db: Db, images: ImageStore, names: (string | n
     const used = await db
       .select({ id: games.id })
       .from(games)
-      .where(
-        sql`${name} in (${games.coverPath}, ${games.heroPath}, ${games.customCoverPath}, ${games.customHeroPath})`,
-      )
+      .where(sql`${name} in (${games.coverPath}, ${games.heroPath}, ${games.customCoverPath}, ${games.customHeroPath})`)
       .get();
     if (!used) await images.remove(name);
   }
@@ -488,7 +504,11 @@ export async function normalizeSavedPlatforms(db: Db): Promise<number> {
       const next = normalizePlatforms(row.platforms);
       if (next.length === row.platforms.length && next.every((p, i) => p === row.platforms[i])) continue;
       // Keep updated_at: this is housekeeping, not an edit.
-      await tx.update(libraryEntries).set({ platforms: next, updatedAt: sql`${libraryEntries.updatedAt}` }).where(eq(libraryEntries.id, row.id)).run();
+      await tx
+        .update(libraryEntries)
+        .set({ platforms: next, updatedAt: sql`${libraryEntries.updatedAt}` })
+        .where(eq(libraryEntries.id, row.id))
+        .run();
       changed++;
     }
     return changed;

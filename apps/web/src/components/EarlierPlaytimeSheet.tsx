@@ -94,13 +94,15 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
 
       <p className="text-small text-muted">
         {!until && "Left blank, it's counted up to the day before your first logged session, or today if there are none. "}
-        {entry.steam?.counted
-          ? "Played shows these plus your logged sessions, or your Steam hours if they're more."
-          : "Adds to Played and time to beat."}{" "}
-        It isn't a session, so it stays out of the play log and "this week".
+        {entry.steam?.counted ? "Played shows these plus your logged sessions, or your Steam hours if they're more." : "Adds to Played and time to beat."} It
+        isn't a session, so it stays out of the play log and "this week".
       </p>
 
-      {error && <Banner tone="warn" title="Couldn't save">{error.message}</Banner>}
+      {error && (
+        <Banner tone="warn" title="Couldn't save">
+          {error.message}
+        </Banner>
+      )}
 
       <div className="flex gap-2">
         {entry.earlier && (

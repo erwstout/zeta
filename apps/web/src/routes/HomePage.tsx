@@ -31,7 +31,9 @@ export function HomePage() {
           ) : (
             <EmptyState icon="home" title="Welcome to ZETA">
               <p>Add a game to start your backlog. What you're playing and what's up next will show here.</p>
-              <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>Add a game</Button>
+              <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>
+                Add a game
+              </Button>
             </EmptyState>
           )
         }
@@ -47,9 +49,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
   const start = useStartGame();
   const byId = new Map(entries.map((e) => [String(e.id), e]));
   // Most recently started first.
-  const playing = entries
-    .filter((e) => e.status === "playing")
-    .sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
+  const playing = entries.filter((e) => e.status === "playing").sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
   const queue = upNextOrder(entries);
   const open = useOpenGame();
 
@@ -73,7 +73,9 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
       />
       <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
         {playing.length === 0 && (
-          <Button icon="play" className="self-start" onClick={() => actions.logSession()}>Log a session</Button>
+          <Button icon="play" className="self-start" onClick={() => actions.logSession()}>
+            Log a session
+          </Button>
         )}
 
         <UpNextStrip
@@ -126,9 +128,7 @@ function RecentLog() {
       ) : recent.isLoadingError ? (
         <PartFailed title="Couldn't load recent sessions" query={recent} />
       ) : (
-        <p className="rounded-xl bg-surface p-4 text-muted">
-          {recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}
-        </p>
+        <p className="rounded-xl bg-surface p-4 text-muted">{recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}</p>
       )}
     </Section>
   );

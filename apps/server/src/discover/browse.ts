@@ -1,5 +1,12 @@
 import {
-  type DiscoverBrowse, type DiscoverFacet, type DiscoverGenreFacet, type DiscoverPick, igdbKey, type Released, type ReleasedRange, releasedRanges,
+  type DiscoverBrowse,
+  type DiscoverFacet,
+  type DiscoverGenreFacet,
+  type DiscoverPick,
+  igdbKey,
+  type Released,
+  type ReleasedRange,
+  releasedRanges,
   releasedYear,
 } from "@zeta/shared";
 import { providerImageUrl } from "../images.ts";
@@ -106,9 +113,7 @@ export function browseItems(
     backlogTotal: backlog.length,
     anyTime: inGenre.length,
     ranges,
-    years: [...years]
-      .sort((a, b) => b[0] - a[0])
-      .map(([year, count]) => ({ value: String(year) as `${number}`, count })),
+    years: [...years].sort((a, b) => b[0] - a[0]).map(([year, count]) => ({ value: String(year) as `${number}`, count })),
     genres: [...genres.values()].sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)),
   };
 }

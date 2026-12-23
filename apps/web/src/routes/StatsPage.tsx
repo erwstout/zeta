@@ -48,9 +48,13 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
       <EmptyState icon="stats" title="No stats yet">
         <p>Your playtime and finished games show here once you log a session.</p>
         {entries.length ? (
-          <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>Log a session</Button>
+          <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>
+            Log a session
+          </Button>
         ) : (
-          <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>Add a game</Button>
+          <Button variant="primary" icon="plus" className="mt-4" onClick={actions.addGame}>
+            Add a game
+          </Button>
         )}
       </EmptyState>
     );
@@ -79,9 +83,13 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
         <EmptyState icon="clock" title={period === "all" ? "No playtime yet" : `Nothing logged in ${period}`}>
           <p>Sessions you log show here.</p>
           {period !== "all" && undated ? (
-            <Button variant="primary" icon="stats" className="mt-4" onClick={() => show("all")}>See all time</Button>
+            <Button variant="primary" icon="stats" className="mt-4" onClick={() => show("all")}>
+              See all time
+            </Button>
           ) : (
-            <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>Log a session</Button>
+            <Button variant="primary" icon="play" className="mt-4" onClick={() => actions.logSession()}>
+              Log a session
+            </Button>
           )}
         </EmptyState>
       )}
@@ -245,12 +253,10 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
 function BacklogNow({ entries }: { entries: LibraryEntry[] }) {
   const navigate = useNavigate();
   const { count, timed, minutesLeft } = backlogStats(entries);
-  const time = timed > 0 && `About ${bigTime(minutesLeft)} to beat ${timed === count ? (count === 1 ? "it" : "them all") : `the ${timed} with a time to beat`}.`;
+  const time =
+    timed > 0 && `About ${bigTime(minutesLeft)} to beat ${timed === count ? (count === 1 ? "it" : "them all") : `the ${timed} with a time to beat`}.`;
   return (
-    <Section
-      title="Backlog now"
-      action={count ? { label: "Open", onClick: () => navigate({ to: "/library", search: { status: "backlog" } }) } : undefined}
-    >
+    <Section title="Backlog now" action={count ? { label: "Open", onClick: () => navigate({ to: "/library", search: { status: "backlog" } }) } : undefined}>
       <div className="flex items-center gap-5 rounded-xl bg-surface p-4 md:p-5">
         <div className="shrink-0 font-display text-display-xl font-extrabold tabular-nums">{count.toLocaleString()}</div>
         <p className="text-muted">

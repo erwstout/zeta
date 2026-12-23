@@ -29,7 +29,21 @@ export interface FeaturedPickProps {
 
 /** The top pick of a filtered Discover: big art, big title, why, and its actions. */
 export function FeaturedPick({
-  title, coverUrl, artSeed, heroUrl, tag = "Best match", meta, why, summary, actionLabel, actionIcon = "plus", onAction, onOpen, onHide, busy, className,
+  title,
+  coverUrl,
+  artSeed,
+  heroUrl,
+  tag = "Best match",
+  meta,
+  why,
+  summary,
+  actionLabel,
+  actionIcon = "plus",
+  onAction,
+  onOpen,
+  onHide,
+  busy,
+  className,
 }: FeaturedPickProps) {
   return (
     <article

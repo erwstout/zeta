@@ -25,6 +25,11 @@ export async function playtimeStats(db: Db): Promise<PlaytimeStats> {
     .groupBy(play.entryId, month)
     .orderBy(month, play.entryId)
     .all();
-  const days = await db.select({ year, days: countDistinct(playSessions.playedOn) }).from(playSessions).groupBy(year).orderBy(year).all();
+  const days = await db
+    .select({ year, days: countDistinct(playSessions.playedOn) })
+    .from(playSessions)
+    .groupBy(year)
+    .orderBy(year)
+    .all();
   return { months, days };
 }

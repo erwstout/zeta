@@ -117,10 +117,16 @@ describe("CSV parsing", () => {
       ["Title", "Notes"],
       ["Doom, 1993", 'said "hi"\nthen left'],
     ]);
-    expect(parseCsv("\uFEFFTitle;Rating\nHades;4.5")).toEqual([["Title", "Rating"], ["Hades", "4.5"]]);
+    expect(parseCsv("\uFEFFTitle;Rating\nHades;4.5")).toEqual([
+      ["Title", "Rating"],
+      ["Hades", "4.5"],
+    ]);
     expect(() => parseCsv('Title\n"open')).toThrow(/never closes/);
     // Spaces before a quote (Excel style), and a stray quote after an empty quoted field.
-    expect(parseCsv('a, "b,c" ,d\n"" x",e')).toEqual([["a", "b,c", "d"], ['x"', "e"]]);
+    expect(parseCsv('a, "b,c" ,d\n"" x",e')).toEqual([
+      ["a", "b,c", "d"],
+      ['x"', "e"],
+    ]);
   });
 
   it("maps Backloggd-style columns, statuses, star ratings and dates", () => {
@@ -176,7 +182,10 @@ describe("CSV parsing", () => {
 
   it("caps years, reads yes/no completed columns and says how it read the file", () => {
     const { rows, notice } = rowsFromCsv("Title,Year,Completed,Rating\nA,2999,yes,3\nB,2020,no,\n,2001,,\n");
-    expect(rows).toEqual([{ title: "A", status: "completed", rating: 6 }, { title: "B", releaseYear: 2020 }]);
+    expect(rows).toEqual([
+      { title: "A", status: "completed", rating: 6 },
+      { title: "B", releaseYear: 2020 },
+    ]);
     expect(notice).toBe("Ratings read as 0–5 stars. 1 row had no title and was skipped.");
   });
 });
@@ -185,7 +194,10 @@ describe("Steam settings", () => {
   it("is off by default and needs to be turned on before a key is saved", async () => {
     const { app, services } = await setup();
     expect(await (await app.request("/api/steam")).json()).toEqual({
-      enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null },
+      enabled: false,
+      configured: false,
+      steamId: null,
+      sync: { enabled: false, syncedAt: null, error: null, moved: null },
     } satisfies SteamStatus);
     expect((await app.request("/api/steam/key", json("PUT", KEY))).status).toBe(409);
     expect((await app.request("/api/imports/steam", { method: "POST" })).status).toBe(409);
@@ -287,7 +299,10 @@ describe("Steam import", () => {
     const hades = await addGame(app, { source: "igdb", igdbId: 1 });
     await enableSteam(app);
     const job = await settled(app, ((await (await app.request("/api/imports/steam", { method: "POST" })).json()) as ImportJobSummary).id);
-    expect(job.items.map((i) => i.target)).toEqual([{ type: "entry", entryId: hades.id }, { type: "entry", entryId: hades.id }]);
+    expect(job.items.map((i) => i.target)).toEqual([
+      { type: "entry", entryId: hades.id },
+      { type: "entry", entryId: hades.id },
+    ]);
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     const done = await settled(app, job.id);
     expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/link wasn't changed. Its Steam playtime wasn't added/) });
@@ -361,7 +376,10 @@ describe("file import", () => {
     const res2 = await app.request(
       `/api/imports/${job.id}`,
       json("PATCH", {
-        changes: [{ index: 1, target: { type: "igdb", igdbId: 4 }, status: "playing" }, { index: 2, target: { type: "skip" } }],
+        changes: [
+          { index: 1, target: { type: "igdb", igdbId: 4 }, status: "playing" },
+          { index: 2, target: { type: "skip" } },
+        ],
       }),
     );
     expect(res2.status).toBe(200);
@@ -378,7 +396,10 @@ describe("file import", () => {
 
   it("leaves out a finish date that no longer fits a status changed on review", async () => {
     const { app } = await setup({ igdb: false });
-    const job = await settled(app, ((await (await uploadCsv(app, "Title,Status,Started,Finished\nHades,Completed,2024-01-02,2024-03-05\n")).json()) as ImportJobSummary).id);
+    const job = await settled(
+      app,
+      ((await (await uploadCsv(app, "Title,Status,Started,Finished\nHades,Completed,2024-01-02,2024-03-05\n")).json()) as ImportJobSummary).id,
+    );
     await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, status: "paused" }] }));
     await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
     await settled(app, job.id);
@@ -426,7 +447,10 @@ describe("file import", () => {
     const done = await settled(app, job.id);
     // Once done, only titles and outcomes are kept.
     expect(JSON.stringify(done.items)).not.toContain("secret");
-    expect(done.items.map((i) => [i.row.title, i.result?.outcome])).toEqual([["A", "added"], ["B", "skipped"]]);
+    expect(done.items.map((i) => [i.row.title, i.result?.outcome])).toEqual([
+      ["A", "added"],
+      ["B", "skipped"],
+    ]);
     const summary = (await (await app.request(`/api/imports/${job.id}/status`)).json()) as ImportJobSummary;
     expect(summary).toMatchObject({ status: "done", counts: { auto: 0, review: 0, notFound: 2 } });
     expect(summary).not.toHaveProperty("items");
@@ -474,7 +498,10 @@ describe("file import", () => {
     expect(job).toMatchObject({ status: "review", counts: { auto: 1, review: 20, notFound: 0 } });
     expect(asked).toBe(1 + 3 * 2);
     down = true;
-    expect(await settled(app, ((await (await uploadCsv(app, csv)).json()) as ImportJobSummary).id)).toMatchObject({ status: "failed", error: expect.stringMatching(/503/) });
+    expect(await settled(app, ((await (await uploadCsv(app, csv)).json()) as ImportJobSummary).id)).toMatchObject({
+      status: "failed",
+      error: expect.stringMatching(/503/),
+    });
   });
 
   it("sends nothing more to IGDB once lookups are turned off or the key is deleted", async () => {
@@ -505,7 +532,12 @@ describe("file import", () => {
     await app.request(`/api/imports/${id}/apply`, { method: "POST" });
     expect((await settled(app, id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added", "merged", "added", "added"]);
     expect((await library(app)).map((e) => [e.game.title, e.game.releaseYear, e.rating]).sort()).toEqual(
-      [["Resident Evil 4", 2005, 10], ["Resident Evil 4", 2023, 8], ["!!!", null, 6], ["???", null, 4]].sort(),
+      [
+        ["Resident Evil 4", 2005, 10],
+        ["Resident Evil 4", 2023, 8],
+        ["!!!", null, 6],
+        ["???", null, 4],
+      ].sort(),
     );
   });
 
@@ -712,11 +744,9 @@ describe("Playnite import", () => {
     // Linked to one Steam app; the file has another (a re-release) for the same game.
     await uploadPlaynite(app, "Name,Platforms,Sources,Game Id\nHades,PC (Windows),Steam,999\n");
     // Picked by hand on review: matching alone never pairs a game with a second Steam app.
-    const done = await uploadPlaynite(
-      app,
-      "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,99999999\n",
-      [{ index: 0, target: { type: "entry", entryId: hades.id } }],
-    );
+    const done = await uploadPlaynite(app, "Name,Platforms,Sources,Game Id,Time Played\nHades,PC (Windows),Steam,1145360,99999999\n", [
+      { index: 0, target: { type: "entry", entryId: hades.id } },
+    ]);
     expect(done.items[0]!.result).toMatchObject({
       outcome: "merged",
       note: "Already linked to another Steam app, so the link wasn't changed. Its playtime was added as earlier playtime instead. Its playtime was over 10,000h, so 10,000h was kept",

@@ -37,7 +37,13 @@ export function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; on
       <StatusFields details={details} />
       {platforms.length > 0 && (
         <Field label="Platform" group>
-          <Select aria-label="Platform" placeholder="Pick a platform" value={platform} onValueChange={setPlatform} options={platforms.map((p) => ({ value: p, label: p }))} />
+          <Select
+            aria-label="Platform"
+            placeholder="Pick a platform"
+            value={platform}
+            onValueChange={setPlatform}
+            options={platforms.map((p) => ({ value: p, label: p }))}
+          />
         </Field>
       )}
       <StoreField details={details} />

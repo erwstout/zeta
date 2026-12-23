@@ -1,6 +1,25 @@
 import type {
-  AppSettings, AuthStatus, BackupStatus, DiscoverBrowse, DiscoverPick, DiscoverState, GameAddon, GameMonth, HiddenPick, GameSearchResult, LoggedInDevice, ImportItem, ImportJob, LibraryEntry, LookupStatus,
-  PlaySession, PlaytimeStats, RelatedGame, ReleaseInfo, SteamStatus, UpdateStatus,
+  AppSettings,
+  AuthStatus,
+  BackupStatus,
+  DiscoverBrowse,
+  DiscoverPick,
+  DiscoverState,
+  GameAddon,
+  GameMonth,
+  HiddenPick,
+  GameSearchResult,
+  LoggedInDevice,
+  ImportItem,
+  ImportJob,
+  LibraryEntry,
+  LookupStatus,
+  PlaySession,
+  PlaytimeStats,
+  RelatedGame,
+  ReleaseInfo,
+  SteamStatus,
+  UpdateStatus,
 } from "@zeta/shared";
 import { localIsoDate, localTimeZone } from "@zeta/shared";
 import { vi } from "vitest";
@@ -112,7 +131,10 @@ export function fakeApi({
     down: false,
   };
   const queueIds = () =>
-    state.entries.filter((e) => e.upNextPosition != null).sort((a, b) => a.upNextPosition! - b.upNextPosition!).map((e) => e.id);
+    state.entries
+      .filter((e) => e.upNextPosition != null)
+      .sort((a, b) => a.upNextPosition! - b.upNextPosition!)
+      .map((e) => e.id);
   const setQueue = (ids: number[]) => {
     for (const e of state.entries) e.upNextPosition = ids.includes(e.id) ? ids.indexOf(e.id) + 1 : null;
     return Response.json({ ids });
@@ -300,7 +322,10 @@ export function fakeApi({
       const hiddenKeys = new Set(state.hidden.map((h) => h.key));
       const owned = new Set(state.entries.flatMap((e) => (e.game.source === "igdb" && e.game.sourceId ? [Number(e.game.sourceId)] : [])));
       const items = state.browse.filter(
-        (pk) => !hiddenKeys.has(pk.key) && (pk.entryId != null || !owned.has(pk.igdbId ?? -1)) && !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null),
+        (pk) =>
+          !hiddenKeys.has(pk.key) &&
+          (pk.entryId != null || !owned.has(pk.igdbId ?? -1)) &&
+          !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null),
       );
       const ranges = { "past-year": 1, "past-2-years": 2, "past-5-years": 5 } as Record<string, number>;
       const byRelease = (r: string | null) => (pk: DiscoverPick) =>
@@ -343,7 +368,10 @@ export function fakeApi({
     if (p === "/api/discover" || p === "/api/discover/refresh") {
       const hiddenKeys = new Set(state.hidden.map((h) => h.key));
       const rows = state.discover.rows
-        .map((r) => ({ ...r, picks: r.picks.filter((pk) => !hiddenKeys.has(pk.key) && !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null)) }))
+        .map((r) => ({
+          ...r,
+          picks: r.picks.filter((pk) => !hiddenKeys.has(pk.key) && !state.entries.some((e) => e.id === pk.entryId && e.upNextPosition != null)),
+        }))
         .filter((r) => r.picks.length);
       return Response.json({ ...state.discover, rows }, { status: method === "POST" ? 202 : 200 });
     }
@@ -367,7 +395,15 @@ export function fakeApi({
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
       const b = body as {
-        source: string; title?: string; igdbId?: number; status: LibraryEntry["status"]; platform?: string; storefront?: string; force?: boolean; earlierMinutes?: number; finishCounts?: boolean;
+        source: string;
+        title?: string;
+        igdbId?: number;
+        status: LibraryEntry["status"];
+        platform?: string;
+        storefront?: string;
+        force?: boolean;
+        earlierMinutes?: number;
+        finishCounts?: boolean;
       };
       const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
       const title = b.title ?? [...searchResults, ...addons, ...related, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
@@ -465,8 +501,7 @@ export function fakeApi({
           entry.finishedOn = b.playedOn;
         }
         entry.status = "completed";
-      }
-      else if (entry.status === "backlog" || entry.status === "paused") entry.status = "playing";
+      } else if (entry.status === "backlog" || entry.status === "paused") entry.status = "playing";
       if (entry.status === "playing" || entry.status === "completed") leaveQueue(entry);
       return Response.json(session, { status: 201 });
     }

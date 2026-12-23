@@ -39,8 +39,20 @@ export function OwnedSettings() {
 }
 
 function PickList({
-  title, hint, known, value, disabled, onChange,
-}: { title: string; hint: string; known: readonly string[]; value: string[]; disabled: boolean; onChange: (v: string[]) => void }) {
+  title,
+  hint,
+  known,
+  value,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  hint: string;
+  known: readonly string[];
+  value: string[];
+  disabled: boolean;
+  onChange: (v: string[]) => void;
+}) {
   const [other, setOther] = useState("");
   // Picked ones first (in the order picked), then the rest of the known list.
   const options = [...value, ...known.filter((k) => !value.includes(k))];
@@ -70,8 +82,16 @@ function PickList({
           add();
         }}
       >
-        <TextInput aria-label={`Add to ${title.toLowerCase()}`} value={other} onChange={(e) => setOther(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Another one…" />
-        <Button type="submit" size="sm" disabled={!other.trim() || disabled}>Add</Button>
+        <TextInput
+          aria-label={`Add to ${title.toLowerCase()}`}
+          value={other}
+          onChange={(e) => setOther(e.target.value)}
+          maxLength={MAX_NAME_LENGTH}
+          placeholder="Another one…"
+        />
+        <Button type="submit" size="sm" disabled={!other.trim() || disabled}>
+          Add
+        </Button>
       </form>
     </div>
   );

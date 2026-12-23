@@ -73,15 +73,26 @@
 }
 
 @keyframes zeta-sheet-up {
-  from { transform: translateY(24px); opacity: 0; }
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
 }
 @keyframes zeta-fade-in {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }
 /* A ring that bursts out from the cover a reel lands on. */
 @keyframes zeta-reel-land {
-  from { transform: scale(0.9); opacity: 1; }
-  to { transform: scale(1.45); opacity: 0; }
+  from {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
 }
 
 /* Screen height matters as much as width: a phone on its side is wide enough for `md`, but very short. */
@@ -116,7 +127,9 @@
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
+    *,
+    *::before,
+    *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }

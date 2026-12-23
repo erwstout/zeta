@@ -58,10 +58,7 @@ export function OptionCard({ title, description, icon, selected, onSelect, class
         <span className="block font-semibold text-fg">{title}</span>
         {description && <span className="mt-0.5 block text-small text-muted">{description}</span>}
       </span>
-      <span
-        aria-hidden
-        className={cn("mt-0.5 size-5 shrink-0 rounded-full border-2", selected ? "border-[6px] border-accent" : "border-muted/60")}
-      />
+      <span aria-hidden className={cn("mt-0.5 size-5 shrink-0 rounded-full border-2", selected ? "border-[6px] border-accent" : "border-muted/60")} />
     </button>
   );
 }

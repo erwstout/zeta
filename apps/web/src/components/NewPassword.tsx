@@ -75,9 +75,7 @@ export function useNewPassword(label = "New password", { autoFocus = false } = {
           required
         />
       </Field>
-      {password && strength && (
-        <PasswordStrengthMeter score={strength.score} label={passwordScoreLabels[strength.score]} hint={strengthHint(strength)} />
-      )}
+      {password && strength && <PasswordStrengthMeter score={strength.score} label={passwordScoreLabels[strength.score]} hint={strengthHint(strength)} />}
       {check.state === "unavailable" && (
         <p className="text-small text-muted">Couldn't load the strength check. Reload the page to try again; the server still checks on save.</p>
       )}

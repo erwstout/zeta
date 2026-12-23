@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { type GameStatus, IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportResult, type MatchState } from "@zeta/shared";
-import {
-  Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast,
-} from "@zeta/ui";
+import { Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast } from "@zeta/ui";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -27,7 +25,9 @@ function ImportNotFound() {
   usePageTitle("Import not found");
   return (
     <EmptyState icon="import" title="Import not found">
-      <Link to="/import" className="text-accent">Back to imports</Link>
+      <Link to="/import" className="text-accent">
+        Back to imports
+      </Link>
     </EmptyState>
   );
 }
@@ -88,7 +88,9 @@ export function ImportJobPage({ id }: { id: number }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link to="/import" className="text-small text-muted">← Imports</Link>
+        <Link to="/import" className="text-small text-muted">
+          ← Imports
+        </Link>
         <h1 className="font-display text-display-l font-extrabold">{title}</h1>
       </div>
 
@@ -163,8 +165,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   const choose = useMutation({
     // One at a time, in the order I made them: the last one is pending until all are saved, and so is Import.
     scope: { id: `import-${job.id}` },
-    mutationFn: (changes: ImportChange[]) =>
-      read(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
+    mutationFn: (changes: ImportChange[]) => read(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
     onMutate: (changes) => qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j)),
     // Only the changed items come back: put them in place.
     onSuccess: ({ items }) => {
@@ -215,8 +216,8 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
     <>
       <div className="flex flex-col gap-3 rounded-xl bg-surface p-4">
         <p>
-          <strong>{p.add}</strong> to add, <strong>{p.merge}</strong> to merge into games you have, <strong>{p.skip}</strong> to skip.
-          Merging keeps your status, notes, rating and play log.
+          <strong>{p.add}</strong> to add, <strong>{p.merge}</strong> to merge into games you have, <strong>{p.skip}</strong> to skip. Merging keeps your
+          status, notes, rating and play log.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" icon="check" disabled={applying || choose.isPending || p.add + p.merge === 0} onClick={onApply}>
@@ -225,7 +226,9 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
           {selecting ? (
             <Button onClick={() => setSelected(new Set(job.items.map((it) => it.index)))}>Select all</Button>
           ) : (
-            <Button icon="check" onClick={() => setSelecting(true)}>Select</Button>
+            <Button icon="check" onClick={() => setSelecting(true)}>
+              Select
+            </Button>
           )}
         </div>
         {choose.isError && <Banner tone="warn">{choose.error.message}</Banner>}
@@ -238,22 +241,13 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             <SectionHeader
               title={`${g.title} (${items.length})`}
               action={
-                selecting
-                  ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) }
-                  : undefined
+                selecting ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) } : undefined
               }
             />
             <p className="text-small text-muted">{g.hint}</p>
             <Rows as="ul">
               {items.slice(0, shown[g.state] ?? PAGE).map((it) => (
-                <ItemRow
-                  key={it.index}
-                  item={it}
-                  selecting={selecting}
-                  selected={selected.has(it.index)}
-                  onToggle={toggle}
-                  onChange={onChange}
-                />
+                <ItemRow key={it.index} item={it} selecting={selecting} selected={selected.has(it.index)} onToggle={toggle} onChange={onChange} />
               ))}
             </Rows>
             {items.length > (shown[g.state] ?? PAGE) && (

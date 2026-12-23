@@ -88,7 +88,11 @@ const CurrentPassword = ({ value, onChange }: { value: string; onChange: (v: str
 
 const Buttons = ({ label, disabled, onCancel }: { label: string; disabled: boolean; onCancel: () => void }) => (
   <div className="flex gap-2">
-    <Button type="submit" variant="primary" size="sm" disabled={disabled}>{label}</Button>
-    <Button type="button" size="sm" onClick={onCancel}>Cancel</Button>
+    <Button type="submit" variant="primary" size="sm" disabled={disabled}>
+      {label}
+    </Button>
+    <Button type="button" size="sm" onClick={onCancel}>
+      Cancel
+    </Button>
   </div>
 );

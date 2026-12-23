@@ -19,7 +19,12 @@ async function failedReload(api: ReturnType<typeof fakeApi>, queryClient: Return
     // React Query tells the screen on the next tick.
     await new Promise((r) => setTimeout(r, 20));
   });
-  expect(queryClient.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true);
+  expect(
+    queryClient
+      .getQueryCache()
+      .getAll()
+      .some((q) => q.state.status === "error"),
+  ).toBe(true);
 }
 
 describe("when a reload fails", () => {
@@ -140,7 +145,10 @@ describe("keeping cached lists in step", () => {
     await act(() => router.navigate({ to: "/up-next" }));
     await waitFor(() => {
       const list = queryClient.getQueryData<LibraryEntry[]>(keys.library);
-      expect(list?.map((e) => [e.game.title, e.upNextPosition])).toEqual([["Tunic", null], ["Celeste", 1]]);
+      expect(list?.map((e) => [e.game.title, e.upNextPosition])).toEqual([
+        ["Tunic", null],
+        ["Celeste", 1],
+      ]);
     });
   });
 
@@ -152,11 +160,28 @@ describe("keeping cached lists in step", () => {
             id: "loved",
             title: "Because you loved Tunic",
             picks: [
-              { key: "igdb:7", igdbId: 7, entryId: null, title: "Death's Door", releaseYear: 2021, coverUrl: null, heroUrl: null, genres: [], summary: null, why: "Like Tunic", comingSoon: false },
+              {
+                key: "igdb:7",
+                igdbId: 7,
+                entryId: null,
+                title: "Death's Door",
+                releaseYear: 2021,
+                coverUrl: null,
+                heroUrl: null,
+                genres: [],
+                summary: null,
+                why: "Like Tunic",
+                comingSoon: false,
+              },
             ],
           },
         ],
-        refreshedAt: "2026-12-19T08:00:00.000Z", refreshing: false, error: null, lookups: true, rated: 5, ratedNeeded: 5,
+        refreshedAt: "2026-12-19T08:00:00.000Z",
+        refreshing: false,
+        error: null,
+        lookups: true,
+        rated: 5,
+        ratedNeeded: 5,
       },
     });
     const { queryClient } = renderApp("/discover");
@@ -169,7 +194,16 @@ describe("keeping cached lists in step", () => {
 
 describe("theme", () => {
   it("colors the page behind the app too", async () => {
-    fakeApi({ settings: { theme: { color: { bg: "#ffffff" }, scheme: "light" }, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: "UTC" } });
+    fakeApi({
+      settings: {
+        theme: { color: { bg: "#ffffff" }, scheme: "light" },
+        libraryView: "grid",
+        platforms: [],
+        storefronts: [],
+        discoverUnreleased: true,
+        timeZone: "UTC",
+      },
+    });
     renderApp("/");
     await screen.findByText("Welcome to ZETA");
     await waitFor(() => expect(document.documentElement.style.getPropertyValue("--zeta-color-bg")).toBe("#ffffff"));

@@ -9,7 +9,15 @@ import { renderAt } from "../test/renderAt.tsx";
 afterEach(() => vi.unstubAllGlobals());
 
 const pick = (over: Partial<DiscoverPick> & Pick<DiscoverPick, "key" | "title" | "why">): DiscoverPick => ({
-  igdbId: null, entryId: null, releaseYear: 2024, coverUrl: null, heroUrl: null, genres: [], summary: null, comingSoon: false, ...over,
+  igdbId: null,
+  entryId: null,
+  releaseYear: 2024,
+  coverUrl: null,
+  heroUrl: null,
+  genres: [],
+  summary: null,
+  comingSoon: false,
+  ...over,
 });
 
 const tunic = makeEntry({ id: 2, status: "backlog", game: { title: "Tunic" } });
@@ -20,9 +28,22 @@ const full: DiscoverState = {
     {
       id: "loved",
       title: "Because you loved…",
-      picks: [pick({ key: "igdb:201", igdbId: 201, title: "Dead Cells", why: "Because you rated Hades 5 stars", genres: ["Roguelike", "Platform"], summary: "Roguelite metroidvania." })],
+      picks: [
+        pick({
+          key: "igdb:201",
+          igdbId: 201,
+          title: "Dead Cells",
+          why: "Because you rated Hades 5 stars",
+          genres: ["Roguelike", "Platform"],
+          summary: "Roguelite metroidvania.",
+        }),
+      ],
     },
-    { id: "series", title: "Series and studios", picks: [pick({ key: "igdb:300", igdbId: 300, title: "Hades III", why: "More in the Hades series", comingSoon: true })] },
+    {
+      id: "series",
+      title: "Series and studios",
+      picks: [pick({ key: "igdb:300", igdbId: 300, title: "Hades III", why: "More in the Hades series", comingSoon: true })],
+    },
   ],
   refreshedAt: new Date(Date.now() - 2 * 3600_000).toISOString(),
   refreshing: false,
@@ -65,7 +86,10 @@ describe("discover", () => {
 
   it("frees both cards when two quick Up next taps fail", async () => {
     const celeste = makeEntry({ id: 3, status: "backlog", game: { title: "Celeste" } });
-    const backlogRow = { ...full.rows[0]!, picks: [...full.rows[0]!.picks, pick({ key: "entry:3", entryId: 3, title: "Celeste", why: "About 8 hours to beat" })] };
+    const backlogRow = {
+      ...full.rows[0]!,
+      picks: [...full.rows[0]!.picks, pick({ key: "entry:3", entryId: 3, title: "Celeste", why: "About 8 hours to beat" })],
+    };
     fakeApi({ entries: [tunic, celeste], discover: { ...full, rows: [backlogRow] } });
     const real = globalThis.fetch;
     const waiting: (() => void)[] = [];
@@ -192,7 +216,16 @@ describe("discover", () => {
 describe("discover filters", () => {
   const RPG = "Role-playing (RPG)";
   const pool: DiscoverPick[] = [
-    pick({ key: "igdb:501", igdbId: 501, title: "Expedition", why: "Because you rated Persona 5 stars", releaseYear: 2025, genres: [RPG, "Adventure"], heroUrl: "/api/lookups/hero/abc", summary: "Paint the world." }),
+    pick({
+      key: "igdb:501",
+      igdbId: 501,
+      title: "Expedition",
+      why: "Because you rated Persona 5 stars",
+      releaseYear: 2025,
+      genres: [RPG, "Adventure"],
+      heroUrl: "/api/lookups/hero/abc",
+      summary: "Paint the world.",
+    }),
     pick({ key: "igdb:502", igdbId: 502, title: "Kingdom Two", why: "You like Role-playing", releaseYear: 2025, genres: [RPG] }),
     pick({ key: "igdb:503", igdbId: 503, title: "Old Shooter", why: "Loved by players", releaseYear: 2012, genres: ["Shooter"] }),
     pick({ key: "igdb:504", igdbId: 504, title: "Next Saga", why: "Coming Mar 2027", releaseYear: 2027, genres: [RPG], comingSoon: true }),

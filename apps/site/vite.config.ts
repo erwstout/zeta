@@ -12,10 +12,7 @@ function page(): Plugin {
     transformIndexHtml: {
       order: "pre",
       handler: (html) =>
-        html
-          .replaceAll("%SITE_URL%", siteUrl)
-          .replace("<!-- art:buttons -->", artHtml.buttons(art))
-          .replace("<!-- art:credits -->", artHtml.credits(art)),
+        html.replaceAll("%SITE_URL%", siteUrl).replace("<!-- art:buttons -->", artHtml.buttons(art)).replace("<!-- art:credits -->", artHtml.credits(art)),
     },
   };
 }

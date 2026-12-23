@@ -46,7 +46,16 @@ export const Home: StoryObj = {
             <UpNextStrip games={queue} onStart={() => {}} onSeeAll={() => setNav("queue")} className="px-5" />
           </HeroSheet>
         </main>
-        <Sheet open={open} onOpenChange={setOpen} title="Log a session" footer={<Button variant="primary" block onClick={() => setOpen(false)}>Save session</Button>}>
+        <Sheet
+          open={open}
+          onOpenChange={setOpen}
+          title="Log a session"
+          footer={
+            <Button variant="primary" block onClick={() => setOpen(false)}>
+              Save session
+            </Button>
+          }
+        >
           <div className="flex flex-col gap-4">
             <DurationStepper minutes={mins} onChange={setMins} />
             <TextInput placeholder="e.g. Beat chapter 3" aria-label="Note" />
@@ -58,7 +67,11 @@ export const Home: StoryObj = {
 };
 
 export const NowPlayingEmpty: StoryObj = {
-  render: () => <div className="-m-5 max-w-xl"><NowPlayingHero games={[]} onLog={() => {}} onOpenUpNext={() => {}} /></div>,
+  render: () => (
+    <div className="-m-5 max-w-xl">
+      <NowPlayingHero games={[]} onLog={() => {}} onOpenUpNext={() => {}} />
+    </div>
+  ),
 };
 
 export const GamePage: StoryObj = {
@@ -79,7 +92,9 @@ export const GamePageCollapsing: StoryObj = {
       <GameHero game={sampleGames[0]!} onBack={() => {}} overlap collapse />
       <HeroSheet className="flex flex-col gap-4 px-5 pb-6">
         {Array.from({ length: 30 }, (_, i) => `Details row ${i + 1}`).map((row) => (
-          <p key={row} className="text-muted">{row}</p>
+          <p key={row} className="text-muted">
+            {row}
+          </p>
         ))}
       </HeroSheet>
     </div>
@@ -111,7 +126,9 @@ export const UpNext: StoryObj = {
       });
     return (
       <div className="flex max-w-xl flex-col gap-3">
-        {items.map((g, i) => <QueueCard key={g.id} game={g} position={i + 1} total={items.length} onMove={(game, d) => move(game.id, d)} onStart={() => {}} />)}
+        {items.map((g, i) => (
+          <QueueCard key={g.id} game={g} position={i + 1} total={items.length} onMove={(game, d) => move(game.id, d)} onStart={() => {}} />
+        ))}
       </div>
     );
   },
@@ -129,16 +146,45 @@ export const Library: StoryObj = {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-24">
         <LibraryToolbar
-          query={q} onQueryChange={setQ} status={status} onStatusChange={setStatus}
-          counts={{ all: sampleGames.length }} sort={sort} onSortChange={setSort}
-          sortOptions={[{ value: "recent", label: "Recently played" }, { value: "az", label: "A–Z" }]}
-          view={view} onViewChange={setView} onSelectMode={() => setSelecting(true)}
+          query={q}
+          onQueryChange={setQ}
+          status={status}
+          onStatusChange={setStatus}
+          counts={{ all: sampleGames.length }}
+          sort={sort}
+          onSortChange={setSort}
+          sortOptions={[
+            { value: "recent", label: "Recently played" },
+            { value: "az", label: "A–Z" },
+          ]}
+          view={view}
+          onViewChange={setView}
+          onSelectMode={() => setSelecting(true)}
         />
         <LibraryGrid
-          games={games} view={view} selecting={selecting} selectedIds={sel}
-          onToggleSelect={(g) => setSel((s) => { const n = new Set(s); n.has(g.id) ? n.delete(g.id) : n.add(g.id); return n; })}
+          games={games}
+          view={view}
+          selecting={selecting}
+          selectedIds={sel}
+          onToggleSelect={(g) =>
+            setSel((s) => {
+              const n = new Set(s);
+              n.has(g.id) ? n.delete(g.id) : n.add(g.id);
+              return n;
+            })
+          }
         />
-        {selecting && <BulkBar count={sel.size} onChangeStatus={() => {}} onAddToUpNext={() => {}} onCancel={() => { setSelecting(false); setSel(new Set()); }} />}
+        {selecting && (
+          <BulkBar
+            count={sel.size}
+            onChangeStatus={() => {}}
+            onAddToUpNext={() => {}}
+            onCancel={() => {
+              setSelecting(false);
+              setSel(new Set());
+            }}
+          />
+        )}
       </div>
     );
   },
@@ -152,10 +198,13 @@ export const Setup: StoryObj = {
     return (
       <div className="-m-5">
         <SetupStep
-          step={step} total={2}
+          step={step}
+          total={2}
           title={step === 0 ? "Welcome to ZETA" : "Review your import"}
           description={step === 0 ? "Your backlog, on your own server." : "Pick what to add and set each status."}
-          onNext={() => setStep((s) => Math.min(1, s + 1))} onBack={() => setStep(0)} onSkip={() => {}}
+          onNext={() => setStep((s) => Math.min(1, s + 1))}
+          onBack={() => setStep(0)}
+          onSkip={() => {}}
           nextLabel={step === 0 ? "Continue" : "Add games"}
         >
           {step === 0 ? (
@@ -176,7 +225,13 @@ export const Setup: StoryObj = {
   },
 };
 
-const whys = ["About 6 hours to beat", "Because you rated Hades 5 stars", "You like Roguelike and Fantasy", "New from Supergiant Games", "In your backlog since Mar 2024"];
+const whys = [
+  "About 6 hours to beat",
+  "Because you rated Hades 5 stars",
+  "You like Roguelike and Fantasy",
+  "New from Supergiant Games",
+  "In your backlog since Mar 2024",
+];
 
 export const DiscoverRows: StoryObj = {
   render: function Render() {
@@ -186,12 +241,38 @@ export const DiscoverRows: StoryObj = {
       .map((g, i) => ({ id: g.id, title: g.title, coverUrl: g.coverUrl, why: whys[i % whys.length]!, comingSoon: i === 2 }));
     return (
       <div className="flex max-w-3xl flex-col gap-8">
-        <PickRow title="From your backlog" picks={picks.slice(0, 4)} actionLabel="Up next" actionIcon="queue" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} />
-        <PickRow title="Series and studios" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} busyIds={new Set([picks[0]?.id ?? ""])} />
+        <PickRow
+          title="From your backlog"
+          picks={picks.slice(0, 4)}
+          actionLabel="Up next"
+          actionIcon="queue"
+          onAction={() => {}}
+          onOpen={() => {}}
+          onHide={(p) => setHidden((h) => [...h, p.id])}
+        />
+        <PickRow
+          title="Series and studios"
+          picks={picks}
+          actionLabel="Add"
+          onAction={() => {}}
+          onOpen={() => {}}
+          onHide={(p) => setHidden((h) => [...h, p.id])}
+          busyIds={new Set([picks[0]?.id ?? ""])}
+        />
         {/* With controls that change the picks, and with nothing to show. */}
         <PickRow
           title="Finish this weekend"
-          controls={<ChipGroup aria-label="Free time" options={[{ value: "5", label: "5h" }, { value: "10", label: "10h" }]} value="5" onChange={() => {}} />}
+          controls={
+            <ChipGroup
+              aria-label="Free time"
+              options={[
+                { value: "5", label: "5h" },
+                { value: "10", label: "10h" },
+              ]}
+              value="5"
+              onChange={() => {}}
+            />
+          }
           empty="Nothing fits in 5h. Try more time."
           picks={[]}
           actionLabel="Play"
@@ -201,7 +282,11 @@ export const DiscoverRows: StoryObj = {
         {/* On a game's page: no Hide, and a quieter button for games I own. */}
         <PickRow
           title="Related games"
-          picks={picks.map((p, i) => ({ ...p, why: "Same series · 2020", ...(i === 1 && { actionLabel: "In library", actionIcon: "check" as const, actionVariant: "ghost" as const }) }))}
+          picks={picks.map((p, i) => ({
+            ...p,
+            why: "Same series · 2020",
+            ...(i === 1 && { actionLabel: "In library", actionIcon: "check" as const, actionVariant: "ghost" as const }),
+          }))}
           actionLabel="Add"
           onAction={() => {}}
           onOpen={() => {}}
@@ -221,7 +306,14 @@ export const DiscoverFiltered: StoryObj = {
     return (
       <div className="flex max-w-5xl flex-col gap-8">
         <div className="flex flex-wrap gap-2">
-          <FilterPill label="Released" icon="calendar" placeholder="Any time" value={released} onOpen={() => setReleased("Past 2 years")} onClear={() => setReleased(null)} />
+          <FilterPill
+            label="Released"
+            icon="calendar"
+            placeholder="Any time"
+            value={released}
+            onOpen={() => setReleased("Past 2 years")}
+            onClear={() => setReleased(null)}
+          />
           <FilterPill label="Genre" icon="tag" placeholder="Any genre" value={genre} onOpen={() => setGenre("Role-playing")} onClear={() => setGenre(null)} />
         </div>
         <FeaturedPick
@@ -284,7 +376,11 @@ export const RandomPicker: StoryObj = {
           setPicked(true);
         }}
         onOpen={() => {}}
-        actions={<Button size="sm" variant="primary" icon="play">Play it</Button>}
+        actions={
+          <Button size="sm" variant="primary" icon="play">
+            Play it
+          </Button>
+        }
       />
     );
   },
@@ -293,7 +389,14 @@ export const RandomPicker: StoryObj = {
 export const StatHeadline: StoryObj = {
   render: () => (
     <div className="flex max-w-3xl flex-col gap-5">
-      <StatHero label="Played in 2026" value="124h" meta="38 sessions · 29 days · 7 games" game={sampleGames[0]} gameLabel="Most played · 41h" onOpenGame={() => {}} />
+      <StatHero
+        label="Played in 2026"
+        value="124h"
+        meta="38 sessions · 29 days · 7 games"
+        game={sampleGames[0]}
+        gameLabel="Most played · 41h"
+        onOpenGame={() => {}}
+      />
       <StatHero label="Played in 2025" value="3 sessions" meta="2 days · 1 game" />
     </div>
   ),

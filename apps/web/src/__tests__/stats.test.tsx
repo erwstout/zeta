@@ -16,10 +16,22 @@ afterEach(() => {
 });
 
 const hades = makeEntry({
-  id: 1, status: "completed", finishedOn: "2026-05-01", platforms: ["Switch", "PC"], minutesPlayed: 700,
-  earlier: { minutes: 100, until: "2025-01-01" }, game: { title: "Hades", genres: ["Action"] },
+  id: 1,
+  status: "completed",
+  finishedOn: "2026-05-01",
+  platforms: ["Switch", "PC"],
+  minutesPlayed: 700,
+  earlier: { minutes: 100, until: "2025-01-01" },
+  game: { title: "Hades", genres: ["Action"] },
 });
-const tunic = makeEntry({ id: 2, status: "completed", finishedOn: "2026-06-01", finishCounts: false, platforms: ["PC"], game: { title: "Tunic", genres: ["Action", "Puzzle"] } });
+const tunic = makeEntry({
+  id: 2,
+  status: "completed",
+  finishedOn: "2026-06-01",
+  finishCounts: false,
+  platforms: ["PC"],
+  game: { title: "Tunic", genres: ["Action", "Puzzle"] },
+});
 const inside = makeEntry({ id: 3, status: "backlog", minutesPlayed: 60, customTtbMinutes: 240, game: { title: "Inside" } });
 const braid = makeEntry({ id: 4, status: "backlog", createdAt: "2025-06-01T12:00:00.000Z", game: { title: "Braid" } });
 const wish = makeEntry({ id: 5, status: "wishlist", game: { title: "Silksong" } });
@@ -33,7 +45,10 @@ const playtime: PlaytimeStats = {
     // Deleted from the library a moment ago.
     { entryId: 99, month: "2026-04", minutes: 999, sessions: 1, untimed: 0 },
   ],
-  days: [{ year: 2025, days: 2 }, { year: 2026, days: 5 }],
+  days: [
+    { year: 2025, days: 2 },
+    { year: 2026, days: 5 },
+  ],
 };
 
 describe("periodStats", () => {
@@ -41,19 +56,31 @@ describe("periodStats", () => {
     const s = periodStats(entries, playtime, 2026);
     expect(s).toMatchObject({ minutes: 500, sessions: 6, untimed: 1, days: 5, gamesPlayed: 2, earlierMinutes: 0, barsBy: "month" });
     expect(s.bars.map((b) => b.value)).toEqual([0, 0, 400, 100, 0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(s.games.map((g) => [g.entry.id, g.minutes])).toEqual([[1, 400], [2, 100]]);
+    expect(s.games.map((g) => [g.entry.id, g.minutes])).toEqual([
+      [1, 400],
+      [2, 100],
+    ]);
   });
 
   it("counts a game in full for each platform and genre", () => {
     const s = periodStats(entries, playtime, 2026);
-    expect(s.platforms).toEqual([{ name: "PC", minutes: 500, games: 2 }, { name: "Switch", minutes: 400, games: 1 }]);
-    expect(s.genres).toEqual([{ name: "Action", minutes: 500, games: 2 }, { name: "Puzzle", minutes: 100, games: 1 }]);
+    expect(s.platforms).toEqual([
+      { name: "PC", minutes: 500, games: 2 },
+      { name: "Switch", minutes: 400, games: 1 },
+    ]);
+    expect(s.genres).toEqual([
+      { name: "Action", minutes: 500, games: 2 },
+      { name: "Puzzle", minutes: 100, games: 1 },
+    ]);
   });
 
   it("adds earlier playtime to all time, but not to its bars", () => {
     const s = periodStats(entries, playtime, "all");
     expect(s).toMatchObject({ minutes: 800, earlierMinutes: 100, sessions: 8, days: 7, barsBy: "year" });
-    expect(s.bars.map((b) => [b.label, b.value])).toEqual([["2025", 200], ["2026", 500]]);
+    expect(s.bars.map((b) => [b.label, b.value])).toEqual([
+      ["2025", 200],
+      ["2026", 500],
+    ]);
   });
 
   it("counts Steam's hours in all time only, and never on top of my own", () => {
@@ -111,7 +138,15 @@ it("drops a year it can't use from the URL", () => {
 });
 
 const session = (over: Partial<PlaySession>): PlaySession => ({
-  id: 1, entryId: 1, playedOn: "2026-03-05", minutes: 90, note: null, finished: false, fromSteam: false, game: { title: "Hades", coverUrl: null }, ...over,
+  id: 1,
+  entryId: 1,
+  playedOn: "2026-03-05",
+  minutes: 90,
+  note: null,
+  finished: false,
+  fromSteam: false,
+  game: { title: "Hades", coverUrl: null },
+  ...over,
 });
 
 describe("stats page", () => {
@@ -178,7 +213,18 @@ describe("stats page", () => {
   });
 
   it("sends a year with only Steam hours to all time", async () => {
-    fakeApi({ entries: [makeEntry({ id: 6, status: "playing", minutesPlayed: 600, minutesLogged: 0, steam: { appId: 1, minutes: 600, counted: true }, game: { title: "Celeste" } })] });
+    fakeApi({
+      entries: [
+        makeEntry({
+          id: 6,
+          status: "playing",
+          minutesPlayed: 600,
+          minutesLogged: 0,
+          steam: { appId: 1, minutes: 600, counted: true },
+          game: { title: "Celeste" },
+        }),
+      ],
+    });
     renderAt("/stats");
     expect(await screen.findByText("Nothing logged in 2026")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "See all time" }));

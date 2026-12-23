@@ -24,12 +24,20 @@ export function ConfirmSheet({ open, onOpenChange, title, description, action, o
       description={description}
       footer={
         <div className="flex gap-2">
-          <Button className="flex-1" onClick={() => onOpenChange(false)}>Keep it</Button>
-          <Button variant="primary" className="flex-1" disabled={pending} onClick={onConfirm}>{action}</Button>
+          <Button className="flex-1" onClick={() => onOpenChange(false)}>
+            Keep it
+          </Button>
+          <Button variant="primary" className="flex-1" disabled={pending} onClick={onConfirm}>
+            {action}
+          </Button>
         </div>
       }
     >
-      {error && <Banner tone="warn" title="That didn't work">{error.message}</Banner>}
+      {error && (
+        <Banner tone="warn" title="That didn't work">
+          {error.message}
+        </Banner>
+      )}
     </Sheet>
   );
 }

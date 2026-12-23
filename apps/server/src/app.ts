@@ -17,8 +17,21 @@ import { Auth } from "./auth.ts";
 import { DEVICE_HINTS } from "./deviceName.ts";
 import { Backups } from "./backups.ts";
 import {
-  authRoutes, dataRoutes, discoverRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
-  settingsRoutes, statsRoutes, steamRoutes, updateRoutes, upNextRoutes,
+  authRoutes,
+  dataRoutes,
+  discoverRoutes,
+  handleError,
+  imageRoutes,
+  importRoutes,
+  libraryRoutes,
+  lookupRoutes,
+  type RouteDeps,
+  sessionRoutes,
+  settingsRoutes,
+  statsRoutes,
+  steamRoutes,
+  updateRoutes,
+  upNextRoutes,
 } from "./routes.ts";
 import { Updates, type WatchtowerConfig } from "./updates.ts";
 import { Steam } from "./steam.ts";
@@ -56,9 +69,28 @@ export interface AppOptions extends NetworkOptions {
 
 /** File types the web build serves. A missing one is a 404, not the app. */
 const STATIC_EXTENSIONS = new Set([
-  ".js", ".mjs", ".css", ".map", ".json", ".webmanifest", ".wasm", ".txt", ".xml",
-  ".html", ".ico", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".avif",
-  ".woff", ".woff2", ".ttf", ".otf",
+  ".js",
+  ".mjs",
+  ".css",
+  ".map",
+  ".json",
+  ".webmanifest",
+  ".wasm",
+  ".txt",
+  ".xml",
+  ".html",
+  ".ico",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".svg",
+  ".webp",
+  ".avif",
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
 ]);
 
 /** Most bytes in a JSON request. The biggest real one (every choice of a 5,000 game import) is about half of this. */
@@ -78,32 +110,34 @@ function limitBodies(): MiddlewareHandler {
 /** The JSON API, mounted at /api. Chained so its routes stay in the type. */
 export function createApi(deps: RouteDeps) {
   const { database, version } = deps;
-  return new Hono()
-    .route("/auth", authRoutes(deps))
-    .route("/settings", settingsRoutes(deps))
-    .route("/data", dataRoutes(deps))
-    .route("/library", libraryRoutes(deps))
-    .route("/sessions", sessionRoutes(deps))
-    .route("/stats", statsRoutes(deps))
-    .route("/up-next", upNextRoutes(deps))
-    .route("/lookups", lookupRoutes(deps))
-    .route("/steam", steamRoutes(deps))
-    .route("/imports", importRoutes(deps))
-    .route("/discover", discoverRoutes(deps))
-    .route("/images", imageRoutes(deps))
-    .route("/updates", updateRoutes(deps))
-    .get("/health", async (c) => {
-      let db: Health["db"] = "ok";
-      try {
-        await database.db.get(sql`select 1`);
-      } catch {
-        db = "error";
-      }
-      const body: Health = { status: db === "ok" ? "ok" : "error", version, db };
-      return c.json(body, db === "ok" ? 200 : 503);
-    })
-    // Catch-all so unknown API paths get a JSON 404, never the web app.
-    .all("*", (c) => c.json({ error: "Not found" }, 404));
+  return (
+    new Hono()
+      .route("/auth", authRoutes(deps))
+      .route("/settings", settingsRoutes(deps))
+      .route("/data", dataRoutes(deps))
+      .route("/library", libraryRoutes(deps))
+      .route("/sessions", sessionRoutes(deps))
+      .route("/stats", statsRoutes(deps))
+      .route("/up-next", upNextRoutes(deps))
+      .route("/lookups", lookupRoutes(deps))
+      .route("/steam", steamRoutes(deps))
+      .route("/imports", importRoutes(deps))
+      .route("/discover", discoverRoutes(deps))
+      .route("/images", imageRoutes(deps))
+      .route("/updates", updateRoutes(deps))
+      .get("/health", async (c) => {
+        let db: Health["db"] = "ok";
+        try {
+          await database.db.get(sql`select 1`);
+        } catch {
+          db = "error";
+        }
+        const body: Health = { status: db === "ok" ? "ok" : "error", version, db };
+        return c.json(body, db === "ok" ? 200 : 503);
+      })
+      // Catch-all so unknown API paths get a JSON 404, never the web app.
+      .all("*", (c) => c.json({ error: "Not found" }, 404))
+  );
 }
 
 /** API routes, for the web app's typed client (`hc<ApiRoutes>("/api")`). */
@@ -127,8 +161,19 @@ function setCacheHeaders(path: string, c: Context) {
 
 export function createApp(options: AppOptions) {
   const {
-    database, imagesDir, webDir, fetch: fetchImpl, backups: backupsOption, auth: authOption, igdbMinIntervalMs, discoverSchedule,
-    watchtower, updates: updatesOption, steam: steamOption, version = buildVersion, ...network
+    database,
+    imagesDir,
+    webDir,
+    fetch: fetchImpl,
+    backups: backupsOption,
+    auth: authOption,
+    igdbMinIntervalMs,
+    discoverSchedule,
+    watchtower,
+    updates: updatesOption,
+    steam: steamOption,
+    version = buildVersion,
+    ...network
   } = options;
   const backups = backupsOption ?? new Backups(null, "");
   const auth = authOption ?? new Auth(database.db, undefined, network);
@@ -185,7 +230,10 @@ export function createApp(options: AppOptions) {
   );
   // JSON only: images are compressed already. The web app's files are compressed at build time (below).
   app.use("/api/*", compress());
-  app.use("/api/*", localHostsOnly(() => auth.enabled(), network));
+  app.use(
+    "/api/*",
+    localHostsOnly(() => auth.enabled(), network),
+  );
   app.use("/api/*", sameOriginWrites(network));
   app.use("/api/*", limitBodies());
   app.use("/api/*", auth.guard());
@@ -217,9 +265,7 @@ export function createApp(options: AppOptions) {
     // bundle after an upgrade) and get a real 404, never HTML served as JS.
     // Other dots (e.g. a slug like /game/foo.2) still reach the app.
     const indexHtml = serveStatic({ root, path: "index.html", onFound: setCacheHeaders });
-    app.use("*", async (c, next) =>
-      STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()) ? c.notFound() : indexHtml(c, next),
-    );
+    app.use("*", async (c, next) => (STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()) ? c.notFound() : indexHtml(c, next)));
   }
 
   return app;

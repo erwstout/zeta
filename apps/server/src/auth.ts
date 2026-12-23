@@ -193,7 +193,11 @@ export class Auth {
     const token = getCookie(c, SESSION_COOKIE);
     if (!token || token.length > 200) return null;
     const id = tokenId(token);
-    const row = await this.db.select().from(authSessions).where(and(eq(authSessions.id, id), liveSession())).get();
+    const row = await this.db
+      .select()
+      .from(authSessions)
+      .where(and(eq(authSessions.id, id), liveSession()))
+      .get();
     if (!row) return null;
     try {
       await this.keepSession(c, token, row);
@@ -227,7 +231,10 @@ export class Auth {
     // Sliding expiry: renew sessions that are past half their life, up to the hard limit.
     const expires = sessionExpiry(Date.parse(row.createdAt), now);
     if (Date.parse(row.expiresAt) - now < (SESSION_DAYS / 2) * DAY && expires > Date.parse(row.expiresAt)) {
-      await this.db.update(authSessions).set({ expiresAt: new Date(expires).toISOString() }).where(eq(authSessions.id, row.id));
+      await this.db
+        .update(authSessions)
+        .set({ expiresAt: new Date(expires).toISOString() })
+        .where(eq(authSessions.id, row.id));
       setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(c, this.network), maxAge: Math.floor((expires - now) / 1000) });
     }
   }
@@ -285,7 +292,10 @@ export class Auth {
     await deleteSetting(tx, "deviceKey");
     // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
     const trusted = known ? await this.trustDevice(tx, known) : null;
-    await tx.update(authSessions).set({ deviceId: trusted?.id ?? null }).where(eq(authSessions.id, current));
+    await tx
+      .update(authSessions)
+      .set({ deviceId: trusted?.id ?? null })
+      .where(eq(authSessions.id, current));
     return trusted?.cookie ?? null;
   }
 
@@ -474,7 +484,11 @@ const liveSession = () => and(gt(authSessions.expiresAt, new Date().toISOString(
  * being logged out can't log out the others on its way.
  */
 async function requireLiveSession(tx: Conn, id: string): Promise<void> {
-  const row = await tx.select({ id: authSessions.id }).from(authSessions).where(and(eq(authSessions.id, id), liveSession())).get();
+  const row = await tx
+    .select({ id: authSessions.id })
+    .from(authSessions)
+    .where(and(eq(authSessions.id, id), liveSession()))
+    .get();
   if (!row) throw new AuthError("Log in first", 401);
 }
 
@@ -489,9 +503,7 @@ async function newSession(db: Conn, deviceId: string, device: string | null): Pr
   const token = randomBytes(32).toString("base64url");
   const now = Date.now();
   const at = new Date(now).toISOString();
-  await db
-    .delete(authSessions)
-    .where(or(lte(authSessions.expiresAt, at), lte(authSessions.createdAt, oldestLogin()), eq(authSessions.deviceId, deviceId)));
+  await db.delete(authSessions).where(or(lte(authSessions.expiresAt, at), lte(authSessions.createdAt, oldestLogin()), eq(authSessions.deviceId, deviceId)));
   const expiresAt = new Date(sessionExpiry(now, now)).toISOString();
   await db.insert(authSessions).values({ id: tokenId(token), createdAt: at, expiresAt, deviceId, device, lastSeenAt: at });
   return token;

@@ -71,7 +71,16 @@ describe("RandomPick", () => {
     const onPlay = vi.fn();
     const onOpen = vi.fn();
     const onSpin = vi.fn();
-    const props = { ...base, onSpin, onOpen, actions: <button type="button" onClick={onPlay}>Play it</button> };
+    const props = {
+      ...base,
+      onSpin,
+      onOpen,
+      actions: (
+        <button type="button" onClick={onPlay}>
+          Play it
+        </button>
+      ),
+    };
     const run = spinReel(games, games[0]!, rest);
     const onLanded = vi.fn();
     const { rerender } = render(<RandomPick {...props} run={run} onLanded={onLanded} />);

@@ -1,14 +1,7 @@
 import { z } from "./zod.ts";
 
 /** One clear status per game, no overlapping flags. */
-export const gameStatuses = [
-  "wishlist",
-  "backlog",
-  "playing",
-  "paused",
-  "completed",
-  "dropped",
-] as const;
+export const gameStatuses = ["wishlist", "backlog", "playing", "paused", "completed", "dropped"] as const;
 
 export const gameStatusSchema = z.enum(gameStatuses);
 export type GameStatus = z.infer<typeof gameStatusSchema>;

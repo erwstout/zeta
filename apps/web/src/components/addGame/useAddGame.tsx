@@ -42,7 +42,12 @@ export function AddError({ error, onForce, onDone }: { error: Error | null; onFo
   const openGame = useOpenGame();
   if (!error) return null;
   const { duplicate, exact } = error instanceof ApiError ? error.body : {};
-  if (!duplicate) return <Banner tone="warn" title="Couldn't add the game">{error.message}</Banner>;
+  if (!duplicate)
+    return (
+      <Banner tone="warn" title="Couldn't add the game">
+        {error.message}
+      </Banner>
+    );
   return (
     <Banner tone="warn" title="Possible duplicate">
       <span className="block">{error.message}.</span>
@@ -56,7 +61,11 @@ export function AddError({ error, onForce, onDone }: { error: Error | null; onFo
         >
           View it
         </Button>
-        {!exact && <Button size="sm" onClick={onForce}>Add anyway</Button>}
+        {!exact && (
+          <Button size="sm" onClick={onForce}>
+            Add anyway
+          </Button>
+        )}
       </span>
     </Banner>
   );

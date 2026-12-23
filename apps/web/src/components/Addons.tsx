@@ -59,7 +59,11 @@ function AddonRow({ addon }: { addon: GameAddon }) {
       subtitle={[kindLabel[addon.kind], addon.releaseYear].filter(Boolean).join(" · ")}
       trailing={
         addon.inLibrary ? (
-          <Link to="/library/$entryId" params={{ entryId: String(addon.inLibrary) }} className="flex min-h-touch items-center text-small font-semibold text-accent">
+          <Link
+            to="/library/$entryId"
+            params={{ entryId: String(addon.inLibrary) }}
+            className="flex min-h-touch items-center text-small font-semibold text-accent"
+          >
             In library
           </Link>
         ) : (

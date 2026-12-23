@@ -37,11 +37,7 @@ export function ChipGroup<V extends string = string>({ options, value, onChange,
       ref={ref}
       role="group"
       aria-label={rest["aria-label"]}
-      className={cn(
-        "flex gap-2",
-        wrap ? "flex-wrap" : "-mx-5 -my-[6px] overflow-x-auto px-5 py-[6px]",
-        className,
-      )}
+      className={cn("flex gap-2", wrap ? "flex-wrap" : "-mx-5 -my-[6px] overflow-x-auto px-5 py-[6px]", className)}
     >
       {options.map((o) => (
         <Chip key={o.value} selected={o.value === value} count={o.count} icon={o.icon} leading={o.leading} onClick={() => onChange(o.value)}>

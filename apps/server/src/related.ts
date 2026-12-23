@@ -61,7 +61,9 @@ export class RelatedGames {
     const notSelf = (c: ProviderCandidate) => c.id !== igdbId;
     const unrated = inSeries.unrated.filter(notSelf);
     // Few have rated a game that isn't out: the next one (dated, else announced) keeps a place among the well-known ones.
-    const next = [...(inSeries.next ? [inSeries.next] : []), ...unrated.filter((c) => c.releaseDate == null && !isReleased(c, nowSec))].filter(notSelf).slice(0, 1);
+    const next = [...(inSeries.next ? [inSeries.next] : []), ...unrated.filter((c) => c.releaseDate == null && !isReleased(c, nowSec))]
+      .filter(notSelf)
+      .slice(0, 1);
     const rated = inSeries.rated.filter((c) => notSelf(c) && c.id !== next[0]?.id);
     const series = [...rated.slice(0, MAX_SERIES - next.length), ...next, ...unrated.filter((c) => c.id !== next[0]?.id)].slice(0, MAX_SERIES);
 
@@ -70,16 +72,18 @@ export class RelatedGames {
       .filter((c) => notSelf(c) && !c.series.some((s) => seriesIds.has(s.id)))
       .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
 
-    const toRelated = (relation: RelatedGame["relation"]) => (c: ProviderCandidate): RelatedGame => ({
-      igdbId: c.id,
-      title: c.title,
-      relation,
-      releaseYear: c.releaseYear,
-      comingSoon: !isReleased(c, nowSec),
-      genres: c.genres.map((g) => g.name),
-      summary: c.summary,
-      coverUrl: providerImageUrl("cover", c.coverImageId),
-    });
+    const toRelated =
+      (relation: RelatedGame["relation"]) =>
+      (c: ProviderCandidate): RelatedGame => ({
+        igdbId: c.id,
+        title: c.title,
+        relation,
+        releaseYear: c.releaseYear,
+        comingSoon: !isReleased(c, nowSec),
+        genres: c.genres.map((g) => g.name),
+        summary: c.summary,
+        coverUrl: providerImageUrl("cover", c.coverImageId),
+      });
     return [...series.map(toRelated("series")), ...others.map(toRelated("similar"))].slice(0, MAX_RELATED);
   }
 

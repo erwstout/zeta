@@ -40,7 +40,10 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
                 className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{formatDate(s.playedOn)}{s.finished && " · Finished"}</span>
+                  <span className="block font-semibold">
+                    {formatDate(s.playedOn)}
+                    {s.finished && " · Finished"}
+                  </span>
                   {(s.fromSteam || s.note) && (
                     <span className="block truncate text-small text-muted">{[s.fromSteam && "From Steam", s.note].filter(Boolean).join(" · ")}</span>
                   )}
@@ -60,15 +63,13 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
           {/* Where the history starts: earlier playtime, set apart from real sessions. */}
           {earlier && (
             <li className="-mx-4 border-dashed bg-[repeating-linear-gradient(135deg,transparent_0_8px,var(--color-line)_8px_9px)] px-4">
-              <button
-                type="button"
-                aria-label="Edit earlier playtime"
-                onClick={onEarlier}
-                className="flex min-h-14 w-full items-center gap-3 py-2 text-left"
-              >
+              <button type="button" aria-label="Edit earlier playtime" onClick={onEarlier} className="flex min-h-14 w-full items-center gap-3 py-2 text-left">
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">Before ZETA</span>
-                  <span className="block truncate text-small text-muted">Up to {formatDate(earlier.until)}{entry.startedOn && entry.startedOn <= earlier.until && ` · since ${formatDate(entry.startedOn)}`}</span>
+                  <span className="block truncate text-small text-muted">
+                    Up to {formatDate(earlier.until)}
+                    {entry.startedOn && entry.startedOn <= earlier.until && ` · since ${formatDate(entry.startedOn)}`}
+                  </span>
                 </span>
                 <span className="font-display text-heading font-extrabold tabular-nums text-muted">{formatMinutes(earlier.minutes)}</span>
               </button>

@@ -233,7 +233,7 @@ describe("updating", () => {
     expect(calls[0]).toEqual({ method: "POST", url: "/v1/update?image=ghcr.io%2Ferwstout%2Fzeta", auth: "Bearer s3cret" });
     expect(backups.list()).toHaveLength(1);
     // A second press while it runs starts nothing new.
-    expect(((await read(app.request("/api/updates/apply", post))).job.state)).toBe("updating");
+    expect((await read(app.request("/api/updates/apply", post))).job.state).toBe("updating");
     expect(calls).toHaveLength(1);
   });
 

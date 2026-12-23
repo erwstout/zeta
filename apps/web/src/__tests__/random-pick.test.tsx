@@ -27,7 +27,10 @@ describe("pickPool", () => {
     const all = pickPool(library, { source: "all", length: "any" });
     expect(all.pool.map((e) => e.id)).toEqual([1, 2, 3, 4]);
     expect(all.sources).toEqual([
-      { value: "backlog", count: 2 }, { value: "paused", count: 1 }, { value: "finished", count: 1 }, { value: "all", count: 4 },
+      { value: "backlog", count: 2 },
+      { value: "paused", count: 1 },
+      { value: "finished", count: 1 },
+      { value: "all", count: 4 },
     ]);
   });
 

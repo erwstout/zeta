@@ -44,11 +44,17 @@ export const All: StoryObj = {
     const [chip, setChip] = useState("all");
     return (
       <div className="grid max-w-5xl gap-5 md:grid-cols-2">
-        <Section title="Wordmark"><Wordmark size={32} /></Section>
+        <Section title="Wordmark">
+          <Wordmark size={32} />
+        </Section>
         <Section title="Button">
-          <Button variant="primary" icon="play">Log session</Button>
+          <Button variant="primary" icon="play">
+            Log session
+          </Button>
           <Button>Ghost</Button>
-          <Button variant="dashed" icon="plus">Add</Button>
+          <Button variant="dashed" icon="plus">
+            Add
+          </Button>
           <Button size="sm">Small</Button>
         </Section>
         <Section title="IconButton">
@@ -60,12 +66,16 @@ export const All: StoryObj = {
         </Section>
         <Section title="Chip">
           {["all", "playing", "backlog"].map((c) => (
-            <Chip key={c} selected={chip === c} count={c === "all" ? 42 : 7} onClick={() => setChip(c)}>{c}</Chip>
+            <Chip key={c} selected={chip === c} count={c === "all" ? 42 : 7} onClick={() => setChip(c)}>
+              {c}
+            </Chip>
           ))}
           <Chip icon="clock">1h</Chip>
         </Section>
         <Section title="StatusPill">
-          {gameStatuses.map((s) => <StatusPill key={s} status={s} />)}
+          {gameStatuses.map((s) => (
+            <StatusPill key={s} status={s} />
+          ))}
           <StatusPill status="playing" size="lg" />
         </Section>
         <Section title="Switch · Checkbox · Radio">
@@ -80,13 +90,32 @@ export const All: StoryObj = {
         </Section>
         <Section title="TextInput · Select · NativeSelect · Textarea">
           <div className="flex w-full flex-col gap-2">
-            <Label htmlFor="note" caps>Note</Label>
+            <Label htmlFor="note" caps>
+              Note
+            </Label>
             <TextInput id="note" placeholder="e.g. Beat chapter 3" />
             <PasswordInput aria-label="Password" defaultValue="violin ember dusk" />
-            <Select aria-label="Platform" placeholder="Platform" options={[{ value: "pc", label: "PC" }, { value: "switch", label: "Switch" }]} />
-            <Select size="sm" aria-label="Sort" defaultValue="recent" options={[{ value: "recent", label: "Recently played" }, { value: "az", label: "A–Z" }]} />
+            <Select
+              aria-label="Platform"
+              placeholder="Platform"
+              options={[
+                { value: "pc", label: "PC" },
+                { value: "switch", label: "Switch" },
+              ]}
+            />
+            <Select
+              size="sm"
+              aria-label="Sort"
+              defaultValue="recent"
+              options={[
+                { value: "recent", label: "Recently played" },
+                { value: "az", label: "A–Z" },
+              ]}
+            />
             <NativeSelect
-              aria-label="Time zone" value="America/New_York" onValueChange={() => {}}
+              aria-label="Time zone"
+              value="America/New_York"
+              onValueChange={() => {}}
               groups={[
                 { label: "America", options: [{ value: "America/New_York", label: "New York" }] },
                 { label: "Europe", options: [{ value: "Europe/Paris", label: "Paris" }] },
@@ -98,12 +127,20 @@ export const All: StoryObj = {
           </div>
         </Section>
         <Section title="Star · ProgressBar · PageDots">
-          <Star fill={100} /><Star fill={50} /><Star fill={0} />
-          <div className="flex w-full flex-col gap-3"><ProgressBar value={75} label="Demo" /><PageDots count={3} active={0} /></div>
+          <Star fill={100} />
+          <Star fill={50} />
+          <Star fill={0} />
+          <div className="flex w-full flex-col gap-3">
+            <ProgressBar value={75} label="Demo" />
+            <PageDots count={3} active={0} />
+          </div>
         </Section>
         <Section title="Icon">
           {(Object.keys(icons) as IconName[]).map((n) => (
-            <span key={n} title={n} className="flex w-20 flex-col items-center gap-1 text-[11px] text-muted"><Icon name={n} className="text-fg" />{n}</span>
+            <span key={n} title={n} className="flex w-20 flex-col items-center gap-1 text-[11px] text-muted">
+              <Icon name={n} className="text-fg" />
+              {n}
+            </span>
           ))}
         </Section>
         <Section title="Art · NumberBadge">

@@ -36,7 +36,11 @@ export function ImportPage() {
   const listChanged = () => void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
   // Given to mutate(), which skips it once I've left this page: reading Steam can take a while, and shouldn't pull me back.
   const open = { onSuccess: (job: ImportJobSummary) => void navigate({ to: "/import/$jobId", params: { jobId: String(job.id) } }) };
-  const startSteam = useMutation({ mutationFn: () => read(api.imports.steam.$post()), onSuccess: listChanged, onError: useLateError("Couldn't import from Steam") });
+  const startSteam = useMutation({
+    mutationFn: () => read(api.imports.steam.$post()),
+    onSuccess: listChanged,
+    onError: useLateError("Couldn't import from Steam"),
+  });
   const upload = useMutation({ mutationFn: (f: File) => uploadImport(f, source), onSuccess: listChanged, onError: useLateError("Couldn't upload the file") });
   const tooLarge = !!file && file.size > MAX_IMPORT_BYTES;
 
@@ -44,8 +48,8 @@ export function ImportPage() {
   return (
     <Page title="Import">
       <p className="text-muted">
-        ZETA matches each game to your library and IGDB, then shows you the matches. Nothing is added until you say so,
-        and games you already have are merged, never duplicated.
+        ZETA matches each game to your library and IGDB, then shows you the matches. Nothing is added until you say so, and games you already have are merged,
+        never duplicated.
       </p>
 
       <Section title="Steam">
@@ -79,15 +83,14 @@ export function ImportPage() {
           }}
         >
           <p className="text-small text-muted">
-            A CSV with a header row. Only a title column (“Title” or “Game”) is needed. ZETA also reads status, rating
-            (stars, out of 10 or out of 100), platform, year, notes, start and finish dates, and Steam app id. Backloggd
-            has no export of its own; Backloggd-style CSVs from export tools (“Game”, “Rating”, “Status”, “Date Played”)
-            work as they are. Up to {MAX_IMPORT_BYTES / 1024 / 1024} MB.
+            A CSV with a header row. Only a title column (“Title” or “Game”) is needed. ZETA also reads status, rating (stars, out of 10 or out of 100),
+            platform, year, notes, start and finish dates, and Steam app id. Backloggd has no export of its own; Backloggd-style CSVs from export tools (“Game”,
+            “Rating”, “Status”, “Date Played”) work as they are. Up to {MAX_IMPORT_BYTES / 1024 / 1024} MB.
           </p>
           {source === "playnite" && (
             <Banner title="Playnite needs a free add-on to export">
-              Install Library Exporter Advanced (CSV) or playnite-json (JSON) in Playnite, export your library, then
-              upload the file here. Playnite also brings in your Epic, GOG, Xbox and other games.{" "}
+              Install Library Exporter Advanced (CSV) or playnite-json (JSON) in Playnite, export your library, then upload the file here. Playnite also brings
+              in your Epic, GOG, Xbox and other games.{" "}
               <Link to="/guides/$slug" params={{ slug: "playnite" }} className="font-semibold text-accent">
                 Step-by-step guide
               </Link>
@@ -117,11 +120,7 @@ export function ImportPage() {
           <Rows as="ul">
             {jobs.data.map((j) => (
               <li key={j.id}>
-                <Link
-                  to="/import/$jobId"
-                  params={{ jobId: String(j.id) }}
-                  className="flex min-h-touch items-center justify-between gap-3 py-3"
-                >
+                <Link to="/import/$jobId" params={{ jobId: String(j.id) }} className="flex min-h-touch items-center justify-between gap-3 py-3">
                   <span className="min-w-0">
                     <span className="block truncate font-semibold">
                       {sourceLabels[j.source]}

@@ -39,9 +39,7 @@ export function passwordProblem(password: string): string | null {
   if (s.ok) return null;
   const bar = passwordScoreLabels[MIN_PASSWORD_SCORE];
   const fallback = `It rates ${passwordScoreLabels[s.score]}, and needs ${bar} or better`;
-  return [s.warning ?? fallback, s.suggestions[0] ?? "Add more words or characters."]
-    .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
-    .join(" ");
+  return [s.warning ?? fallback, s.suggestions[0] ?? "Add more words or characters."].map((line) => (/[.!?]$/.test(line) ? line : `${line}.`)).join(" ");
 }
 
 /** The diceware word list, for suggesting passphrases. */

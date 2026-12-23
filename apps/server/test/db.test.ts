@@ -32,7 +32,18 @@ describe("database", () => {
       .prepare("select name from sqlite_master where type = 'table' and name not like '\\_\\_%' escape '\\' and name != 'sqlite_sequence' order by name")
       .all()
       .map((r) => r.name);
-    expect(tables).toEqual(["auth_sessions", "discover_hidden", "discover_picks", "discover_pool", "games", "import_jobs", "library_entries", "play_sessions", "settings", "up_next"]);
+    expect(tables).toEqual([
+      "auth_sessions",
+      "discover_hidden",
+      "discover_picks",
+      "discover_pool",
+      "games",
+      "import_jobs",
+      "library_entries",
+      "play_sessions",
+      "settings",
+      "up_next",
+    ]);
   });
 
   it("lists migrations in date order", () => {
@@ -63,7 +74,10 @@ describe("database", () => {
 
   it("round-trips JSON, booleans and defaults", async () => {
     const { db } = await testDatabase();
-    const [game] = await db.insert(games).values({ title: "Hades", genres: ["Roguelike"] }).returning();
+    const [game] = await db
+      .insert(games)
+      .values({ title: "Hades", genres: ["Roguelike"] })
+      .returning();
     expect(game).toMatchObject({ title: "Hades", source: "manual", genres: ["Roguelike"] });
     expect(game?.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
@@ -105,9 +119,7 @@ describe("database", () => {
   it("keeps one library entry per game and unique source ids", async () => {
     const { db } = await testDatabase();
     await db.insert(games).values({ title: "Tunic", source: "igdb", sourceId: "1" });
-    expect(await sqliteError(db.insert(games).values({ title: "Tunic", source: "igdb", sourceId: "1" }))).toMatch(
-      /UNIQUE/,
-    );
+    expect(await sqliteError(db.insert(games).values({ title: "Tunic", source: "igdb", sourceId: "1" }))).toMatch(/UNIQUE/);
     // Manual games have no source id, so many are allowed.
     await db.insert(games).values([{ title: "A" }, { title: "B" }]);
 
@@ -217,7 +229,11 @@ describe("migrations", () => {
 
     // The copy has the data in the old layout, and upgrades like any database.
     const copy = openDatabase(join(dir, "backups", "zeta-before-9.9.9-db7.db"));
-    const columns = () => copy.sqlite.prepare("SELECT name FROM pragma_table_info('library_entries')").all().map((r) => r.name);
+    const columns = () =>
+      copy.sqlite
+        .prepare("SELECT name FROM pragma_table_info('library_entries')")
+        .all()
+        .map((r) => r.name);
     expect(columns()).not.toContain("earlier_minutes");
     await runMigrations(copy, migrationsDir);
     expect(columns()).toContain("earlier_minutes");
@@ -243,9 +259,7 @@ describe("migrations", () => {
 
   it("rolls back a migration that breaks foreign keys", async () => {
     const database = await seeded();
-    const folder = migrationsWith(dir, "0001_broken", [
-      "INSERT INTO `library_entries` (`game_id`) VALUES (999);",
-    ]);
+    const folder = migrationsWith(dir, "0001_broken", ["INSERT INTO `library_entries` (`game_id`) VALUES (999);"]);
     await expect(runMigrations(database, folder)).rejects.toThrow(/broken foreign key/);
 
     const { db, sqlite } = database;
@@ -337,10 +351,7 @@ describe("transactions and batches", () => {
     const { db } = await testDatabase();
     await db.insert(games).values({ title: "Tunic", source: "igdb", sourceId: "1" });
     await expect(
-      db.batch([
-        db.insert(games).values({ title: "Hades" }),
-        db.insert(games).values({ title: "Tunic again", source: "igdb", sourceId: "1" }),
-      ]),
+      db.batch([db.insert(games).values({ title: "Hades" }), db.insert(games).values({ title: "Tunic again", source: "igdb", sourceId: "1" })]),
     ).rejects.toThrow();
     expect((await db.select().from(games)).map((g) => g.title)).toEqual(["Tunic"]);
 

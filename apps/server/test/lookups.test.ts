@@ -17,7 +17,10 @@ const HADES = {
   first_release_date: 1600300800, // 2020-09-17
   summary: "Defy the god of the dead.",
   genres: [{ name: "Roguelike" }, { name: "Action" }],
-  platforms: [{ name: "PC (Microsoft Windows)", abbreviation: "PC" }, { name: "Nintendo Switch", abbreviation: "Switch" }],
+  platforms: [
+    { name: "PC (Microsoft Windows)", abbreviation: "PC" },
+    { name: "Nintendo Switch", abbreviation: "Switch" },
+  ],
   cover: { image_id: "co2i0p" },
   artworks: [{ image_id: "ar9xy" }],
 };
@@ -237,7 +240,10 @@ describe("lookups", () => {
 
   it("drops a reused game row's old uploads", async () => {
     const { app, database } = await setup();
-    await database.db.insert(games).values({ source: "igdb", sourceId: "113112", title: "Hades", customCoverPath: `${"0".repeat(32)}.png` }).run();
+    await database.db
+      .insert(games)
+      .values({ source: "igdb", sourceId: "113112", title: "Hades", customCoverPath: `${"0".repeat(32)}.png` })
+      .run();
     const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
     expect(entry.game).toMatchObject({ customCover: false, customHero: false });
   });

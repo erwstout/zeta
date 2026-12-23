@@ -68,13 +68,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
           onBack={back}
         >
           <OptionGroup aria-label="Bring your games">
-            <OptionCard
-              icon="plus"
-              title="Start fresh"
-              description="Add games one by one."
-              selected={!importNext}
-              onSelect={() => setImportNext(false)}
-            />
+            <OptionCard icon="plus" title="Start fresh" description="Add games one by one." selected={!importNext} onSelect={() => setImportNext(false)} />
             <OptionCard
               icon="import"
               title="Import my games"
@@ -200,9 +194,7 @@ function TimeZoneStep({ picked, onChange, onNext, onBack }: TimeZoneStepProps) {
       onBack={onBack}
     >
       <div className="flex flex-col gap-3">
-        {!settings.isPending && (
-          <TimeZoneSelect aria-label="Time zone" value={timeZone} onValueChange={onChange} disabled={save.isPending} />
-        )}
+        {!settings.isPending && <TimeZoneSelect aria-label="Time zone" value={timeZone} onValueChange={onChange} disabled={save.isPending} />}
         {!settings.isPending && time && <p className="text-small text-muted">It's {time} there now.</p>}
         {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
       </div>
@@ -251,8 +243,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
             onSelect={() => setChoice("offline")}
           />
         </OptionGroup>
-        {choice === "igdb" &&
-          (configured ? <Banner title="Key saved">Searches run on this server, never in your browser.</Banner> : <IgdbKeyForm />)}
+        {choice === "igdb" && (configured ? <Banner title="Key saved">Searches run on this server, never in your browser.</Banner> : <IgdbKeyForm />)}
         {setEnabled.isError && <Banner tone="warn">{setEnabled.error.message}</Banner>}
       </div>
     </SetupStep>

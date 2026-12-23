@@ -17,10 +17,7 @@ export interface HeroSheetProps {
  */
 export function HeroSheet({ children, className }: HeroSheetProps) {
   return (
-    <div
-      className={cn("relative z-10 -mt-sheet-overlap bg-bg pt-6", className)}
-      style={{ borderTopLeftRadius: radius, borderTopRightRadius: radius }}
-    >
+    <div className={cn("relative z-10 -mt-sheet-overlap bg-bg pt-6", className)} style={{ borderTopLeftRadius: radius, borderTopRightRadius: radius }}>
       {children}
     </div>
   );

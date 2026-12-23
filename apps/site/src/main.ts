@@ -16,7 +16,10 @@ async function show(button: HTMLButtonElement) {
   // Load it first, so the swap never shows a blank hero. A later tap wins.
   const next = new Image();
   next.src = src;
-  const loaded = await next.decode().then(() => true, () => false);
+  const loaded = await next.decode().then(
+    () => true,
+    () => false,
+  );
   if (!loaded || wanted !== slug) return;
 
   // Fade out a copy of the old art on top of the new. The page stays clickable meanwhile.
@@ -39,7 +42,10 @@ const command = document.querySelector<HTMLElement>("#command");
 if (copy && command && navigator.clipboard) {
   copy.hidden = false;
   copy.addEventListener("click", async () => {
-    const copied = await navigator.clipboard.writeText(command.textContent ?? "").then(() => true, () => false);
+    const copied = await navigator.clipboard.writeText(command.textContent ?? "").then(
+      () => true,
+      () => false,
+    );
     copy.textContent = copied ? "Copied" : "Couldn't copy";
     setTimeout(() => {
       copy.textContent = "Copy";

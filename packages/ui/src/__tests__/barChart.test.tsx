@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 import { BarChart } from "../components/molecules/BarChart";
 
-const bars = [{ label: "J", name: "January", value: 5 }, { label: "F", name: "February", value: 20 }, { label: "M", name: "March", value: 0 }];
+const bars = [
+  { label: "J", name: "January", value: 5 },
+  { label: "F", name: "February", value: 20 },
+  { label: "M", name: "March", value: 0 },
+];
 
 it("starts on the tallest bar and moves by click and arrow keys", async () => {
   render(<BarChart title="Playtime" bars={bars} format={(v) => `${v}h`} />);

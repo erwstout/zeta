@@ -37,7 +37,13 @@ export function Notes({ entry }: { entry: LibraryEntry }) {
 
   return (
     <Section title="Notes">
-      <Textarea aria-label="Notes" value={text} onChange={(e) => setDraft(e.target.value === saved ? null : e.target.value)} maxLength={MAX_NOTES_LENGTH} placeholder="Builds, thoughts, where you left off…" />
+      <Textarea
+        aria-label="Notes"
+        value={text}
+        onChange={(e) => setDraft(e.target.value === saved ? null : e.target.value)}
+        maxLength={MAX_NOTES_LENGTH}
+        placeholder="Builds, thoughts, where you left off…"
+      />
       {dirty && (
         <div className="flex gap-2">
           <Button size="sm" variant="primary" disabled={patch.isPending} onClick={save}>
@@ -55,7 +61,11 @@ export function Notes({ entry }: { entry: LibraryEntry }) {
           </Button>
         </div>
       )}
-      {dirty && patch.isError && <Banner tone="warn" title="Couldn't save your notes">{patch.error.message}</Banner>}
+      {dirty && patch.isError && (
+        <Banner tone="warn" title="Couldn't save your notes">
+          {patch.error.message}
+        </Banner>
+      )}
     </Section>
   );
 }

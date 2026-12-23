@@ -1,8 +1,16 @@
 import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
-  type ApiErrorBody, apiErrorBodySchema, type ArtKind, type FileImportSource, IMAGE_TOO_LARGE, imageTypes, type ImportJobSummary, type LibraryEntry,
-  MAX_IMAGE_BYTES, type SessionQuery,
+  type ApiErrorBody,
+  apiErrorBodySchema,
+  type ArtKind,
+  type FileImportSource,
+  IMAGE_TOO_LARGE,
+  imageTypes,
+  type ImportJobSummary,
+  type LibraryEntry,
+  MAX_IMAGE_BYTES,
+  type SessionQuery,
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
@@ -44,13 +52,8 @@ export const isNotFound = (err: unknown) => err instanceof ApiError && err.statu
  * The 2xx body of a typed client response (undefined for 204). A handler that
  * doesn't name a status answers with any status code, which counts as 2xx.
  */
-export type OkBody<R> = R extends ClientResponse<infer T, infer S, string>
-  ? [S] extends [204]
-    ? undefined
-    : [Extract<S, SuccessStatusCode>] extends [never]
-      ? never
-      : T
-  : never;
+export type OkBody<R> =
+  R extends ClientResponse<infer T, infer S, string> ? ([S] extends [204] ? undefined : [Extract<S, SuccessStatusCode>] extends [never] ? never : T) : never;
 
 type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, string>>;
 
@@ -137,8 +140,7 @@ export const invalidateDiscover = (qc: QueryClient) =>
   qc.invalidateQueries({ queryKey: keys.discover, predicate: (q) => q.queryKey[1] !== keys.discoverHidden[1] });
 
 /** The library changed on the server: reload it and what's worked out from it. */
-export const invalidateLibrary = (qc: QueryClient) =>
-  Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);
+export const invalidateLibrary = (qc: QueryClient) => Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);
 
 /**
  * Games joined or left the library: reload it, and the search results and
@@ -146,11 +148,7 @@ export const invalidateLibrary = (qc: QueryClient) =>
  * same games, so invalidateLibrary is enough.
  */
 export const invalidateOwned = (qc: QueryClient) =>
-  Promise.all([
-    invalidateLibrary(qc),
-    qc.invalidateQueries({ queryKey: keys.searches }),
-    qc.invalidateQueries({ queryKey: keys.allAddons }),
-  ]);
+  Promise.all([invalidateLibrary(qc), qc.invalidateQueries({ queryKey: keys.searches }), qc.invalidateQueries({ queryKey: keys.allAddons })]);
 
 /**
  * Writes a save's answer into the cached library and game pages. A reload that
@@ -165,27 +163,21 @@ export async function writeLibrary(qc: QueryClient, write: () => void) {
 }
 
 /** Login and first-run state. Loaded before anything else is shown. */
-export const authQuery = () =>
-  queryOptions({ queryKey: keys.auth, queryFn: () => read(api.auth.$get()), staleTime: 5 * 60_000 });
+export const authQuery = () => queryOptions({ queryKey: keys.auth, queryFn: () => read(api.auth.$get()), staleTime: 5 * 60_000 });
 
 /** Devices logged in to ZETA. */
-export const devicesQuery = () =>
-  queryOptions({ queryKey: keys.devices, queryFn: () => read(api.auth.devices.$get()) });
+export const devicesQuery = () => queryOptions({ queryKey: keys.devices, queryFn: () => read(api.auth.devices.$get()) });
 
-export const settingsQuery = () =>
-  queryOptions({ queryKey: keys.settings, queryFn: () => read(api.settings.$get()), staleTime: 5 * 60_000 });
+export const settingsQuery = () => queryOptions({ queryKey: keys.settings, queryFn: () => read(api.settings.$get()), staleTime: 5 * 60_000 });
 
-export const updatesQuery = () =>
-  queryOptions({ queryKey: keys.updates, queryFn: () => read(api.updates.$get()) });
+export const updatesQuery = () => queryOptions({ queryKey: keys.updates, queryFn: () => read(api.updates.$get()) });
 
-export const backupsQuery = () =>
-  queryOptions({ queryKey: keys.backups, queryFn: () => read(api.data.backups.$get()) });
+export const backupsQuery = () => queryOptions({ queryKey: keys.backups, queryFn: () => read(api.data.backups.$get()) });
 
 /** Where the full JSON export downloads from. */
 export const EXPORT_URL = `${API_BASE}/data/export`;
 
-export const libraryQuery = () =>
-  queryOptions({ queryKey: keys.library, queryFn: () => read(api.library.$get()) });
+export const libraryQuery = () => queryOptions({ queryKey: keys.library, queryFn: () => read(api.library.$get()) });
 
 export const entryQuery = (id: number) =>
   queryOptions({
@@ -204,12 +196,10 @@ function fetchSessions(filter: SessionFilter) {
 }
 
 /** The play log across games, newest first. */
-export const timelineQuery = (filter: SessionFilter) =>
-  queryOptions({ queryKey: keys.timeline(filter), queryFn: () => fetchSessions(filter) });
+export const timelineQuery = (filter: SessionFilter) => queryOptions({ queryKey: keys.timeline(filter), queryFn: () => fetchSessions(filter) });
 
 /** The play log added up per game and month, for Stats. */
-export const playtimeQuery = () =>
-  queryOptions({ queryKey: keys.playtime, queryFn: () => read(api.stats.playtime.$get()) });
+export const playtimeQuery = () => queryOptions({ queryKey: keys.playtime, queryFn: () => read(api.stats.playtime.$get()) });
 
 /** The play log a page at a time (offset paging), for the log screen. */
 export const timelinePagesQuery = (filter: Omit<SessionFilter, "limit" | "offset">, pageSize: number) =>
@@ -220,8 +210,7 @@ export const timelinePagesQuery = (filter: Omit<SessionFilter, "limit" | "offset
     getNextPageParam: (last, pages) => (last.length < pageSize ? undefined : pages.length * pageSize),
   });
 
-export const lookupsQuery = () =>
-  queryOptions({ queryKey: keys.lookups, queryFn: () => read(api.lookups.$get()) });
+export const lookupsQuery = () => queryOptions({ queryKey: keys.lookups, queryFn: () => read(api.lookups.$get()) });
 
 export const searchQuery = (q: string) =>
   queryOptions({
@@ -271,7 +260,8 @@ export function uploadArt(
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
     };
-    xhr.onload = () => resolve(readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
+    xhr.onload = () =>
+      resolve(readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
     xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
     xhr.onabort = () => reject(new Error("Upload cancelled"));
     xhr.send(form);

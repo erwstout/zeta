@@ -63,7 +63,11 @@ export function RandomPick({ run, count, result, onSpin, onLanded, onOpen, actio
       }}
     >
       {back && (
-        <div key={`${back.id}-${!!result}`} aria-hidden className={cn("absolute inset-0 -z-10 animate-fade-in transition-opacity duration-500", spinning && "opacity-40")}>
+        <div
+          key={`${back.id}-${!!result}`}
+          aria-hidden
+          className={cn("absolute inset-0 -z-10 animate-fade-in transition-opacity duration-500", spinning && "opacity-40")}
+        >
           {result?.heroUrl ? (
             <Art src={result.heroUrl} title={result.title} seed={result.artSeed} shape="hero" className="size-full" />
           ) : (

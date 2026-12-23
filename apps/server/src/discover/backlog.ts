@@ -27,7 +27,11 @@ const backlogSince = (g: LibraryRow) => `In your backlog since ${monthYear(g.cre
 export function backlogPicks(library: LibraryRow[], profile: Profile, hidden: ReadonlySet<PickKey>, now: Date): DiscoverPick[] {
   const waiting = waitingGames(library, hidden);
   const short = waiting
-    .flatMap((g) => (g.ttbMinutes != null && g.ttbMinutes > 0 && g.ttbMinutes <= SHORT_MINUTES ? [{ ...g, ttbMinutes: g.ttbMinutes, taste: tasteScore(featuresOf(g.meta, g.genres), profile) }] : []))
+    .flatMap((g) =>
+      g.ttbMinutes != null && g.ttbMinutes > 0 && g.ttbMinutes <= SHORT_MINUTES
+        ? [{ ...g, ttbMinutes: g.ttbMinutes, taste: tasteScore(featuresOf(g.meta, g.genres), profile) }]
+        : [],
+    )
     .sort((a, b) => b.taste - a.taste || a.ttbMinutes - b.ttbMinutes || a.entryId - b.entryId)
     .slice(0, BACKLOG_EACH);
   const picked = new Set(short.map((g) => g.entryId));

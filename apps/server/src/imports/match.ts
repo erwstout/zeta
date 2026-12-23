@@ -86,8 +86,7 @@ const igdbCandidate = (h: ProviderSearchHit): ImportCandidate => ({
   coverUrl: providerImageUrl("thumb", h.coverImageId),
 });
 
-const targetOf = (c: ImportCandidate): ImportTarget =>
-  c.type === "entry" ? { type: "entry", entryId: c.entryId } : { type: "igdb", igdbId: c.igdbId };
+const targetOf = (c: ImportCandidate): ImportTarget => (c.type === "entry" ? { type: "entry", entryId: c.entryId } : { type: "igdb", igdbId: c.igdbId });
 
 /** The platform fits: either side has none, or they share it. */
 const platformFits = (row: ImportRow, o: Owned) => !row.platform || !o.platforms.length || o.platforms.includes(row.platform);

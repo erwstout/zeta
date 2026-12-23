@@ -26,7 +26,6 @@ const hades = makeEntry({
 const celeste = makeEntry({ id: 2, status: "completed", platforms: ["PC"], game: { title: "Celeste" } });
 const tunic = makeEntry({ id: 3, status: "backlog", platforms: ["PC"], game: { title: "Tunic" } });
 
-
 describe("library", () => {
   it("lists games and filters by status and search", async () => {
     fakeApi({ entries: [hades, celeste, tunic] });
@@ -131,7 +130,13 @@ describe("game page", () => {
   describe("related games", () => {
     const on = { configured: true, enabled: true, available: true };
     const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({
-      relation: "similar", releaseYear: 2018, comingSoon: false, genres: [], summary: null, coverUrl: null, ...over,
+      relation: "similar",
+      releaseYear: 2018,
+      comingSoon: false,
+      genres: [],
+      summary: null,
+      coverUrl: null,
+      ...over,
     });
     const related = [
       game({ igdbId: 501, title: "Hades II", relation: "series", releaseYear: 2025 }),
@@ -166,7 +171,9 @@ describe("game page", () => {
       await userEvent.click((await card("Hades II")).getByRole("button", { name: "Add" }));
       await userEvent.click((await card("Hades Next")).getByRole("button", { name: "Wishlist" }));
       await waitFor(() => expect(waiting).toHaveLength(2));
-      act(() => { for (const go of waiting) go(); });
+      act(() => {
+        for (const go of waiting) go();
+      });
       expect(await (await card("Hades II")).findByRole("button", { name: "In library" })).toBeEnabled();
       expect(await (await card("Hades Next")).findByRole("button", { name: "In library" })).toBeEnabled();
     });
@@ -232,7 +239,9 @@ describe("game page", () => {
       api.entries.push(bastion);
       const real = globalThis.fetch;
       vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-        init?.method === "POST" ? Promise.resolve(Response.json({ error: "Already there", duplicate: bastion, exact: true }, { status: 409 })) : real(input, init),
+        init?.method === "POST"
+          ? Promise.resolve(Response.json({ error: "Already there", duplicate: bastion, exact: true }, { status: 409 }))
+          : real(input, init),
       );
       await userEvent.click(add);
       expect(await within(await row()).findByRole("button", { name: "In library" })).toBeInTheDocument();
@@ -322,10 +331,27 @@ describe("game page", () => {
   });
 
   it("backfills earlier playtime without logging a session", async () => {
-    const gta = makeEntry({ id: 9, status: "playing", minutesPlayed: 180, steam: { appId: 271590, minutes: 112 * 60, counted: false }, game: { title: "Grand Theft Auto V" } });
+    const gta = makeEntry({
+      id: 9,
+      status: "playing",
+      minutesPlayed: 180,
+      steam: { appId: 271590, minutes: 112 * 60, counted: false },
+      game: { title: "Grand Theft Auto V" },
+    });
     const api = fakeApi({
       entries: [gta],
-      sessions: [{ id: 1, entryId: 9, playedOn: "2026-12-19", minutes: 180, note: null, finished: false, fromSteam: false, game: { title: "Grand Theft Auto V", coverUrl: null } }],
+      sessions: [
+        {
+          id: 1,
+          entryId: 9,
+          playedOn: "2026-12-19",
+          minutes: 180,
+          note: null,
+          finished: false,
+          fromSteam: false,
+          game: { title: "Grand Theft Auto V", coverUrl: null },
+        },
+      ],
     });
     renderAt("/library/9");
     await userEvent.click(await screen.findByRole("button", { name: /Add earlier hours/ }));
@@ -351,7 +377,16 @@ describe("game page", () => {
 
   it("says older sessions exist before Before ZETA only when there are some", async () => {
     const sessions = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ id: i + 1, entryId: 11, playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`, minutes: 60, note: null, finished: false, fromSteam: false, game: { title: "GTA", coverUrl: null } }));
+      Array.from({ length: n }, (_, i) => ({
+        id: i + 1,
+        entryId: 11,
+        playedOn: `2026-11-${String(i + 1).padStart(2, "0")}`,
+        minutes: 60,
+        note: null,
+        finished: false,
+        fromSteam: false,
+        game: { title: "GTA", coverUrl: null },
+      }));
     const gta = makeEntry({ id: 11, status: "playing", earlier: { minutes: 6480, until: "2026-10-31" }, game: { title: "GTA" } });
     fakeApi({ entries: [gta], sessions: sessions(10) });
     renderAt("/library/11");
@@ -567,7 +602,9 @@ describe("add game", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Playing" }));
     await userEvent.type(within(dialog).getByLabelText(/Already played some/), "108");
     await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
-    await waitFor(() => expect(api.requests.find((r) => r.method === "POST" && r.path === "/api/library")?.body).toMatchObject({ status: "playing", earlierMinutes: 108 * 60 }));
+    await waitFor(() =>
+      expect(api.requests.find((r) => r.method === "POST" && r.path === "/api/library")?.body).toMatchObject({ status: "playing", earlierMinutes: 108 * 60 }),
+    );
   });
 
   it("picks the one platform I own", async () => {
@@ -608,4 +645,3 @@ describe("library filters", () => {
     expect(filterLibrary(list, { q: "HAD" }).map((e) => e.id)).toEqual([1]);
   });
 });
-

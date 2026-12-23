@@ -21,7 +21,12 @@ export interface DiscoverResultsProps {
 
 /** Filtered Discover: the best match big, my matching backlog, then every other match as a grid. */
 export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: DiscoverResultsProps) {
-  if (!results) return <p className="text-muted" role="status">Finding picks…</p>;
+  if (!results)
+    return (
+      <p className="text-muted" role="status">
+        Finding picks…
+      </p>
+    );
   const [best, ...rest] = results.picks;
   const count = results.total + results.backlogTotal;
   const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
@@ -39,8 +44,16 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
           {!results.lookups || results.rated < results.ratedNeeded ? " New picks need game lookups and a few ratings." : " Try a wider time or another genre."}
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {filter.genre && <Button size="sm" onClick={() => onFilter({ released: filter.released })}>Any genre</Button>}
-          {filter.released && <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>Any time</Button>}
+          {filter.genre && (
+            <Button size="sm" onClick={() => onFilter({ released: filter.released })}>
+              Any genre
+            </Button>
+          )}
+          {filter.released && (
+            <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>
+              Any time
+            </Button>
+          )}
         </div>
       </EmptyState>
     );
@@ -49,9 +62,7 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
   return (
     <div className={loading ? "flex flex-col gap-8 opacity-70 transition-opacity" : "flex flex-col gap-8 transition-opacity"} aria-busy={loading}>
       <p className="text-small text-muted" role="status">
-        <strong className="text-fg">
-          {plural(count, "pick")}
-        </strong>
+        <strong className="text-fg">{plural(count, "pick")}</strong>
         {phrase && ` · ${phrase}`} · best fit first
       </p>
       {best && (

@@ -24,7 +24,10 @@ export const apiErrorBodySchema = z
     /** With `duplicate`: the same IGDB game, so "Add anyway" is not offered. */
     exact: z.boolean().optional().catch(undefined),
     /** 400 on a request that doesn't fit: every field that is wrong. `error` already has the first message meant for people. */
-    issues: z.array(z.object({ path: z.string(), message: z.string() })).optional().catch(undefined),
+    issues: z
+      .array(z.object({ path: z.string(), message: z.string() }))
+      .optional()
+      .catch(undefined),
   })
   .catch({});
 export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;

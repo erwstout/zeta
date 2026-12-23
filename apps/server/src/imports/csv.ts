@@ -1,5 +1,12 @@
 import {
-  type ImportRow, type ImportSource, localIsoDate, MAX_IMPORT_ROWS, MAX_NAME_LENGTH, MAX_NOTES_LENGTH, MAX_TITLE_LENGTH, normalizePlatform,
+  type ImportRow,
+  type ImportSource,
+  localIsoDate,
+  MAX_IMPORT_ROWS,
+  MAX_NAME_LENGTH,
+  MAX_NOTES_LENGTH,
+  MAX_TITLE_LENGTH,
+  normalizePlatform,
   parseImportStatus,
 } from "@zeta/shared";
 import { isFuture } from "../dates.ts";
@@ -104,7 +111,11 @@ export function parseDate(value: string): string | undefined {
   }
   // Only dates with a month name ("Dec 5, 2024", "5 December 2024"):
   // 03/04/2024 could be March or April, so it is skipped.
-  if (!/^(\d{1,2}\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}$|^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}$/i.test(v)) {
+  if (
+    !/^(\d{1,2}\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?,?\s+\d{4}$|^\d{1,2}\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}$/i.test(
+      v,
+    )
+  ) {
     return undefined;
   }
   const t = Date.parse(v.replace(/(\d)(st|nd|rd|th)\b/i, "$1"));
@@ -185,10 +196,7 @@ function ratingScale(values: number[]): number {
  * "Rating", "Status") and Playnite's Library Exporter Advanced ("Name",
  * "Completion Status", "Time Played" in seconds, "Source", "Game ID").
  */
-export function rowsFromCsv(
-  text: string,
-  source: ImportSource = "csv",
-): { rows: ImportRow[]; notice: string | null } {
+export function rowsFromCsv(text: string, source: ImportSource = "csv"): { rows: ImportRow[]; notice: string | null } {
   const [header, ...lines] = parseCsv(text);
   if (!header) throw new ImportFileError("The file is empty");
   const keys = header.map(headerKey);

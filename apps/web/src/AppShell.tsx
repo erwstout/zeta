@@ -63,12 +63,7 @@ export function AppShell() {
         </main>
         <ImportWatcher />
         <AddGameSheet open={adding} onOpenChange={setAdding} />
-        <LogSessionSheet
-          open={logOpen}
-          onOpenChange={setLogOpen}
-          entryId={logTarget.entryId}
-          session={logTarget.session}
-        />
+        <LogSessionSheet open={logOpen} onOpenChange={setLogOpen} entryId={logTarget.entryId} session={logTarget.session} />
       </div>
     </AppActionsContext>
   );

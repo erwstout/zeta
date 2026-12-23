@@ -17,11 +17,9 @@ export function markdown(): Plugin {
       link({ href, title, tokens }) {
         const text = this.parser.parseInline(tokens);
         const outside = /^https?:\/\//.test(href);
-        const attrs = [
-          `href="${escapeAttr(href)}"`,
-          title ? `title="${escapeAttr(title)}"` : "",
-          outside ? 'target="_blank" rel="noreferrer"' : "",
-        ].filter(Boolean);
+        const attrs = [`href="${escapeAttr(href)}"`, title ? `title="${escapeAttr(title)}"` : "", outside ? 'target="_blank" rel="noreferrer"' : ""].filter(
+          Boolean,
+        );
         return `<a ${attrs.join(" ")}>${text}</a>`;
       },
     },

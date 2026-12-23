@@ -108,7 +108,11 @@ async function addPlaytime(db: Conn, entryId: number, row: ImportRow, minutes = 
     .where(eq(libraryEntries.id, entryId))
     .get();
   if (!entry || entry.earlier != null || entry.status === "wishlist") return "none";
-  const logged = await db.select({ id: playSessions.id }).from(playSessions).where(and(eq(playSessions.entryId, entryId), eq(playSessions.fromSteam, false))).get();
+  const logged = await db
+    .select({ id: playSessions.id })
+    .from(playSessions)
+    .where(and(eq(playSessions.entryId, entryId), eq(playSessions.fromSteam, false)))
+    .get();
   if (logged) return "none";
   const until = row.lastPlayedOn && row.lastPlayedOn <= localIsoDate() ? row.lastPlayedOn : localIsoDate();
   await db

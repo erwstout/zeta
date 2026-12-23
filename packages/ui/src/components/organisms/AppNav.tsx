@@ -65,8 +65,17 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
     <>
       {showBottom && (
         <div className={cn(layout === "auto" && "md:hidden", className)}>
-          <IconButton variant="primary" icon="plus" label="Add game" onClick={onAdd} className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-[calc(--spacing(5)+env(safe-area-inset-right))] z-40" />
-          <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur">
+          <IconButton
+            variant="primary"
+            icon="plus"
+            label="Add game"
+            onClick={onAdd}
+            className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-[calc(--spacing(5)+env(safe-area-inset-right))] z-40"
+          />
+          <nav
+            aria-label="Main"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur"
+          >
             <ul className="mx-auto flex max-w-lg">
               {navItems.map((it) => (
                 <li key={it.id} className="flex-1">
@@ -100,7 +109,9 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
           )}
         >
           <Wordmark size={20} className="px-2 pt-1" />
-          <Button variant="primary" icon="plus" onClick={onAdd} block>Add game</Button>
+          <Button variant="primary" icon="plus" onClick={onAdd} block>
+            Add game
+          </Button>
           <ul className="flex flex-col gap-1">
             {navItems.map((it) => (
               <li key={it.id}>

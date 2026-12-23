@@ -13,8 +13,7 @@ export function useLogSession() {
   const refresh = usePlayLogChanged();
   const onError = useLateError("Couldn't log the session");
   return useMutation({
-    mutationFn: ({ entryId, ...json }: NewSession & { entryId: number }) =>
-      read(api.library[":id"].sessions.$post({ param: { id: String(entryId) }, json })),
+    mutationFn: ({ entryId, ...json }: NewSession & { entryId: number }) => read(api.library[":id"].sessions.$post({ param: { id: String(entryId) }, json })),
     onSuccess: refresh,
     onError,
   });
@@ -24,8 +23,7 @@ export function usePatchSession() {
   const refresh = usePlayLogChanged();
   const onError = useLateError("Couldn't save the session");
   return useMutation({
-    mutationFn: ({ id, ...json }: SessionPatch & { id: number }) =>
-      read(api.sessions[":id"].$patch({ param: { id: String(id) }, json })),
+    mutationFn: ({ id, ...json }: SessionPatch & { id: number }) => read(api.sessions[":id"].$patch({ param: { id: String(id) }, json })),
     onSuccess: refresh,
     onError,
   });

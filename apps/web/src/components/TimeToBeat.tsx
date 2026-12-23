@@ -74,8 +74,7 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
     );
   }
 
-  const save = (customTtbMinutes: number | null) =>
-    patch.mutate({ customTtbMinutes }, { onSuccess: () => setEditing(false) });
+  const save = (customTtbMinutes: number | null) => patch.mutate({ customTtbMinutes }, { onSuccess: () => setEditing(false) });
 
   return (
     <form
@@ -91,9 +90,17 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
       {hours !== "" && !valid && <FieldError>{BAD_HOURS}</FieldError>}
       {patch.isError && <FieldError>{patch.error.message}</FieldError>}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" variant="primary" disabled={!valid || patch.isPending}>Save</Button>
-        {entry.customTtbMinutes && <Button type="button" size="sm" disabled={patch.isPending} onClick={() => save(null)}>Remove</Button>}
-        <Button type="button" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
+        <Button type="submit" size="sm" variant="primary" disabled={!valid || patch.isPending}>
+          Save
+        </Button>
+        {entry.customTtbMinutes && (
+          <Button type="button" size="sm" disabled={patch.isPending} onClick={() => save(null)}>
+            Remove
+          </Button>
+        )}
+        <Button type="button" size="sm" onClick={() => setEditing(false)}>
+          Cancel
+        </Button>
       </div>
     </form>
   );

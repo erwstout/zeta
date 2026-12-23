@@ -1,7 +1,15 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
-  IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
-  type ImportSource, type MatchState, MAX_IMPORT_ROWS, workingImportStatuses,
+  IMPORT_KEEP_DAYS,
+  type ImportChange,
+  type ImportItem,
+  type ImportJob,
+  type ImportJobSummary,
+  type ImportRow,
+  type ImportSource,
+  type MatchState,
+  MAX_IMPORT_ROWS,
+  workingImportStatuses,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
@@ -218,7 +226,11 @@ export class Imports {
       // no choice can change the items being applied. Nothing that can
       // throw runs between the switch and the background step.
       const { job, items } = await this.db.transaction(async (tx) => {
-        const row = await tx.select({ ...summaryColumns, results: importJobs.results }).from(importJobs).where(eq(importJobs.id, id)).get();
+        const row = await tx
+          .select({ ...summaryColumns, results: importJobs.results })
+          .from(importJobs)
+          .where(eq(importJobs.id, id))
+          .get();
         if (!row) throw new AppError("Import not found", 404);
         if (row.status !== "review") throw new AppError("This import isn't waiting for review", 409);
         const { results, ...rest } = row;

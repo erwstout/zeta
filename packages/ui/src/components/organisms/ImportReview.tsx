@@ -23,7 +23,9 @@ export function ImportReview({ items, onToggle, onStatusChange, className }: Imp
   const included = items.filter((i) => i.include).length;
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <div className="text-label font-bold uppercase text-muted">{included} of {items.length} will be added</div>
+      <div className="text-label font-bold uppercase text-muted">
+        {included} of {items.length} will be added
+      </div>
       <ul className="flex flex-col divide-y divide-line">
         {items.map((it) => (
           <ImportRow key={it.game.id} item={it} onToggle={onToggle} onStatusChange={onStatusChange} />

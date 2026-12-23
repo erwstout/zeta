@@ -30,11 +30,15 @@ export function NativeSelect({ options = [], groups = [], value, onValueChange, 
         {...props}
       >
         {placeholder !== undefined && (
-          <option value="" disabled hidden>{placeholder}</option>
+          <option value="" disabled hidden>
+            {placeholder}
+          </option>
         )}
         {options.map(option)}
         {groups.map((g) => (
-          <optgroup key={g.label} label={g.label}>{g.options.map(option)}</optgroup>
+          <optgroup key={g.label} label={g.label}>
+            {g.options.map(option)}
+          </optgroup>
         ))}
       </select>
       <Icon name="chevron-down" size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-muted" />
@@ -42,4 +46,8 @@ export function NativeSelect({ options = [], groups = [], value, onValueChange, 
   );
 }
 
-const option = (o: SelectOption) => <option key={o.value} value={o.value} className="bg-raised text-fg">{o.label}</option>;
+const option = (o: SelectOption) => (
+  <option key={o.value} value={o.value} className="bg-raised text-fg">
+    {o.label}
+  </option>
+);

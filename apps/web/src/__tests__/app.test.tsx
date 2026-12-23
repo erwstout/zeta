@@ -37,7 +37,11 @@ describe("app shell", () => {
   it("shows a not found page for unknown paths", async () => {
     renderAt("/nope");
     expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
-    expect(within(bottomNav()).getAllByRole("link").filter((a) => a.hasAttribute("aria-current"))).toHaveLength(0);
+    expect(
+      within(bottomNav())
+        .getAllByRole("link")
+        .filter((a) => a.hasAttribute("aria-current")),
+    ).toHaveLength(0);
   });
 
   it("opens the add game sheet", async () => {
@@ -49,7 +53,9 @@ describe("app shell", () => {
 
   it("shows server status and version from the typed API client", async () => {
     const fetchMock = vi.fn(async (url: string | URL | Request) =>
-      String(url).endsWith("/api/health") ? Response.json({ status: "ok", version: "1.2.3", db: "ok" }) : Response.json({ error: "Not found" }, { status: 404 }),
+      String(url).endsWith("/api/health")
+        ? Response.json({ status: "ok", version: "1.2.3", db: "ok" })
+        : Response.json({ error: "Not found" }, { status: 404 }),
     );
     vi.stubGlobal("fetch", fetchMock);
     renderAt("/settings");
@@ -59,13 +65,19 @@ describe("app shell", () => {
   });
 
   it("says when the database is down", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ status: "error", version: "1.2.3", db: "error" }, { status: 503 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ status: "error", version: "1.2.3", db: "error" }, { status: 503 })),
+    );
     renderAt("/settings");
     expect(await screen.findByText("Database error")).toBeInTheDocument();
   });
 
   it("says when the server is unreachable", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("offline"))),
+    );
     renderAt("/settings");
     expect(await screen.findByText("Can't reach the server")).toBeInTheDocument();
   });

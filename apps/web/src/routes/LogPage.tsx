@@ -70,14 +70,16 @@ export function LogPage({ search }: { search: LogSearch }) {
                   <h2 className="flex justify-between text-label font-bold uppercase text-muted">
                     <span>{formatDate(day)}</span>
                     {/* The last loaded day may go on in the next page: no total until it's all here. */}
-                    {!(sessions.hasNextPage && i === days.length - 1) && (
-                      <span>{formatMinutes(sessionsMinutes(items))}</span>
-                    )}
+                    {!(sessions.hasNextPage && i === days.length - 1) && <span>{formatMinutes(sessionsMinutes(items))}</span>}
                   </h2>
                   <SessionList sessions={items} />
                 </section>
               ))}
-              {sessions.isFetchNextPageError && <Banner tone="warn" title="Couldn't load more">{sessions.error.message}</Banner>}
+              {sessions.isFetchNextPageError && (
+                <Banner tone="warn" title="Couldn't load more">
+                  {sessions.error.message}
+                </Banner>
+              )}
               {sessions.hasNextPage && (
                 <Button className="self-center" disabled={sessions.isFetchingNextPage} onClick={() => sessions.fetchNextPage()}>
                   {sessions.isFetchingNextPage ? "Loading…" : "Show more"}

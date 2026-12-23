@@ -19,8 +19,14 @@ export function SettingRow({ title, hint, trailing, stacked, className }: Settin
   return (
     <div className={cn("flex min-h-[62px] gap-4 py-3", stacked ? "flex-col" : "items-center", className)}>
       <div className="min-w-0 flex-1">
-        <div id={labelId} className="font-semibold text-fg">{title}</div>
-        {hint && <div id={hintId} className="text-small text-muted">{hint}</div>}
+        <div id={labelId} className="font-semibold text-fg">
+          {title}
+        </div>
+        {hint && (
+          <div id={hintId} className="text-small text-muted">
+            {hint}
+          </div>
+        )}
       </div>
       {control}
     </div>

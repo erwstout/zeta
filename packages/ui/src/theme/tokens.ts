@@ -8,17 +8,7 @@
 
 import type { SelectOption } from "../components/atoms/Select";
 
-export const colorTokens = [
-  "bg",
-  "surface",
-  "raised",
-  "line",
-  "text",
-  "muted",
-  "accent",
-  "onAccent",
-  "star",
-] as const;
+export const colorTokens = ["bg", "surface", "raised", "line", "text", "muted", "accent", "onAccent", "star"] as const;
 export type ColorToken = (typeof colorTokens)[number];
 
 export const gameStatuses = ["playing", "backlog", "paused", "completed", "dropped", "wishlist"] as const;
@@ -114,11 +104,7 @@ export function themeToCssVars(theme: ZetaTheme): Record<string, string> {
 }
 
 /** Keep only known keys whose values pass the validator (user themes are untrusted JSON). */
-function pickKnown<K extends string>(
-  obj: Partial<Record<K, string>> | undefined,
-  keys: readonly K[],
-  valid: (v: string) => boolean,
-) {
+function pickKnown<K extends string>(obj: Partial<Record<K, string>> | undefined, keys: readonly K[], valid: (v: string) => boolean) {
   const out: Partial<Record<K, string>> = {};
   if (!obj) return out;
   for (const k of keys) {

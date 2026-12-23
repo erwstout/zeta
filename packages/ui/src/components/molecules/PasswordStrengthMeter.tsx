@@ -41,7 +41,9 @@ export function PasswordStrengthMeter({ score, label, hint, className }: Passwor
       </div>
       <p className="flex flex-wrap items-baseline gap-x-2 text-small">
         {/* Only the score word is live, so screen readers speak when it changes, not on every keystroke. */}
-        <span className="font-bold text-fg" aria-live="polite">{label}</span>
+        <span className="font-bold text-fg" aria-live="polite">
+          {label}
+        </span>
         {hint && <span className="text-muted">{hint}</span>}
       </p>
     </div>

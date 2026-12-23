@@ -10,7 +10,9 @@ export function ErrorPage({ error }: ErrorComponentProps) {
     <Page title="Something went wrong">
       <EmptyState icon="warn" title="This page couldn't be shown">
         <p>Your data is safe on your server. Reloading usually fixes this.</p>
-        <Button variant="primary" icon="refresh" className="mt-4" onClick={() => window.location.reload()}>Reload</Button>
+        <Button variant="primary" icon="refresh" className="mt-4" onClick={() => window.location.reload()}>
+          Reload
+        </Button>
         <p className="mt-4 text-small">{errorMessage(error)}</p>
       </EmptyState>
     </Page>

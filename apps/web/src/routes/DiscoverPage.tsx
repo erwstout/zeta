@@ -1,6 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { DISCOVER_BROWSE_MAX, DISCOVER_BROWSE_PAGE, type DiscoverBrowse, type DiscoverPick, type DiscoverRow, type DiscoverState, errorMessage, type HidePick } from "@zeta/shared";
+import {
+  DISCOVER_BROWSE_MAX,
+  DISCOVER_BROWSE_PAGE,
+  type DiscoverBrowse,
+  type DiscoverPick,
+  type DiscoverRow,
+  type DiscoverState,
+  errorMessage,
+  type HidePick,
+} from "@zeta/shared";
 import { Banner, Button, PickRow, ScreenHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
@@ -62,7 +71,12 @@ export function DiscoverPage() {
           title="Discover"
           actions={
             state?.lookups && state.rated >= state.ratedNeeded ? (
-              <Button size="sm" icon="refresh" disabled={state.refreshing || refresh.isPending} onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}>
+              <Button
+                size="sm"
+                icon="refresh"
+                disabled={state.refreshing || refresh.isPending}
+                onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}
+              >
                 {state.refreshing ? "Refreshing…" : "Refresh"}
               </Button>
             ) : undefined
@@ -73,11 +87,7 @@ export function DiscoverPage() {
           {state?.refreshedAt && !state.refreshing && ` ${updatedLabel(state.refreshedAt)}.`}
         </p>
       </div>
-      <DiscoverFilters
-        filter={filter}
-        browse={browse.data ?? null}
-        onChange={setFilter}
-      />
+      <DiscoverFilters filter={filter} browse={browse.data ?? null} onChange={setFilter} />
       {!filtered && <RandomPickSection />}
       {!filtered && <WeekendSection />}
       {noResults ? (
@@ -216,34 +226,37 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         />
       )}
 
-      {!filtered && state.rows.map((row) => (
-        <PickRow
-          key={row.id}
-          title={row.title}
-          hint={rowHints[row.id]}
-          picks={row.picks.map(pickSummary)}
-          busyIds={busy}
-          actionLabel={row.id === "backlog" ? "Up next" : "Add"}
-          actionIcon={row.id === "backlog" ? "queue" : "plus"}
-          onAction={(p) => {
-            const pick = byKey.get(p.id);
-            if (!pick) return;
-            if (row.id === "backlog") void queueUp(pick);
-            else void add(pick);
-          }}
-          onOpen={(p) => {
-            const pick = byKey.get(p.id);
-            if (pick) open(pick);
-          }}
-          onHide={(p) => {
-            const pick = byKey.get(p.id);
-            if (pick) hiding.show(pick);
-          }}
-        />
-      ))}
+      {!filtered &&
+        state.rows.map((row) => (
+          <PickRow
+            key={row.id}
+            title={row.title}
+            hint={rowHints[row.id]}
+            picks={row.picks.map(pickSummary)}
+            busyIds={busy}
+            actionLabel={row.id === "backlog" ? "Up next" : "Add"}
+            actionIcon={row.id === "backlog" ? "queue" : "plus"}
+            onAction={(p) => {
+              const pick = byKey.get(p.id);
+              if (!pick) return;
+              if (row.id === "backlog") void queueUp(pick);
+              else void add(pick);
+            }}
+            onOpen={(p) => {
+              const pick = byKey.get(p.id);
+              if (pick) open(pick);
+            }}
+            onHide={(p) => {
+              const pick = byKey.get(p.id);
+              if (pick) hiding.show(pick);
+            }}
+          />
+        ))}
 
       {!filtered && state.refreshing && suggestRows.length === 0 && (
-        <p role="status" className="rounded-xl bg-surface p-4 text-muted">Finding picks for you…</p>
+        <p role="status" className="rounded-xl bg-surface p-4 text-muted">
+          Finding picks for you…
+        </p>
       )}
       {!filtered && state.rows.length === 0 && !state.refreshing && (
         <EmptyState icon="discover" title="Nothing to discover yet">

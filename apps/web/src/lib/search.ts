@@ -9,8 +9,7 @@ import { z } from "@zeta/shared";
 export const optionalParam = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
 
 /** Free text with something in it, cut to `max` characters. `trim` also trims it. */
-export const textParam = (max: number, trim = false) =>
-  optionalParam((trim ? z.string().trim() : z.string()).regex(/\S/).transform((v) => v.slice(0, max)));
+export const textParam = (max: number, trim = false) => optionalParam((trim ? z.string().trim() : z.string()).regex(/\S/).transform((v) => v.slice(0, max)));
 
 /** One of a fixed list of strings. */
 export const enumParam = <const T extends readonly [string, ...string[]]>(values: T) => optionalParam(z.enum(values));
