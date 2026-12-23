@@ -58,7 +58,7 @@ export function LoginSettings() {
       <Rows>
         <SettingRow
           title={enabled ? "Password is on" : "Login is off"}
-          hint={enabled ? "Every device needs the password: again after 30 days without use, and at least every 90 days." : "Anyone on your network can open ZETA."}
+          hint={enabled ? "A login lasts 90 days, or 30 without use." : "Anyone on your network can open ZETA."}
           trailing={
             mode ? undefined : enabled ? (
               <div className="flex flex-wrap justify-end gap-2">
