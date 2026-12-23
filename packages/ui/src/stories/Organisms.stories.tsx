@@ -15,6 +15,7 @@ import { SetupStep } from "../components/organisms/SetupStep";
 import { Sheet } from "../components/organisms/Sheet";
 import { StatHero } from "../components/organisms/StatHero";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
+import { ChipGroup } from "../components/molecules/ChipGroup";
 import { PickRow } from "../components/organisms/PickRow";
 import { FeaturedPick } from "../components/organisms/FeaturedPick";
 import { RandomPick } from "../components/organisms/RandomPick";
@@ -187,6 +188,16 @@ export const DiscoverRows: StoryObj = {
       <div className="flex max-w-3xl flex-col gap-8">
         <PickRow title="From your backlog" picks={picks.slice(0, 4)} actionLabel="Up next" actionIcon="queue" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} />
         <PickRow title="Series and studios" picks={picks} actionLabel="Add" onAction={() => {}} onOpen={() => {}} onHide={(p) => setHidden((h) => [...h, p.id])} busyIds={new Set([picks[0]?.id ?? ""])} />
+        {/* With controls that change the picks, and with nothing to show. */}
+        <PickRow
+          title="Finish this weekend"
+          controls={<ChipGroup aria-label="Free time" options={[{ value: "5", label: "5h" }, { value: "10", label: "10h" }]} value="5" onChange={() => {}} />}
+          empty="Nothing fits in 5h. Try more time."
+          picks={[]}
+          actionLabel="Play"
+          onAction={() => {}}
+          onOpen={() => {}}
+        />
         {/* On a game's page: no Hide, and a quieter button for games I own. */}
         <PickRow
           title="Related games"

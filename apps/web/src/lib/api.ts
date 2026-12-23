@@ -116,6 +116,8 @@ export const keys = {
   discoverBrowse: ["discover", "browse"] as const,
   /** Not from the server: Random pick's last spin, so it survives a visit to the game's page. */
   randomPick: ["randomPick"] as const,
+  /** Not from the server either: the free time picked in Finish this weekend. */
+  weekendHours: ["weekendHours"] as const,
 };
 
 /**
