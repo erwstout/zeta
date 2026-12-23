@@ -6,7 +6,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
-import { deviceName } from "./deviceName.ts";
+import { hasDeviceHints, requestDevice } from "./deviceName.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
@@ -209,12 +209,17 @@ export class Auth {
     const now = Date.now();
     // Logins from before device ids were kept get theirs from the first request that has the cookie (only /api/auth calls do).
     const foundDevice = row.deviceId ? null : await this.knownDevice(c);
-    if (foundDevice || !row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
+    // Without the model (plain HTTP, or a page from before it was asked for), the name already kept is as good or better.
+    const hinted = hasDeviceHints(c);
+    const device = hinted ? requestDevice(c) : (row.device ?? requestDevice(c));
+    // Saved at once when the model is news, so it shows on the first visit after an update.
+    const renamed = hinted && device !== row.device;
+    if (foundDevice || renamed || !row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
       await this.db
         .update(authSessions)
         .set({
           lastSeenAt: new Date(now).toISOString(),
-          device: deviceName(c.req.header("user-agent")),
+          device,
           deviceId: row.deviceId ?? foundDevice,
         })
         .where(eq(authSessions.id, row.id));
@@ -389,7 +394,7 @@ export class Auth {
    */
   private async startSession(tx: Conn, c: Context): Promise<LoginCookies> {
     const device = await this.trustDevice(tx, await this.knownDevice(c, tx));
-    return { session: await newSession(tx, device.id, deviceName(c.req.header("user-agent"))), device: device.cookie };
+    return { session: await newSession(tx, device.id, requestDevice(c)), device: device.cookie };
   }
 
   /** Signs a device's id (a new one unless it is known) for its cookie, making the server's device key if there is none. */

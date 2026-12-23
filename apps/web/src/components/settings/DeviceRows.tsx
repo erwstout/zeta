@@ -5,7 +5,16 @@ import { api, devicesQuery, keys, read } from "../../lib/api.ts";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
 import { PartFailed } from "../QueryView.tsx";
 
-const nameOf = (d: LoggedInDevice) => d.name ?? "Unknown device";
+/** From before ZETA kept device names, and not used since: it gets a name on its next visit. */
+const isOlder = (d: LoggedInDevice) => !d.name && !d.lastSeenAt;
+
+const nameOf = (d: LoggedInDevice) => d.name ?? (isOlder(d) ? "Older login" : "Unknown device");
+
+function detailsOf(d: LoggedInDevice) {
+  const loggedIn = `Logged in ${formatDate(d.loggedInAt)}.`;
+  if (isOlder(d)) return `${loggedIn} Gets a name when that device next opens ZETA.`;
+  return d.lastSeenAt ? `Last used ${formatDateTime(d.lastSeenAt)}. ${loggedIn}` : loggedIn;
+}
 
 export interface DeviceRowsProps {
   /** Log out of this browser. */
@@ -53,7 +62,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
         <SettingRow
           key={d.id}
           title={nameOf(d)}
-          hint={`${d.lastSeenAt ? `Last used ${formatDateTime(d.lastSeenAt)}. ` : ""}Logged in ${formatDate(d.loggedInAt)}.`}
+          hint={detailsOf(d)}
           trailing={({ hintId }) => (
             <Button size="sm" aria-label={`Log out ${nameOf(d)}`} aria-describedby={hintId} disabled={busy} onClick={() => {
                 logoutOthers.reset();

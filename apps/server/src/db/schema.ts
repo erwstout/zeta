@@ -172,7 +172,7 @@ export const authSessions = sqliteTable(
     expiresAt: text("expires_at").notNull(),
     /** The id in the device's DEVICE_COOKIE. Null for logins from before this was kept, until the device is next seen. */
     deviceId: text("device_id"),
-    /** What the browser says it is, e.g. "Chrome on Android". Only this, never the full user agent. */
+    /** What the browser says it is, e.g. "Chrome on Pixel 10 Pro" or "Safari on iOS". Only this, never the full user agent. */
     device: text("device"),
     /** Last request, to within a few minutes. */
     lastSeenAt: text("last_seen_at"),
