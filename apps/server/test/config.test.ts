@@ -48,6 +48,11 @@ describe("config", () => {
     expect(loadConfig({ ZETA_HOME_ASSISTANT: "1" }, "/app/dist").homeAssistant).toBe(true);
   });
 
+  it("takes a blank variable as not set", () => {
+    const blank = { ZETA_DATA_DIR: "", ZETA_WEB_DIR: " ", ZETA_MIGRATIONS_DIR: "", HOST: "", PORT: "" };
+    expect(loadConfig(blank, "/app/dist")).toEqual(loadConfig({}, "/app/dist"));
+  });
+
   it("rejects a bad port", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
   });

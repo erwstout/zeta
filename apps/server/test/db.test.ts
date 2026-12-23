@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { Backups } from "../src/backups.ts";
-import { openDatabase, runMigrations } from "../src/db/client.ts";
+import { fromNewerVersion, openDatabase, runMigrations } from "../src/db/client.ts";
 import { games, libraryEntries, playSessions, settings, upNext } from "../src/db/schema.ts";
 import { migrationsDir, testDatabase } from "./helpers.ts";
 
@@ -153,6 +153,16 @@ describe("migrations", () => {
     await database.db.insert(upNext).values({ entryId: entry!.id, position: 0 });
     return database;
   }
+
+  it("notices a database that a newer version upgraded", async () => {
+    const database = await seeded();
+    expect(fromNewerVersion(database, migrationsDir)).toBe(false);
+    database.sqlite.prepare("INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('next', ?)").run(Date.UTC(2100, 0, 1));
+    // An older version has nothing to migrate, so nothing else would say so.
+    await runMigrations(database, migrationsDir);
+    expect(fromNewerVersion(database, migrationsDir)).toBe(true);
+    database.close();
+  });
 
   it("keeps child rows when a migration rebuilds a parent table", async () => {
     const database = await seeded();

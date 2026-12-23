@@ -240,6 +240,27 @@ describe("backups", () => {
     database.close();
   });
 
+  it("clears what a crash left half written", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    const folder = join(dir, "backups");
+    mkdirSync(folder);
+    for (const name of ["zeta-2026-01-01.db.tmp", "zeta-before-0.2.0-db4.db.tmp", "mine.db.tmp"]) writeFileSync(join(folder, name), "half");
+    const { name } = await backups.run();
+    expect(readdirSync(folder).sort()).toEqual(["mine.db.tmp", name].sort());
+    database.close();
+  });
+
+  it("says why a backup failed", async () => {
+    const { dir, database, backups } = await fileDatabase();
+    // A file where the folder should be.
+    writeFileSync(join(dir, "backups"), "");
+    const { app } = await testApp({ database, backups });
+    const res = await app.request("/api/data/backups", { method: "POST" });
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toMatch(/^Couldn't write the backup: EEXIST/);
+    database.close();
+  });
+
   it("is unavailable without a database file", async () => {
     const { app } = await testApp();
     expect(await (await app.request("/api/data/backups")).json()).toMatchObject({ available: false });

@@ -10,7 +10,7 @@ import { withoutQueryValues } from "./errors.ts";
  */
 export function parseLogLevel(value: string | undefined): pino.LevelWithSilent {
   const v = value?.trim().toLowerCase() ?? "";
-  return v === "silent" || v in pino.levels.values ? (v as pino.LevelWithSilent) : "info";
+  return v === "silent" || Object.hasOwn(pino.levels.values, v) ? (v as pino.LevelWithSilent) : "info";
 }
 
 export const logOptions = {

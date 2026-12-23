@@ -1,5 +1,6 @@
-import { and, desc, eq, gte, max } from "drizzle-orm";
-import { addDays, type GameStatus, localIsoDate, MAX_DAY_MINUTES, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
+import { and, desc, eq, gte, isNull, lte, max, or } from "drizzle-orm";
+import { type GameStatus, MAX_DAY_MINUTES, type NewSession, type PlaySession, type SessionPatch, type SessionQuery } from "@zeta/shared";
+import { checkDate } from "./dates.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -34,11 +35,6 @@ const joined = (db: Conn) =>
     .from(playSessions)
     .innerJoin(libraryEntries, eq(libraryEntries.id, playSessions.entryId))
     .innerJoin(games, eq(games.id, libraryEntries.gameId));
-
-/** A browser ahead of the server's clock may log "tomorrow", nothing later. */
-export function checkDate(playedOn: string) {
-  if (playedOn > addDays(localIsoDate(), 1)) throw new AppError("That date is in the future", 400);
-}
 
 export async function listSessions(
   db: Db,
@@ -131,6 +127,29 @@ async function latestFinish(tx: Conn, entryId: number): Promise<string | null> {
 }
 
 /**
+ * The finish date follows the finished sessions: after moving, unticking or
+ * deleting one, it is the latest finished session's date again. `before` is
+ * the latest from before the change. A finish date set by hand (not that one)
+ * is left alone, and so is one that would land before the start date. With no
+ * finished session left the date stays, as the status never moves back.
+ */
+async function followLatestFinish(tx: Conn, entryId: number, before: string): Promise<void> {
+  const after = await latestFinish(tx, entryId);
+  if (!after || after === before) return;
+  await tx
+    .update(libraryEntries)
+    .set({ finishedOn: after })
+    .where(
+      and(
+        eq(libraryEntries.id, entryId),
+        eq(libraryEntries.finishedOn, before),
+        or(isNull(libraryEntries.startedOn), lte(libraryEntries.startedOn, after)),
+      ),
+    )
+    .run();
+}
+
+/**
  * Being left out of the yearly total follows its finish: `from` is the date a
  * finished session had, `to` its new date, or null when it's no longer a finish.
  * Runs after the change. The old date stays while something else still uses it.
@@ -165,19 +184,8 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
     const playedOn = patch.playedOn ?? current.playedOn;
     await applyToEntry(tx, current.entryId, playedOn, { finished: patch.finished === true && !current.finished, start: false });
 
-    // The finish date follows the finished sessions: after moving or unticking one,
-    // it is the latest finished session's date again. A finish date set by hand
-    // (not the sessions' latest) is left alone, and with no finished session left
-    // the date stays, as the status never moves back.
     if (finishBefore) {
-      const finishAfter = await latestFinish(tx, current.entryId);
-      if (finishAfter && finishAfter !== finishBefore) {
-        await tx
-          .update(libraryEntries)
-          .set({ finishedOn: finishAfter })
-          .where(and(eq(libraryEntries.id, current.entryId), eq(libraryEntries.finishedOn, finishBefore)))
-          .run();
-      }
+      await followLatestFinish(tx, current.entryId, finishBefore);
       const stillFinished = patch.finished !== false;
       if (!stillFinished || playedOn !== current.playedOn) await moveChoice(tx, current.entryId, current.playedOn, stillFinished ? playedOn : null);
     }
@@ -187,12 +195,12 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
 
 export async function deleteSession(db: Db, id: number): Promise<void> {
   await db.transaction(async (tx) => {
-    const gone = await tx
-      .delete(playSessions)
-      .where(eq(playSessions.id, id))
-      .returning({ entryId: playSessions.entryId, playedOn: playSessions.playedOn, finished: playSessions.finished })
-      .get();
-    if (!gone) throw new AppError("Session not found", 404);
-    if (gone.finished) await moveChoice(tx, gone.entryId, gone.playedOn, null);
+    const session = await tx.select().from(playSessions).where(eq(playSessions.id, id)).get();
+    if (!session) throw new AppError("Session not found", 404);
+    const finishBefore = session.finished ? await latestFinish(tx, session.entryId) : null;
+    await tx.delete(playSessions).where(eq(playSessions.id, id)).run();
+    if (!finishBefore) return;
+    await followLatestFinish(tx, session.entryId, finishBefore);
+    await moveChoice(tx, session.entryId, session.playedOn, null);
   });
 }

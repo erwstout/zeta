@@ -23,7 +23,7 @@ const P = 1;
 const KEY_LEN = 64;
 const MAXMEM = 64 * 1024 * 1024;
 
-export const SESSION_COOKIE = "zeta_session";
+const SESSION_COOKIE = "zeta_session";
 /**
  * Set on a device once it logs in: a random id signed with the server's
  * device key. Wrong passwords from it count against that device alone, never
@@ -62,7 +62,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 const tokenId = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** Login throttle limits. Defaults suit one owner logging in now and then. */
-export interface ThrottleOptions {
+interface ThrottleOptions {
   /** Wrong passwords per address (or per known device) in `windowMs`. */
   max?: number;
   windowMs?: number;
@@ -130,7 +130,7 @@ export class LoginThrottle {
 }
 
 /** A refused password: 401 when logging in, 403 when confirming a change while logged in. */
-export class AuthError extends AppError {
+class AuthError extends AppError {
   constructor(message: string, status: 401 | 403) {
     super(message, status);
   }
@@ -144,14 +144,14 @@ let passwordModule: Promise<typeof import("@zeta/shared/password")> | undefined;
 const loadPasswordModule = () => (passwordModule ??= import("@zeta/shared/password"));
 
 /** A new password that's too easy to guess (400). */
-export class WeakPasswordError extends AppError {
+class WeakPasswordError extends AppError {
   constructor(message: string) {
     super(message, 400);
   }
 }
 
 /** Too many wrong passwords. `retryAfter` is in seconds. */
-export class TooManyAttemptsError extends AppError {
+class TooManyAttemptsError extends AppError {
   constructor(retryAfter: number) {
     super(`Too many wrong passwords. Try again in ${Math.ceil(retryAfter / 60)} min.`, 429, { "Retry-After": String(retryAfter) });
   }

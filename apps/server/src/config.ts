@@ -34,11 +34,14 @@ const list = (v: string | undefined) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+/** A variable's text, or undefined when it is blank: `ZETA_DATA_DIR=` in a compose file means "not set". */
+const text = (v: string | undefined) => v?.trim() || undefined;
+
 const flag = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
 
 /** Reads config from env vars. Paths default to the Docker layout. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = import.meta.dirname): Config {
-  const port = Number(env.PORT ?? 8080);
+  const port = Number(text(env.PORT) ?? 8080);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`PORT must be a port number, got "${env.PORT}"`);
   }
@@ -48,17 +51,17 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
   } catch (err) {
     throw new Error(`ZETA_TRUSTED_PROXIES: ${errorMessage(err)}`);
   }
-  const dataDir = resolve(env.ZETA_DATA_DIR ?? "/data");
+  const dataDir = resolve(text(env.ZETA_DATA_DIR) ?? "/data");
   const watchtower = watchtowerConfig(env);
   return {
     port,
-    host: env.HOST ?? "0.0.0.0",
+    host: text(env.HOST) ?? "0.0.0.0",
     dataDir,
     dbFile: resolve(dataDir, "zeta.db"),
     imagesDir: resolve(dataDir, "images"),
     backupsDir: resolve(dataDir, "backups"),
-    webDir: resolve(env.ZETA_WEB_DIR ?? resolve(baseDir, "../../web/dist")),
-    migrationsDir: resolve(env.ZETA_MIGRATIONS_DIR ?? resolve(baseDir, "../drizzle")),
+    webDir: resolve(text(env.ZETA_WEB_DIR) ?? resolve(baseDir, "../../web/dist")),
+    migrationsDir: resolve(text(env.ZETA_MIGRATIONS_DIR) ?? resolve(baseDir, "../drizzle")),
     trustProxy: flag(env.ZETA_TRUST_PROXY),
     trustedProxies,
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
@@ -70,8 +73,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
 
 /** Watchtower's API address and token. Both or neither; the address must be http(s). */
 function watchtowerConfig(env: NodeJS.ProcessEnv): WatchtowerConfig | null {
-  const url = env.ZETA_WATCHTOWER_URL?.trim();
-  const token = env.ZETA_WATCHTOWER_TOKEN?.trim();
+  const url = text(env.ZETA_WATCHTOWER_URL);
+  const token = text(env.ZETA_WATCHTOWER_TOKEN);
   if (!url && !token) return null;
   if (!url || !token) throw new Error("ZETA_WATCHTOWER_URL and ZETA_WATCHTOWER_TOKEN go together: set both, or neither");
   let parsed: URL;
@@ -82,6 +85,6 @@ function watchtowerConfig(env: NodeJS.ProcessEnv): WatchtowerConfig | null {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("ZETA_WATCHTOWER_URL must start with http:// or https://");
   // Watchtower matches by image name, without a tag.
-  const image = (env.ZETA_IMAGE?.trim() || DEFAULT_IMAGE).replace(/(@sha256:[0-9a-f]+|:[\w.-]+)$/i, "");
+  const image = (text(env.ZETA_IMAGE) ?? DEFAULT_IMAGE).replace(/(@sha256:[0-9a-f]+|:[\w.-]+)$/i, "");
   return { url: parsed.origin, token, image };
 }

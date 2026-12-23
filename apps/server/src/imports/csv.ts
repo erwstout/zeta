@@ -1,4 +1,8 @@
-import { type ImportRow, type ImportSource, localIsoDate, MAX_IMPORT_ROWS, normalizePlatform, parseImportStatus } from "@zeta/shared";
+import {
+  type ImportRow, type ImportSource, localIsoDate, MAX_IMPORT_ROWS, MAX_NAME_LENGTH, MAX_NOTES_LENGTH, MAX_TITLE_LENGTH, normalizePlatform,
+  parseImportStatus,
+} from "@zeta/shared";
+import { isFuture } from "../dates.ts";
 import { AppError } from "../errors.ts";
 
 /** A file the import can't read, with a message for the person. */
@@ -94,8 +98,8 @@ export function parseDate(value: string): string | undefined {
   const v = value.trim();
   const iso = v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
   if (iso) {
-    const [, y, m, d] = iso;
-    const out = `${y}-${m!.padStart(2, "0")}-${d!.padStart(2, "0")}`;
+    const [, y, m = "", d = ""] = iso;
+    const out = `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
     return isRealDate(out) ? out : undefined;
   }
   // Only dates with a month name ("Dec 5, 2024", "5 December 2024"):
@@ -119,7 +123,7 @@ const isRealDate = (iso: string) => {
  * are always day.month. For slashes and dashes the order is picked once per
  * file by `dayFirst` (see `slashDatesDayFirst`). Only used for "last played".
  */
-export function parseLocalDate(value: string, dayFirst = false): string | undefined {
+function parseLocalDate(value: string, dayFirst = false): string | undefined {
   const m = value.trim().match(/^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b/);
   if (!m) return undefined;
   const [a, b] = [Number(m[1]), Number(m[3])];
@@ -129,19 +133,28 @@ export function parseLocalDate(value: string, dayFirst = false): string | undefi
 }
 
 /** A file is day/month when any of its slash or dash dates (Last Played, Release Date) starts with a number over 12. */
-export function slashDatesDayFirst(values: string[]): boolean {
+function slashDatesDayFirst(values: string[]): boolean {
   return values.some((v) => {
     const m = v.trim().match(/^(\d{1,2})[/-]\d{1,2}[/-]\d{4}\b/);
     return !!m && Number(m[1]) > 12;
   });
 }
 
+/** A day I started or finished a game. One in the future is a typo, and is left out. */
+function parsePastDate(value: string): string | undefined {
+  const date = parseDate(value);
+  return date && !isFuture(date) ? date : undefined;
+}
+
+/** "4,5" → "4.5", as files from much of Europe write it. "1,234" stays: that's more likely a thousand. */
+const decimalPoint = (value: string) => value.replace(/(\d),(\d{1,2})(?!\d)/, "$1.$2");
+
 /**
  * Playtime in minutes. Numbers are in `unit` ("seconds", "minutes" or
  * "hours"); "12:30" or "12:30:00" is hours:minutes(:seconds); "12h 30m" works too.
  */
-export function parsePlaytime(value: string, unit: "seconds" | "minutes" | "hours"): number | undefined {
-  const v = value.trim().toLowerCase();
+function parsePlaytime(value: string, unit: "seconds" | "minutes" | "hours"): number | undefined {
+  const v = decimalPoint(value.trim().toLowerCase());
   if (!v) return undefined;
   let minutes: number | undefined;
   const clock = v.match(/^(\d+):(\d{1,2})(?::(\d{1,2}))?$/);
@@ -175,7 +188,7 @@ function ratingScale(values: number[]): number {
 export function rowsFromCsv(
   text: string,
   source: ImportSource = "csv",
-): { rows: ImportRow[]; skipped: number; notice: string | null } {
+): { rows: ImportRow[]; notice: string | null } {
   const [header, ...lines] = parseCsv(text);
   if (!header) throw new ImportFileError("The file is empty");
   const keys = header.map(headerKey);
@@ -190,7 +203,8 @@ export function rowsFromCsv(
   if (lines.length > MAX_IMPORT_ROWS) throw new ImportFileError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`);
 
   const get = (line: string[], field: Field) => (index[field] >= 0 ? (line[index[field]] ?? "").trim() : "");
-  const ratings = lines.map((l) => Number.parseFloat(get(l, "rating"))).filter((n) => Number.isFinite(n));
+  const ratingOf = (line: string[]) => Number.parseFloat(decimalPoint(get(line, "rating")));
+  const ratings = lines.map(ratingOf).filter((n) => Number.isFinite(n));
   // Playnite scores are always 0–100.
   const scale = source === "playnite" ? 10 : ratingScale(ratings);
   // Release Date uses the same Windows format and is filled for most games: more samples.
@@ -199,7 +213,7 @@ export function rowsFromCsv(
   const rows: ImportRow[] = [];
   let skipped = 0;
   for (const line of lines) {
-    const title = get(line, "title").slice(0, 200);
+    const title = get(line, "title").slice(0, MAX_TITLE_LENGTH);
     if (!title) {
       skipped++;
       continue;
@@ -208,31 +222,31 @@ export function rowsFromCsv(
     const year = Number(get(line, "releaseYear").match(/\b(19[5-9]\d|20\d{2})\b/)?.[1]);
     if (isPlausibleYear(year)) row.releaseYear = year;
     const platform = get(line, "platform").split(/[,;|]/)[0]?.trim();
-    if (platform) row.platform = normalizePlatform(platform).slice(0, 60);
+    if (platform) row.platform = normalizePlatform(platform).slice(0, MAX_NAME_LENGTH);
     const status = parseImportStatus(get(line, "status"), source);
     if (status) row.status = status;
-    const rating = Number.parseFloat(get(line, "rating"));
+    const rating = ratingOf(line);
     if (Number.isFinite(rating) && rating > 0) row.rating = toHalfStars(scale === 10 ? rating / 10 : rating * scale);
     const notes = get(line, "notes");
-    if (notes) row.notes = notes.slice(0, 10_000);
-    const started = parseDate(get(line, "startedOn"));
+    if (notes) row.notes = notes.slice(0, MAX_NOTES_LENGTH);
+    const started = parsePastDate(get(line, "startedOn"));
     if (started) row.startedOn = started;
     const finishedCell = get(line, "finishedOn");
-    const finished = parseDate(finishedCell);
+    const finished = parsePastDate(finishedCell);
     if (finished) row.finishedOn = finished;
     // Some trackers have a yes/no "Completed" column.
     else if (!row.status && /^(yes|y|true|x|1)$/i.test(finishedCell)) row.status = "completed";
     // Backloggd's "Date Played" (other trackers: "Last Played"): the finish
     // date for finished games, else the start. Playnite keeps Last Played
     // for its playtime session instead.
-    const played = parseDate(get(line, "datePlayed")) ?? (source === "playnite" ? undefined : parseDate(get(line, "lastPlayed")));
+    const played = parsePastDate(get(line, "datePlayed")) ?? (source === "playnite" ? undefined : parsePastDate(get(line, "lastPlayed")));
     if (played) {
       if (row.status === "completed" || row.status === "dropped") row.finishedOn ??= played;
       else row.startedOn ??= played;
     }
     if (row.startedOn && row.finishedOn && row.finishedOn < row.startedOn) delete row.startedOn;
     const store = get(line, "storefront").split(/[,;|]/)[0]?.trim();
-    if (store) row.storefront = store.slice(0, 60);
+    if (store) row.storefront = store.slice(0, MAX_NAME_LENGTH);
     const lastPlayedCell = get(line, "lastPlayed");
     const lastPlayed = parseDate(lastPlayedCell) ?? (source === "playnite" ? parseLocalDate(lastPlayedCell, dayFirst) : undefined);
     if (lastPlayed) row.lastPlayedOn = lastPlayed;
@@ -250,7 +264,7 @@ export function rowsFromCsv(
   const notes: string[] = [];
   if (ratings.length) notes.push(`Ratings read as ${scale === 2 ? "0–5 stars" : scale === 1 ? "out of 10" : "out of 100"}.`);
   if (skipped) notes.push(`${skipped} row${skipped === 1 ? "" : "s"} had no title and ${skipped === 1 ? "was" : "were"} skipped.`);
-  return { rows, skipped, notice: notes.join(" ") || null };
+  return { rows, notice: notes.join(" ") || null };
 }
 
 /** A Steam app id from a cell or field, or undefined when it isn't one. */

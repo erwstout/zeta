@@ -1,5 +1,6 @@
 /** A date as YYYY-MM-DD in the local time zone (the server's, see its timeZone.ts, or the browser's). */
-export const localIsoDate = (d: Date = new Date()): string => d.toLocaleDateString("en-CA");
+export const localIsoDate = (d: Date = new Date()): string =>
+  [String(d.getFullYear()).padStart(4, "0"), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 
 /** YYYY-MM-DD for `n` days before today, in the local time zone. */
 export function daysAgoIso(n: number): string {

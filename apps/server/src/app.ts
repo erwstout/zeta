@@ -2,12 +2,14 @@ import { existsSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { sql } from "drizzle-orm";
 import type { ApiErrorBody, Health } from "@zeta/shared";
 import type { Database } from "./db/client.ts";
-import { ImageStore } from "./images.ts";
+import { errorMessage } from "./errors.ts";
+import { ImageStore, removeStaleTemps } from "./images.ts";
 import { ArtCache } from "./discover/artCache.ts";
 import { Lookups } from "./lookups.ts";
 import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
@@ -133,6 +135,7 @@ export function createApp(options: AppOptions) {
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const steam = steamOption ?? new Steam(database.db, fetchImpl);
+  void removeStaleTemps(imagesDir).catch((err: unknown) => log.warn(`Couldn't clean up the images folder: ${errorMessage(err)}`));
   const imports = new Imports(database.db, lookups, images, steam);
   // Next to the images folder, not in it: these are IGDB's, not mine, and are never exported.
   const art = new ArtCache(join(dirname(imagesDir), "igdb-cache"));
@@ -164,6 +167,9 @@ export function createApp(options: AppOptions) {
   );
   app.use(
     secureHeaders({
+      // Left to a reverse proxy: a browser applies it to every port of the host name (and here its subdomains), so
+      // opening ZETA once over HTTPS would lock it out of the plain HTTP services next to it for months.
+      strictTransportSecurity: false,
       // No third-party scripts, fonts or images: everything is served from here.
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
@@ -177,6 +183,8 @@ export function createApp(options: AppOptions) {
       },
     }),
   );
+  // JSON only: images are compressed already. The web app's files are compressed at build time (below).
+  app.use("/api/*", compress());
   app.use("/api/*", localHostsOnly(() => auth.enabled(), network));
   app.use("/api/*", sameOriginWrites(network));
   app.use("/api/*", limitBodies());

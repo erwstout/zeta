@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { drizzle, type SqliteRemoteDatabase } from "drizzle-orm/sqlite-proxy";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate } from "drizzle-orm/sqlite-proxy/migrator";
 import * as schema from "./schema.ts";
 
@@ -230,4 +231,10 @@ export async function runMigrations(database: Database, migrationsFolder: string
     },
     { migrationsFolder },
   );
+}
+
+/** Whether a newer ZETA upgraded this database: its last migration is one this version doesn't have. Run after runMigrations. */
+export function fromNewerVersion({ sqlite }: Database, migrationsFolder: string): boolean {
+  const applied = Number(sqlite.prepare("SELECT max(created_at) AS at FROM __drizzle_migrations").get()?.at);
+  return applied > Math.max(...readMigrationFiles({ migrationsFolder }).map((m) => m.folderMillis));
 }

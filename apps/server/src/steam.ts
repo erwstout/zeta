@@ -6,6 +6,7 @@ import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
 import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
+import { repeat } from "./schedule.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 import { HOUR, MINUTE } from "./time.ts";
 
@@ -32,7 +33,7 @@ export class Steam {
   private readonly db: Db;
   private readonly fetchImpl: typeof fetch;
   private syncing: Promise<void> | null = null;
-  private timer: NodeJS.Timeout | null = null;
+  private stopSchedule: (() => void) | null = null;
 
   constructor(db: Db, fetchImpl: typeof fetch = fetch) {
     this.db = db;
@@ -71,9 +72,16 @@ export class Steam {
    * and another account catches up.
    */
   async saveKey(key: SteamKey): Promise<SteamStatus> {
-    if (!(await this.status()).enabled) throw new AppError("Turn on Steam import first", 409);
+    const requireEnabled = async (db: Conn) => {
+      if (!(await getSetting(db, "steamEnabled"))?.enabled) throw new AppError("Turn on Steam import first", 409);
+    };
+    await requireEnabled(this.db);
     await this.ownedGames(key);
-    await setSetting(this.db, "steam", key);
+    await this.db.transaction(async (tx) => {
+      // Turned off while Steam was answering: then no key is kept.
+      await requireEnabled(tx);
+      await setSetting(tx, "steam", key);
+    });
     if (!(await this.status()).sync.enabled) return this.status();
     // A sync still running has the old key.
     await this.syncing?.catch(() => {});
@@ -90,9 +98,9 @@ export class Steam {
   }
 
   /** The saved key, while Steam import is on. */
-  async requireKey(): Promise<SteamKey> {
-    const [status, key] = await Promise.all([this.status(), getSetting(this.db, "steam")]);
-    if (!status.enabled) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
+  async requireKey(db: Conn = this.db): Promise<SteamKey> {
+    const [on, key] = await Promise.all([getSetting(db, "steamEnabled"), getSetting(db, "steam")]);
+    if (!on?.enabled) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
     if (!key) throw new AppError("Add your Steam key and SteamID in Settings first", 409);
     return key;
   }
@@ -109,8 +117,11 @@ export class Steam {
       await this.db.transaction((tx) => forgetSync(tx));
       return this.status();
     }
-    await this.requireKey();
-    await setSetting(this.db, "steamSync", { enabled });
+    await this.db.transaction(async (tx) => {
+      // In the transaction: a key deleted meanwhile must not leave sync on for the next one.
+      await this.requireKey(tx);
+      await setSetting(tx, "steamSync", { enabled });
+    });
     return this.syncNow();
   }
 
@@ -123,15 +134,12 @@ export class Steam {
   }
 
   startSchedule(): void {
-    const tick = () => void this.syncIfDue().catch((err: unknown) => log.warn(`Steam sync failed: ${errorMessage(err)}`));
-    tick();
-    this.timer = setInterval(tick, CHECK_EVERY);
-    this.timer.unref();
+    this.stopSchedule = repeat("Steam sync", CHECK_EVERY, () => this.syncIfDue());
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.stopSchedule?.();
+    this.stopSchedule = null;
   }
 
   /** Syncs when it's on, has a key, and the last try is long enough ago. */
@@ -195,7 +203,9 @@ async function forgetSync(tx: Conn): Promise<void> {
  * status after I last played. Hours never go down, as in an import.
  *
  * With `catchUp`, nothing counts as new play, and hours are saved as Steam has
- * them, which clears those of a wrong account.
+ * them, which clears those of a wrong account. A game missing from the answer
+ * keeps its hours, but what the last sync saw is forgotten: counted from there,
+ * all its hours would be one day's play if it turns up later.
  */
 async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean): Promise<string[]> {
   const byApp = new Map(owned.map((g) => [g.appId, g]));
@@ -216,10 +226,16 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     .innerJoin(games, eq(games.id, libraryEntries.gameId))
     .where(isNotNull(libraryEntries.steamAppId))
     .all();
+  // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
+  const saveHours = ({ id, updatedAt }: { id: number; updatedAt: string }, hours: { steamMinutes: number | null; steamSyncedMinutes: number | null }) =>
+    tx.update(libraryEntries).set({ ...hours, updatedAt }).where(eq(libraryEntries.id, id)).run();
   const moved: string[] = [];
   for (const entry of linked) {
-    const game = byApp.get(entry.appId!);
-    if (!game) continue;
+    const game = entry.appId == null ? undefined : byApp.get(entry.appId);
+    if (!game) {
+      if (catchUp && entry.synced != null) await saveHours(entry, { steamMinutes: entry.minutes, steamSyncedMinutes: null });
+      continue;
+    }
     // One low answer from Steam must not lower the hours, or make the next normal
     // one look like new play. A catch-up takes the hours as they are, since another
     // account can have fewer, unless Steam has none for any game.
@@ -228,14 +244,7 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     // Keep what was last seen, or nothing if this is a catch-up.
     const before = catchUp ? null : entry.synced;
     const synced = hasHours ? Math.max(game.minutes, before ?? 0) : before;
-    if (steamMinutes !== entry.minutes || synced !== entry.synced) {
-      // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
-      await tx
-        .update(libraryEntries)
-        .set({ steamMinutes, steamSyncedMinutes: synced, updatedAt: entry.updatedAt })
-        .where(eq(libraryEntries.id, entry.id))
-        .run();
-    }
+    if (steamMinutes !== entry.minutes || synced !== entry.synced) await saveHours(entry, { steamMinutes, steamSyncedMinutes: synced });
     // A game no sync has seen yet has nothing to compare with, so its hours aren't known to be new play.
     if (catchUp || entry.synced == null || game.minutes <= entry.synced) continue;
     const day = playedOn(game.lastPlayedAt);

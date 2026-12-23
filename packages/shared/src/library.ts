@@ -1,5 +1,5 @@
 import { z } from "./zod.ts";
-import { type gameSourceSchema, type GameStatus, gameStatusSchema, ratingSchema } from "./game.ts";
+import { type GameSource, type GameStatus, gameStatusSchema, ratingSchema } from "./game.ts";
 import { normalizePlatform, normalizePlatforms, MAX_NAME_LENGTH } from "./platform.ts";
 
 /** A calendar date, YYYY-MM-DD. */
@@ -34,12 +34,11 @@ export const MAX_EARLIER_MINUTES = MAX_SESSION_MINUTES;
 const earlierMinutes = z.number().int().min(1).max(MAX_EARLIER_MINUTES);
 
 /** Time to beat from the game database, in minutes. Any part may be missing. */
-export const timeToBeatSchema = z.object({
-  rushed: z.number().int().nullable(),
-  normal: z.number().int().nullable(),
-  complete: z.number().int().nullable(),
-});
-export type TimeToBeat = z.infer<typeof timeToBeatSchema>;
+export interface TimeToBeat {
+  rushed: number | null;
+  normal: number | null;
+  complete: number | null;
+}
 
 /** True when the game database gave at least one time to beat. */
 export const hasTimeToBeat = (t: TimeToBeat | null | undefined) =>
@@ -48,7 +47,7 @@ export const hasTimeToBeat = (t: TimeToBeat | null | undefined) =>
 /** A game in my library, as the API returns it. */
 export interface LibraryEntry {
   id: number;
-  status: z.infer<typeof gameStatusSchema>;
+  status: GameStatus;
   platforms: string[];
   storefront: string | null;
   /** Half stars, 1 to 10. */
@@ -80,7 +79,7 @@ export interface LibraryEntry {
   updatedAt: string;
   game: {
     id: number;
-    source: z.infer<typeof gameSourceSchema>;
+    source: GameSource;
     sourceId: string | null;
     title: string;
     releaseYear: number | null;
@@ -206,14 +205,17 @@ export const newIgdbGameSchema = z.object({
 export const newGameSchema = z.discriminatedUnion("source", [newManualGameSchema, newIgdbGameSchema]);
 export type NewGame = z.output<typeof newGameSchema>;
 
+/** A field cleared in a form comes in as "": stored as nothing. */
+const orNull = (text: string | null) => text || null;
+
 /** Edit my copy of a game. Game fields (title, year...) only change for manual games. */
 export const entryPatchSchema = z
   .object({
     status: gameStatusSchema,
     platforms: z.array(platform).max(20).transform(normalizePlatforms),
-    storefront: z.string().trim().max(MAX_NAME_LENGTH).nullable(),
+    storefront: z.string().trim().max(MAX_NAME_LENGTH).nullable().transform(orNull),
     rating: ratingSchema.nullable(),
-    notes: z.string().max(MAX_NOTES_LENGTH).nullable(),
+    notes: z.string().max(MAX_NOTES_LENGTH).nullable().transform(orNull),
     startedOn: isoDateSchema.nullable(),
     finishedOn: isoDateSchema.nullable(),
     finishCounts: z.boolean(),
@@ -271,8 +273,6 @@ export const igdbSettingsSchema = z.object({
 });
 /** IGDB (Twitch app) credentials. */
 export type IgdbCredentials = z.infer<typeof igdbSettingsSchema>;
-
-export const lookupsSchema = z.object({ enabled: z.boolean() });
 
 /** What the web app may know about lookups. Never includes the secret. */
 export interface LookupStatus {

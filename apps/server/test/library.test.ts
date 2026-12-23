@@ -1,12 +1,12 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { LibraryEntry } from "@zeta/shared";
+import { addDays, type LibraryEntry, localIsoDate } from "@zeta/shared";
 import { playSessions } from "../src/db/schema.ts";
-import { normalizeSavedPlatforms, normalizeTitle } from "../src/library.ts";
+import { deleteEntry, normalizeSavedPlatforms, normalizeTitle, setCustomArt } from "../src/library.ts";
 import { games, libraryEntries } from "../src/db/schema.ts";
 import { eq } from "drizzle-orm";
-import { sniffImage } from "../src/images.ts";
+import { ImageStore, sniffImage, writeAtomic } from "../src/images.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 
@@ -47,10 +47,38 @@ describe("library", () => {
     expect(body.storefront).toBe("Steam");
   });
 
-  it("rejects a bad body with a 400 and the issues", async () => {
+  it("rejects a bad body with a 400, saying what is wrong", async () => {
     const res = await t.app.request("/api/library", json("POST", { source: "manual", title: "  " }));
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: "Invalid request", issues: [{ path: "title" }] });
+    expect(await res.json()).toMatchObject({ error: "Title is required", issues: [{ path: "title" }] });
+    // Zod's own wording isn't for people.
+    const typed = await t.app.request("/api/library", json("POST", { source: "manual", title: 7 }));
+    expect(await typed.json()).toMatchObject({ error: "Invalid request", issues: [{ path: "title" }] });
+  });
+
+  it("adds a game once when asked twice at the same time", async () => {
+    const both = await Promise.all([add(t.app, { title: "Tunic" }), add(t.app, { title: "Tunic" })]);
+    expect(both.map((r) => r.res.status).sort()).toEqual([201, 409]);
+  });
+
+  it("never dates a finish before the start, and still edits a game saved that way", async () => {
+    const tomorrow = addDays(localIsoDate(), 1);
+    const { body } = await add(t.app, { title: "Tunic" });
+    const patch = (b: object) => t.app.request(`/api/library/${body.id}`, json("PATCH", b));
+    // A browser ahead of the server's day can start a game "tomorrow".
+    expect((await patch({ startedOn: tomorrow })).status).toBe(200);
+    expect(await (await patch({ status: "completed" })).json()).toMatchObject({ startedOn: tomorrow, finishedOn: tomorrow });
+    expect((await patch({ startedOn: addDays(tomorrow, 1) })).status).toBe(400);
+    expect((await patch({ finishedOn: localIsoDate() })).status).toBe(400);
+    // Saved by an older version.
+    await t.database.db.update(libraryEntries).set({ startedOn: "2099-01-01", finishedOn: "2024-01-01" }).where(eq(libraryEntries.id, body.id)).run();
+    expect((await patch({ rating: 8 })).status).toBe(200);
+  });
+
+  it("stores a cleared field as nothing", async () => {
+    const { body } = await add(t.app, { title: "Tunic", storefront: "Steam" });
+    const res = await t.app.request(`/api/library/${body.id}`, json("PATCH", { storefront: " ", notes: "" }));
+    expect(await res.json()).toMatchObject({ storefront: null, notes: null });
   });
 
   it("warns about duplicates, ignoring case and punctuation, unless forced", async () => {
@@ -222,6 +250,35 @@ describe("library", () => {
     const res = await t.app.request(`/api/library/${body.id}/cover`, { method: "PUT", body: form });
     expect(res.status).toBe(400);
     expect(readdirSync(t.imagesDir)).toEqual([]);
+  });
+
+  it("answers a broken upload with a 400 in JSON", async () => {
+    const { body } = await add(t.app, { title: "Tunic" });
+    const headers = { "Content-Type": "multipart/form-data; boundary=x" };
+    const res = await t.app.request(`/api/library/${body.id}/cover`, { method: "PUT", headers, body: "--x\r\nnot a form" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.any(String) });
+  });
+
+  it("keeps no file when the game is deleted during the upload", async () => {
+    const { body } = await add(t.app, { title: "Tunic" });
+    const images = new ImageStore(t.imagesDir);
+    const save = images.save.bind(images);
+    images.save = async (bytes) => {
+      const name = await save(bytes);
+      await deleteEntry(t.database.db, images, body.id);
+      return name;
+    };
+    await expect(setCustomArt(t.database.db, images, body.id, "cover", PNG)).rejects.toThrow("Game not found");
+    expect(readdirSync(t.imagesDir)).toEqual([]);
+  });
+
+  it("leaves no temp file behind when a write fails", async () => {
+    // A folder in the way: the rename fails.
+    const file = join(t.imagesDir, "taken");
+    mkdirSync(join(file, "x"), { recursive: true });
+    await expect(writeAtomic(t.imagesDir, file, PNG)).rejects.toThrow();
+    expect(readdirSync(t.imagesDir)).toEqual(["taken"]);
   });
 
   it("only serves stored image names", async () => {

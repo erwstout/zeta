@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { IMAGE_TOO_LARGE, imageTypes, MAX_IMAGE_BYTES } from "@zeta/shared";
 import { AppError } from "./errors.ts";
 import type { ImageSize } from "./providers/types.ts";
+import { HOUR } from "./time.ts";
 
 type Ext = keyof typeof imageTypes;
 const isExt = (ext: string | undefined): ext is Ext => ext !== undefined && Object.hasOwn(imageTypes, ext);
@@ -39,12 +40,28 @@ function ftypBrands(bytes: Uint8Array): string[] {
 /** Writes a file in `dir`: to a temp file, then renamed, so a crash never leaves half a file under a real name. */
 export async function writeAtomic(dir: string, file: string, bytes: Uint8Array): Promise<void> {
   const tmp = join(dir, `.${randomUUID()}.tmp`);
-  await writeFile(tmp, bytes);
-  await rename(tmp, file);
+  try {
+    await writeFile(tmp, bytes);
+    await rename(tmp, file);
+  } catch (err) {
+    // On a full disk, what was written of it would only make things worse.
+    await rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
+/** Deletes temp files a crash left in `dir`: writeAtomic is never at one for an hour. */
+export async function removeStaleTemps(dir: string): Promise<void> {
+  for (const name of await readdir(dir)) {
+    if (!name.endsWith(".tmp")) continue;
+    const file = join(dir, name);
+    const age = Date.now() - ((await stat(file).catch(() => null))?.mtimeMs ?? Date.now());
+    if (age > HOUR) await rm(file, { force: true });
+  }
 }
 
 /** An image that can't be used. */
-export class ImageError extends AppError {
+class ImageError extends AppError {
   constructor(message: string) {
     super(message, 400);
   }

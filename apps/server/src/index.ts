@@ -5,9 +5,9 @@ import { errorMessage } from "./errors.ts";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
 import { Backups } from "./backups.ts";
-import { loadConfig } from "./config.ts";
+import { type Config, loadConfig } from "./config.ts";
 import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
-import { openDatabase, runMigrations } from "./db/client.ts";
+import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { Steam } from "./steam.ts";
@@ -19,8 +19,9 @@ import { log } from "./log.ts";
 // Files ZETA makes are for its own user only: the database and backups hold
 // the password hash and API keys.
 process.umask(0o077);
-const config = loadConfig();
+let config: Config;
 try {
+  config = loadConfig();
   ensureWritableDataDir(config.dataDir);
 } catch (err) {
   log.fatal(errorMessage(err));
@@ -47,6 +48,11 @@ await runMigrations(database, config.migrationsDir, async (applied) => {
     process.exit(1);
   }
 });
+if (fromNewerVersion(database, config.migrationsDir)) {
+  log.warn(
+    `A newer version of ZETA upgraded this database, and ${version} may not work right with it. Update ZETA, or put back the backup from before that upgrade: https://github.com/erwstout/zeta/blob/main/docs/updating.md#go-back-to-the-version-you-had`,
+  );
+}
 // Before anything that works with dates or starts a schedule.
 await applySavedTimeZone(database.db);
 const renamed = await normalizeSavedPlatforms(database.db);
@@ -95,7 +101,11 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: config.hos
   log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir}, time zone: ${localTimeZone()})`);
 });
 
+let shuttingDown = false;
 function shutdown(signal: string) {
+  // A second signal must not cut off requests the first is waiting for.
+  if (shuttingDown) return;
+  shuttingDown = true;
   log.info(`${signal} received, shutting down`);
   backups.stop();
   updates.stop();
