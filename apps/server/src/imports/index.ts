@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, lt, notInArray } from "drizzle-orm";
 import {
   IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportJobSummary, type ImportRow,
-  type ImportSource, type MatchState, MAX_IMPORT_ROWS,
+  type ImportSource, type MatchState, MAX_IMPORT_ROWS, workingImportStatuses,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { importJobs } from "../db/schema.ts";
@@ -68,17 +68,23 @@ const trimmed = (items: ImportItem[]): ImportItem[] =>
  * failed. Then old imports are removed.
  */
 export async function cleanUpImports(db: Db, now = new Date()): Promise<{ interrupted: number; removed: number }> {
-  const interrupted = await db
-    .update(importJobs)
-    .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", finishedAt: now.toISOString() })
-    .where(inArray(importJobs.status, ["pending", "running", "applying"]))
-    .returning({ id: importJobs.id, results: importJobs.results })
-    .all();
-  // A cut-off apply may hold full rows: keep only titles.
-  for (const job of interrupted) {
-    await db.update(importJobs).set({ results: trimmed(job.results) }).where(eq(importJobs.id, job.id)).run();
-  }
-  return { interrupted: interrupted.length, removed: await removeOldImports(db, now) };
+  const interrupted = await db.transaction(async (tx) => {
+    const jobs = await tx
+      .select({ id: importJobs.id, results: importJobs.results })
+      .from(importJobs)
+      .where(inArray(importJobs.status, workingImportStatuses))
+      .all();
+    for (const job of jobs) {
+      await tx
+        .update(importJobs)
+        // A cut-off apply may hold full rows: keep only titles.
+        .set({ status: "failed", error: "Stopped by a server restart. Start the import again.", results: trimmed(job.results), finishedAt: now.toISOString() })
+        .where(eq(importJobs.id, job.id))
+        .run();
+    }
+    return jobs.length;
+  });
+  return { interrupted, removed: await removeOldImports(db, now) };
 }
 
 /** Deletes imports older than IMPORT_KEEP_DAYS, except ones still working. At startup and nightly. */
@@ -86,7 +92,7 @@ export async function removeOldImports(db: Db, now = new Date()): Promise<number
   const cutoff = new Date(now.getTime() - IMPORT_KEEP_DAYS * DAY).toISOString();
   const removed = await db
     .delete(importJobs)
-    .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, ["pending", "running", "applying"])))
+    .where(and(lt(importJobs.createdAt, cutoff), notInArray(importJobs.status, workingImportStatuses)))
     .returning({ id: importJobs.id })
     .all();
   return removed.length;
@@ -134,9 +140,15 @@ export class Imports {
   }
 
   async remove(id: number): Promise<void> {
-    const job = await this.summary(id);
-    if (job.status === "running" || job.status === "applying") throw new AppError("Wait for this import to finish", 409);
-    await this.db.delete(importJobs).where(eq(importJobs.id, id)).run();
+    // Checked by the delete itself: an apply starting at the same moment can't lose its import.
+    const gone = await this.db
+      .delete(importJobs)
+      .where(and(eq(importJobs.id, id), notInArray(importJobs.status, workingImportStatuses)))
+      .returning({ id: importJobs.id })
+      .get();
+    if (gone) return;
+    await this.summary(id); // 404 when there's no such import
+    throw new AppError("Wait for this import to finish", 409);
   }
 
   // ── Starting and applying ─────────────────────────────────────────
@@ -267,7 +279,7 @@ export class Imports {
       } catch (err) {
         // The message only: rows and keys never go to the log.
         log.error({ err, importId: id, source }, "Import failed");
-        await this.failed(id, errorMessage(err)).catch(() => {});
+        await this.failed(id, errorMessage(err)).catch((e: unknown) => log.error({ err: e, importId: id }, "Couldn't mark the import failed"));
       } finally {
         this.working = null;
       }

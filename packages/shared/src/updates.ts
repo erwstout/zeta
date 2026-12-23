@@ -1,8 +1,3 @@
-import { z } from "./zod.ts";
-
-/** Turn the daily update check on or off. */
-export const updateAutoCheckSchema = z.object({ enabled: z.boolean() });
-
 /** The newest ZETA release, as GitHub lists it. */
 export interface ReleaseInfo {
   /** Plain version, no "v" (e.g. "0.7.0"). */

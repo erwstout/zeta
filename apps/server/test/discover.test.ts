@@ -7,7 +7,7 @@ import { generalWhy } from "../src/discover/suggest.ts";
 import { playedMinutes } from "../src/library.ts";
 import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
 import type { GameMeta } from "../src/discover/types.ts";
-import type { GameProvider, ProviderCandidate } from "../src/providers/types.ts";
+import { type GameProvider, LookupsOffError, type ProviderCandidate } from "../src/providers/types.ts";
 import { setSetting } from "../src/settings.ts";
 import { ArtCache } from "../src/discover/artCache.ts";
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -408,6 +408,57 @@ describe("discover refresh rules", () => {
     expect(fake.calls).toContain("meta:true:104,201,202,203");
     expect(fake.calls).toContain("series:700");
   });
+
+  it("asks about rated games I haven't played too, so a favorite among them doesn't stand out", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    await addGame(db, "Unplayed", { igdbId: 106, status: "backlog", rating: 4 });
+    const meh = candidate(106, "Unplayed", { similar: [204] });
+    const inner = fake.provider.discoverMeta;
+    fake.provider.discoverMeta = async (ids, mainOnly) => [...(await inner(ids, mainOnly)), ...(ids.includes(106) ? [meh] : [])];
+    await discover.refresh();
+    expect(fake.calls).toContain("meta:true:104,201,202,203,204");
+  });
+
+  it("finds a favorite's similar games in a big library, whatever their ids", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const favorite = 900_000;
+    const many = Array.from({ length: 300 }, (_, i) => 1000 + i);
+    for (const id of many) await addGame(db, `Game ${id}`, { igdbId: id, status: "completed", rating: 5 });
+    await addGame(db, "Favorite", { igdbId: favorite, status: "completed", rating: 10 });
+    const inner = fake.provider.discoverMeta;
+    fake.provider.discoverMeta = async (ids, mainOnly) => [
+      ...(await inner(ids, mainOnly)),
+      ...ids.filter((id) => many.includes(id)).map((id) => candidate(id, `Game ${id}`, { similar: Array.from({ length: 10 }, (_, i) => id * 100 + i) })),
+      ...ids.filter((id) => id === favorite).map((id) => candidate(id, "Favorite", { similar: [950_000] })),
+      ...ids.filter((id) => id === 950_000).map((id) => candidate(id, "Newest Neighbor")),
+    ];
+    await discover.refresh();
+    expect(titles(await discover.state(), "loved")).toContain("Newest Neighbor");
+  });
+
+  it("works out the first picks as soon as 5 games are rated, also after a genre hide", async () => {
+    const { db, discover } = await setup();
+    const waiting = await addGame(db, "Waiting", { ttbNormal: 300, genres: ["Puzzle"] });
+    await discover.hide({ key: `entry:${waiting}`, reason: "genre", genre: "Puzzle" });
+    await discover.refresh();
+    expect((await discover.state()).refreshedAt).toBeNull();
+    await ratedLibrary(db);
+    expect((await discover.state()).refreshing).toBe(true);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toContain("Hades II");
+  });
+
+  it("doesn't call lookups being turned off a failed refresh", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    fake.provider.popular = async () => {
+      throw new LookupsOffError();
+    };
+    await discover.refresh();
+    expect(await discover.state()).toMatchObject({ error: null, refreshedAt: null });
+  });
 });
 
 describe("discover API", () => {
@@ -686,8 +737,18 @@ describe("discover art cache", () => {
     // Before warming: nothing on disk, so nothing is linked.
     const cold = await discover.browse({});
     expect(cold.picks.every((p) => p.coverUrl === null && p.heroUrl === null)).toBe(true);
+    // The rows neither, and the page keeps asking until the covers are there.
+    const rows = await discover.state();
+    expect(rows.refreshing).toBe(true);
+    expect(rows.rows.flatMap((r) => r.picks).every((p) => p.coverUrl === null)).toBe(true);
 
     await discover.warmArt();
+    const shown = await discover.state();
+    expect(shown.refreshing).toBe(false);
+    expect(rowOf(shown, "series")?.picks[0]?.coverUrl).toMatch(/^\/api\/lookups\/cover\//);
+    // Once each and not best first: IGDB's image servers must not see the picks or the ranking.
+    const covers = fake.calls.filter((c) => c.startsWith("image:cover:"));
+    expect(covers).toEqual([...new Set(covers)].sort());
     const files = readdirSync(art.dir);
     expect(files).toContain("cover-c205.img");
     expect(files).toContain("cover-c208.img");

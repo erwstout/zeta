@@ -8,8 +8,8 @@ import { discoverHidden, discoverPicks, discoverPool, games, libraryEntries } fr
 import { AppError, errorMessage } from "../errors.ts";
 import { providerImageUrl } from "../images.ts";
 import { log } from "../log.ts";
-import type { GameProvider } from "../providers/types.ts";
-import { getSetting, setSetting } from "../settings.ts";
+import { type GameProvider, LookupsOffError } from "../providers/types.ts";
+import { deleteSetting, getSetting, setSetting } from "../settings.ts";
 import { DAY, HOUR, MINUTE } from "../time.ts";
 import type { ArtCache, ArtRef } from "./artCache.ts";
 import { backlogByTaste, backlogPicks } from "./backlog.ts";
@@ -49,14 +49,17 @@ export type ProviderSource = () => Promise<GameProvider | null>;
  * same for everyone (popular games; recent and upcoming games). My ratings,
  * favorites, taste profile, top genres and favorite studios never go out:
  * every pick is chosen and scored here (suggest.ts).
+ *
+ * One thing can still be guessed from: the wide art for the best matches.
+ * It is too big to keep for the whole pool, so IGDB's image servers can see
+ * which images this server fetched (no key or name goes with those requests).
  */
 export class Discover {
   private running: Promise<void> | null = null;
   /** A refresh was asked for while one ran: run once more, so the newest data counts. */
   private again = false;
   private lastError: string | null = null;
-  private lastAttemptAt: number | null = null;
-  private timers: NodeJS.Timeout[] = [];
+  private lastFailedAt: number | null = null;
 
   private readonly db: Db;
   private readonly provider: ProviderSource;
@@ -90,16 +93,8 @@ export class Discover {
         // Also catches up on art a restart or failed download left out (cheap when nothing is missing).
         .then(() => (this.running ? undefined : this.warmArtInBackground()));
     };
-    const first = setTimeout(check, firstCheckMs);
-    const hourly = setInterval(check, HOUR);
-    first.unref();
-    hourly.unref();
-    this.timers = [first, hourly];
-  }
-
-  stop(): void {
-    for (const t of this.timers) clearTimeout(t);
-    this.timers = [];
+    setTimeout(check, firstCheckMs).unref();
+    setInterval(check, HOUR).unref();
   }
 
   /** Refreshes when lookups are on, enough games are rated, and picks are over a day old (or never made). */
@@ -125,14 +120,17 @@ export class Discover {
       try {
         do {
           this.again = false;
-          this.lastAttemptAt = this.now().getTime();
           await this.doRefresh();
         } while (this.again);
         // If a run fails, a rerun asked for meanwhile is dropped: the next retry covers it.
         this.lastError = null;
+        this.lastFailedAt = null;
         this.warmArtInBackground();
       } catch (err) {
+        // Lookups went off halfway: nothing failed, and turning them on again starts afresh.
+        if (err instanceof LookupsOffError) return;
         this.lastError = errorMessage(err);
+        this.lastFailedAt = this.now().getTime();
         throw err;
       } finally {
         this.running = null;
@@ -231,6 +229,7 @@ export class Discover {
     const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
 
     const rows: DiscoverRow[] = [];
+    let coversMissing = false;
     const backlog = backlogPicks(library, profile, hidden, this.now());
     if (backlog.length) rows.push({ id: "backlog", title: rowTitles.backlog, picks: backlog });
 
@@ -242,21 +241,27 @@ export class Discover {
       for (const id of ["loved", "forYou", "series"] as const) {
         const picks = stored
           .filter((p) => p.row === id && canSuggestGame(p))
-          .map((p) => storedPick(p, isReleased(p, nowSec)))
-          .filter((p) => showUnreleased || !p.comingSoon);
+          .filter((p) => showUnreleased || isReleased(p, nowSec))
+          .map((p) => {
+            // Until the cover is on disk there is none: linking it would have IGDB's image servers asked for just the picks.
+            const coverImageId = this.cachedArt("cover", p.coverImageId);
+            if (coverImageId !== p.coverImageId) coversMissing = true;
+            return storedPick({ ...p, coverImageId }, isReleased(p, nowSec));
+          });
         if (picks.length) rows.push({ id, title: rowTitles[id], picks });
       }
       // First visit: work picks out now. After a failure, wait before trying
       // again (the page polls while refreshing); the hourly check and the
       // Refresh button still retry.
-      const recentlyTried = this.lastAttemptAt != null && this.now().getTime() - this.lastAttemptAt < RETRY_AFTER_MS;
-      if (!refreshed && !this.running && !recentlyTried) this.refreshInBackground();
+      const recentlyFailed = this.lastFailedAt != null && this.now().getTime() - this.lastFailedAt < RETRY_AFTER_MS;
+      if (!refreshed && !this.running && !recentlyFailed) this.refreshInBackground();
     }
 
     return {
       rows,
       refreshedAt: refreshed?.at ?? null,
-      refreshing: this.running !== null,
+      // Still at it while covers download, so the page keeps asking until they show.
+      refreshing: this.running !== null || (coversMissing && this.warming !== null),
       error: this.lastError,
       lookups,
       rated,
@@ -381,13 +386,16 @@ export class Discover {
 
     const { library, hidden, profile, rated } = await this.context();
     const nowSec = this.now().getTime() / 1000;
-    const found = rated >= DISCOVER_MIN_RATED ? await suggest(provider, { library, hidden, profile, nowSec }) : { picks: [], pool: [] };
-    await this.store(found);
+    if (rated >= DISCOVER_MIN_RATED) {
+      await this.store(await suggest(provider, { library, hidden, profile, nowSec }), this.now().toISOString());
+    } else {
+      // Not a refresh that counts: the first real one comes as soon as enough games are rated, not a day later.
+      await this.store({ picks: [], pool: [] }, null);
+    }
   }
 
-  /** Replaces the stored picks and pool, all at once. */
-  private async store({ picks, pool }: Suggestions): Promise<void> {
-    const at = this.now().toISOString();
+  /** Replaces the stored picks and pool, all at once. `at`: when they were worked out, or null for never. */
+  private async store({ picks, pool }: Suggestions, at: string | null): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.delete(discoverPicks).run();
       const positions = new Map<DiscoverRowId, number>();
@@ -401,7 +409,8 @@ export class Discover {
         const rows = pool.slice(i, i + INSERT_CHUNK).map((s) => ({ ...storedColumns(s), heroImageId: s.c.heroImageId, score: s.score }));
         await tx.insert(discoverPool).values(rows).run();
       }
-      await setSetting(tx, "discoverRefreshedAt", { at });
+      if (at) await setSetting(tx, "discoverRefreshedAt", { at });
+      else await deleteSetting(tx, "discoverRefreshedAt");
     });
   }
 }

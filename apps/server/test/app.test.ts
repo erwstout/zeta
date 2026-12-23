@@ -33,6 +33,29 @@ describe("api", () => {
     const res = await (await testApp()).app.request("/api/health");
     expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
   });
+
+  it("leaves HSTS to a reverse proxy: it would cover every port and subdomain of the host", async () => {
+    const res = await (await testApp()).app.request("/api/health");
+    expect(res.headers.get("strict-transport-security")).toBeNull();
+  });
+
+  it("compresses JSON when the browser takes it", async () => {
+    const { app } = await testApp();
+    const headers = { "Accept-Encoding": "gzip, deflate, br" };
+    const res = await app.request("/api/settings", { headers });
+    expect(res.headers.get("content-encoding")).toBe("gzip");
+    expect(res.headers.get("vary")).toMatch(/accept-encoding/i);
+    const text = await new Response(res.body?.pipeThrough(new DecompressionStream("gzip"))).text();
+    expect(JSON.parse(text)).toMatchObject({ libraryView: "grid" });
+    expect((await app.request("/api/settings")).headers.get("content-encoding")).toBeNull();
+  });
+
+  it("answers malformed JSON as JSON", async () => {
+    const { app } = await testApp();
+    const res = await app.request("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{nope" });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/JSON/) });
+  });
 });
 
 describe("web app", () => {

@@ -14,12 +14,8 @@ export const steamKeySchema = z.object({
 });
 export type SteamKey = z.infer<typeof steamKeySchema>;
 
-export const steamEnabledSchema = z.object({ enabled: z.boolean() });
-
 /** Hours between playtime syncs. */
 export const STEAM_SYNC_HOURS = 6;
-
-export const steamSyncSchema = z.object({ enabled: z.boolean() });
 
 /** The scheduled playtime sync. Off by default, apart from Steam import itself. */
 export interface SteamSyncStatus {

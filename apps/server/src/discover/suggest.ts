@@ -10,10 +10,6 @@ import { featuresOf, isReleased, monthYear, type Profile, quality, shortName, st
 const ROW_SIZE = 12;
 /** Studios' games from the last this many years count as new. */
 const STUDIO_YEARS = 3;
-/** Most series asked about in one refresh. */
-const MAX_SERIES = 200;
-/** Most similar games asked about in one refresh. */
-const MAX_SIMILAR = 2500;
 /** Most games kept in the pool that Discover's filters search. */
 const POOL_SIZE = 1500;
 
@@ -73,6 +69,8 @@ export async function suggest(
   return { picks, pool: [...pool.values()].sort(bestFirst).slice(0, POOL_SIZE) };
 }
 
+const wasPlayed = (g: LibraryRow) => g.status !== "backlog" && g.status !== "wishlist";
+
 const bestFirst = (a: Scored, b: Scored) => b.score - a.score || a.c.id - b.c.id;
 
 /** IGDB's similar games for my favorites: top rated, or finished when unrated. */
@@ -94,15 +92,15 @@ async function becauseYouLoved(
     }
   }
   if (!seedFor.size) return [];
-  // Ask about the similar games of every game I played, not just favorites,
-  // so the query doesn't reveal which ones I love. Favorites are picked here.
+  // Ask about the similar games of every game I played or rated, not just favorites,
+  // so the query doesn't reveal which ones I love. Favorites are picked here. All of
+  // them, however many: any cut would drop some favorites' games, or show which they are.
   const ask = new Set<number>();
   for (const g of library) {
-    if (g.status === "backlog" || g.status === "wishlist") continue;
+    if (!wasPlayed(g) && g.rating == null) continue;
     for (const id of g.meta?.similar.slice(0, 10) ?? []) ask.add(id);
   }
-  for (const id of seedFor.keys()) ask.add(id);
-  const askIds = [...ask].sort((a, b) => a - b).slice(0, MAX_SIMILAR);
+  const askIds = [...ask].sort((a, b) => a - b);
   const candidates = (await provider.discoverMeta(askIds, true)).flatMap((c) => {
     const seed = seedFor.get(c.id);
     return seed && ok(c) ? [{ c, seed }] : [];
@@ -147,9 +145,8 @@ async function seriesAndStudios(
   // Series of games I played and didn't dislike.
   const series = new Map<number, { name: string; w: number }>();
   for (const g of library) {
-    const played = g.status !== "backlog" && g.status !== "wishlist";
+    if (!wasPlayed(g)) continue;
     const w = weightOf(g);
-    if (!played) continue;
     for (const s of g.meta?.series ?? []) {
       const cur = series.get(s.id);
       if (!cur || w > cur.w) series.set(s.id, { name: s.name, w });
@@ -157,7 +154,7 @@ async function seriesAndStudios(
   }
   // Every played series is asked about, disliked ones too, so the query isn't
   // a ranking. Series I didn't enjoy are dropped when scoring.
-  const askSeries = [...series.keys()].sort((a, b) => a - b).slice(0, MAX_SERIES);
+  const askSeries = [...series.keys()].sort((a, b) => a - b);
 
   const studioNames = new Map<number, string>();
   for (const g of library) for (const d of g.meta?.developers ?? []) studioNames.set(d.id, d.name);
@@ -168,7 +165,8 @@ async function seriesAndStudios(
     .slice(0, 5);
 
   const out: Scored[] = [];
-  const quality_ = (c: ProviderCandidate) => (isReleased(c, nowSec) ? quality(c) : 0.6);
+  /** A game that isn't out has no ratings yet: a little above average. */
+  const qualityOrUpcoming = (c: ProviderCandidate) => (isReleased(c, nowSec) ? quality(c) : 0.6);
   if (askSeries.length) {
     for (const c of (await provider.inSeries(askSeries)).filter(ok)) {
       const best = c.series
@@ -178,7 +176,7 @@ async function seriesAndStudios(
         })
         .sort((a, b) => b.w - a.w)[0];
       if (!best) continue;
-      const score = 0.6 * (best.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
+      const score = 0.6 * (best.w / 1.3) + 0.2 * tasteScore(featuresOf(c), profile) + 0.2 * qualityOrUpcoming(c);
       out.push({ c, score, why: `More in the ${shortName(best.name)} series` });
     }
   }
@@ -193,7 +191,7 @@ async function seriesAndStudios(
         })
         .sort((a, b) => b.v - a.v)[0];
       if (!dev || out.some((s) => s.c.id === c.id)) continue;
-      const score = 0.5 * dev.v + 0.3 * tasteScore(featuresOf(c), profile) + 0.2 * quality_(c);
+      const score = 0.5 * dev.v + 0.3 * tasteScore(featuresOf(c), profile) + 0.2 * qualityOrUpcoming(c);
       out.push({ c, score, why: `New from ${studioNames.get(dev.id) ?? dev.name}` });
     }
   }

@@ -1,5 +1,9 @@
 import { and, desc, eq, inArray, sql, sum } from "drizzle-orm";
-import { type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, leavesUpNext, type LibraryEntry, localIsoDate, normalizePlatforms } from "@zeta/shared";
+import {
+  type ApiErrorBody, type ArtKind, entryKey, type EntryPatch, type GameSource, type GameStatus, hasTimeToBeat, leavesUpNext, type LibraryEntry,
+  localIsoDate, type NewGame, normalizePlatforms,
+} from "@zeta/shared";
+import { checkDate, checkStartFinish } from "./dates.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { discoverHidden, games, libraryEntries, upNext } from "./db/schema.ts";
@@ -88,7 +92,7 @@ function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: co
       heroUrl: imageUrl(shownArt(game, "hero")),
       customCover: game.customCoverPath != null,
       customHero: game.customHeroPath != null,
-      timeToBeat: ttb.rushed ?? ttb.normal ?? ttb.complete ? ttb : null,
+      timeToBeat: hasTimeToBeat(ttb) ? ttb : null,
     },
   };
 }
@@ -113,7 +117,7 @@ export async function listEntries(db: Db): Promise<LibraryEntry[]> {
   );
 }
 
-export async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
+async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
   const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
   if (!row) return null;
   const [minutes, queue, counted] = await Promise.all([minutesByEntry(db, [id]), upNextPositions(db), steamCounts(db)]);
@@ -130,7 +134,7 @@ export async function requireEntry(db: Conn, id: number): Promise<LibraryEntry> 
 export const igdbIdOf = (game: { source: GameSource; sourceId: string | null }) => (game.source === "igdb" && game.sourceId ? Number(game.sourceId) : null);
 
 /** The entry for an IGDB game, if it is already in the library. */
-export async function entryIdForIgdb(db: Db, igdbIds: number[]): Promise<Map<number, number>> {
+export async function entryIdForIgdb(db: Conn, igdbIds: number[]): Promise<Map<number, number>> {
   if (!igdbIds.length) return new Map();
   const rows = await db
     .select({ sourceId: games.sourceId, entryId: libraryEntries.id })
@@ -142,7 +146,7 @@ export async function entryIdForIgdb(db: Db, igdbIds: number[]): Promise<Map<num
 }
 
 /** An entry whose title matches, ignoring case, accents and punctuation. */
-export async function findByTitle(db: Db, title: string): Promise<LibraryEntry | null> {
+async function findByTitle(db: Conn, title: string): Promise<LibraryEntry | null> {
   const wanted = normalizeTitle(title);
   if (!wanted) return null;
   const rows = await db.select({ id: libraryEntries.id, title: games.title }).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).all();
@@ -183,35 +187,31 @@ export class DuplicateError extends AppError {
   }
 }
 
-interface EntryInput {
-  status: GameStatus;
-  platform?: string;
-  storefront?: string;
-  force?: boolean;
-  earlierMinutes?: number;
-  finishCounts?: boolean;
-}
+/** What adding a game takes, by hand or from IGDB. */
+type EntryInput = Pick<NewGame, "status" | "platform" | "storefront" | "force" | "earlierMinutes" | "finishCounts">;
 
 /**
  * Dates that follow a status: starting a game sets its start date, finishing it
  * sets its finish date. Replaying a game with only a finish date sets neither:
- * it can't have started after it was finished.
+ * it can't have started after it was finished. Nor can it finish before it
+ * started, which may be "tomorrow" here (see checkDate).
  */
-export function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
+function datesFor(status: GameStatus, current: { startedOn: string | null; finishedOn: string | null }) {
   const out: { startedOn?: string; finishedOn?: string } = {};
   const today = localIsoDate();
   if (status === "playing" && !current.startedOn && (!current.finishedOn || today <= current.finishedOn)) out.startedOn = today;
-  if (status === "completed" && !current.finishedOn) out.finishedOn = today;
+  if (status === "completed" && !current.finishedOn) out.finishedOn = current.startedOn && current.startedOn > today ? current.startedOn : today;
   return out;
 }
 
 export async function addManual(db: Db, input: EntryInput & { title: string; releaseYear?: number }): Promise<LibraryEntry> {
   checkEarlierStatus(input.status, input.earlierMinutes);
-  if (!input.force) {
-    const existing = await findByTitle(db, input.title);
-    if (existing) throw new DuplicateError(existing, false);
-  }
   const id = await db.transaction(async (tx) => {
+    // In the transaction: two quick adds of one game can't both find nothing.
+    if (!input.force) {
+      const existing = await findByTitle(tx, input.title);
+      if (existing) throw new DuplicateError(existing, false);
+    }
     const game = await tx.insert(games).values({ source: "manual", title: input.title, releaseYear: input.releaseYear ?? null }).returning({ id: games.id }).get();
     const entry = await tx
       .insert(libraryEntries)
@@ -246,15 +246,11 @@ export async function addFromProvider(
   }
 
   // Art is nice to have: a failed download still adds the game.
-  const download = async (imageId: string | null, size: ImageSize) => {
-    if (!imageId) return null;
-    try {
-      return await images.save(await provider.image(imageId, size));
-    } catch (err) {
+  const download = (imageId: string | null, size: ImageSize) =>
+    downloadArt(provider, images, imageId, size).catch((err: unknown) => {
       log.warn({ igdbId: input.igdbId, size, err }, "Skipping game art");
       return null;
-    }
-  };
+    });
   const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
   const art = (id: string | null, path: string | null) => (path ? "saved" : id ? "failed" : "none in IGDB");
   log.debug(
@@ -263,16 +259,15 @@ export async function addFromProvider(
   );
 
   const ttb = details.timeToBeat;
-  const result = await db.transaction(async (tx): Promise<{ duplicateOf: number } | { id: number; replaced: (string | null)[] }> => {
+  const add = async (tx: Conn): Promise<{ id: number; replaced: (string | null)[] }> => {
     // Check again inside the transaction: another add of the same game may
     // have finished while we were downloading. Its game row and art stay as they are.
-    const taken = await tx
-      .select({ entryId: libraryEntries.id })
-      .from(games)
-      .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
-      .where(and(eq(games.source, "igdb"), eq(games.sourceId, String(details.id))))
-      .get();
-    if (taken) return { duplicateOf: taken.entryId };
+    const taken = (await entryIdForIgdb(tx, [details.id])).get(details.id);
+    if (taken) throw new DuplicateError(await requireEntry(tx, taken), true);
+    if (!input.force) {
+      const sameTitle = await findByTitle(tx, details.title);
+      if (sameTitle) throw new DuplicateError(sameTitle, false);
+    }
 
     // A games row without an entry can be reused with fresh data, and none
     // of its old art (uploads included): those files are released below.
@@ -309,19 +304,19 @@ export async function addFromProvider(
       .returning({ id: libraryEntries.id })
       .get();
     return { id: entry.id, replaced: old ? [old.a, old.b, old.c, old.d] : [] };
-  });
-  if ("duplicateOf" in result) {
+  };
+  const { id, replaced } = await db.transaction(add).catch(async (err: unknown) => {
+    // Not added: the art just downloaded for it isn't anyone's.
     await removeUnusedImages(db, images, [coverPath, heroPath]);
-    throw new DuplicateError(await requireEntry(db, result.duplicateOf), true);
-  }
-  await removeUnusedImages(db, images, result.replaced);
-  return requireEntry(db, result.id);
+    throw err;
+  });
+  await removeUnusedImages(db, images, replaced);
+  return requireEntry(db, id);
 }
 
-/** A game can't be finished before it was started. */
-export function checkStartFinish(startedOn: string | null, finishedOn: string | null) {
-  if (startedOn && finishedOn && finishedOn < startedOn) throw new AppError("Finish date is before the start date", 400);
-}
+/** An image from the game database, saved. Null when it has none. */
+const downloadArt = async (provider: GameProvider, images: ImageStore, imageId: string | null, size: ImageSize) =>
+  imageId ? images.save(await provider.image(imageId, size)) : null;
 
 /** Decided: a wishlist game isn't played yet, so it has no earlier playtime. */
 export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | null | undefined) {
@@ -342,7 +337,10 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
     }
     const startedOn = entryPatch.startedOn !== undefined ? entryPatch.startedOn : current.startedOn;
     const finishedOn = entryPatch.finishedOn !== undefined ? entryPatch.finishedOn : current.finishedOn;
-    checkStartFinish(startedOn, finishedOn);
+    // Only what this edit changes: a date saved before these checks must not block every other edit.
+    const changed = [startedOn !== current.startedOn && startedOn, finishedOn !== current.finishedOn && finishedOn].filter((d) => typeof d === "string");
+    for (const date of changed) checkDate(date);
+    if (changed.length) checkStartFinish(startedOn, finishedOn);
 
     const statusDates = entryPatch.status && entryPatch.status !== current.status ? datesFor(entryPatch.status, { startedOn, finishedOn }) : {};
     if (title !== undefined || releaseYear !== undefined) {
@@ -420,9 +418,10 @@ async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind
   const old = await db.transaction(async (tx) => {
     const row = await tx.select({ path: games[column] }).from(games).where(eq(games.id, gameId)).get();
     await tx.update(games).set({ [column]: name }).where(eq(games.id, gameId)).run();
-    return row?.path;
+    return row;
   });
-  if (old !== name) await removeUnusedImages(db, images, [old]);
+  // No row: the game was deleted during the upload, so nothing shows the new file. The caller answers 404.
+  await removeUnusedImages(db, images, [old ? old.path : name]);
 }
 
 /**
@@ -437,9 +436,10 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
   if (igdbId === null) throw new AppError("Only games from IGDB have art to restore", 400);
   const details = await provider.game(igdbId);
   if (!details) throw new AppError("IGDB no longer has this game", 404);
-  const download = async (imageId: string | null, size: ImageSize) =>
-    imageId ? images.save(await provider.image(imageId, size)) : null;
-  const got = await Promise.allSettled([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
+  const got = await Promise.allSettled([
+    downloadArt(provider, images, details.coverImageId, "cover"),
+    downloadArt(provider, images, details.heroImageId, "hero"),
+  ]);
   const failed = got.find((r) => r.status === "rejected");
   if (failed) {
     // All or nothing: don't leave half the art changed, or a saved file unused.
@@ -457,7 +457,8 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
     if (Object.keys(fresh).length) await tx.update(games).set(fresh).where(eq(games.id, entry.game.id)).run();
     return row;
   });
-  if (old) await removeUnusedImages(db, images, [old.a, old.b]);
+  // No row: the game was deleted during the download, so the new files are the unused ones.
+  await removeUnusedImages(db, images, old ? [old.a, old.b] : [coverPath, heroPath]);
   return requireEntry(db, id);
 }
 

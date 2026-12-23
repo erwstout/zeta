@@ -1,8 +1,8 @@
-import { type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
+import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
-  type GameProvider, type ImageSize, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError, type SeriesHighlights,
+  type GameProvider, type ImageSize, LookupsOffError, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
+  reaching, type SeriesHighlights,
 } from "./types.ts";
-import { errorMessage } from "../errors.ts";
 import { log } from "../log.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -11,12 +11,12 @@ const IMAGE_URL = "https://images.igdb.com/igdb/image/upload";
 const TIMEOUT_MS = 15_000;
 
 /** IGDB allows 4 requests a second: space API calls a little more than that. */
-export const IGDB_MIN_INTERVAL_MS = 260;
+const IGDB_MIN_INTERVAL_MS = 260;
 
 /** IGDB's external game source id for Steam. */
 const STEAM_SOURCE = 1;
-/** Most ids in one external_games query (IGDB's row limit). */
-const STEAM_BATCH = 500;
+/** Most apps in one external_games query. An app can have several rows, and an answer holds 500. */
+const STEAM_BATCH = 200;
 
 const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "t_cover_big", hero: "t_1080p" };
 
@@ -99,7 +99,7 @@ const CANDIDATE_FIELDS =
 /** A main game, not an edition or port listed under another. */
 const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent = null`;
 
-/** Most ids in one `where id = (…)` query, and most rows per answer. */
+/** The most rows IGDB puts in one answer, so also the most ids in one `where id = (…)` query. */
 const ID_BATCH = 500;
 /** Pages of the popular list (500 games each). */
 const POPULAR_PAGES = 3;
@@ -131,8 +131,11 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
   };
 }
 
-/** Whole positive ids only, no repeats: they go into a query string. */
-const safeIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))];
+/**
+ * Whole positive ids only, no repeats: they go into a query string. Sorted, so
+ * the query says nothing about which ones matter most to me.
+ */
+const safeIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))].sort((a, b) => a - b);
 
 /** Search text inside an Apicalypse string: no quotes or backslashes. */
 const clean = (q: string) => q.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
@@ -144,6 +147,8 @@ const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(sec
 /**
  * IGDB over its v4 API, with the person's own Twitch app key. Tokens are
  * cached until shortly before they expire and renewed once on a 401.
+ * Once `off` aborts (lookups turned off, or the key deleted) nothing more is
+ * sent, not even by work that already runs: it gets a LookupsOffError.
  */
 export class IgdbProvider implements GameProvider {
   private token: { value: string; expiresAt: number } | null = null;
@@ -156,11 +161,13 @@ export class IgdbProvider implements GameProvider {
   private readonly fetchImpl: typeof fetch;
   /** Gap between API calls (rate limit). Tests pass 0. */
   private readonly minIntervalMs: number;
+  private readonly off: AbortSignal | undefined;
 
-  constructor(creds: IgdbCredentials, fetchImpl: typeof fetch = fetch, minIntervalMs = IGDB_MIN_INTERVAL_MS) {
+  constructor(creds: IgdbCredentials, fetchImpl: typeof fetch = fetch, minIntervalMs = IGDB_MIN_INTERVAL_MS, off?: AbortSignal) {
     this.creds = creds;
     this.fetchImpl = fetchImpl;
     this.minIntervalMs = minIntervalMs;
+    this.off = off;
   }
 
   /** Gets a fresh token: checks the credentials work. */
@@ -175,7 +182,7 @@ export class IgdbProvider implements GameProvider {
     const rows = await this.query(
       "games",
       rawGame,
-      `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name; where version_parent = null & game_type = (${MAIN_GAME_TYPES.join(",")}); limit 20;`,
+      `search "${q}"; fields name,first_release_date,cover.image_id,platforms.name; where ${MAIN_ONLY}; limit 20;`,
     );
     return rows.map((g) => ({
       id: g.id,
@@ -235,19 +242,19 @@ export class IgdbProvider implements GameProvider {
       platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
       coverImageId: g.cover?.image_id ?? null,
       heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
-      timeToBeat: timeToBeat && (timeToBeat.rushed ?? timeToBeat.normal ?? timeToBeat.complete) != null ? timeToBeat : null,
+      timeToBeat: hasTimeToBeat(timeToBeat) ? timeToBeat : null,
     };
   }
 
   async steamGames(appIds: number[]): Promise<Map<number, number>> {
     const out = new Map<number, number>();
-    const ids = [...new Set(appIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+    const ids = safeIds(appIds);
     for (let i = 0; i < ids.length; i += STEAM_BATCH) {
       const batch = ids.slice(i, i + STEAM_BATCH);
       const rows = await this.query(
         "external_games",
         rawExternalGame,
-        `fields game,uid; where external_game_source = ${STEAM_SOURCE} & uid = (${batch.map((id) => `"${id}"`).join(",")}); limit ${STEAM_BATCH};`,
+        `fields game,uid; where external_game_source = ${STEAM_SOURCE} & uid = (${batch.map((id) => `"${id}"`).join(",")}); limit ${ID_BATCH};`,
       );
       for (const r of rows) {
         const appId = Number(r.uid);
@@ -303,8 +310,7 @@ export class IgdbProvider implements GameProvider {
   }
 
   async inSeries(seriesIds: number[]): Promise<ProviderCandidate[]> {
-    // Sorted, so the query says nothing about which series matter most.
-    const ids = safeIds(seriesIds).sort((a, b) => a - b);
+    const ids = safeIds(seriesIds);
     const out: ProviderCandidate[] = [];
     for (let i = 0; i < ids.length; i += SERIES_BATCH) {
       const batch = ids.slice(i, i + SERIES_BATCH);
@@ -319,7 +325,7 @@ export class IgdbProvider implements GameProvider {
   }
 
   async seriesHighlights(seriesIds: number[], limit: number, now: number): Promise<SeriesHighlights> {
-    const ids = safeIds(seriesIds).sort((a, b) => a - b);
+    const ids = safeIds(seriesIds);
     if (!ids.length) return { rated: [], next: null, unrated: [] };
     const where = `collections = (${ids.join(",")}) & ${MAIN_ONLY}`;
     // Asked for apart, so how IGDB sorts games without ratings doesn't matter.
@@ -339,7 +345,7 @@ export class IgdbProvider implements GameProvider {
       throw new ProviderError(`IGDB image failed (${res.status})`);
     }
     if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
-    const bytes = new Uint8Array(await reaching(() => res.arrayBuffer()));
+    const bytes = new Uint8Array(await this.reach(() => res.arrayBuffer()));
     if (bytes.length > MAX_IMAGE_BYTES) throw new ProviderError("IGDB image too large");
     log.debug({ size, imageId, kb: Math.round(bytes.length / 1024) }, "IGDB image");
     return bytes;
@@ -424,15 +430,16 @@ export class IgdbProvider implements GameProvider {
   }
 
   private request(url: string, init: RequestInit): Promise<Response> {
-    return reaching(() => this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) }));
+    const timeout = AbortSignal.timeout(TIMEOUT_MS);
+    const signal = this.off ? AbortSignal.any([this.off, timeout]) : timeout;
+    return this.reach(() => this.fetchImpl(url, { ...init, signal }));
   }
-}
 
-/** Runs a network step (a request, or reading its answer): a dropped connection or timeout is a ProviderError. */
-async function reaching<T>(step: () => Promise<T>): Promise<T> {
-  try {
-    return await step();
-  } catch (err) {
-    throw new ProviderError(`Can't reach IGDB: ${errorMessage(err)}`);
+  /** `reaching` IGDB, unless lookups went off: then the step isn't started, or its failure says so. */
+  private async reach<T>(step: () => Promise<T>): Promise<T> {
+    if (this.off?.aborted) throw new LookupsOffError();
+    return reaching("IGDB", step).catch((err: unknown) => {
+      throw this.off?.aborted ? new LookupsOffError() : err;
+    });
   }
 }

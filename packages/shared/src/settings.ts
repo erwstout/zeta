@@ -2,6 +2,9 @@ import { z } from "./zod.ts";
 import { MAX_NAME_LENGTH, normalizePlatforms } from "./platform.ts";
 import { canonicalTimeZone } from "./timeZone.ts";
 
+/** Turns something on or off: lookups, Steam import and sync, the daily update check. */
+export const switchSchema = z.object({ enabled: z.boolean() });
+
 /** How the library shows games by default. */
 export const libraryViews = ["grid", "list"] as const;
 export const libraryViewSchema = z.enum(libraryViews);
@@ -122,16 +125,14 @@ export interface LoggedInDevice {
   current: boolean;
 }
 
-export const loginSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
+/** The current password: to log in, or to turn login off. */
+export const currentPasswordSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
 /** Turn login on, or change the password. `currentPassword` is required when login is already on. */
 export const setPasswordSchema = z.object({
   currentPassword: z.string().max(MAX_PASSWORD_LENGTH).optional(),
   password,
 });
-
-/** Turn login off. Needs the current password. */
-export const disableLoginSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
 /** One nightly (or manual) SQLite backup in /data/backups. */
 export interface BackupInfo {
@@ -142,7 +143,7 @@ export interface BackupInfo {
 }
 
 export interface BackupStatus {
-  /** False when the database is not a file (tests) or backups can't be written. */
+  /** False when the database is not a file (tests). */
   available: boolean;
   /** Newest first. */
   backups: BackupInfo[];

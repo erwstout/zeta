@@ -4,17 +4,17 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import {
-  type ApiErrorBody, type ArtKind, bulkStatusSchema, disableLoginSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
-  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, IMPORT_TOO_LARGE, importChoicesSchema, loginSchema,
-  earlierPlaytimeSchema, lookupsSchema, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
-  setPasswordSchema, settingsPatchSchema, steamEnabledSchema, steamKeySchema, steamSyncSchema, updateAutoCheckSchema, upNextAddSchema, upNextOrderSchema,
+  type ApiErrorBody, type ArtKind, bulkStatusSchema, currentPasswordSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
+  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, IMPORT_TOO_LARGE, importChoicesSchema,
+  earlierPlaytimeSchema, localIsoDate, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
+  setPasswordSchema, settingsPatchSchema, steamKeySchema, switchSchema, upNextAddSchema, upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
 import type { Auth } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
-import { AppError } from "./errors.ts";
+import { AppError, errorMessage } from "./errors.ts";
 import { type ImageStore, providerImageUrl } from "./images.ts";
 import {
   addFromProvider, addManual, bulkStatus, deleteEntry, entryIdForIgdb, listEntries, patchEntry, removeCustomArt, requireEntry, restoreProviderArt, setCustomArt,
@@ -62,7 +62,8 @@ export function handleError(err: Error, c: Context) {
     else log.debug(where, err.message);
     return c.json(err.body(), err.status, err.headers);
   }
-  if (err instanceof HTTPException) return err.getResponse();
+  // Hono's own, e.g. malformed JSON.
+  if (err instanceof HTTPException) return c.json({ error: err.message } satisfies ApiErrorBody, err.status);
   log.error({ err, ...where }, "Unhandled error");
   return c.json({ error: "Something went wrong" } satisfies ApiErrorBody, 500);
 }
@@ -70,6 +71,15 @@ export function handleError(err: Error, c: Context) {
 /** A form upload's size limit: the file, plus room for the form around it. */
 const uploadLimit = (maxBytes: number, error: string) =>
   bodyLimit({ maxSize: maxBytes + 64 * 1024, onError: (c) => c.json({ error } satisfies ApiErrorBody, 413) });
+
+/** An uploaded form: its file, and its fields. A body that isn't a form, or has no file, is a 400. */
+async function uploadedForm(c: Context, noFile: string) {
+  const { file, ...fields } = await c.req.parseBody().catch(() => {
+    throw new AppError("The upload didn't arrive whole. Try again.", 400);
+  });
+  if (!(file instanceof File)) throw new AppError(noFile, 400);
+  return { file, fields };
+}
 
 /** A positive id from the URL (library entry, session, import or IGDB game). Anything else is a 404. */
 function idParam(param: string, notFound = "Game not found"): number {
@@ -83,9 +93,7 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
   const imageLimit = uploadLimit(MAX_IMAGE_BYTES, IMAGE_TOO_LARGE);
   type ArtContext = Context<BlankEnv, `/:id/${ArtKind}`>;
   const uploadArt = (kind: ArtKind) => async (c: ArtContext) => {
-    const body = await c.req.parseBody();
-    const file = body.file;
-    if (!(file instanceof File)) return c.json({ error: "Send the image as the form field “file”" }, 400);
+    const { file } = await uploadedForm(c, "Send the image as the form field “file”");
     const bytes = new Uint8Array(await file.arrayBuffer());
     return c.json(await setCustomArt(db, images, idParam(c.req.param("id")), kind, bytes));
   };
@@ -173,7 +181,7 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       await lookups.clearCredentials();
       return c.json(await lookups.status());
     })
-    .put("/enabled", jsonBody(lookupsSchema), async (c) => {
+    .put("/enabled", jsonBody(switchSchema), async (c) => {
       await lookups.setEnabled(c.req.valid("json").enabled);
       return c.json(await lookups.status());
     })
@@ -271,7 +279,7 @@ export function imageRoutes({ images }: RouteDeps) {
 export function authRoutes({ auth }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await auth.status(c)))
-    .post("/login", jsonBody(loginSchema), async (c) => {
+    .post("/login", jsonBody(currentPasswordSchema), async (c) => {
       await auth.login(c, c.req.valid("json").password);
       // Not auth.status(): this request doesn't carry the new cookie yet.
       return c.json({ enabled: await auth.enabled(), authenticated: true, onboarded: await auth.onboarded() });
@@ -294,7 +302,7 @@ export function authRoutes({ auth }: RouteDeps) {
       await auth.setPassword(c, password, currentPassword);
       return c.json({ enabled: true, authenticated: true, onboarded: await auth.onboarded() });
     })
-    .delete("/password", jsonBody(disableLoginSchema), async (c) => {
+    .delete("/password", jsonBody(currentPasswordSchema), async (c) => {
       await auth.disable(c, c.req.valid("json").password);
       return c.json(await auth.status(c));
     })
@@ -325,12 +333,15 @@ export function dataRoutes({ database: { db }, backups }: RouteDeps) {
   return new Hono()
     .get("/export", async (c) => {
       const data = await exportAll(db);
-      const date = data.exportedAt.slice(0, 10);
-      return c.json(data, 200, { "Content-Disposition": `attachment; filename="zeta-export-${date}.json"`, "Cache-Control": "no-store" });
+      return c.json(data, 200, { "Content-Disposition": `attachment; filename="zeta-export-${localIsoDate()}.json"`, "Cache-Control": "no-store" });
     })
     .get("/backups", (c) => c.json(backups.status()))
     .post("/backups", async (c) => {
-      await backups.run();
+      await backups.run().catch((err: unknown) => {
+        if (err instanceof AppError) throw err;
+        log.error({ err }, "Backup failed");
+        throw new AppError(`Couldn't write the backup: ${errorMessage(err)}`, 500);
+      });
       return c.json(backups.status());
     });
 }
@@ -340,7 +351,7 @@ export function updateRoutes({ updates }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await updates.status()))
     .post("/check", async (c) => c.json(await updates.check()))
-    .put("/auto-check", jsonBody(updateAutoCheckSchema), async (c) => c.json(await updates.setAutoCheck(c.req.valid("json").enabled)))
+    .put("/auto-check", jsonBody(switchSchema), async (c) => c.json(await updates.setAutoCheck(c.req.valid("json").enabled)))
     .post("/apply", async (c) => c.json(await updates.start(), 202));
 }
 
@@ -348,10 +359,10 @@ export function updateRoutes({ updates }: RouteDeps) {
 export function steamRoutes({ steam }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await steam.status()))
-    .put("/enabled", jsonBody(steamEnabledSchema), async (c) => c.json(await steam.setEnabled(c.req.valid("json").enabled)))
+    .put("/enabled", jsonBody(switchSchema), async (c) => c.json(await steam.setEnabled(c.req.valid("json").enabled)))
     .put("/key", jsonBody(steamKeySchema), async (c) => c.json(await steam.saveKey(c.req.valid("json"))))
     .delete("/key", async (c) => c.json(await steam.clearKey()))
-    .put("/sync", jsonBody(steamSyncSchema), async (c) => c.json(await steam.setSync(c.req.valid("json").enabled)))
+    .put("/sync", jsonBody(switchSchema), async (c) => c.json(await steam.setSync(c.req.valid("json").enabled)))
     .post("/sync", async (c) => c.json(await steam.syncNow()));
 }
 
@@ -364,10 +375,8 @@ export function importRoutes({ imports }: RouteDeps) {
       "/file",
       uploadLimit(MAX_IMPORT_BYTES, IMPORT_TOO_LARGE),
       async (c) => {
-        const body = await c.req.parseBody();
-        const file = body.file;
-        const source = fileImportSourceSchema.safeParse(body.source);
-        if (!(file instanceof File)) return c.json({ error: "Send the file as the form field “file”" }, 400);
+        const { file, fields } = await uploadedForm(c, "Send the file as the form field “file”");
+        const source = fileImportSourceSchema.safeParse(fields.source);
         if (!source.success) return c.json({ error: "Pick Backloggd, Playnite or CSV" }, 400);
         if (file.size > MAX_IMPORT_BYTES) return c.json({ error: IMPORT_TOO_LARGE }, 413);
         let text: string;

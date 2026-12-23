@@ -185,6 +185,18 @@ describe("login", () => {
     }
   });
 
+  it("reads an address with a port, and ignores one that isn't an address", async () => {
+    const database = await testDatabase();
+    const { app } = await testApp({ database, trustProxy: true, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), { trustProxy: true }) });
+    await enableLogin(app);
+    const send = async (forwarded: string) =>
+      (await app.request("/api/auth/login", { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": forwarded } })).status;
+    // A new port for each connection is still the same caller.
+    expect([await send("203.0.113.1:50001"), await send("203.0.113.1:50002"), await send("203.0.113.1")]).toEqual([401, 429, 429]);
+    expect([await send("[2001:db8::1]:50001"), await send("2001:db8::1")]).toEqual([401, 429]);
+    expect([await send("unknown"), await send("made-up")]).toEqual([401, 429]);
+  });
+
   it("lets a known device log in while the shared cap is reached", async () => {
     const database = await testDatabase();
     const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });

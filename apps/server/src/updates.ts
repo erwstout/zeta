@@ -1,8 +1,11 @@
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 import semver from "semver";
 import { type ReleaseInfo, type UpdateJob, type UpdateStatus, z } from "@zeta/shared";
 import type { Backups } from "./backups.ts";
 import type { Db } from "./db/client.ts";
-import { AppError, errorMessage } from "./errors.ts";
+import { AppError, errorMessage, networkErrorMessage } from "./errors.ts";
+import { repeat } from "./schedule.ts";
 import { getSetting, setSetting } from "./settings.ts";
 import { log } from "./log.ts";
 import { DAY, HOUR, MINUTE } from "./time.ts";
@@ -36,6 +39,23 @@ export interface WatchtowerConfig {
   /** Image name to update, e.g. ghcr.io/erwstout/zeta. */
   image: string;
 }
+
+/**
+ * Sends one request to Watchtower, and gives the status it answers with. That
+ * comes once the new image is pulled, and Node's fetch gives up on an answer
+ * after 5 minutes whatever its signal says: so this uses node:http.
+ */
+const requestWatchtower = (url: URL, method: "GET" | "POST", token: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const send = url.protocol === "https:" ? httpsRequest : httpRequest;
+    const signal = AbortSignal.timeout(WATCHTOWER_TIMEOUT_MS);
+    const req = send(url, { method, headers: { Authorization: `Bearer ${token}` }, signal }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on("error", reject);
+    req.end();
+  });
 
 export interface UpdatesOptions {
   db: Db;
@@ -71,7 +91,9 @@ export function plainNotes(markdown: string): string {
 
 /** GitHub's answer as a ReleaseInfo. Anything unexpected is an error, not a guess. */
 export function parseRelease(body: unknown): ReleaseInfo {
-  const r = releaseSchema.parse(body);
+  const parsed = releaseSchema.safeParse(body);
+  if (!parsed.success) throw new Error("GitHub sent an answer ZETA can't read");
+  const r = parsed.data;
   const version = semver.valid(semver.clean(r.tag_name) ?? "");
   if (!version || r.draft || r.prerelease) throw new Error(`Unexpected release "${r.tag_name}"`);
   // The link is shown in Settings: only ever this project's release pages.
@@ -110,7 +132,7 @@ export class Updates {
   private readonly homeAssistant: boolean;
   private checking: Promise<void> | null = null;
   private job: UpdateJob = { state: "idle", error: null, target: null };
-  private timer: NodeJS.Timeout | null = null;
+  private stopSchedule: (() => void) | null = null;
 
   constructor({ db, backups, version, fetch: fetchImpl = fetch, watchtower = null, homeAssistant = false }: UpdatesOptions) {
     this.db = db;
@@ -170,15 +192,12 @@ export class Updates {
 
   /** Checks once an hour whether the daily check is due (when it's on). */
   startSchedule(): void {
-    const tick = () => void this.checkIfStale().catch((err: unknown) => log.warn(`Update check failed: ${errorMessage(err)}`));
-    tick();
-    this.timer = setInterval(tick, HOUR);
-    this.timer.unref();
+    this.stopSchedule = repeat("Update check", HOUR, () => this.checkIfStale());
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
-    this.timer = null;
+    this.stopSchedule?.();
+    this.stopSchedule = null;
   }
 
   private async checkIfStale(): Promise<void> {
@@ -206,7 +225,7 @@ export class Updates {
       await setSetting(this.db, "updateCheck", { at, latest, error: null });
       log.info(`Update check: newest release is ${latest.version} (running ${this.version})`);
     } catch (err) {
-      const error = `Couldn't check for updates: ${errorMessage(err)}`;
+      const error = `Couldn't check for updates: ${networkErrorMessage(err)}`;
       log.warn(error);
       await setSetting(this.db, "updateCheck", { at, latest: previous?.latest ?? null, error });
     }
@@ -236,21 +255,15 @@ export class Updates {
   private async callWatchtower({ url, token, image }: WatchtowerConfig): Promise<void> {
     const target = new URL("/v1/update", url);
     target.searchParams.set("image", image);
-    const call = (method: string) =>
-      this.fetchImpl(target, {
-        method,
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(WATCHTOWER_TIMEOUT_MS),
-      });
-    let res: Response;
+    let status: number;
     try {
-      res = await call("POST");
+      status = await requestWatchtower(target, "POST", token);
       // Older Watchtower builds only answer GET.
-      if (res.status === 405) res = await call("GET");
+      if (status === 405) status = await requestWatchtower(target, "GET", token);
     } catch (err) {
-      throw new Error(`Couldn't reach Watchtower at ${target.origin}: ${errorMessage(err)}`);
+      throw new Error(`Couldn't reach Watchtower at ${target.origin}: ${networkErrorMessage(err)}`);
     }
-    if (res.status === 401 || res.status === 403) throw new Error("Watchtower refused the token (check ZETA_WATCHTOWER_TOKEN)");
-    if (!res.ok) throw new Error(`Watchtower answered ${res.status}`);
+    if (status === 401 || status === 403) throw new Error("Watchtower refused the token (check ZETA_WATCHTOWER_TOKEN)");
+    if (status < 200 || status > 299) throw new Error(`Watchtower answered ${status}`);
   }
 }

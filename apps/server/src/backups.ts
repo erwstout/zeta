@@ -10,6 +10,8 @@ import { DAY } from "./time.ts";
 const NAME = /^zeta-\d{4}-\d{2}-\d{2}\.db$/;
 /** From before an upgrade, e.g. zeta-before-0.13.0-db9.db. Kept apart, so nightly backups never push it out. */
 const UPGRADE_NAME = /^zeta-before-[\w.-]+-db\d+\.db$/;
+/** A backup being written, or one a crash cut off. */
+const TEMP_NAME = /^zeta-(\d{4}-\d{2}-\d{2}|before-[\w.-]+-db\d+)\.db\.tmp$/;
 const KEEP_UPGRADES = 3;
 
 /**
@@ -94,7 +96,7 @@ export class Backups {
     return made;
   }
 
-  /** Deletes old backups. A file that won't go is only a warning: the new backup is written. */
+  /** Deletes old backups. A file that won't go is only a warning. */
   private remove(old: BackupInfo[]): void {
     for (const { name } of old) {
       try {
@@ -113,7 +115,8 @@ export class Backups {
     const file = join(this.dir, name);
     // Write to a temp name first, so a crash never leaves a half-written backup.
     const tmp = `${file}.tmp`;
-    rmSync(tmp, { force: true });
+    // Only one is written at a time: any temp file here is a crash's, and as big as the database.
+    this.remove(this.files(TEMP_NAME));
     const source = new DatabaseSync(this.dbFile, { readOnly: true });
     try {
       // If the server writes mid-copy, SQLite restarts the copy from the start.

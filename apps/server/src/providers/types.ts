@@ -1,5 +1,5 @@
 import type { TimeToBeat } from "@zeta/shared";
-import { AppError } from "../errors.ts";
+import { AppError, networkErrorMessage } from "../errors.ts";
 import type { GameMeta } from "../discover/types.ts";
 
 /** A search hit from a game database. */
@@ -96,6 +96,13 @@ export interface GameProvider {
   image(imageId: string, size: ImageSize): Promise<Uint8Array<ArrayBuffer>>;
 }
 
+/** Something needs the game database and it can't be used: lookups are off or no key is saved, maybe since a moment ago. */
+export class LookupsOffError extends AppError {
+  constructor() {
+    super("Game lookups are off or no IGDB key is set", 409);
+  }
+}
+
 /** The provider could not be reached, or rejected us. */
 export class ProviderError extends AppError {
   /** True when the credentials were refused. */
@@ -104,5 +111,14 @@ export class ProviderError extends AppError {
   constructor(message: string, badCredentials = false) {
     super(message, badCredentials ? 400 : 502);
     this.badCredentials = badCredentials;
+  }
+}
+
+/** Runs a network step (a request, or reading its answer): a dropped connection or timeout is a ProviderError naming the `service`. */
+export async function reaching<T>(service: string, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    throw new ProviderError(`Can't reach ${service}: ${networkErrorMessage(err)}`);
   }
 }
