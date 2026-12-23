@@ -14,7 +14,7 @@ import {
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
-import { reachingFetch, UnreachableError } from "./reach.ts";
+import { reachingFetch, UnreachableError, whileReachable } from "./reach.ts";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
 const API_BASE = "/api";
@@ -259,18 +259,25 @@ export function uploadArt(
   if (signal?.aborted) return Promise.reject(new Error("Upload cancelled"));
   const form = new FormData();
   form.set("file", file);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.open("PUT", `${API_BASE}/library/${id}/${kind}`);
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
-    };
-    xhr.onload = () =>
-      resolve(readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status })));
-    xhr.onerror = () => reject(new Error("Upload failed. Check your connection and try again."));
-    xhr.onabort = () => reject(new Error("Upload cancelled"));
-    xhr.send(form);
+  const send = (stop: AbortSignal, moving: () => void) =>
+    new Promise<Response>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      stop.addEventListener("abort", () => xhr.abort(), { once: true });
+      xhr.open("PUT", `${API_BASE}/library/${id}/${kind}`);
+      xhr.upload.onprogress = (e) => {
+        moving();
+        if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+      };
+      xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status }));
+      // As fetch does without a connection.
+      xhr.onerror = () => reject(new TypeError("Upload failed"));
+      xhr.onabort = () => reject(new Error("Upload cancelled"));
+      if (stop.aborted) return reject(new Error("Upload cancelled"));
+      xhr.send(form);
+    });
+  return readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(whileReachable({ signal, changes: true }, send)).catch((err: unknown) => {
+    // Cancelled while it waited its turn, too.
+    throw signal?.aborted ? new Error("Upload cancelled") : err;
   });
 }
 

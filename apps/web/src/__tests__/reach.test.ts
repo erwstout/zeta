@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, read, retryOnce } from "../lib/api.ts";
+import { api, read, retryOnce, uploadArt } from "../lib/api.ts";
 import { CHECK_AFTER_MS, CHECK_BUSY_MS, GIVE_UP_AFTER_MS, MAX_AT_ONCE, reachingFetch, SIGN_OF_LIFE, UnreachableError } from "../lib/reach.ts";
 
 /** Silence, like a phone that left the Wi-Fi: only giving up ends it. */
@@ -142,5 +142,65 @@ describe("requests to ZETA", () => {
     const err = await reachingFetch("/api/library").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(UnreachableError);
     expect(retryOnce(0, err)).toBe(true);
+  });
+
+  /** The next upload, driven by the test. */
+  function fakeUpload() {
+    const xhr = { upload: {} as { onprogress?: (e: object) => void }, open: vi.fn(), send: vi.fn(), abort: () => xhr.onabort?.() } as {
+      upload: { onprogress?: (e: object) => void };
+      status?: number;
+      responseText?: string;
+      onload?: () => void;
+      onerror?: () => void;
+      onabort?: () => void;
+      open: () => void;
+      send: () => void;
+      abort: () => void;
+    };
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        constructor() {
+          // biome-ignore lint/correctness/noConstructorReturn: the test drives this one object
+          return xhr;
+        }
+      },
+    );
+    return xhr;
+  }
+  const cover = new File(["x"], "cover.png", { type: "image/png" });
+
+  it("let a slow upload go on while it moves, even when the check can't get through", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init)),
+    );
+    const xhr = fakeUpload();
+    const done = uploadArt(1, "cover", cover);
+    for (let i = 1; i <= 100; i++) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      xhr.upload.onprogress?.({ lengthComputable: true, loaded: i, total: 100 });
+    }
+    Object.assign(xhr, { status: 200, responseText: '{"id":1}' });
+    xhr.onload?.();
+    expect(await done).toEqual({ id: 1 });
+  });
+
+  it("give up on an upload that stopped moving, and tell it from a cancelled one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_: RequestInfo | URL, init?: RequestInit) => silence(init)),
+    );
+    const xhr = fakeUpload();
+    const stuck = uploadArt(1, "cover", cover).catch((e: unknown) => e);
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 100 });
+    await vi.advanceTimersByTimeAsync(CHECK_AFTER_MS * 3);
+    expect(await stuck).toBeInstanceOf(UnreachableError);
+
+    const cancel = new AbortController();
+    const cancelled = uploadArt(1, "cover", cover, { signal: cancel.signal }).catch((e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(100);
+    cancel.abort();
+    expect(await cancelled).toBe("Upload cancelled");
   });
 });
