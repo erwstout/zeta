@@ -4,13 +4,14 @@ import type { LibraryEntry, PlaytimeStats } from "@zeta/shared";
 import { Art, BarChart, Button, ChipGroup, formatMinutes, GameCover, RankRow, StatHero } from "@zeta/ui";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { ManageFinishedSheet } from "../components/ManageFinishedSheet.tsx";
 import { Page } from "../components/Page.tsx";
 import { QueryView } from "../components/QueryView.tsx";
 import { Section } from "../components/Section.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery, playtimeQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
-import { countedSteamMinutes, playedOnSteam, toSummary } from "../lib/games.ts";
+import { completedIn, countedSteamMinutes, playedOnSteam, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { backlogStats, type Period, periodStats, type RankedGroup, type Stats, statYears } from "../lib/stats.ts";
 
@@ -109,7 +110,12 @@ function Loaded({ entries, playtime }: { entries: LibraryEntry[]; playtime: Play
             {stats.games.length > 0 && <Breakdown key={period} stats={stats} />}
           </div>
         )}
-        <Finished key={`finished-${period}`} entries={stats.finished} period={period} />
+        <Finished
+          key={`finished-${period}`}
+          entries={stats.finished}
+          period={period}
+          manageable={period !== "all" && entries.some((e) => completedIn(e, period))}
+        />
         <BacklogNow entries={entries} />
       </div>
     </>
@@ -218,12 +224,17 @@ function Breakdown({ stats }: { stats: Stats }) {
 const SHELF = 24;
 
 /** Finished games as a shelf of covers: the count you can see. */
-function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period }) {
+function Finished({ entries, period, manageable }: { entries: LibraryEntry[]; period: Period; manageable: boolean }) {
   const openGame = useOpenGame();
+  const [managing, setManaging] = useState(false);
   const [open, setOpen] = useState(false);
   const title = period === "all" ? "Finished" : `Finished in ${period}`;
   return (
-    <Section title={entries.length ? `${title} · ${entries.length}` : title}>
+    <Section
+      title={entries.length ? `${title} · ${entries.length}` : title}
+      // Also when every game is left out: this is the way to bring them back.
+      action={manageable ? { label: "Manage", onClick: () => setManaging(true) } : undefined}
+    >
       {entries.length === 0 ? (
         <p className="text-muted">No finished games{period === "all" ? " yet" : ` in ${period}`}.</p>
       ) : (
@@ -245,6 +256,7 @@ function Finished({ entries, period }: { entries: LibraryEntry[]; period: Period
           {open ? "Show less" : `Show all ${entries.length}`}
         </Button>
       )}
+      {managing && period !== "all" && <ManageFinishedSheet year={period} onClose={() => setManaging(false)} />}
     </Section>
   );
 }
