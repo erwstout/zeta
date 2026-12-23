@@ -67,7 +67,7 @@ backups.start(3, () =>
   }),
 );
 
-const updates = new Updates({ db: database.db, backups, version, watchtower: config.watchtower });
+const updates = new Updates({ db: database.db, backups, version, watchtower: config.watchtower, homeAssistant: config.homeAssistant });
 // Daily check, only when turned on in Settings.
 updates.startSchedule();
 

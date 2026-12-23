@@ -156,6 +156,10 @@ export function UpdateSettings() {
                   </Button>
                 </div>
               )
+            ) : s.method === "home-assistant" ? (
+              <p className="text-small text-muted">
+                Update ZETA in Home Assistant, under Settings → Apps → ZETA. A new version can take a few hours to show up there.
+              </p>
             ) : (
               <ManualSteps />
             )}

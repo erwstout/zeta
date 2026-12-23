@@ -45,6 +45,8 @@ export interface UpdatesOptions {
   fetch?: typeof fetch;
   /** Set when a Watchtower helper can do the update; otherwise updates are manual. */
   watchtower?: WatchtowerConfig | null;
+  /** Running as a Home Assistant app: updates are done there. */
+  homeAssistant?: boolean;
 }
 
 /**
@@ -105,16 +107,18 @@ export class Updates {
   private readonly version: string;
   private readonly fetchImpl: typeof fetch;
   private readonly watchtower: WatchtowerConfig | null;
+  private readonly homeAssistant: boolean;
   private checking: Promise<void> | null = null;
   private job: UpdateJob = { state: "idle", error: null, target: null };
   private timer: NodeJS.Timeout | null = null;
 
-  constructor({ db, backups, version, fetch: fetchImpl = fetch, watchtower = null }: UpdatesOptions) {
+  constructor({ db, backups, version, fetch: fetchImpl = fetch, watchtower = null, homeAssistant = false }: UpdatesOptions) {
     this.db = db;
     this.backups = backups;
     this.version = version;
     this.fetchImpl = fetchImpl;
     this.watchtower = watchtower;
+    this.homeAssistant = homeAssistant;
   }
 
   async status(): Promise<UpdateStatus> {
@@ -127,7 +131,7 @@ export class Updates {
       checkedAt: last?.at ?? null,
       checkError: last?.error ?? null,
       autoCheck: auto?.enabled ?? false,
-      method: this.watchtower ? "watchtower" : "manual",
+      method: this.watchtower ? "watchtower" : this.homeAssistant ? "home-assistant" : "manual",
       job: { ...this.job },
     };
   }

@@ -15,6 +15,10 @@ Your data stays in its volume, and the database is upgraded on start. When an up
 
 If your compose file pins a version (for example `ghcr.io/erwstout/zeta:0.6.2`), change it to the new one first.
 
+## Update in Home Assistant
+
+If you installed ZETA as a Home Assistant app, update it there: Settings → Apps → ZETA. Tick **Create backup before updating**. To go back, restore that backup in Home Assistant: it brings back the older version and its data. The rest of this page is for Docker.
+
 ## Update from Settings (Watchtower)
 
 ZETA can't replace its own container. A small helper, [Watchtower](https://github.com/nicholas-fedor/watchtower), can: ZETA asks it to update, and it pulls the new image and restarts ZETA. Before asking, ZETA writes a backup to `/data/backups`, so you have a way back.

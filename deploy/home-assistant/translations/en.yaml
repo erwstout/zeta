@@ -1,0 +1,11 @@
+configuration:
+  log_level:
+    name: Log level
+    description: How much ZETA writes to the Log tab. Debug adds every request.
+  reset_login:
+    name: Reset login
+    description: >-
+      Forgot your password? Turn this on, save and restart ZETA. Login is then
+      off. Set a new password in ZETA's Settings, then turn this off again.
+network:
+  8080/tcp: The port you open ZETA on

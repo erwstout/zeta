@@ -51,6 +51,14 @@ describe("updates in Settings", () => {
     expect(writeText).toHaveBeenCalledWith(MANUAL_STEPS);
   });
 
+  it("points to Home Assistant when ZETA runs as its app", async () => {
+    fakeApi({ updates: { method: "home-assistant", latest: release, available: true } });
+    renderAt("/settings");
+    expect(await screen.findByText(/Update ZETA in Home Assistant/)).toBeInTheDocument();
+    expect(screen.queryByText(/docker compose/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Update to/ })).not.toBeInTheDocument();
+  });
+
   it("turns the daily check on", async () => {
     const state = fakeApi();
     renderAt("/settings");

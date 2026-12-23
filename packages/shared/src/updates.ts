@@ -20,9 +20,10 @@ export interface ReleaseInfo {
 /**
  * How this server can be updated. `watchtower`: ZETA asks a Watchtower
  * helper (ZETA_WATCHTOWER_URL) to pull the new image and restart it.
+ * `home-assistant`: Home Assistant updates it, like its other apps.
  * `manual`: the person runs the commands on the server.
  */
-export type UpdateMethod = "watchtower" | "manual";
+export type UpdateMethod = "watchtower" | "home-assistant" | "manual";
 
 /** An update started from Settings. `idle` = none running. */
 export type UpdateJobState = "idle" | "backing-up" | "updating" | "failed";

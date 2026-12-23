@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Builds the Home Assistant app on top of a local ZETA image and runs it the way
+# Home Assistant does: /data owned by root, options in /data/options.json.
+# Usage: smoke-test-home-assistant.sh <image>
+set -euo pipefail
+image=$1
+app=$(dirname "$0")/../../deploy/home-assistant
+data=$(mktemp -d)
+name=zeta-ha-smoke
+
+# The Dockerfile asks for the published image by version: tag the local one as that.
+docker tag "$image" ghcr.io/erwstout/zeta:ha-smoke
+# --builder default: only that builder sees local images.
+docker buildx build --builder default --load --quiet --build-arg BUILD_VERSION=ha-smoke -t zeta:home-assistant "$app"
+
+cleanup() {
+  docker logs "$name" || true
+  docker rm -f "$name" >/dev/null || true
+  sudo rm -rf "$data"
+}
+trap cleanup EXIT
+
+start() { # <options.json contents>
+  sudo tee "$data/options.json" <<< "$1" >/dev/null
+  sudo chmod 600 "$data/options.json"
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker run -d --init --name "$name" -p 9382:8080 -e TZ=America/Chicago -v "$data:/data" zeta:home-assistant >/dev/null
+  for _ in $(seq 1 30); do
+    curl -fsS http://localhost:9382/api/health 2>/dev/null && echo && return
+    sleep 1
+  done
+  echo "ZETA didn't start"
+  exit 1
+}
+fail() { echo "$1"; exit 1; }
+node_ids=$(docker run --rm --entrypoint stat zeta:home-assistant -c %u:%g /home/node)
+expect_node_owner() { [ -z "$(sudo find "$data/zeta" \( ! -uid "${node_ids%:*}" -o ! -gid "${node_ids#*:}" \) -print -quit)" ] || fail "$1: not all files belong to node"; }
+
+sudo chown root:root "$data" && sudo chmod 755 "$data"
+start '{"log_level": "info", "reset_login": false}'
+expect_node_owner "first start"
+# With --init, ZETA is the child of process 1. No root ids and no extra groups may be left.
+status=$(docker exec "$name" sh -c 'cat /proc/$(cat /proc/1/task/1/children | cut -d" " -f1)/status')
+for want in 'Uid:	1000	1000	1000	1000' 'Gid:	1000	1000	1000	1000' 'Groups:	1000 *' 'CapEff:	0000000000000000'; do
+  grep -qx "$want" <<< "$status" || fail "ZETA kept root rights: no '$want'"
+done
+grep -q '"method":"home-assistant"' <<< "$(curl -fsS http://localhost:9382/api/updates)" || fail "updates don't point to Home Assistant"
+
+# A restored backup comes back owned by root.
+docker stop "$name" >/dev/null
+sudo chown -R root:root "$data"
+start '{"log_level": "warn", "reset_login": true}'
+expect_node_owner "after a restore"
+grep -q 'ZETA_RESET_LOGIN' <<< "$(docker logs "$name" 2>&1)" || fail "reset_login didn't reach ZETA"
+echo "Home Assistant smoke test passed"

@@ -23,6 +23,8 @@ export interface Config {
   resetLogin: boolean;
   /** ZETA_WATCHTOWER_URL + ZETA_WATCHTOWER_TOKEN: update from Settings through Watchtower. Null = manual updates. */
   watchtower: WatchtowerConfig | null;
+  /** ZETA_HOME_ASSISTANT=1: running as a Home Assistant app, which does the updates. */
+  homeAssistant: boolean;
 }
 
 /** A comma-separated variable as a list, blanks dropped. */
@@ -62,6 +64,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
     resetLogin: flag(env.ZETA_RESET_LOGIN),
     watchtower,
+    homeAssistant: flag(env.ZETA_HOME_ASSISTANT),
   };
 }
 

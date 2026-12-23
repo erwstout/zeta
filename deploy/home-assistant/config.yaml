@@ -1,0 +1,27 @@
+# ZETA as a Home Assistant app: https://developers.home-assistant.io/docs/apps/configuration
+# There is no `image`, so Home Assistant builds the small Dockerfile next to
+# this file on install. It only adds a start script to the published image.
+name: ZETA
+# The published ZETA image to install. The Release workflow keeps it current.
+version: "0.19.0"
+slug: zeta
+description: A privacy-focused, self-hosted video game backlog tracker.
+url: https://github.com/erwstout/zeta
+arch:
+  - amd64
+  - aarch64
+# 9382 spells ZETA on a phone keypad. 8080 is often taken by other apps.
+ports:
+  8080/tcp: 9382
+webui: "http://[HOST]:[PORT:8080]"
+watchdog: "http://[HOST]:[PORT:8080]/api/health"
+# ZETA is stopped for the few seconds a backup takes, so the database in it is whole.
+backup: cold
+# ZETA gives itself 10 seconds to stop.
+timeout: 15
+options:
+  log_level: info
+  reset_login: false
+schema:
+  log_level: list(debug|info|warn|error)
+  reset_login: bool
