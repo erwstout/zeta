@@ -1,31 +1,41 @@
-import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
+import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, type NewGame, parseYearInput } from "@zeta/shared";
 import { Banner, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
 import { imageAccept } from "../../lib/api.ts";
-import { Field } from "../Field.tsx";
+import { BAD_YEAR, Field, FieldError } from "../Field.tsx";
+import { FileInput } from "../FileInput.tsx";
 import { OwnedList, useOwned } from "../Owned.tsx";
 import { AddButtons, EarlierHoursField, StatusFields, StoreField, useAddDetails } from "./details.tsx";
 import { AddError, useAddGame } from "./useAddGame.tsx";
 
-/** Add a game by hand, with an optional cover. `note` says why there is no search. */
-export function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note?: string; onDone: () => void }) {
-  const [title, setTitle] = useState("");
+export interface ManualStepProps {
+  /** What was searched for, to start the title from. */
+  startTitle?: string;
+  onBack?: () => void;
+  /** Why there is no search. */
+  note?: string;
+  onDone: () => void;
+}
+
+/** Add a game by hand, with an optional cover. */
+export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStepProps) {
+  const [title, setTitle] = useState(startTitle);
   const [year, setYear] = useState("");
   const [platform, setPlatform] = useState("");
   const [cover, setCover] = useState<File | null>(null);
   const owned = useOwned().platforms;
   const platformList = useId();
   const details = useAddDetails();
-  const add = useAddGame(onDone);
+  const add = useAddGame();
 
   const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const valid = !!title.trim() && yearValid && details.valid;
   const submit = (force = false) => {
     if (!valid) return;
-    add.mutate({
-      game: { source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, ...details.fields, force },
-      cover,
-    });
+    const game: NewGame = {
+      source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, ...details.fields, force,
+    };
+    add.mutate({ game, cover }, { onSuccess: onDone });
   };
 
   return (
@@ -49,16 +59,12 @@ export function ManualStep({ onBack, note, onDone }: { onBack?: () => void; note
           <OwnedList id={platformList} values={owned} />
         </Field>
       </div>
+      {!yearValid && <FieldError>{BAD_YEAR}</FieldError>}
       <StoreField details={details} />
       <StatusFields details={details} />
       <EarlierHoursField details={details} />
       <Field label="Cover (optional)">
-        <input
-          type="file"
-          accept={imageAccept}
-          onChange={(e) => setCover(e.target.files?.[0] ?? null)}
-          className="text-small text-muted file:mr-3 file:min-h-11 file:rounded-full file:border-0 file:bg-fg/12 file:px-4 file:font-bold file:text-fg"
-        />
+        <FileInput accept={imageAccept} onPick={setCover} />
       </Field>
       <AddError error={add.error} onForce={() => submit(true)} onDone={onDone} />
       <AddButtons onBack={onBack} adding={add.isPending} disabled={!valid} />

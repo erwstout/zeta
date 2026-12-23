@@ -47,7 +47,7 @@ export function NowPlayingHero({
 
   return (
     <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-raised", className)}>
-      {game && <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" className="absolute inset-0 -z-10 size-full" />}
+      {game && <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" priority className="absolute inset-0 -z-10 size-full" />}
       <div className="scrim-hero absolute inset-0 -z-10" />
       <div className="flex items-center justify-between gap-3 px-5 pt-5">
         <Wordmark className="text-on-art" />
@@ -150,6 +150,7 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
         title={game.title}
         seed={game.artSeed}
         shape="hero"
+        priority
         className="absolute inset-0 -z-10 size-full origin-top"
         style={collapsing ? collapseStyle.art : undefined}
       />

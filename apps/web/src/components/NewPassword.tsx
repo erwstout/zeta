@@ -18,7 +18,7 @@ function strengthHint(s: PasswordStrength): string {
  * server holds new passwords to the same bar, so if the checker can't load,
  * only length and match are checked here.
  */
-export function useNewPassword(label = "New password") {
+export function useNewPassword(label = "New password", { autoFocus = false } = {}) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [revealed, setRevealed] = useState(false);
@@ -68,6 +68,7 @@ export function useNewPassword(label = "New password") {
           revealed={revealed}
           onRevealedChange={setRevealed}
           autoComplete="new-password"
+          autoFocus={autoFocus}
           minLength={MIN_PASSWORD_LENGTH}
           maxLength={MAX_PASSWORD_LENGTH}
           aria-invalid={!!strength && !strength.ok && confirm.length > 0}
@@ -103,13 +104,5 @@ export function useNewPassword(label = "New password") {
       </div>
     </>
   );
-  const reset = () => {
-    edits.current++;
-    setPassword("");
-    setConfirm("");
-    setRevealed(false);
-    setSuggested(false);
-    setSuggestFailed(false);
-  };
-  return { password, problem, fields, reset };
+  return { password, problem, fields };
 }

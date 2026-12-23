@@ -3,6 +3,7 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 const twMerge = extendTailwindMerge({
   extend: {
+    theme: { spacing: ["touch", "sheet-overlap"] },
     classGroups: {
       "font-size": [{ text: ["display-xl", "display-l", "number", "heading", "body", "small", "label"] }],
     },

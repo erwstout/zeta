@@ -1,11 +1,13 @@
 import { QueryClientProvider, type QueryClient, useQuery } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { applyTheme, ThemeProvider, ToastProvider, useTheme } from "@zeta/ui";
-import { type ReactNode, useEffect } from "react";
+import { applyTheme, ThemeProvider, ToastProvider, useTheme, Wordmark } from "@zeta/ui";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { authQuery, settingsQuery } from "./lib/api.ts";
 import type { AppRouter } from "./router.tsx";
 import { LoginScreen } from "./setup/LoginScreen.tsx";
-import { Onboarding } from "./setup/Onboarding.tsx";
+
+/** Shown once per server, so it isn't part of the main bundle. */
+const Onboarding = lazy(() => import("./setup/Onboarding.tsx").then((m) => ({ default: m.Onboarding })));
 
 export interface AppProps {
   router: AppRouter;
@@ -44,12 +46,25 @@ function SavedTheme({ children }: { children: ReactNode }) {
  */
 function Gate({ router }: { router: AppRouter }) {
   const auth = useQuery(authQuery());
-  if (auth.isPending) return null;
+  if (auth.isPending) return <Starting />;
   const s = auth.data;
   if (s?.enabled === true && s.authenticated === false) return <LoginScreen />;
-  if (s?.onboarded === false) return <Onboarding loginEnabled={s.enabled} onDone={(to) => void router.navigate({ to })} />;
+  if (s?.onboarded === false) {
+    return (
+      <Suspense fallback={<Starting />}>
+        <Onboarding loginEnabled={s.enabled} onDone={(to) => void router.navigate({ to })} />
+      </Suspense>
+    );
+  }
   return <RouterProvider router={router} />;
 }
+
+/** While the first answer is on its way. Fades in late, so a normal start doesn't flash it. */
+const Starting = () => (
+  <main className="starting grid min-h-dvh place-items-center" aria-busy>
+    <Wordmark />
+  </main>
+);
 
 /**
  * Puts the theme on <html> and in the browser's theme-color too, so what shows

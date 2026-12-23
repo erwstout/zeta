@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_DAY_MINUTES, MAX_SESSION_NOTE_LENGTH, type PlaySession } from "@zeta/shared";
 import {
-  Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, Select, Sheet, Textarea, TextInput, useToast,
+  Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast,
 } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
-import { countedSteamMinutes, toSummary } from "../lib/games.ts";
+import { formatDate } from "../lib/format.ts";
+import { byTitle, countedSteamMinutes, toSummary } from "../lib/games.ts";
 import { useDeleteSession, useLogSession, usePatchSession } from "../lib/sessions.ts";
+import { ConfirmSheet } from "./ConfirmSheet.tsx";
 import { Field } from "./Field.tsx";
 import { PartFailed } from "./QueryView.tsx";
 
@@ -19,8 +21,17 @@ export interface LogSessionSheetProps {
   session?: PlaySession;
 }
 
-/** Pick order: playing first, then paused, backlog and the rest, A–Z within each. */
-const pickOrder: Record<LibraryEntry["status"], number> = { playing: 0, paused: 1, backlog: 2, wishlist: 3, completed: 4, dropped: 5 };
+/** The games to pick from by status, what I'm playing first, A–Z within each. */
+const pickOrder: LibraryEntry["status"][] = ["playing", "paused", "backlog", "wishlist", "completed", "dropped"];
+
+const pickGroups = (entries: LibraryEntry[]) =>
+  pickOrder.flatMap((status) => {
+    const options = entries
+      .filter((e) => e.status === status)
+      .sort(byTitle)
+      .map((e) => ({ value: String(e.id), label: e.game.title }));
+    return options.length ? [{ label: statusLabels[status], options }] : [];
+  });
 
 /**
  * "Log session": date, time played, a note and "I finished it". Opens from
@@ -49,6 +60,8 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
   const [pickedMinutes, setPickedMinutes] = useState(session ? (session.minutes ?? 0) : null);
   const [note, setNote] = useState(session?.note ?? "");
   const [finished, setFinished] = useState(session?.finished ?? false);
+  /** Delete was tapped: ask once more. */
+  const [deleting, setDeleting] = useState(false);
 
   const entries = library.data ?? [];
   const game = entries.find((e) => e.id === gameId);
@@ -56,8 +69,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
   // Steam already counts the time, so a note or a finish shouldn't add an hour.
   const minutes = pickedMinutes ?? (onSteam ? 0 : 60);
   const fixedGame = session || entryId !== undefined;
-  const choices = [...entries].sort((a, b) => pickOrder[a.status] - pickOrder[b.status] || a.game.title.localeCompare(b.game.title));
-  const error = log.error ?? patch.error ?? del.error;
+  const error = log.error ?? patch.error;
   const busy = log.isPending || patch.isPending || del.isPending;
   const validDate = isIsoDate(playedOn);
   const title = game?.game.title ?? session?.game.title ?? "game";
@@ -86,15 +98,15 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       {fixedGame ? (
         game ? <GameRow game={toSummary(game)} variant="picker" /> : <p className="font-semibold">{title}</p>
       ) : library.isLoadingError ? (
-        <PartFailed title="Couldn't load your library" error={library.error} onRetry={() => void library.refetch()} />
+        <PartFailed title="Couldn't load your library" query={library} />
       ) : (
         <Field label="Game" group>
-          <Select
+          <NativeSelect
             aria-label="Game"
             placeholder={library.isPending ? "Loading…" : entries.length ? "Pick a game" : "Your library is empty"}
-            value={gameId ? String(gameId) : undefined}
+            value={gameId ? String(gameId) : ""}
             onValueChange={(v) => setGameId(Number(v))}
-            options={choices.map((e) => ({ value: String(e.id), label: e.game.title }))}
+            groups={pickGroups(entries)}
           />
         </Field>
       )}
@@ -119,7 +131,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       </Field>
 
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
-      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+      <label className="flex min-h-touch cursor-pointer items-center gap-3">
         <Checkbox checked={finished} onCheckedChange={(v) => setFinished(v === true)} />
         <span>
           <span className="block font-semibold">I finished it</span>
@@ -139,14 +151,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
             type="button"
             icon="trash"
             disabled={busy}
-            onClick={() =>
-              del.mutate(session.id, {
-                onSuccess: () => {
-                  onOpenChange(false);
-                  toast({ text: "Session deleted" });
-                },
-              })
-            }
+            onClick={() => setDeleting(true)}
           >
             Delete
           </Button>
@@ -155,6 +160,25 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
           {session ? "Save" : "Log session"}
         </Button>
       </div>
+      {session && (
+        <ConfirmSheet
+          open={deleting}
+          onOpenChange={setDeleting}
+          title="Delete this session?"
+          description={`${formatDate(session.playedOn)}, ${title}. This can't be undone.`}
+          action="Delete"
+          pending={del.isPending}
+          error={del.error}
+          onConfirm={() =>
+            del.mutate(session.id, {
+              onSuccess: () => {
+                onOpenChange(false);
+                toast({ text: "Session deleted" });
+              },
+            })
+          }
+        />
+      )}
     </form>
   );
 }

@@ -50,6 +50,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const navigate = useNavigate();
   const toast = useToast();
   const patch = usePatchEntry(entry.id);
+  // Its own mutation, so the stars can show the rating being saved: the next tap or key goes on from there.
+  const rate = usePatchEntry(entry.id);
+  const rating = (rate.isPending ? rate.variables.rating : entry.rating) ?? 0;
   const actions = useAppActions();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | "earlier" | null>(null);
   const game = toSummary(entry);
@@ -73,11 +76,11 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
           <UpNextButton entry={entry} />
           <StarRating
             label="My rating"
-            value={entry.rating ? entry.rating / 2 : 0}
-            onChange={(v) => patch.mutate({ rating: v ? Math.round(v * 2) : null })}
+            value={rating / 2}
+            onChange={(v) => rate.mutate({ rating: v ? Math.round(v * 2) : null })}
           />
         </section>
-        {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
+        {(patch.isError || rate.isError) && <Banner tone="warn" title="Couldn't save">{(patch.error ?? rate.error)?.message}</Banner>}
 
         <Section title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }}>
           <MetaGrid

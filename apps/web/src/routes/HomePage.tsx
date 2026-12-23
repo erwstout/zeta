@@ -80,6 +80,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
           games={queue.map(toSummary)}
           onOpen={(g) => open(g.id)}
           onSeeAll={() => navigate({ to: "/up-next" })}
+          starting={start.isPending}
           onStart={(g) =>
             start.mutate(Number(g.id), {
               onSuccess: () => toast({ text: `Now playing ${g.title}` }),
@@ -123,7 +124,7 @@ function RecentLog() {
       {recent.data?.length ? (
         <SessionList sessions={recent.data} showDate />
       ) : recent.isLoadingError ? (
-        <PartFailed title="Couldn't load recent sessions" error={recent.error} onRetry={() => void recent.refetch()} />
+        <PartFailed title="Couldn't load recent sessions" query={recent} />
       ) : (
         <p className="rounded-xl bg-surface p-4 text-muted">
           {recent.isPending ? "Loading…" : "No sessions yet. Tap “Log session” after you play."}

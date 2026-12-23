@@ -7,6 +7,7 @@ export { cn } from "./lib/utils";
 export { formatMinutes, hoursText, parseHours } from "./lib/format";
 export { landedReel, type ReelGame, type ReelRun, restingReel, type Rng, spinReel } from "./lib/reel";
 export { reducedMotion } from "./lib/reducedMotion";
+export { useSettling } from "./lib/useSettling";
 export { placeholderArt } from "./lib/placeholderArt";
 export type { GameSummary } from "./types/game";
 

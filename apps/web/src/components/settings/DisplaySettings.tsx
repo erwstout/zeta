@@ -1,7 +1,9 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
 import { Banner, Button, ChipGroup, parseTheme, SettingRow, Textarea, useTheme } from "@zeta/ui";
 import { useState } from "react";
+import { useReturnFocus } from "../../lib/useReturnFocus.ts";
 import { useSettings } from "./useSettings.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 const views: { value: LibraryViewSetting; label: string }[] = [
@@ -14,6 +16,7 @@ export function DisplaySettings() {
   const { settings, save } = useSettings();
   const { theme } = useTheme();
   const [editing, setEditing] = useState(false);
+  const customize = useReturnFocus(editing);
   const [text, setText] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
   const custom = settings.data?.theme != null;
@@ -49,12 +52,14 @@ export function DisplaySettings() {
         />
         <SettingRow
           title="Theme"
-          hint={custom ? `${theme.name} (custom)` : "ZETA Default"}
+          hint={!settings.data ? undefined : custom ? `${theme.name} (custom)` : "ZETA Default"}
           trailing={
             editing ? undefined : (
               <div className="flex flex-wrap justify-end gap-2">
                 <Button
+                  ref={customize}
                   size="sm"
+                  disabled={!settings.data}
                   onClick={() => {
                     setText(JSON.stringify(custom ? settings.data?.theme : theme, null, 2));
                     setParseError(null);
@@ -79,6 +84,7 @@ export function DisplaySettings() {
             </p>
             <Textarea
               aria-label="Theme JSON"
+              autoFocus
               value={text}
               onChange={(e) => setText(e.target.value)}
               spellCheck={false}
@@ -93,6 +99,7 @@ export function DisplaySettings() {
           </div>
         )}
       </Rows>
+      <PartFailed title="Couldn't load this section" query={settings} />
       {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
     </Section>
   );

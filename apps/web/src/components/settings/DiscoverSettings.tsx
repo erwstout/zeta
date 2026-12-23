@@ -42,7 +42,7 @@ export function DiscoverSettings() {
         <div className="flex flex-col gap-2 py-4">
           <div className="font-semibold">Hidden picks</div>
           {hidden.isLoadingError ? (
-            <PartFailed title="Couldn't load hidden picks" error={hidden.error} onRetry={() => void hidden.refetch()} />
+            <PartFailed title="Couldn't load hidden picks" query={hidden} />
           ) : hidden.isPending ? (
             <Loading />
           ) : hidden.data.length === 0 ? (
@@ -68,6 +68,7 @@ export function DiscoverSettings() {
           )}
         </div>
       </Rows>
+      <PartFailed title="Couldn't load the Discover setting" query={settings} />
       {(save.isError || unhide.isError) && <Banner tone="warn">{(save.error ?? unhide.error)?.message}</Banner>}
     </Section>
   );

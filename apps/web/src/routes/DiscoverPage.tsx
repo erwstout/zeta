@@ -89,7 +89,8 @@ export function DiscoverPage() {
               state={data}
               results={filtered ? (browse.data ?? null) : null}
               filtered={filtered}
-              loadingResults={browse.isFetching}
+              // Not isFetching: that is also true for each poll while picks are worked out.
+              loadingResults={browse.isPlaceholderData}
               onShowMore={() => setMore({ key: filterKey, limit: Math.min(DISCOVER_BROWSE_MAX, limit + DISCOVER_BROWSE_PAGE) })}
               onFilter={setFilter}
               filter={filter}

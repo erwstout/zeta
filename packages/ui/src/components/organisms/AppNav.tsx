@@ -65,8 +65,8 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
     <>
       {showBottom && (
         <div className={cn(layout === "auto" && "md:hidden", className)}>
-          <IconButton variant="primary" icon="plus" label="Add game" onClick={onAdd} className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-5 z-40" />
-          <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+          <IconButton variant="primary" icon="plus" label="Add game" onClick={onAdd} className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-[calc(--spacing(5)+env(safe-area-inset-right))] z-40" />
+          <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur">
             <ul className="mx-auto flex max-w-lg">
               {navItems.map((it) => (
                 <li key={it.id} className="flex-1">
@@ -108,7 +108,7 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
                   destination: it.id,
                   "aria-current": active === it.id ? "page" : undefined,
                   className: cn(
-                    "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 font-semibold",
+                    "flex min-h-touch w-full items-center gap-3 rounded-lg px-3 font-semibold",
                     active === it.id ? "bg-fg/10 text-fg" : "text-muted hover:bg-fg/6 hover:text-fg",
                   ),
                   children: (

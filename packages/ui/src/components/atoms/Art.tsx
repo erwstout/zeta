@@ -1,5 +1,5 @@
 import { cva } from "class-variance-authority";
-import type { CSSProperties } from "react";
+import { type CSSProperties, useState } from "react";
 import { placeholderArt } from "../../lib/placeholderArt";
 import { cn } from "../../lib/utils";
 
@@ -16,9 +16,9 @@ const art = cva("relative block shrink-0 overflow-hidden bg-raised", {
 });
 
 export interface ArtProps {
-  /** Stored image URL. When missing, a placeholder scene is picked from the title. */
+  /** Stored image URL. When missing, or when it doesn't load, a placeholder scene is picked from the title. */
   src?: string | null;
-  /** Game title: used for alt text, and to pick the placeholder when there is no seed. */
+  /** Game title: drawn on the placeholder (showTitle), and picks its scene when there is no seed. */
   title: string;
   /** Picks the placeholder scene: `igdb:<id>` when known, so remakes with the same title differ. */
   seed?: string;
@@ -27,21 +27,31 @@ export interface ArtProps {
   width?: number;
   /** Show the title over the placeholder (covers only). */
   showTitle?: boolean;
+  /** For big art at the top of a page: load it first, not when it scrolls into view. */
+  priority?: boolean;
   className?: string;
   style?: CSSProperties;
 }
 
-/** Game art in every shape it appears. */
-export function Art({ src, title, seed, shape = "cover", width, showTitle, className, style }: ArtProps) {
+/** Game art in every shape it appears. Decorative: the title is always in the text or button name next to it, so screen readers skip the art. */
+export function Art({ src, title, seed, shape = "cover", width, showTitle, priority, className, style }: ArtProps) {
+  const [broken, setBroken] = useState<string | null>(null);
   return (
-    <span className={cn(art({ shape }), className)} style={{ width, ...style }}>
-      {src ? (
-        <img src={src} alt={title} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover" />
+    <span aria-hidden className={cn(art({ shape }), className)} style={{ width, ...style }}>
+      {src && src !== broken ? (
+        <img
+          src={src}
+          alt=""
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
+          decoding="async"
+          onError={() => setBroken(src)}
+          className="absolute inset-0 size-full object-cover"
+        />
       ) : (
         <>
           <span
-            role="img"
-            aria-label={title}
+            data-testid="placeholder-art"
             className="absolute inset-0"
             style={{ background: placeholderArt(seed ?? title), "--art-tile": artTile(shape, width) } as CSSProperties}
           />

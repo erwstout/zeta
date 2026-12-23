@@ -92,6 +92,8 @@ export const All: StoryObj = {
                 { label: "Europe", options: [{ value: "Europe/Paris", label: "Paris" }] },
               ]}
             />
+            <NativeSelect aria-label="Game" placeholder="Pick a game" value="" onValueChange={() => {}} options={[{ value: "1", label: "Tunic" }]} />
+            <NativeSelect size="sm" aria-label="Log filter" value="all" onValueChange={() => {}} options={[{ value: "all", label: "All games" }]} />
             <Textarea placeholder="Notes" />
           </div>
         </Section>

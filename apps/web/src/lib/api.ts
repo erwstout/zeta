@@ -8,7 +8,7 @@ import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
-export const API_BASE = "/api";
+const API_BASE = "/api";
 
 /**
  * Typed client for the ZETA API. Request and response types come straight
@@ -61,9 +61,14 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
  */
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
-  const body: unknown = await r.json().catch(() => ({}));
-  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(body));
-  return body;
+  // An error page from a proxy isn't JSON: the status alone will do.
+  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
+  try {
+    return await r.json();
+  } catch {
+    // Cut off on the way, or not from ZETA (a proxy's login page). Never pass it on as an empty answer.
+    throw new Error("ZETA's answer didn't arrive in full. Check your connection and try again.");
+  }
 }
 
 /** Reads a typed client call's JSON answer, typed by its route. */
@@ -118,6 +123,9 @@ export const keys = {
   randomPick: ["randomPick"] as const,
   /** Not from the server either: the free time picked in Finish this weekend. */
   weekendHours: ["weekendHours"] as const,
+  /** Nor this: notes typed on a game's page and not saved yet. */
+  noteDrafts: ["noteDraft"] as const,
+  noteDraft: (entryId: number) => ["noteDraft", entryId] as const,
 };
 
 /**
@@ -143,6 +151,18 @@ export const invalidateOwned = (qc: QueryClient) =>
     qc.invalidateQueries({ queryKey: keys.searches }),
     qc.invalidateQueries({ queryKey: keys.allAddons }),
   ]);
+
+/**
+ * Writes a save's answer into the cached library and game pages. A reload that
+ * was already on its way may have been read before the save, and would put the
+ * old value back: stop it, and reload once the answer is in.
+ */
+export async function writeLibrary(qc: QueryClient, write: () => void) {
+  const reloading = qc.isFetching({ queryKey: keys.library }) > 0;
+  await qc.cancelQueries({ queryKey: keys.library });
+  write();
+  if (reloading) void qc.invalidateQueries({ queryKey: keys.library });
+}
 
 /** Login and first-run state. Loaded before anything else is shown. */
 export const authQuery = () =>

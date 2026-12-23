@@ -17,6 +17,8 @@ export interface QueueCardProps {
   onStart?: (game: GameSummary) => void;
   onOpen?: (game: GameSummary) => void;
   onRemove?: (game: GameSummary) => void;
+  /** Start and Remove do nothing for now, e.g. while one is running. */
+  busy?: boolean;
   /** Second line, e.g. time to beat. Defaults to platform · ownership. */
   meta?: ReactNode;
   /**
@@ -32,7 +34,7 @@ export interface QueueCardProps {
 }
 
 /** One row of the Up next screen. Reorder by dragging the card, or with the arrows. */
-export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRemove, meta, handleRef, dragging, className }: QueueCardProps) {
+export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRemove, busy, meta, handleRef, dragging, className }: QueueCardProps) {
   return (
     <div
       className={cn(
@@ -44,7 +46,7 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
       )}
     >
       {handleRef && (
-        <span ref={handleRef} aria-hidden tabIndex={-1} className="-mr-1 flex h-11 w-6 touch-none items-center justify-center text-muted">
+        <span ref={handleRef} aria-hidden tabIndex={-1} className="-mr-1 flex h-touch w-6 touch-none items-center justify-center text-muted">
           <Icon name="drag" size={20} />
         </span>
       )}
@@ -59,17 +61,17 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
         {((position === 1 && onStart) || onRemove) && (
           <div data-drag-ignore className="flex items-center gap-2">
             {position === 1 && onStart && (
-              <Button size="sm" variant="primary" icon="play" onClick={() => onStart(game)}>Start</Button>
+              <Button size="sm" variant="primary" icon="play" disabled={busy} onClick={() => onStart(game)}>Start</Button>
             )}
             {onRemove && (
-              <IconButton icon="close" label={`Remove ${game.title} from Up next`} className="size-9" onClick={() => onRemove(game)} />
+              <IconButton icon="close" label={`Remove ${game.title} from Up next`} compact disabled={busy} onClick={() => onRemove(game)} />
             )}
           </div>
         )}
       </div>
       <div data-drag-ignore className="flex flex-col">
-        <IconButton icon="arrow-up" label={`Move ${game.title} up`} className="size-11 bg-transparent" disabled={position <= 1} onClick={() => onMove(game, "up")} />
-        <IconButton icon="arrow-down" label={`Move ${game.title} down`} className="size-11 bg-transparent" disabled={position >= total} onClick={() => onMove(game, "down")} />
+        <IconButton icon="arrow-up" label={`Move ${game.title} up`} className="size-touch bg-transparent" disabled={position <= 1} onClick={() => onMove(game, "up")} />
+        <IconButton icon="arrow-down" label={`Move ${game.title} down`} className="size-touch bg-transparent" disabled={position >= total} onClick={() => onMove(game, "down")} />
       </div>
     </div>
   );

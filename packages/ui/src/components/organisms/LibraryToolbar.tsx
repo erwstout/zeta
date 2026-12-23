@@ -26,6 +26,8 @@ export interface LibraryToolbarProps<S extends string = string> {
   view: LibraryView;
   onViewChange: (v: LibraryView) => void;
   onSelectMode?: () => void;
+  /** Selecting games now. */
+  selecting?: boolean;
   className?: string;
 }
 
@@ -44,7 +46,7 @@ export function LibraryToolbar<S extends string = string>(p: LibraryToolbarProps
         title="Library"
         actions={
           <>
-            {p.onSelectMode && <IconButton icon="check" label="Select games" onClick={p.onSelectMode} />}
+            {p.onSelectMode && <IconButton icon="check" label="Select games" aria-pressed={!!p.selecting} onClick={p.onSelectMode} className={cn(p.selecting && "bg-fg text-bg hover:bg-fg/90")} />}
             <IconButton
               icon={p.view === "grid" ? "list" : "grid"}
               label={p.view === "grid" ? "Show as list" : "Show as grid"}

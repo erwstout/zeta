@@ -33,8 +33,8 @@ export function Sheet({ open, onOpenChange, title, description, footer, children
           {...(!description && { "aria-describedby": undefined })}
           className={cn(
             "fixed z-50 flex font-body max-h-[90dvh] flex-col bg-surface text-fg shadow-float outline-none animate-sheet-up",
-            "inset-x-0 bottom-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)]",
-            "md:inset-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:pb-0",
+            "inset-x-0 bottom-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
+            "md:inset-auto md:left-1/2 md:top-1/2 md:w-full md:max-w-lg md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:px-0 md:pb-0",
             className,
           )}
         >

@@ -26,7 +26,7 @@ export function SearchField({ value, onChange, placeholder = "Search your games"
           type="button"
           aria-label="Clear search"
           onClick={() => onChange("")}
-          className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-muted hover:text-fg"
+          className="absolute right-1 top-1/2 flex size-touch -translate-y-1/2 items-center justify-center text-muted hover:text-fg"
         >
           <Icon name="close" size={18} />
         </button>

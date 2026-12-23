@@ -17,7 +17,7 @@ const pill = cva("inline-flex items-center gap-1.5 whitespace-nowrap rounded-ful
   variants: {
     size: {
       sm: "px-[9px] py-1 text-[11px] leading-none",
-      lg: "min-h-11 px-4 text-[14px]",
+      lg: "min-h-touch px-4 text-[14px]",
     },
   },
   defaultVariants: { size: "sm" },

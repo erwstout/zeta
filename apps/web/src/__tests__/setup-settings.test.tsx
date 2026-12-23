@@ -96,7 +96,7 @@ describe("first-run setup", () => {
     await userEvent.click(screen.getByRole("button", { name: "Get started" }));
 
     // Login: a password, typed twice.
-    expect(await screen.findByRole("heading", { name: "Login" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Login" })).toHaveFocus();
     const setPw = screen.getByRole("button", { name: "Set password" });
     expect(setPw).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Password"), "correct horse");
@@ -209,6 +209,38 @@ describe("password strength while typing", () => {
 });
 
 describe("settings", () => {
+  it.each([
+    ["/api/auth", "Couldn't check whether login is on"],
+    ["/api/updates", "Couldn't load update info"],
+  ])("says so when %s doesn't load, and tries again", async (path, title) => {
+    fakeApi();
+    const real = globalThis.fetch;
+    let broken = true;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      broken && new URL(String(input), "http://zeta.test").pathname === path ? Promise.resolve(Response.json({ error: "Disk is full" }, { status: 500 })) : real(input, init),
+    );
+    renderAt("/settings");
+    const banner = (await screen.findByText(title)).closest("[role=status], [role=alert]") as HTMLElement;
+    expect(within(banner).getByText("Disk is full")).toBeInTheDocument();
+    // Not a guess, such as "Login is off".
+    expect(screen.queryByText("Login is off")?.isConnected ?? false).toBe(path !== "/api/auth");
+    broken = false;
+    await userEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument());
+  });
+
+  it("forgets typed passwords on Cancel, and gives the button focus back", async () => {
+    fakeApi();
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(screen.getByLabelText("New password")).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("New password"), "half a pass");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Turn on" })).toHaveFocus();
+    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(screen.getByLabelText("New password")).toHaveValue("");
+  });
+
   it("turns login on and changes the password", async () => {
     const state = fakeApi();
     renderAt("/settings");

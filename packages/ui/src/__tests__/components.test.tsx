@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  AppNav, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NowPlayingHero, OptionCard, OptionGroup, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
-  StarRating, StatusPill, Wordmark,
+  AppNav, Art, Button, DurationStepper, HoursInput, GameHero, HeroSheet, IconButton, LibraryGrid, NativeSelect, NowPlayingHero, OptionCard, OptionGroup, PasswordInput, PasswordStrengthMeter, QueueCard, Sheet,
+  StarRating, StatusPill, UpNextStrip, Wordmark,
   formatMinutes, hoursText, parseHours, type GameSummary,
 } from "../index";
 
@@ -37,6 +37,25 @@ describe("atoms", () => {
   it("StatusPill shows the status label", () => {
     render(<StatusPill status="completed" />);
     expect(screen.getByText("Completed")).toBeInTheDocument();
+  });
+
+  it("Art falls back to a placeholder scene when its image is gone", () => {
+    const { container } = render(<Art src="/api/images/gone.png" title="Tunic" />);
+    fireEvent.error(container.querySelector("img")!);
+    expect(container.querySelector("img")).not.toBeInTheDocument();
+    expect(screen.getByTestId("placeholder-art")).toBeInTheDocument();
+  });
+
+  it("NativeSelect shows a placeholder that can't be picked, then reports a pick", async () => {
+    const onValueChange = vi.fn();
+    render(
+      <NativeSelect aria-label="Game" placeholder="Pick a game" value="" onValueChange={onValueChange} groups={[{ label: "Playing", options: [{ value: "1", label: "Tunic" }] }]} />,
+    );
+    const select = screen.getByRole("combobox", { name: "Game" });
+    expect(select).toHaveDisplayValue("Pick a game");
+    expect(screen.getByText("Pick a game")).toBeDisabled();
+    await userEvent.selectOptions(select, "Tunic");
+    expect(onValueChange).toHaveBeenCalledWith("1");
   });
 
   it("formats minutes", () => {
@@ -156,6 +175,18 @@ describe("organisms", () => {
     render(<NowPlayingHero games={[]} onLog={() => {}} onOpenUpNext={onOpenUpNext} />);
     await userEvent.click(screen.getByRole("button", { name: /Open Up next/ }));
     expect(onOpenUpNext).toHaveBeenCalled();
+  });
+
+  it("UpNextStrip ignores a second tap that lands on the next game's Start", async () => {
+    const onStart = vi.fn();
+    const { rerender } = render(<UpNextStrip games={games} onStart={onStart} />);
+    await userEvent.click(screen.getByRole("button", { name: "Start Hollow Tide" }));
+    rerender(<UpNextStrip games={games.slice(1)} onStart={onStart} />);
+    await userEvent.click(screen.getByRole("button", { name: "Start Neon Meridian" }));
+    expect(onStart).toHaveBeenCalledOnce();
+    await new Promise((r) => setTimeout(r, 650));
+    await userEvent.click(screen.getByRole("button", { name: "Start Neon Meridian" }));
+    expect(onStart).toHaveBeenCalledTimes(2);
   });
 
   it("HeroSheet renders its children and merges className", () => {

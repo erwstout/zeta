@@ -99,9 +99,9 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
         />
       )}
       {error && <div className="py-3"><Banner tone="warn">{error.message}</Banner></div>}
-      {devices.error && !devices.data && (
+      {devices.isLoadingError && (
         <div className="py-3">
-          <PartFailed title="Couldn't load your devices" error={devices.error} onRetry={() => void devices.refetch()} />
+          <PartFailed title="Couldn't load your devices" query={devices} />
         </div>
       )}
     </>
