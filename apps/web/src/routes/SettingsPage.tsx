@@ -15,13 +15,7 @@ import { Section } from "../components/Section.tsx";
 export function SettingsPage() {
   const health = useQuery(healthQuery());
   // A 503 still has a body: the server answered but its database failed.
-  const status = health.isPending
-    ? "Checking…"
-    : health.isError
-      ? "Can't reach the server"
-      : health.data.status === "ok"
-        ? "Running"
-        : "Database error";
+  const status = health.isPending ? "Checking…" : health.isError ? "Can't reach the server" : health.data.status === "ok" ? "Running" : "Database error";
 
   return (
     <Page title="Settings">
@@ -42,9 +36,8 @@ export function SettingsPage() {
           <dd>{health.data?.version ?? "—"}</dd>
           <dt className="text-muted">Privacy</dt>
           <dd>
-            No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are
-            IGDB game lookups while they are on, Steam only when you turn on Steam import (when you run it, or every few
-            hours with playtime sync on), and GitHub only when you check for updates.
+            No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are IGDB game lookups while they are on, Steam
+            only when you turn on Steam import (when you run it, or every few hours with playtime sync on), and GitHub only when you check for updates.
           </dd>
         </dl>
       </Section>

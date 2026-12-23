@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { gameStatuses, type LibraryEntry, libraryViews, z } from "@zeta/shared";
-import {
-  BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast,
-} from "@zeta/ui";
+import { BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast } from "@zeta/ui";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
@@ -79,8 +77,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
 
   usePageTitle("Library");
 
-  const set = (patch: Partial<LibrarySearch>) =>
-    void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
+  const set = (patch: Partial<LibrarySearch>) => void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true });
 
   const entries = library.data ?? NONE;
   // With many games the covers follow a moment behind, so typing stays quick.
@@ -139,7 +136,11 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         sortOptions={sortKeys.map((value) => ({ value, label: sorts[value] }))}
         onSortChange={(s) => set({ sort: s === "added" ? undefined : s })}
         platform={search.platform ?? ALL_PLATFORMS}
-        platformOptions={platforms.length > 1 || search.platform ? [{ value: ALL_PLATFORMS, label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: p }))] : undefined}
+        platformOptions={
+          platforms.length > 1 || search.platform
+            ? [{ value: ALL_PLATFORMS, label: "All platforms" }, ...platforms.map((p) => ({ value: p, label: p }))]
+            : undefined
+        }
         onPlatformChange={(p) => set({ platform: p === ALL_PLATFORMS ? undefined : p })}
         view={view}
         onViewChange={(v) => set({ view: v === defaultView ? undefined : v })}
@@ -180,9 +181,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         </Button>
       )}
 
-      {selecting && (
-        <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />
-      )}
+      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />}
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}

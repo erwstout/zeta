@@ -40,8 +40,17 @@ const items: ImportItem[] = [
 ];
 
 const job = (status: ImportJobStatus): ImportJob => ({
-  id: 7, source: "csv", status, label: "mine.csv", error: null, notice: null, items,
-  progress: { done: 0, total: items.length }, counts: { auto: 1, review: 1, notFound: 1 }, createdAt: "2026-12-19T08:00:00.000Z", finishedAt: null,
+  id: 7,
+  source: "csv",
+  status,
+  label: "mine.csv",
+  error: null,
+  notice: null,
+  items,
+  progress: { done: 0, total: items.length },
+  counts: { auto: 1, review: 1, notFound: 1 },
+  createdAt: "2026-12-19T08:00:00.000Z",
+  finishedAt: null,
 });
 
 const syncOff = { enabled: false, syncedAt: null, error: null, moved: null };
@@ -112,7 +121,9 @@ describe("Steam settings", () => {
   it("shows why the last sync failed", async () => {
     fakeApi({
       steam: {
-        enabled: true, configured: true, steamId: "76561197960287930",
+        enabled: true,
+        configured: true,
+        steamId: "76561197960287930",
         sync: { enabled: true, syncedAt: "2026-12-22T08:00:00.000Z", error: "Steam refused the API key", moved: null },
       },
     });

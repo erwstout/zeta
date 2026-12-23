@@ -24,7 +24,14 @@ const licenses = {
 
 export const art: GameArt[] = [
   { slug: "0ad", title: "0 A.D.", url: "https://play0ad.com", credit: "Wildfire Games", license: "CC BY-SA 3.0", hero: true },
-  { slug: "unknown-horizons", title: "Unknown Horizons", url: "https://unknown-horizons.org", credit: "Unknown Horizons Team", license: "CC BY-SA 3.0", hero: true },
+  {
+    slug: "unknown-horizons",
+    title: "Unknown Horizons",
+    url: "https://unknown-horizons.org",
+    credit: "Unknown Horizons Team",
+    license: "CC BY-SA 3.0",
+    hero: true,
+  },
   { slug: "wesnoth", title: "The Battle for Wesnoth", url: "https://www.wesnoth.org", credit: "Wesnoth contributors", license: "GPL 2.0+", hero: true },
   { slug: "freedroidrpg", title: "FreedroidRPG", url: "https://www.freedroid.org", credit: "FreedroidRPG Team", license: "GPL 2.0+", hero: true },
   { slug: "warzone-2100", title: "Warzone 2100", url: "https://wz2100.net", credit: "Bruce V. Edwards", license: "CC BY-SA 3.0", hero: true },
@@ -39,13 +46,14 @@ export const artHtml = {
     list
       .filter((g) => g.hero)
       .map(
-        (g, i) => `<li><button type="button" class="cover" data-art="${g.slug}" data-credit="${g.title} · ${g.credit}" aria-pressed="${i === 0}" aria-label="Show art from ${g.title}">
+        (
+          g,
+          i,
+        ) => `<li><button type="button" class="cover" data-art="${g.slug}" data-credit="${g.title} · ${g.credit}" aria-pressed="${i === 0}" aria-label="Show art from ${g.title}">
           <img src="./src/art/${g.slug}-cover.webp" alt="" width="480" height="640" />
         </button></li>`,
       )
       .join("\n"),
   credits: (list: GameArt[]) =>
-    list
-      .map((g) => `<li><a href="${g.url}">${g.title}</a> <span>${g.credit}, <a href="${licenses[g.license]}">${g.license}</a></span></li>`)
-      .join("\n"),
+    list.map((g) => `<li><a href="${g.url}">${g.title}</a> <span>${g.credit}, <a href="${licenses[g.license]}">${g.license}</a></span></li>`).join("\n"),
 };

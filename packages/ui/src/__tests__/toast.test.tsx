@@ -13,7 +13,11 @@ function Demo() {
 }
 
 it("closes a toast raised from another toast's action", async () => {
-  render(<ToastProvider duration={500}><Demo /></ToastProvider>);
+  render(
+    <ToastProvider duration={500}>
+      <Demo />
+    </ToastProvider>,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
   await userEvent.click(screen.getByRole("button", { name: "Do it" }));
   expect(await screen.findByText("Done")).toBeInTheDocument();
@@ -22,7 +26,11 @@ it("closes a toast raised from another toast's action", async () => {
 });
 
 it("keeps focus in the toast area when the action is pressed with the keyboard", async () => {
-  render(<ToastProvider duration={500}><Demo /></ToastProvider>);
+  render(
+    <ToastProvider duration={500}>
+      <Demo />
+    </ToastProvider>,
+  );
   await userEvent.click(screen.getByRole("button", { name: "Ask" }));
   screen.getByRole("button", { name: "Do it" }).focus();
   await userEvent.keyboard("{Enter}");

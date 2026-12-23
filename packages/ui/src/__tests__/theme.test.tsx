@@ -50,7 +50,11 @@ describe("tokens", () => {
 describe("ThemeProvider", () => {
   function Swap() {
     const { theme, setTheme } = useTheme();
-    return <button type="button" onClick={() => setTheme({ color: { accent: "#00ffcc" } })}>{theme.color.accent}</button>;
+    return (
+      <button type="button" onClick={() => setTheme({ color: { accent: "#00ffcc" } })}>
+        {theme.color.accent}
+      </button>
+    );
   }
 
   it("sets CSS variables and can switch theme at runtime", () => {
@@ -104,16 +108,28 @@ describe("theme value allowlist", () => {
 
 describe("ThemeProvider behaviour", () => {
   it("applies controlled theme changes after mount", () => {
-    const { container, rerender } = render(<ThemeProvider theme={{ color: { accent: "#111111" } }}><p>x</p></ThemeProvider>);
+    const { container, rerender } = render(
+      <ThemeProvider theme={{ color: { accent: "#111111" } }}>
+        <p>x</p>
+      </ThemeProvider>,
+    );
     const root = container.firstElementChild as HTMLElement;
     expect(root.style.getPropertyValue("--zeta-color-accent")).toBe("#111111");
-    rerender(<ThemeProvider theme={{ color: { accent: "#222222" } }}><p>x</p></ThemeProvider>);
+    rerender(
+      <ThemeProvider theme={{ color: { accent: "#222222" } }}>
+        <p>x</p>
+      </ThemeProvider>,
+    );
     expect(root.style.getPropertyValue("--zeta-color-accent")).toBe("#222222");
   });
 
   it("sets colorScheme without a React style warning", () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { container } = render(<ThemeProvider defaultTheme={{ scheme: "light" }}><p>x</p></ThemeProvider>);
+    const { container } = render(
+      <ThemeProvider defaultTheme={{ scheme: "light" }}>
+        <p>x</p>
+      </ThemeProvider>,
+    );
     expect((container.firstElementChild as HTMLElement).style.colorScheme).toBe("light");
     expect(err).not.toHaveBeenCalled();
     err.mockRestore();
@@ -121,7 +137,11 @@ describe("ThemeProvider behaviour", () => {
 
   it("portals outside a provider don't reset an applyTheme() theme", () => {
     applyTheme({ color: { accent: "#123456" } });
-    render(<Sheet open onOpenChange={() => {}} title="T"><p>x</p></Sheet>);
+    render(
+      <Sheet open onOpenChange={() => {}} title="T">
+        <p>x</p>
+      </Sheet>,
+    );
     const dialog = screen.getByRole("dialog");
     expect(dialog.style.getPropertyValue("--zeta-color-accent")).toBe("");
     expect(dialog.className).not.toContain("zeta-root");

@@ -56,7 +56,11 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
       <SettingRow
         title="This device"
         hint={current ? `${nameOf(current)}. Logged in ${formatDate(current.loggedInAt)}.` : "Log out of ZETA in this browser."}
-        trailing={<Button size="sm" disabled={loggingOut} onClick={onLogout}>Log out</Button>}
+        trailing={
+          <Button size="sm" disabled={loggingOut} onClick={onLogout}>
+            Log out
+          </Button>
+        }
       />
       {others.map((d) => (
         <SettingRow
@@ -64,10 +68,16 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           title={nameOf(d)}
           hint={detailsOf(d)}
           trailing={({ hintId }) => (
-            <Button size="sm" aria-label={`Log out ${nameOf(d)}`} aria-describedby={hintId} disabled={busy} onClick={() => {
+            <Button
+              size="sm"
+              aria-label={`Log out ${nameOf(d)}`}
+              aria-describedby={hintId}
+              disabled={busy}
+              onClick={() => {
                 logoutOthers.reset();
                 logoutOne.mutate(d);
-              }}>
+              }}
+            >
               Log out
             </Button>
           )}
@@ -76,11 +86,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
       {others.length > 0 && (
         <SettingRow
           title={others.length > 1 ? "All other devices" : "Don't recognize a device?"}
-          hint={
-            others.length > 1
-              ? "Don't recognize one? Change your password: that logs them all out too."
-              : "Change your password: that logs it out too."
-          }
+          hint={others.length > 1 ? "Don't recognize one? Change your password: that logs them all out too." : "Change your password: that logs it out too."}
           trailing={
             // With one other device, its own button does this.
             others.length > 1 && (
@@ -98,7 +104,11 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           }
         />
       )}
-      {error && <div className="py-3"><Banner tone="warn">{error.message}</Banner></div>}
+      {error && (
+        <div className="py-3">
+          <Banner tone="warn">{error.message}</Banner>
+        </div>
+      )}
       {devices.isLoadingError && (
         <div className="py-3">
           <PartFailed title="Couldn't load your devices" query={devices} />

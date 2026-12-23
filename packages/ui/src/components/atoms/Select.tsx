@@ -29,14 +29,22 @@ export interface SelectProps<T extends string = string> extends RootProps {
 }
 
 export function Select<T extends string = string>({
-  options, onValueChange, placeholder, size = "md", className, "aria-label": ariaLabel, ...props
+  options,
+  onValueChange,
+  placeholder,
+  size = "md",
+  className,
+  "aria-label": ariaLabel,
+  ...props
 }: SelectProps<T>) {
   const themeStyle = useThemeStyle();
   // Radix hands back a plain string: map it to the option it came from.
-  const change = onValueChange && ((v: string) => {
-    const option = options.find((o) => o.value === v);
-    if (option) onValueChange(option.value);
-  });
+  const change =
+    onValueChange &&
+    ((v: string) => {
+      const option = options.find((o) => o.value === v);
+      if (option) onValueChange(option.value);
+    });
   return (
     <SelectPrimitive.Root {...props} onValueChange={change}>
       <SelectPrimitive.Trigger

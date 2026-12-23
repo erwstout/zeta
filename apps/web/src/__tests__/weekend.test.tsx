@@ -60,7 +60,10 @@ describe("what fits a weekend", () => {
 describe("Finish this weekend on Discover", () => {
   afterEach(() => void vi.unstubAllGlobals());
   const section = () => screen.findByRole("region", { name: "Finish this weekend" });
-  const titles = (s: HTMLElement) => within(s).queryAllByRole("article").map((a) => a.getAttribute("aria-label"));
+  const titles = (s: HTMLElement) =>
+    within(s)
+      .queryAllByRole("article")
+      .map((a) => a.getAttribute("aria-label"));
 
   it("changes with the free time, and remembers it after a visit to a game", async () => {
     fakeApi({ entries: library });

@@ -27,9 +27,7 @@ export const GameCover = memo(function GameCover({ game, badge = "none", selecte
     <>
       <span className={cn("relative block rounded-lg", selected && "ring-2 ring-accent ring-offset-2 ring-offset-bg")}>
         <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" showTitle={!game.coverUrl && !showTitle} className="w-full" />
-        {badge === "queue" && game.queuePosition !== undefined && (
-          <NumberBadge value={game.queuePosition} className="absolute left-2 top-2" />
-        )}
+        {badge === "queue" && game.queuePosition !== undefined && <NumberBadge value={game.queuePosition} className="absolute left-2 top-2" />}
         {badge === "status" && <StatusPill status={game.status} onArt className="absolute left-2 top-2" />}
         {selected !== undefined && (
           <span
@@ -48,7 +46,12 @@ export const GameCover = memo(function GameCover({ game, badge = "none", selecte
   );
   // Fill the cell unless a width is given (a button would otherwise shrink to its content).
   const cls = cn("block min-w-0 text-left", width === undefined && "w-full", className);
-  if (!onPress) return <div className={cls} style={{ width }}>{body}</div>;
+  if (!onPress)
+    return (
+      <div className={cls} style={{ width }}>
+        {body}
+      </div>
+    );
   return (
     <button
       type="button"

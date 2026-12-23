@@ -242,9 +242,7 @@ export class Updates {
       log.info(`Asking Watchtower to update ${watchtower.image} to ${this.job.target}`);
       await this.callWatchtower(watchtower);
       // Still running: Watchtower answered without replacing this container.
-      throw new Error(
-        "Watchtower finished without restarting ZETA. Check that ZETA's container has the watchtower enable label and uses the latest tag.",
-      );
+      throw new Error("Watchtower finished without restarting ZETA. Check that ZETA's container has the watchtower enable label and uses the latest tag.");
     } catch (err) {
       const error = errorMessage(err);
       log.error(`Update failed: ${error}`);

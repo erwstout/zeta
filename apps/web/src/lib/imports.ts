@@ -32,20 +32,18 @@ export function targetOptions(item: ImportItem): { value: string; label: string 
   const options = item.candidates.map((c) => ({
     value: targetValue(candidateTarget(c)),
     label:
-      c.type === "entry"
-        ? `Merge into my “${c.title}”${c.platforms.length ? ` · ${c.platforms.join(", ")}` : ""}`
-        : `Add “${c.title}”${yearOf(c)} from IGDB`,
+      c.type === "entry" ? `Merge into my “${c.title}”${c.platforms.length ? ` · ${c.platforms.join(", ")}` : ""}` : `Add “${c.title}”${yearOf(c)} from IGDB`,
   }));
   options.push({ value: "manual", label: "Add by hand" }, { value: "skip", label: "Skip" });
   // The current target is always offered, even if it isn't a candidate.
   const current = targetValue(item.target);
-  if (!options.some((o) => o.value === current)) options.unshift({ value: current, label: current.startsWith("entry") ? "Merge into a game in my library" : "Add from IGDB" });
+  if (!options.some((o) => o.value === current))
+    options.unshift({ value: current, label: current.startsWith("entry") ? "Merge into a game in my library" : "Add from IGDB" });
   return options;
 }
 
 /** The candidate the item points at now, for its cover. */
-export const chosenCandidate = (item: ImportItem) =>
-  item.candidates.find((c) => targetValue(candidateTarget(c)) === targetValue(item.target));
+export const chosenCandidate = (item: ImportItem) => item.candidates.find((c) => targetValue(candidateTarget(c)) === targetValue(item.target));
 
 /** "PC · Completed · 25h on Steam · ★4.5" */
 export function rowDetails(item: ImportItem): string {

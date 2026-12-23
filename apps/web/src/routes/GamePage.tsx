@@ -71,16 +71,18 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
 
       <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
         <section className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>Log session</Button>
+          <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>
+            Log session
+          </Button>
           <Button onClick={() => setSheet("status")}>Change status</Button>
           <UpNextButton entry={entry} />
-          <StarRating
-            label="My rating"
-            value={rating / 2}
-            onChange={(v) => rate.mutate({ rating: v ? Math.round(v * 2) : null })}
-          />
+          <StarRating label="My rating" value={rating / 2} onChange={(v) => rate.mutate({ rating: v ? Math.round(v * 2) : null })} />
         </section>
-        {(patch.isError || rate.isError) && <Banner tone="warn" title="Couldn't save">{(patch.error ?? rate.error)?.message}</Banner>}
+        {(patch.isError || rate.isError) && (
+          <Banner tone="warn" title="Couldn't save">
+            {(patch.error ?? rate.error)?.message}
+          </Banner>
+        )}
 
         <Section title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }}>
           <MetaGrid
@@ -89,7 +91,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
               { label: "Store", value: entry.storefront ?? "—" },
               { label: "Played", value: <Played entry={entry} /> },
               // Left out when Played is this same number.
-              ...(entry.steam && !(entry.steam.counted && entry.steam.minutes === entry.minutesPlayed) ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }] : []),
+              ...(entry.steam && !(entry.steam.counted && entry.steam.minutes === entry.minutesPlayed)
+                ? [{ label: "On Steam", value: entry.steam.minutes ? formatMinutes(entry.steam.minutes) : "Not played" }]
+                : []),
               { label: "Added", value: formatDate(entry.createdAt) },
               { label: "Started", value: formatDate(entry.startedOn) },
               { label: "Finished", value: <Finished entry={entry} /> },
@@ -109,7 +113,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
           <ArtButtons entry={entry} kind="hero" />
           {entry.game.source === "igdb" && <RestoreArtButton entry={entry} />}
           <div>
-            <Button icon="trash" onClick={() => setSheet("delete")}>Delete game</Button>
+            <Button icon="trash" onClick={() => setSheet("delete")}>
+              Delete game
+            </Button>
           </div>
         </Section>
       </HeroSheet>

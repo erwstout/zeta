@@ -31,7 +31,12 @@ async function setup({ base = {}, known = true, ratedInSeries = [] as Raw[], nex
   return { ...t, bodies, related };
 }
 
-const series = { collections: [{ id: 77, name: "Series" }, { id: 78, name: "Universe" }] };
+const series = {
+  collections: [
+    { id: 77, name: "Series" },
+    { id: 78, name: "Universe" },
+  ],
+};
 
 describe("related games", () => {
   it("lists the series first, then similar games in IGDB's order", async () => {
@@ -87,7 +92,10 @@ describe("related games", () => {
 
   it("uses what Discover already knows about the game, until it is old", async () => {
     const meta = { genres: [], themes: [], developers: [], series: [], similar: [60] };
-    for (const [at, asks] of [[new Date().toISOString(), false], ["2020-01-01T00:00:00.000Z", true]] as const) {
+    for (const [at, asks] of [
+      [new Date().toISOString(), false],
+      ["2020-01-01T00:00:00.000Z", true],
+    ] as const) {
       const { database, bodies, related } = await setup({ base: { similar_games: [60] }, similar: [rated(60)] });
       await database.db.insert(games).values({ source: "igdb", sourceId: "5", title: "The game" }).run();
       await database.db.update(games).set({ discoverMeta: meta, discoverMetaAt: at }).where(eq(games.sourceId, "5")).run();

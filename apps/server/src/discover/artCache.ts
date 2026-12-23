@@ -77,9 +77,7 @@ export class ArtCache {
   async warm(provider: GameProvider, wanted: ArtRef[]): Promise<void> {
     // By file name, once each: a picked game is in the pool too, and asking twice would point it out.
     const byName = new Map(wanted.map((w) => [fileName(w.size, w.imageId), w]));
-    const missing = [...byName.values()]
-      .filter((w) => !this.has(w.size, w.imageId))
-      .sort((a, b) => (a.imageId < b.imageId ? -1 : 1));
+    const missing = [...byName.values()].filter((w) => !this.has(w.size, w.imageId)).sort((a, b) => (a.imageId < b.imageId ? -1 : 1));
     const queue = missing.values();
     let failed = 0;
     const worker = async () => {

@@ -176,7 +176,16 @@ describe("discover scoring", () => {
   });
 
   it("builds a profile where the top feature is 1, and genre hides lower a genre", () => {
-    const g = (rating: number, genres: string[]) => ({ entryId: rating, igdbId: null, title: "", status: "completed" as const, rating, minutes: 0, genres, meta: null });
+    const g = (rating: number, genres: string[]) => ({
+      entryId: rating,
+      igdbId: null,
+      title: "",
+      status: "completed" as const,
+      rating,
+      minutes: 0,
+      genres,
+      meta: null,
+    });
     const profile = buildProfile([g(10, ["Roguelike"]), g(9, ["Roguelike"]), g(2, ["Shooter"])]);
     expect(profile.get("genre:Roguelike")).toBe(1);
     expect(profile.get("genre:Shooter")).toBeLessThan(0);
@@ -185,7 +194,11 @@ describe("discover scoring", () => {
   });
 
   it("writes short why lines", () => {
-    const profile = new Map([["genre:Role-playing (RPG)", 0.9], ["theme:Fantasy", 0.5], ["genre:Shooter", -1]]);
+    const profile = new Map([
+      ["genre:Role-playing (RPG)", 0.9],
+      ["theme:Fantasy", 0.5],
+      ["genre:Shooter", -1],
+    ]);
     expect(topLikes(meta({ genres: [RPG, SHOOTER], themes: [FANTASY] }), profile)).toEqual(["Role-playing", "Fantasy"]);
     expect(starsLabel(9)).toBe("4.5 stars");
     expect(starsLabel(2)).toBe("1 star");
@@ -532,11 +545,7 @@ describe("IGDB queries for Discover", () => {
           name: "Hades",
           summary: 42,
           genres: [{ id: 1, name: "Roguelike" }, { id: 2 }, null],
-          involved_companies: [
-            { developer: true, company: { id: 500, name: "Supergiant Games" } },
-            { developer: true, company: 600 },
-            { developer: true },
-          ],
+          involved_companies: [{ developer: true, company: { id: 500, name: "Supergiant Games" } }, { developer: true, company: 600 }, { developer: true }],
           similar_games: [2, "x"],
         },
         { id: 2 },
@@ -663,7 +672,12 @@ describe("discover filters", () => {
     await ratedLibrary(ctx.db);
     // A well-known puzzle game: no row claims it (no taste for puzzles), so it is in the pool only.
     const { provider } = fakeProvider([...library, ...pool, candidate(299, "Puzzle Thing", { genres: [{ id: 9, name: "Puzzle" }] })]);
-    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW);
+    const discover = new Discover(
+      ctx.db,
+      async () => provider,
+      async () => true,
+      () => NOW,
+    );
     await discover.refresh();
     const rows = (await discover.state()).rows.flatMap((r) => r.picks.map((p) => p.key));
     const poolOnly = (await discover.browse({})).picks.find((p) => !rows.includes(p.key))!;
@@ -768,7 +782,13 @@ describe("discover art cache", () => {
     await ratedLibrary(ctx.db);
     // Give every pool game wide art.
     const { provider } = fakeProvider([...library, ...pool.map((c) => ({ ...c, heroImageId: `h${c.id}` }))]);
-    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW, art);
+    const discover = new Discover(
+      ctx.db,
+      async () => provider,
+      async () => true,
+      () => NOW,
+      art,
+    );
     await discover.refresh();
     await discover.warmArt();
     expect(readdirSync(dir).filter((f) => f.startsWith("hero-")).length).toBeGreaterThan(0);
@@ -786,7 +806,13 @@ describe("discover art cache", () => {
     const ctx = await setup(art);
     await ratedLibrary(ctx.db);
     const { provider, calls } = fakeProvider([...library, ...pool.map((c) => ({ ...c, heroImageId: `h${c.id}` }))]);
-    const discover = new Discover(ctx.db, async () => provider, async () => true, () => NOW, art);
+    const discover = new Discover(
+      ctx.db,
+      async () => provider,
+      async () => true,
+      () => NOW,
+      art,
+    );
     await discover.refresh();
     // Own the best pick: its hero is no longer wanted.
     const best = (await discover.browse({})).picks[0]!;

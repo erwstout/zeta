@@ -1,7 +1,15 @@
 import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
-  type GameProvider, type ImageSize, LookupsOffError, type ProviderAddon, type ProviderCandidate, type ProviderGame, type ProviderSearchHit, ProviderError,
-  reaching, type SeriesHighlights,
+  type GameProvider,
+  type ImageSize,
+  LookupsOffError,
+  type ProviderAddon,
+  type ProviderCandidate,
+  type ProviderGame,
+  type ProviderSearchHit,
+  ProviderError,
+  reaching,
+  type SeriesHighlights,
 } from "./types.ts";
 import { log } from "../log.ts";
 
@@ -48,8 +56,7 @@ export const IMAGE_ID = /^[a-z0-9]{1,40}$/;
  */
 const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
 /** A list that keeps only the items that fit. */
-const list = <T extends z.ZodType>(item: T) =>
-  opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
+const list = <T extends z.ZodType>(item: T) => opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
 
 const image = z.object({ image_id: z.string() });
 const named = z.object({ name: z.string() });
@@ -230,9 +237,7 @@ export class IgdbProvider implements GameProvider {
       { igdbId: g.id, cover: !!g.cover, artworks: g.artworks?.length ?? 0, screenshots: g.screenshots?.length ?? 0, timeToBeat: !!t },
       `IGDB game "${g.name}"`,
     );
-    const timeToBeat = t
-      ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) }
-      : null;
+    const timeToBeat = t ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) } : null;
     return {
       id: g.id,
       title: g.name,
@@ -314,11 +319,7 @@ export class IgdbProvider implements GameProvider {
     const out: ProviderCandidate[] = [];
     for (let i = 0; i < ids.length; i += SERIES_BATCH) {
       const batch = ids.slice(i, i + SERIES_BATCH);
-      const rows = await this.query(
-        "games",
-        rawCandidate,
-        `${CANDIDATE_FIELDS} where collections = (${batch.join(",")}) & ${MAIN_ONLY}; limit ${ID_BATCH};`,
-      );
+      const rows = await this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where collections = (${batch.join(",")}) & ${MAIN_ONLY}; limit ${ID_BATCH};`);
       out.push(...rows.map(toCandidate));
     }
     return out;
@@ -332,7 +333,11 @@ export class IgdbProvider implements GameProvider {
     const [rated, next, unrated] = await Promise.all([
       this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & total_rating_count > 0; sort total_rating_count desc; limit ${limit};`),
       this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & first_release_date > ${Math.floor(now)}; sort first_release_date asc; limit 1;`),
-      this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where} & total_rating_count = null; sort first_release_date desc; limit ${UNRATED_IN_SERIES};`),
+      this.query(
+        "games",
+        rawCandidate,
+        `${CANDIDATE_FIELDS} where ${where} & total_rating_count = null; sort first_release_date desc; limit ${UNRATED_IN_SERIES};`,
+      ),
     ]);
     return { rated: rated.map(toCandidate), next: next[0] ? toCandidate(next[0]) : null, unrated: unrated.map(toCandidate) };
   }

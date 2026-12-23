@@ -16,7 +16,9 @@ export function SessionList({ sessions, showDate = false }: { sessions: PlaySess
             game={{ id: String(s.entryId), title: s.game.title, coverUrl: s.game.coverUrl, status: "playing" }}
             minutes={s.minutes ?? undefined}
             trailing={s.minutes == null ? <span className="text-muted">—</span> : undefined}
-            subtitle={[showDate && formatDate(s.playedOn), s.fromSteam && "From Steam", s.finished && "Finished", s.note].filter(Boolean).join(" · ") || undefined}
+            subtitle={
+              [showDate && formatDate(s.playedOn), s.fromSteam && "From Steam", s.finished && "Finished", s.note].filter(Boolean).join(" · ") || undefined
+            }
             onPress={() => actions.logSession({ session: s })}
           />
         </li>

@@ -20,7 +20,13 @@ describe.each(Object.entries(groups))("%s stories have no axe violations", (_, m
     void container;
     // document.body, not the container, so portaled UI (Sheet, Select) is checked too.
     const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false }, region: { enabled: false } } });
-    const summary = result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).slice(0, 2).join(" | ")}`);
+    const summary = result.violations.map(
+      (v) =>
+        `${v.id}: ${v.nodes
+          .map((n) => n.html)
+          .slice(0, 2)
+          .join(" | ")}`,
+    );
     expect(summary).toEqual([]);
   });
 });

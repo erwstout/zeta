@@ -32,7 +32,10 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
     // screen has no room to spare for it.
     <section
       aria-label="Filters"
-      className={cn("top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10", any ? "sticky" : "tall:sticky")}
+      className={cn(
+        "top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10",
+        any ? "sticky" : "tall:sticky",
+      )}
     >
       <div className="flex flex-wrap items-center gap-2">
         <FilterPill
@@ -52,7 +55,11 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
           onClear={() => setGenre(undefined)}
         />
         {any && (
-          <button type="button" onClick={() => onChange({})} className="min-h-touch px-2 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg">
+          <button
+            type="button"
+            onClick={() => onChange({})}
+            className="min-h-touch px-2 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg"
+          >
             Clear all
           </button>
         )}
@@ -112,12 +119,7 @@ function ReleasedSheet({ open, onOpenChange, browse, value, onPick }: PickerProp
     decades.set(d, [...(decades.get(d) ?? []), y]);
   }
   return (
-    <Sheet
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Released"
-      description={browse?.genre ? `Counts are for ${genreLabel(browse.genre)}.` : undefined}
-    >
+    <Sheet open={open} onOpenChange={onOpenChange} title="Released" description={browse?.genre ? `Counts are for ${genreLabel(browse.genre)}.` : undefined}>
       <div className="flex flex-col gap-6 pb-3">
         <div className="flex flex-wrap gap-2">
           <Chip selected={value == null} count={browse?.anyTime} onClick={() => onPick(undefined)}>

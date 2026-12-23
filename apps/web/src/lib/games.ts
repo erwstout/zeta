@@ -42,8 +42,7 @@ export const playedOnSteam = (entry: LibraryEntry) => countedSteamMinutes(entry)
 export function useEntryUpdated() {
   const qc = useQueryClient();
   return async (entry: LibraryEntry) => {
-    const before =
-      qc.getQueryData<LibraryEntry>(keys.entry(entry.id)) ?? qc.getQueryData<LibraryEntry[]>(keys.library)?.find((e) => e.id === entry.id);
+    const before = qc.getQueryData<LibraryEntry>(keys.entry(entry.id)) ?? qc.getQueryData<LibraryEntry[]>(keys.library)?.find((e) => e.id === entry.id);
     await writeLibrary(qc, () => {
       qc.setQueryData(keys.entry(entry.id), entry);
       qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === entry.id ? entry : e)));

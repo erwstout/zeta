@@ -37,7 +37,9 @@ export function DataSettings() {
           hint="Your whole library, play log and settings as one JSON file. No passwords or keys."
           trailing={
             <Button size="sm" icon="export" asChild>
-              <a href={EXPORT_URL} download>Download</a>
+              <a href={EXPORT_URL} download>
+                Download
+              </a>
             </Button>
           }
         />

@@ -19,12 +19,29 @@ const json = (method: string, body?: unknown): RequestInit => ({
 describe("settings", () => {
   it("has defaults and saves only what is sent", async () => {
     const { app } = await testApp();
-    expect(await (await app.request("/api/settings")).json()).toEqual({ theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: localTimeZone() });
+    expect(await (await app.request("/api/settings")).json()).toEqual({
+      theme: null,
+      libraryView: "grid",
+      platforms: [],
+      storefronts: [],
+      discoverUnreleased: true,
+      timeZone: localTimeZone(),
+    });
 
-    const res = await app.request("/api/settings", json("PATCH", { libraryView: "list", platforms: ["ps5", "PC", "PlayStation 5"], storefronts: ["Steam", "Steam", "Physical"] }));
+    const res = await app.request(
+      "/api/settings",
+      json("PATCH", { libraryView: "list", platforms: ["ps5", "PC", "PlayStation 5"], storefronts: ["Steam", "Steam", "Physical"] }),
+    );
     expect(res.status).toBe(200);
     const saved = (await res.json()) as AppSettings;
-    expect(saved).toEqual({ theme: null, libraryView: "list", platforms: ["PlayStation 5", "PC"], storefronts: ["Steam", "Physical"], discoverUnreleased: true, timeZone: localTimeZone() });
+    expect(saved).toEqual({
+      theme: null,
+      libraryView: "list",
+      platforms: ["PlayStation 5", "PC"],
+      storefronts: ["Steam", "Physical"],
+      discoverUnreleased: true,
+      timeZone: localTimeZone(),
+    });
 
     const theme = { name: "Mine", color: { accent: "#ff0066" } };
     const withTheme = (await (await app.request("/api/settings", json("PATCH", { theme }))).json()) as AppSettings;
@@ -192,8 +209,12 @@ describe("backups", () => {
     for (const day of ["01", "02", "03", "04"]) await backups.run(new Date(`2026-12-${day}T12:00:00`));
 
     expect(readdirSync(folder).sort()).toEqual([
-      "zeta-2026-12-02.db", "zeta-2026-12-03.db", "zeta-2026-12-04.db",
-      "zeta-before-0.10.0-db8.db", "zeta-before-0.11.0-db8.db", "zeta-before-0.9.0-db8.db",
+      "zeta-2026-12-02.db",
+      "zeta-2026-12-03.db",
+      "zeta-2026-12-04.db",
+      "zeta-before-0.10.0-db8.db",
+      "zeta-before-0.11.0-db8.db",
+      "zeta-before-0.9.0-db8.db",
     ]);
     expect(backups.list()).toHaveLength(3);
     expect(statSync(join(folder, "zeta-before-0.11.0-db8.db")).mode & 0o777).toBe(0o600);

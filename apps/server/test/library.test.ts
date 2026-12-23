@@ -9,7 +9,6 @@ import { eq } from "drizzle-orm";
 import { ImageStore, sniffImage, writeAtomic } from "../src/images.ts";
 import { PNG, testApp } from "./helpers.ts";
 
-
 type App = Awaited<ReturnType<typeof testApp>>;
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -93,7 +92,10 @@ describe("library", () => {
   it("standardizes platform names saved before normalization, once", async () => {
     const { body } = await add(t.app, { title: "Old entry" });
     // Saved the old way, straight into the database.
-    await t.database.db.update(libraryEntries).set({ platforms: ["PS5", "PlayStation 5", "Playdate"] }).run();
+    await t.database.db
+      .update(libraryEntries)
+      .set({ platforms: ["PS5", "PlayStation 5", "Playdate"] })
+      .run();
     expect(await normalizeSavedPlatforms(t.database.db)).toBe(1);
     const entry = (await (await t.app.request(`/api/library/${body.id}`)).json()) as LibraryEntry;
     expect(entry.platforms).toEqual(["PlayStation 5", "Playdate"]);
@@ -223,10 +225,7 @@ describe("library", () => {
 
       // Stand in for art from IGDB: an upload moved to the game database's column.
       const original = await upload(PNG);
-      const moved =
-        kind === "cover"
-          ? { coverPath: games.customCoverPath, customCoverPath: null }
-          : { heroPath: games.customHeroPath, customHeroPath: null };
+      const moved = kind === "cover" ? { coverPath: games.customCoverPath, customCoverPath: null } : { heroPath: games.customHeroPath, customHeroPath: null };
       await t.database.db.update(games).set(moved).where(eq(games.id, body.game.id)).run();
 
       const mine = await upload(Uint8Array.from([...PNG, 1]));

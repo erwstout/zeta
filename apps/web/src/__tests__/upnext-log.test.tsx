@@ -20,7 +20,15 @@ const tunic = makeEntry({ id: 2, status: "backlog", upNextPosition: 1, game: { t
 const celeste = makeEntry({ id: 3, status: "backlog", upNextPosition: 2, customTtbMinutes: 600, game: { title: "Celeste" } });
 const inside = makeEntry({ id: 4, status: "paused", game: { title: "Inside" } });
 const session = (over: Partial<PlaySession>): PlaySession => ({
-  id: 1, entryId: 1, playedOn: localIsoDate(), minutes: 60, note: null, finished: false, fromSteam: false, game: { title: "Hades", coverUrl: null }, ...over,
+  id: 1,
+  entryId: 1,
+  playedOn: localIsoDate(),
+  minutes: 60,
+  note: null,
+  finished: false,
+  fromSteam: false,
+  game: { title: "Hades", coverUrl: null },
+  ...over,
 });
 
 describe("home", () => {
@@ -138,7 +146,11 @@ describe("up next", () => {
     await waitFor(() => expect(api.requests).toContainEqual({ method: "PUT", path: "/api/up-next", body: { ids: [5, 3] } }));
     await userEvent.click(undo);
     await screen.findByRole("button", { name: "Remove Tunic from Up next" });
-    expect(api.entries.map((e) => [e.game.title, e.upNextPosition])).toEqual([["Tunic", 3], ["Celeste", 2], ["Braid", 1]]);
+    expect(api.entries.map((e) => [e.game.title, e.upNextPosition])).toEqual([
+      ["Tunic", 3],
+      ["Celeste", 2],
+      ["Braid", 1],
+    ]);
   });
 
   it("ignores the second tap of a double tap on Remove", async () => {
@@ -204,7 +216,11 @@ describe("play log", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: /Less time/ }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     await waitFor(() =>
-      expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/sessions/1", body: { playedOn: "2026-12-10", minutes: 45, note: null, finished: false } }),
+      expect(api.requests).toContainEqual({
+        method: "PATCH",
+        path: "/api/sessions/1",
+        body: { playedOn: "2026-12-10", minutes: 45, note: null, finished: false },
+      }),
     );
   });
 
@@ -292,7 +308,9 @@ describe("finished this year", () => {
     await userEvent.click(toggle);
     await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
     expect(await screen.findByText("Added Doom")).toBeInTheDocument();
-    expect(api.requests).toContainEqual(expect.objectContaining({ method: "POST", path: "/api/library", body: expect.objectContaining({ status: "completed", finishCounts: false }) }));
+    expect(api.requests).toContainEqual(
+      expect.objectContaining({ method: "POST", path: "/api/library", body: expect.objectContaining({ status: "completed", finishCounts: false }) }),
+    );
     await router.navigate({ to: "/" });
     await stat(0);
   });

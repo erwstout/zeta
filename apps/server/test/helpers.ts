@@ -22,7 +22,6 @@ export async function testApp(options: Partial<AppOptions> = {}) {
 }
 
 /** A real 1x1 PNG. */
-export const PNG = Uint8Array.from(
-  atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
-  (ch) => ch.charCodeAt(0),
+export const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (ch) =>
+  ch.charCodeAt(0),
 );

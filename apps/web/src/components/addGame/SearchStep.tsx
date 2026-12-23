@@ -38,9 +38,13 @@ export function SearchStep({ q, onQueryChange, onPick, onManual, onClose }: Sear
       ) : query.length < 2 ? (
         <p className="text-small text-muted">Type at least two letters.</p>
       ) : search.isPending ? (
-        <p className="text-small text-muted" aria-live="polite">Searching…</p>
+        <p className="text-small text-muted" aria-live="polite">
+          Searching…
+        </p>
       ) : search.data.length === 0 ? (
-        <p className="text-small text-muted" aria-live="polite">No games found.</p>
+        <p className="text-small text-muted" aria-live="polite">
+          No games found.
+        </p>
       ) : (
         <ul aria-label="Search results" className="flex flex-col divide-y divide-line">
           {search.data.map((hit) => (
@@ -61,7 +65,9 @@ export function SearchStep({ q, onQueryChange, onPick, onManual, onClose }: Sear
           ))}
         </ul>
       )}
-      <Button variant="dashed" icon="edit" onClick={onManual}>Can't find it? Add by hand</Button>
+      <Button variant="dashed" icon="edit" onClick={onManual}>
+        Can't find it? Add by hand
+      </Button>
     </div>
   );
 }

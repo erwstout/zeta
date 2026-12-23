@@ -15,7 +15,11 @@ import { checkEarlierStatus, requireEntry } from "./library.ts";
 
 /** Default "counted up to": the day before the first logged session, so the two don't overlap, or today. */
 async function defaultUntil(tx: Conn, entryId: number): Promise<string> {
-  const row = await tx.select({ first: min(playSessions.playedOn) }).from(playSessions).where(eq(playSessions.entryId, entryId)).get();
+  const row = await tx
+    .select({ first: min(playSessions.playedOn) })
+    .from(playSessions)
+    .where(eq(playSessions.entryId, entryId))
+    .get();
   return row?.first ? addDays(row.first, -1) : localIsoDate();
 }
 

@@ -41,8 +41,7 @@ export interface TimeToBeat {
 }
 
 /** True when the game database gave at least one time to beat. */
-export const hasTimeToBeat = (t: TimeToBeat | null | undefined) =>
-  !!t && (t.rushed != null || t.normal != null || t.complete != null);
+export const hasTimeToBeat = (t: TimeToBeat | null | undefined) => !!t && (t.rushed != null || t.normal != null || t.complete != null);
 
 /** A game in my library, as the API returns it. */
 export interface LibraryEntry {

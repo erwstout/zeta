@@ -217,7 +217,9 @@ describe("settings", () => {
     const real = globalThis.fetch;
     let broken = true;
     vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
-      broken && new URL(String(input), "http://zeta.test").pathname === path ? Promise.resolve(Response.json({ error: "Disk is full" }, { status: 500 })) : real(input, init),
+      broken && new URL(String(input), "http://zeta.test").pathname === path
+        ? Promise.resolve(Response.json({ error: "Disk is full" }, { status: 500 }))
+        : real(input, init),
     );
     renderAt("/settings");
     const banner = (await screen.findByText(title)).closest("[role=status], [role=alert]") as HTMLElement;

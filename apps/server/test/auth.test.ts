@@ -174,7 +174,10 @@ describe("login", () => {
 
   it("keys the throttle on X-Forwarded-For only when the proxy is trusted", async () => {
     const send = (app: App, ip: string) =>
-      app.request("/api/auth/login", { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": `1.1.1.1, ${ip}` } });
+      app.request("/api/auth/login", {
+        ...json("POST", { password: "nope" }),
+        headers: { "Content-Type": "application/json", "X-Forwarded-For": `1.1.1.1, ${ip}` },
+      });
     for (const trustProxy of [false, true]) {
       const database = await testDatabase();
       const { app } = await testApp({ database, trustProxy, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), { trustProxy }) });
@@ -190,7 +193,12 @@ describe("login", () => {
     const { app } = await testApp({ database, trustProxy: true, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), { trustProxy: true }) });
     await enableLogin(app);
     const send = async (forwarded: string) =>
-      (await app.request("/api/auth/login", { ...json("POST", { password: "nope" }), headers: { "Content-Type": "application/json", "X-Forwarded-For": forwarded } })).status;
+      (
+        await app.request("/api/auth/login", {
+          ...json("POST", { password: "nope" }),
+          headers: { "Content-Type": "application/json", "X-Forwarded-For": forwarded },
+        })
+      ).status;
     // A new port for each connection is still the same caller.
     expect([await send("203.0.113.1:50001"), await send("203.0.113.1:50002"), await send("203.0.113.1")]).toEqual([401, 429, 429]);
     expect([await send("[2001:db8::1]:50001"), await send("2001:db8::1")]).toEqual([401, 429]);
@@ -220,7 +228,10 @@ describe("login", () => {
     const database = await testDatabase();
     const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });
     const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
-    const deviceCookie = setup.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    const deviceCookie = setup.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("zeta_device="))!
+      .split(";")[0]!;
     await resetLogin(database.db);
     await enableLogin(app);
     expect((await app.request("/api/auth/login", json("POST", { password: "nope" }))).status).toBe(401);
@@ -251,7 +262,10 @@ describe("login", () => {
     const database = await testDatabase();
     const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ max: 2 })) });
     const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
-    const deviceCookie = setup.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    const deviceCookie = setup.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("zeta_device="))!
+      .split(";")[0]!;
     for (let i = 0; i < 2; i++) {
       expect((await app.request("/api/auth/login", json("POST", { password: "nope" }, deviceCookie))).status).toBe(401);
     }
@@ -261,11 +275,18 @@ describe("login", () => {
   it("forgets other devices when the password changes", async () => {
     const database = await testDatabase();
     const { app } = await testApp({ database, auth: new Auth(database.db, new LoginThrottle({ globalMax: 1 })) });
-    const deviceOf = (res: Response) => res.headers.getSetCookie().find((c) => c.startsWith("zeta_device="))!.split(";")[0]!;
+    const deviceOf = (res: Response) =>
+      res.headers
+        .getSetCookie()
+        .find((c) => c.startsWith("zeta_device="))!
+        .split(";")[0]!;
     const setup = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
     const oldDevice = deviceOf(setup);
     const session = cookieOf(setup);
-    const changed = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, `${session}; ${oldDevice}`));
+    const changed = await app.request(
+      "/api/auth/password",
+      json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, `${session}; ${oldDevice}`),
+    );
     expect(changed.status).toBe(200);
     const newDevice = deviceOf(changed);
     expect(newDevice).not.toBe(oldDevice);
@@ -362,7 +383,11 @@ describe("device names", () => {
 });
 
 describe("logged-in devices", () => {
-  const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const cookies = (res: Response) =>
+    res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
   const start = async (throttle?: LoginThrottle) => {
     const database = await testDatabase();
     const auth = new Auth(database.db, throttle);
@@ -512,7 +537,11 @@ describe("logged-in devices", () => {
   it("refuses a session that ends right after it was let in", async () => {
     const { app, auth, as, db, list, login, status, phone } = await start();
     const id = (await list(phone))[0]!.id;
-    for (const [method, path] of [["GET", "/api/auth/devices"], ["DELETE", "/api/auth/devices"], ["DELETE", `/api/auth/devices/${id}`]] as const) {
+    for (const [method, path] of [
+      ["GET", "/api/auth/devices"],
+      ["DELETE", "/api/auth/devices"],
+      ["DELETE", `/api/auth/devices/${id}`],
+    ] as const) {
       const laptop = cookies(await login(FIREFOX_WINDOWS));
       const sessionId = auth.sessionId.bind(auth);
       const spy = vi.spyOn(auth, "sessionId").mockImplementationOnce(async (c) => {
@@ -609,7 +638,10 @@ describe("logged-in devices", () => {
     vi.setSystemTime(begin + 90 * DAY);
     expect(await status(phone)).toBe(401);
     // Also when an older version had already renewed it past that.
-    await db.update(authSessions).set({ expiresAt: new Date(begin + 110 * DAY).toISOString() }).where(eq(authSessions.id, row!.id));
+    await db
+      .update(authSessions)
+      .set({ expiresAt: new Date(begin + 110 * DAY).toISOString() })
+      .where(eq(authSessions.id, row!.id));
     expect(await status(phone)).toBe(401);
   });
 });

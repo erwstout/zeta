@@ -13,16 +13,13 @@ const px = (n: number) => `calc(${n}px * var(--art-tile, 1))`;
 export const placeholderPatterns = {
   sunset:
     "radial-gradient(circle at 74% 30%, #FFE8A3 0 11%, transparent 11.5%), radial-gradient(140% 40% at 50% 108%, #0B3C49 0 60%, transparent 60.5%), radial-gradient(120% 40% at 25% 100%, #12606E 0 55%, transparent 55.5%), linear-gradient(180deg, #F28F6B 0%, #C2477A 55%, #3B1E54 100%)",
-  synthwave:
-    `radial-gradient(circle at 50% 100%, #FFB86B 0 30%, #FF3D9A 30.5% 44%, transparent 44.5%) 0 0/100% 58% no-repeat, linear-gradient(180deg, #12042E 0%, #45107A 58%, transparent 58%), repeating-linear-gradient(90deg, #22E5D4 0 ${px(2)}, transparent ${px(2)} ${px(34)}), repeating-linear-gradient(180deg, #22E5D4 0 ${px(2)}, transparent ${px(2)} ${px(22)}), #0A0420`,
+  synthwave: `radial-gradient(circle at 50% 100%, #FFB86B 0 30%, #FF3D9A 30.5% 44%, transparent 44.5%) 0 0/100% 58% no-repeat, linear-gradient(180deg, #12042E 0%, #45107A 58%, transparent 58%), repeating-linear-gradient(90deg, #22E5D4 0 ${px(2)}, transparent ${px(2)} ${px(34)}), repeating-linear-gradient(180deg, #22E5D4 0 ${px(2)}, transparent ${px(2)} ${px(22)}), #0A0420`,
   volcano:
     "radial-gradient(circle at 50% 34%, #FFB000 0 6%, transparent 6.5%), conic-gradient(from 150deg at 50% 56%, #2B0F0F 0 60deg, transparent 60deg), conic-gradient(from 140deg at 20% 72%, #3E1414 0 80deg, transparent 80deg), conic-gradient(from 140deg at 82% 66%, #4A1A16 0 80deg, transparent 80deg), linear-gradient(180deg, #E2531E, #7A1E12)",
   nebula:
     "radial-gradient(circle at 50% 46%, transparent 0 14%, #4CC9F0 14.5% 18%, transparent 18.5% 27%, #F72585 27.5% 30%, transparent 30.5% 41%, #B5179E 41.5% 43%, transparent 43.5%), #10002B",
-  deepSea:
-    `radial-gradient(circle at 50% 46%, #90E0EF 0 12%, transparent 12.5% 28%, #00B4D8 28.5% 30%, transparent 30.5%), radial-gradient(#fff ${px(1)}, transparent ${px(1.6)}) 0 0/${px(30)} ${px(30)}, #03045E`,
-  moonrise:
-    `radial-gradient(circle at 68% 66%, #FF7B54 0 22%, transparent 22.5%), radial-gradient(circle at 68% 66%, transparent 0 29%, rgba(255,214,165,.8) 29.5% 31%, transparent 31.5%), radial-gradient(#fff ${px(1)}, transparent ${px(1.6)}) 0 0/${px(26)} ${px(26)}, #0B1026`,
+  deepSea: `radial-gradient(circle at 50% 46%, #90E0EF 0 12%, transparent 12.5% 28%, #00B4D8 28.5% 30%, transparent 30.5%), radial-gradient(#fff ${px(1)}, transparent ${px(1.6)}) 0 0/${px(30)} ${px(30)}, #03045E`,
+  moonrise: `radial-gradient(circle at 68% 66%, #FF7B54 0 22%, transparent 22.5%), radial-gradient(circle at 68% 66%, transparent 0 29%, rgba(255,214,165,.8) 29.5% 31%, transparent 31.5%), radial-gradient(#fff ${px(1)}, transparent ${px(1.6)}) 0 0/${px(26)} ${px(26)}, #0B1026`,
   fireflies:
     "radial-gradient(circle at 28% 34%, #FFD27A 0 8%, transparent 8.5%), radial-gradient(circle at 64% 20%, #FFB347 0 6%, transparent 6.5%), radial-gradient(circle at 78% 50%, #FFD27A 0 7%, transparent 7.5%), radial-gradient(circle at 44% 66%, #FF9F43 0 5%, transparent 5.5%), linear-gradient(180deg, #1D1B3A, #3A2C5E)",
   forest:
@@ -32,8 +29,7 @@ export const placeholderPatterns = {
   dawn: "radial-gradient(circle at 50% 120%, #FFBA08 0 30%, #F48C06 30% 42%, #DC2F02 42% 56%, transparent 56.5%), #370617",
   waves: `radial-gradient(circle at 50% 0, transparent ${px(14)}, #2A9D8F ${px(15)} ${px(22)}, transparent ${px(23)}) 0 0/${px(36)} ${px(26)}, #264653`,
   quilt: `conic-gradient(from 45deg, #FFBE0B 0 25%, #FB5607 0 50%, #FF006E 0 75%, #8338EC 0) 0 0/${px(80)} ${px(80)}`,
-  racer:
-    `linear-gradient(115deg, transparent 38%, #E63946 38% 56%, transparent 56%), conic-gradient(#111 25%, #E9E4D4 0 50%, #111 0 75%, #E9E4D4 0) 0 0/${px(56)} ${px(56)}`,
+  racer: `linear-gradient(115deg, transparent 38%, #E63946 38% 56%, transparent 56%), conic-gradient(#111 25%, #E9E4D4 0 50%, #111 0 75%, #E9E4D4 0) 0 0/${px(56)} ${px(56)}`,
   orb: `radial-gradient(circle at 50% 42%, #FFD6FF 0 20%, #0D0E12 20.5% 23%, transparent 23.5%), repeating-linear-gradient(135deg, #7B2CBF 0 ${px(18)}, #9D4EDD ${px(18)} ${px(36)})`,
 } as const;
 

@@ -4,14 +4,20 @@ import type { ReactNode } from "react";
 import { EmptyState } from "./EmptyState.tsx";
 
 /** A page or section that is still loading. */
-export const Loading = () => <p role="status" className="text-muted">Loading…</p>;
+export const Loading = () => (
+  <p role="status" className="text-muted">
+    Loading…
+  </p>
+);
 
 /** Something didn't load: what the server said, and a way to try again. */
 export function LoadFailed({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) {
   return (
     <EmptyState icon="warn" title={title}>
       <p>{error.message}</p>
-      <Button size="sm" icon="refresh" className="mt-4" onClick={onRetry}>Try again</Button>
+      <Button size="sm" icon="refresh" className="mt-4" onClick={onRetry}>
+        Try again
+      </Button>
     </EmptyState>
   );
 }
@@ -19,7 +25,9 @@ export function LoadFailed({ title, error, onRetry }: { title: string; error: Er
 /** The same for one part of a page: a banner while its query failed with nothing older to show. */
 export const PartFailed = ({ title, query }: { title: string; query: Pick<UseQueryResult, "error" | "isLoadingError"> & { refetch: () => unknown } }) =>
   query.isLoadingError && (
-    <Banner tone="warn" title={title} action={{ label: "Try again", onClick: () => void query.refetch() }}>{query.error?.message}</Banner>
+    <Banner tone="warn" title={title} action={{ label: "Try again", onClick: () => void query.refetch() }}>
+      {query.error?.message}
+    </Banner>
   );
 
 export interface QueryViewProps<T> {

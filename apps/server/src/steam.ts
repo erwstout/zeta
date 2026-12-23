@@ -228,7 +228,11 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     .all();
   // Hours alone aren't an edit of mine: keep updatedAt, which "Recently updated" sorts by.
   const saveHours = ({ id, updatedAt }: { id: number; updatedAt: string }, hours: { steamMinutes: number | null; steamSyncedMinutes: number | null }) =>
-    tx.update(libraryEntries).set({ ...hours, updatedAt }).where(eq(libraryEntries.id, id)).run();
+    tx
+      .update(libraryEntries)
+      .set({ ...hours, updatedAt })
+      .where(eq(libraryEntries.id, id))
+      .run();
   const moved: string[] = [];
   for (const entry of linked) {
     const game = entry.appId == null ? undefined : byApp.get(entry.appId);

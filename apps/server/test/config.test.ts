@@ -32,9 +32,11 @@ describe("config", () => {
 
   it("reads Watchtower settings, both or neither", () => {
     expect(loadConfig({}, "/app/dist").watchtower).toBeNull();
-    expect(
-      loadConfig({ ZETA_WATCHTOWER_URL: "http://watchtower:8080/", ZETA_WATCHTOWER_TOKEN: " s3cret " }, "/app/dist").watchtower,
-    ).toEqual({ url: "http://watchtower:8080", token: "s3cret", image: "ghcr.io/erwstout/zeta" });
+    expect(loadConfig({ ZETA_WATCHTOWER_URL: "http://watchtower:8080/", ZETA_WATCHTOWER_TOKEN: " s3cret " }, "/app/dist").watchtower).toEqual({
+      url: "http://watchtower:8080",
+      token: "s3cret",
+      image: "ghcr.io/erwstout/zeta",
+    });
     const tagged = { ZETA_WATCHTOWER_URL: "http://wt:8080", ZETA_WATCHTOWER_TOKEN: "t", ZETA_IMAGE: "registry.local:5000/me/zeta:0.6" };
     expect(loadConfig(tagged, "/app/dist").watchtower?.image).toBe("registry.local:5000/me/zeta");
     expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "http://wt:8080" })).toThrow(/go together/);

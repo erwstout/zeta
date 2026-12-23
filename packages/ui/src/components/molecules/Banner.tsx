@@ -15,11 +15,7 @@ export function Banner({ tone = "info", title, children, action, className }: Ba
   return (
     <div
       role={tone === "warn" ? "alert" : "status"}
-      className={cn(
-        "flex items-start gap-3 rounded-xl p-4",
-        tone === "warn" ? "bg-status-paused/12 text-fg" : "bg-surface text-fg",
-        className,
-      )}
+      className={cn("flex items-start gap-3 rounded-xl p-4", tone === "warn" ? "bg-status-paused/12 text-fg" : "bg-surface text-fg", className)}
     >
       <Icon name={tone === "warn" ? "warn" : "info"} className={tone === "warn" ? "text-status-paused" : "text-accent"} />
       <div className="min-w-0 flex-1">

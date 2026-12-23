@@ -74,12 +74,7 @@ const wasPlayed = (g: LibraryRow) => g.status !== "backlog" && g.status !== "wis
 const bestFirst = (a: Scored, b: Scored) => b.score - a.score || a.c.id - b.c.id;
 
 /** IGDB's similar games for my favorites: top rated, or finished when unrated. */
-async function becauseYouLoved(
-  provider: GameProvider,
-  library: LibraryRow[],
-  profile: Profile,
-  ok: (c: ProviderCandidate) => boolean,
-): Promise<Scored[]> {
+async function becauseYouLoved(provider: GameProvider, library: LibraryRow[], profile: Profile, ok: (c: ProviderCandidate) => boolean): Promise<Scored[]> {
   const seeds = library
     .filter((g) => g.meta?.similar.length && (g.rating != null ? g.rating >= 8 : g.status === "completed"))
     .sort((a, b) => weightOf(b) - weightOf(a) || a.entryId - b.entryId)
@@ -112,13 +107,11 @@ async function becauseYouLoved(
   });
   // At most 4 from one favorite, so the row isn't all one game's neighbors.
   const perSeed = new Map<number, number>();
-  return scored
-    .sort(bestFirst)
-    .filter((s) => {
-      const n = perSeed.get(s.seed.entryId) ?? 0;
-      perSeed.set(s.seed.entryId, n + 1);
-      return n < 4;
-    });
+  return scored.sort(bestFirst).filter((s) => {
+    const n = perSeed.get(s.seed.entryId) ?? 0;
+    perSeed.set(s.seed.entryId, n + 1);
+    return n < 4;
+  });
 }
 
 /** Well-rated games (a fixed public list) that fit my taste profile, scored here. */

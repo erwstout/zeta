@@ -1,7 +1,16 @@
 import { asc, count, desc, eq, isNotNull } from "drizzle-orm";
 import {
-  DISCOVER_MIN_RATED, type DiscoverBrowse, type DiscoverBrowseQuery, discoverBrowseSchema, type DiscoverRow, type DiscoverRowId,
-  type DiscoverState, type HiddenPick, type HidePick, parsePickKey, type PickKey,
+  DISCOVER_MIN_RATED,
+  type DiscoverBrowse,
+  type DiscoverBrowseQuery,
+  discoverBrowseSchema,
+  type DiscoverRow,
+  type DiscoverRowId,
+  type DiscoverState,
+  type HiddenPick,
+  type HidePick,
+  parsePickKey,
+  type PickKey,
 } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { discoverHidden, discoverPicks, discoverPool, games, libraryEntries } from "../db/schema.ts";
@@ -402,7 +411,10 @@ export class Discover {
       for (const { row, s } of picks) {
         const position = positions.get(row) ?? 0;
         positions.set(row, position + 1);
-        await tx.insert(discoverPicks).values({ ...storedColumns(s), row, position }).run();
+        await tx
+          .insert(discoverPicks)
+          .values({ ...storedColumns(s), row, position })
+          .run();
       }
       await tx.delete(discoverPool).run();
       for (let i = 0; i < pool.length; i += INSERT_CHUNK) {

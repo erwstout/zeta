@@ -43,14 +43,11 @@ export function pickPool(entries: LibraryEntry[], want: { source: PickSource; le
   const counted = (["backlog", "paused", "finished"] as const)
     .map((value) => ({ value, count: entries.filter(inSource(value)).length }))
     .filter((s) => s.count > 0);
-  const sources: PickChoice<PickSource>[] =
-    counted.length > 1 ? [...counted, { value: "all", count: counted.reduce((n, s) => n + s.count, 0) }] : counted;
+  const sources: PickChoice<PickSource>[] = counted.length > 1 ? [...counted, { value: "all", count: counted.reduce((n, s) => n + s.count, 0) }] : counted;
   const source = sources.find((s) => s.value === want.source)?.value ?? sources[0]?.value ?? "backlog";
 
   const games = entries.filter(inSource(source));
-  const timed = (["short", "medium", "long"] as const)
-    .map((value) => ({ value, count: games.filter(inLength(value)).length }))
-    .filter((l) => l.count > 0);
+  const timed = (["short", "medium", "long"] as const).map((value) => ({ value, count: games.filter(inLength(value)).length })).filter((l) => l.count > 0);
   const lengths: PickChoice<PickLength>[] = timed.length ? [{ value: "any", count: games.length }, ...timed] : [];
   const length = lengths.find((l) => l.value === want.length)?.value ?? "any";
 

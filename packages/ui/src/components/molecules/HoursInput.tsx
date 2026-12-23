@@ -59,7 +59,9 @@ export function HoursInput({ minutes, onChange, label, max = Number.POSITIVE_INF
             }}
             className="w-[5ch] min-w-0 bg-transparent text-right font-display text-display-l font-extrabold tabular-nums text-fg outline-none placeholder:text-muted aria-[invalid=true]:text-status-dropped"
           />
-          <span aria-hidden className="font-display text-heading font-extrabold text-muted">h</span>
+          <span aria-hidden className="font-display text-heading font-extrabold text-muted">
+            h
+          </span>
         </label>
         <IconButton icon="plus" label="One hour more" onClick={() => step(1)} disabled={minutes + 60 > max} />
       </div>

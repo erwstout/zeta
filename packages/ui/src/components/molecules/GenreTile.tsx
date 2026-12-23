@@ -34,7 +34,13 @@ export function GenreTile({ name, count, covers, selected, onSelect, className }
       >
         {shown.map((c) => (
           // Title and URL together: two covers can share a title (remakes).
-          <Art key={`${c.title}|${c.url}`} src={c.url} title={c.title} shape="hero" className="size-full transition-transform duration-300 group-hover:scale-105" />
+          <Art
+            key={`${c.title}|${c.url}`}
+            src={c.url}
+            title={c.title}
+            shape="hero"
+            className="size-full transition-transform duration-300 group-hover:scale-105"
+          />
         ))}
       </span>
       <span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-shade/90 via-shade/45 to-shade/10" />

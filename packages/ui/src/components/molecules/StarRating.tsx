@@ -19,7 +19,9 @@ export function StarRating({ value, onChange, size = 28, label = "Rating", class
   if (!onChange)
     return (
       <span role="img" aria-label={`${label}: ${text}`} className={cn("inline-flex gap-0.5", className)}>
-        {[0, 1, 2, 3, 4].map((i) => <Star key={i} fill={fillFor(value, i)} size={size} />)}
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Star key={i} fill={fillFor(value, i)} size={size} />
+        ))}
       </span>
     );
 
@@ -46,13 +48,7 @@ export function StarRating({ value, onChange, size = 28, label = "Rating", class
     >
       {[0, 1, 2, 3, 4].map((i) => (
         // Pointer targets only: keyboard users use the slider's arrow keys, so no nested buttons.
-        <span
-          key={i}
-          data-star={i + 1}
-          aria-hidden
-          onClick={() => tap(i)}
-          className="flex min-h-touch min-w-touch cursor-pointer items-center justify-center"
-        >
+        <span key={i} data-star={i + 1} aria-hidden onClick={() => tap(i)} className="flex min-h-touch min-w-touch cursor-pointer items-center justify-center">
           <Star fill={fillFor(value, i)} size={size} />
         </span>
       ))}

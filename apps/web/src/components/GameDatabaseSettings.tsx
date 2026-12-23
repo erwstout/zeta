@@ -45,8 +45,12 @@ export function GameDatabaseSettings() {
           trailing={
             s?.configured && !editing ? (
               <div className="flex gap-2">
-                <Button ref={change} size="sm" onClick={() => setEditing(true)}>Change</Button>
-                <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
+                <Button ref={change} size="sm" onClick={() => setEditing(true)}>
+                  Change
+                </Button>
+                <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                  Remove
+                </Button>
               </div>
             ) : undefined
           }

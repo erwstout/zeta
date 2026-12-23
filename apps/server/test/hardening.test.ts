@@ -174,7 +174,10 @@ describe("transactions", () => {
       const { db } = await testDatabase();
       const part = (n: number) =>
         db.transaction(async (tx) => {
-          await tx.insert(games).values({ title: `part ${n}` }).run();
+          await tx
+            .insert(games)
+            .values({ title: `part ${n}` })
+            .run();
           await new Promise((r) => setTimeout(r, n === 0 ? 10 : 1));
           if (n === failing) throw new Error("part failed");
         });
@@ -221,7 +224,14 @@ describe("transactions", () => {
       },
       0,
     );
-    const item = { index: 0, row: { title: "Hades", steamAppId: 1145360 }, state: "auto" as const, reason: null, target: { type: "igdb" as const, igdbId: 1 }, candidates: [] };
+    const item = {
+      index: 0,
+      row: { title: "Hades", steamAppId: 1145360 },
+      state: "auto" as const,
+      reason: null,
+      target: { type: "igdb" as const, igdbId: 1 },
+      candidates: [],
+    };
     const [added] = await applyItems(db, [item], { source: "csv", provider, images: new ImageStore(imagesDir) });
     expect(added?.result).toEqual({ outcome: "added", entryId: 1, note: "Added, but its details from the import weren't saved: disk trouble" });
   });
@@ -232,7 +242,11 @@ describe("transactions", () => {
     sqlite.exec("CREATE TRIGGER no_steam BEFORE UPDATE OF steam_app_id ON library_entries BEGIN SELECT RAISE(ABORT, 'disk trouble'); END");
     const row = { title: "Hades", rating: 9, steamAppId: 1145360 };
     const apply = (target: { type: "manual" } | { type: "entry"; entryId: number }) =>
-      applyItems(db, [{ index: 0, row, state: "auto", reason: null, target, candidates: [] }], { source: "csv", provider: null, images: new ImageStore(imagesDir) });
+      applyItems(db, [{ index: 0, row, state: "auto", reason: null, target, candidates: [] }], {
+        source: "csv",
+        provider: null,
+        images: new ImageStore(imagesDir),
+      });
 
     const [added] = await apply({ type: "manual" });
     expect(added?.result).toEqual({ outcome: "failed", error: "disk trouble" });

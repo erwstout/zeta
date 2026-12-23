@@ -23,7 +23,10 @@ body {
   margin: 0;
   background: var(--zeta-color-bg);
   color: var(--zeta-color-text);
-  font: 16px/1.5 "Inter Variable", system-ui, sans-serif;
+  font:
+    16px / 1.5 "Inter Variable",
+    system-ui,
+    sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -112,7 +115,10 @@ dd,
   border-radius: 999px;
   background: var(--zeta-color-raised);
   color: var(--zeta-color-text);
-  font: 600 16px/1 "Inter Variable", system-ui, sans-serif;
+  font:
+    600 16px / 1 "Inter Variable",
+    system-ui,
+    sans-serif;
   text-decoration: none;
   cursor: pointer;
 }
@@ -183,7 +189,7 @@ dd,
 }
 
 .wordmark {
-  font: 800 24px/1 var(--display);
+  font: 800 24px / 1 var(--display);
   letter-spacing: 0.14em;
 }
 
@@ -241,7 +247,9 @@ h1 {
 }
 
 .cover[aria-pressed="true"] {
-  box-shadow: 0 0 0 2px var(--zeta-color-bg), 0 0 0 4px var(--zeta-color-accent);
+  box-shadow:
+    0 0 0 2px var(--zeta-color-bg),
+    0 0 0 4px var(--zeta-color-accent);
 }
 
 .art-credit {
@@ -331,7 +339,12 @@ section {
 }
 
 code {
-  font: 14px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font:
+    14px / 1.7 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
 }
 
 footer {
@@ -439,8 +452,7 @@ footer h2 {
   /* Wide art: darken the side the text is on, and leave the rest clear. */
   .scrim {
     background:
-      linear-gradient(180deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 56px, transparent 150px),
-      linear-gradient(0deg, var(--zeta-color-bg), transparent 34%),
+      linear-gradient(180deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 56px, transparent 150px), linear-gradient(0deg, var(--zeta-color-bg), transparent 34%),
       linear-gradient(75deg, rgb(13 14 18 / 0.92) 12%, rgb(13 14 18 / 0.74) 48%, transparent 76%);
   }
 

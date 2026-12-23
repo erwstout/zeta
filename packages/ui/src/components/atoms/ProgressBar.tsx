@@ -35,10 +35,7 @@ export function PageDots({ count, active, className }: PageDotsProps) {
   return (
     <div role="img" aria-label={`Page ${active + 1} of ${count}`} className={cn("flex items-center gap-1.5", className)}>
       {Array.from({ length: count }, (_, i) => (
-        <span
-          key={i}
-          className={cn("h-1.5 rounded-full transition-[width]", i === active ? "w-[22px] bg-accent" : "w-1.5 bg-fg/35")}
-        />
+        <span key={i} className={cn("h-1.5 rounded-full transition-[width]", i === active ? "w-[22px] bg-accent" : "w-1.5 bg-fg/35")} />
       ))}
     </div>
   );

@@ -70,7 +70,11 @@ export function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind
           <ProgressBar value={progress * 100} label={`Uploading ${name}`} />
         </div>
       )}
-      {error && <p role="alert" className="w-full text-small text-status-dropped">{error.message}</p>}
+      {error && (
+        <p role="alert" className="w-full text-small text-status-dropped">
+          {error.message}
+        </p>
+      )}
     </div>
   );
 }
@@ -95,7 +99,11 @@ export function RestoreArtButton({ entry }: { entry: LibraryEntry }) {
       >
         {restore.isPending ? "Restoring IGDB art…" : "Restore IGDB art"}
       </Button>
-      {restore.isError && <p role="alert" className="w-full text-small text-status-dropped">{restore.error.message}</p>}
+      {restore.isError && (
+        <p role="alert" className="w-full text-small text-status-dropped">
+          {restore.error.message}
+        </p>
+      )}
     </div>
   );
 }

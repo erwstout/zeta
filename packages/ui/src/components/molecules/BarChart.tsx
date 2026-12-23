@@ -68,7 +68,13 @@ export function BarChart({ title, bars, format, className }: BarChartProps) {
         <span className="font-semibold text-muted">{bar.name}</span>
         <span className="font-display text-number font-extrabold tabular-nums">{format(bar.value)}</span>
       </div>
-      <div role="group" aria-label={title} onKeyDown={onKeyDown} onPointerLeave={() => setHovered(null)} className={cn("flex flex-1", scrolls && "overflow-x-auto")}>
+      <div
+        role="group"
+        aria-label={title}
+        onKeyDown={onKeyDown}
+        onPointerLeave={() => setHovered(null)}
+        className={cn("flex flex-1", scrolls && "overflow-x-auto")}
+      >
         {bars.map((b, i) => (
           <button
             key={b.name}
@@ -87,7 +93,11 @@ export function BarChart({ title, bars, format, className }: BarChartProps) {
               {b.value > 0 && (
                 <span
                   data-bar
-                  className={cn("absolute inset-x-[3px] bottom-0 mx-auto rounded-t-[4px] bg-accent transition-opacity", bars.length > 6 ? "max-w-7" : "max-w-14", i !== shown && "opacity-35")}
+                  className={cn(
+                    "absolute inset-x-[3px] bottom-0 mx-auto rounded-t-[4px] bg-accent transition-opacity",
+                    bars.length > 6 ? "max-w-7" : "max-w-14",
+                    i !== shown && "opacity-35",
+                  )}
                   // Never under 3px: a short session still shows.
                   style={{ height: `max(3px, ${(b.value / max) * 100}%)` }}
                 />

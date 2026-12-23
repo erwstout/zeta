@@ -4,10 +4,35 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import {
-  type ApiErrorBody, type ArtKind, bulkStatusSchema, currentPasswordSchema, discoverBrowseSchema, entryPatchSchema, fileImportSourceSchema,
-  type GameAddon, type GameSearchResult, hidePickSchema, igdbSettingsSchema, IMAGE_TOO_LARGE, IMPORT_TOO_LARGE, importChoicesSchema,
-  earlierPlaytimeSchema, localIsoDate, MAX_IMAGE_BYTES, MAX_IMPORT_BYTES, newGameSchema, newSessionSchema, pickKeySchema, sessionPatchSchema, sessionQuerySchema,
-  setPasswordSchema, settingsPatchSchema, steamKeySchema, switchSchema, upNextAddSchema, upNextOrderSchema,
+  type ApiErrorBody,
+  type ArtKind,
+  bulkStatusSchema,
+  currentPasswordSchema,
+  discoverBrowseSchema,
+  entryPatchSchema,
+  fileImportSourceSchema,
+  type GameAddon,
+  type GameSearchResult,
+  hidePickSchema,
+  igdbSettingsSchema,
+  IMAGE_TOO_LARGE,
+  IMPORT_TOO_LARGE,
+  importChoicesSchema,
+  earlierPlaytimeSchema,
+  localIsoDate,
+  MAX_IMAGE_BYTES,
+  MAX_IMPORT_BYTES,
+  newGameSchema,
+  newSessionSchema,
+  pickKeySchema,
+  sessionPatchSchema,
+  sessionQuerySchema,
+  setPasswordSchema,
+  settingsPatchSchema,
+  steamKeySchema,
+  switchSchema,
+  upNextAddSchema,
+  upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
 import type { ArtCache } from "./discover/artCache.ts";
@@ -17,7 +42,17 @@ import type { Database } from "./db/client.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { type ImageStore, providerImageUrl } from "./images.ts";
 import {
-  addFromProvider, addManual, bulkStatus, deleteEntry, entryIdForIgdb, listEntries, patchEntry, removeCustomArt, requireEntry, restoreProviderArt, setCustomArt,
+  addFromProvider,
+  addManual,
+  bulkStatus,
+  deleteEntry,
+  entryIdForIgdb,
+  listEntries,
+  patchEntry,
+  removeCustomArt,
+  requireEntry,
+  restoreProviderArt,
+  setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
 import type { Steam } from "./steam.ts";
@@ -97,8 +132,7 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
     const bytes = new Uint8Array(await file.arrayBuffer());
     return c.json(await setCustomArt(db, images, idParam(c.req.param("id")), kind, bytes));
   };
-  const removeArt = (kind: ArtKind) => async (c: ArtContext) =>
-    c.json(await removeCustomArt(db, images, idParam(c.req.param("id")), kind));
+  const removeArt = (kind: ArtKind) => async (c: ArtContext) => c.json(await removeCustomArt(db, images, idParam(c.req.param("id")), kind));
 
   return new Hono()
     .get("/", async (c) => c.json(await listEntries(db)))
@@ -113,20 +147,14 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       return c.json({ updated: await bulkStatus(db, ids, status) });
     })
     .get("/:id", async (c) => c.json(await requireEntry(db, idParam(c.req.param("id")))))
-    .patch("/:id", jsonBody(entryPatchSchema), async (c) =>
-      c.json(await patchEntry(db, idParam(c.req.param("id")), c.req.valid("json"))),
-    )
+    .patch("/:id", jsonBody(entryPatchSchema), async (c) => c.json(await patchEntry(db, idParam(c.req.param("id")), c.req.valid("json"))))
     .delete("/:id", async (c) => {
       await deleteEntry(db, images, idParam(c.req.param("id")));
       return c.body(null, 204);
     })
     .get("/:id/sessions", async (c) => c.json(await listSessions(db, { entryId: idParam(c.req.param("id")), limit: 500 })))
-    .post("/:id/sessions", jsonBody(newSessionSchema), async (c) =>
-      c.json(await createSession(db, idParam(c.req.param("id")), c.req.valid("json")), 201),
-    )
-    .put("/:id/earlier", jsonBody(earlierPlaytimeSchema), async (c) =>
-      c.json(await setEarlier(db, idParam(c.req.param("id")), c.req.valid("json"))),
-    )
+    .post("/:id/sessions", jsonBody(newSessionSchema), async (c) => c.json(await createSession(db, idParam(c.req.param("id")), c.req.valid("json")), 201))
+    .put("/:id/earlier", jsonBody(earlierPlaytimeSchema), async (c) => c.json(await setEarlier(db, idParam(c.req.param("id")), c.req.valid("json"))))
     .delete("/:id/earlier", async (c) => c.json(await clearEarlier(db, idParam(c.req.param("id")))))
     .put("/:id/cover", imageLimit, uploadArt("cover"))
     .delete("/:id/cover", removeArt("cover"))
@@ -171,59 +199,67 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 /** Game database: status, key, on/off, search and search thumbnails. */
 export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
   const related = new RelatedGames(db);
-  return new Hono()
-    .get("/", async (c) => c.json(await lookups.status()))
-    .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
-      await lookups.saveCredentials(c.req.valid("json"));
-      return c.json(await lookups.status());
-    })
-    .delete("/igdb", async (c) => {
-      await lookups.clearCredentials();
-      return c.json(await lookups.status());
-    })
-    .put("/enabled", jsonBody(switchSchema), async (c) => {
-      await lookups.setEnabled(c.req.valid("json").enabled);
-      return c.json(await lookups.status());
-    })
-    .get("/search", async (c) => {
-      const provider = await lookups.requireProvider();
-      const hits = await provider.search(c.req.query("q") ?? "");
-      const inLibrary = await entryIdForIgdb(db, hits.map((h) => h.id));
-      const results: GameSearchResult[] = hits.map((h) => ({
-        igdbId: h.id,
-        title: h.title,
-        releaseYear: h.releaseYear,
-        platforms: h.platforms,
-        coverUrl: providerImageUrl("thumb", h.coverImageId),
-        inLibrary: inLibrary.get(h.id) ?? null,
-      }));
-      return c.json(results);
-    })
-    .get("/addons/:igdbId", async (c) => {
-      const igdbId = idParam(c.req.param("igdbId"));
-      const provider = await lookups.requireProvider();
-      const addons = await provider.addons(igdbId);
-      const inLibrary = await entryIdForIgdb(db, addons.map((a) => a.id));
-      const out: GameAddon[] = addons.map((a) => ({
-        igdbId: a.id,
-        title: a.title,
-        kind: a.kind,
-        releaseYear: a.releaseYear,
-        coverUrl: providerImageUrl("thumb", a.coverImageId),
-        inLibrary: inLibrary.get(a.id) ?? null,
-      }));
-      return c.json(out);
-    })
-    .get("/related/:igdbId", async (c) => {
-      const igdbId = idParam(c.req.param("igdbId"));
-      const provider = await lookups.requireProvider();
-      return c.json(await related.get(provider, igdbId));
-    })
-    .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
-    // Bigger covers, for pick cards. Discover's are kept on disk.
-    .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
-    // Wide art, for Discover's "Best match" hero. Kept on disk.
-    .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art));
+  return (
+    new Hono()
+      .get("/", async (c) => c.json(await lookups.status()))
+      .put("/igdb", jsonBody(igdbSettingsSchema), async (c) => {
+        await lookups.saveCredentials(c.req.valid("json"));
+        return c.json(await lookups.status());
+      })
+      .delete("/igdb", async (c) => {
+        await lookups.clearCredentials();
+        return c.json(await lookups.status());
+      })
+      .put("/enabled", jsonBody(switchSchema), async (c) => {
+        await lookups.setEnabled(c.req.valid("json").enabled);
+        return c.json(await lookups.status());
+      })
+      .get("/search", async (c) => {
+        const provider = await lookups.requireProvider();
+        const hits = await provider.search(c.req.query("q") ?? "");
+        const inLibrary = await entryIdForIgdb(
+          db,
+          hits.map((h) => h.id),
+        );
+        const results: GameSearchResult[] = hits.map((h) => ({
+          igdbId: h.id,
+          title: h.title,
+          releaseYear: h.releaseYear,
+          platforms: h.platforms,
+          coverUrl: providerImageUrl("thumb", h.coverImageId),
+          inLibrary: inLibrary.get(h.id) ?? null,
+        }));
+        return c.json(results);
+      })
+      .get("/addons/:igdbId", async (c) => {
+        const igdbId = idParam(c.req.param("igdbId"));
+        const provider = await lookups.requireProvider();
+        const addons = await provider.addons(igdbId);
+        const inLibrary = await entryIdForIgdb(
+          db,
+          addons.map((a) => a.id),
+        );
+        const out: GameAddon[] = addons.map((a) => ({
+          igdbId: a.id,
+          title: a.title,
+          kind: a.kind,
+          releaseYear: a.releaseYear,
+          coverUrl: providerImageUrl("thumb", a.coverImageId),
+          inLibrary: inLibrary.get(a.id) ?? null,
+        }));
+        return c.json(out);
+      })
+      .get("/related/:igdbId", async (c) => {
+        const igdbId = idParam(c.req.param("igdbId"));
+        const provider = await lookups.requireProvider();
+        return c.json(await related.get(provider, igdbId));
+      })
+      .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
+      // Bigger covers, for pick cards. Discover's are kept on disk.
+      .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
+      // Wide art, for Discover's "Best match" hero. Kept on disk.
+      .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art))
+  );
 }
 
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. */
@@ -371,27 +407,23 @@ export function importRoutes({ imports }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await imports.list()))
     .post("/steam", async (c) => c.json(await imports.startSteam(), 202))
-    .post(
-      "/file",
-      uploadLimit(MAX_IMPORT_BYTES, IMPORT_TOO_LARGE),
-      async (c) => {
-        const { file, fields } = await uploadedForm(c, "Send the file as the form field “file”");
-        const source = fileImportSourceSchema.safeParse(fields.source);
-        if (!source.success) return c.json({ error: "Pick Backloggd, Playnite or CSV" }, 400);
-        if (file.size > MAX_IMPORT_BYTES) return c.json({ error: IMPORT_TOO_LARGE }, 413);
-        let text: string;
-        try {
-          text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-        } catch {
-          const kind = source.data === "playnite" ? "file" : "CSV";
-          return c.json({ error: `Save the ${kind} as UTF-8, then try again` }, 400);
-        }
-        // Playnite exports come as JSON (playnite-json) or CSV (Library Exporter Advanced).
-        const isJson = source.data === "playnite" && /^\uFEFF?\s*[[{]/.test(text);
-        const { rows, notice } = isJson ? rowsFromPlayniteJson(text) : rowsFromCsv(text, source.data);
-        return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
-      },
-    )
+    .post("/file", uploadLimit(MAX_IMPORT_BYTES, IMPORT_TOO_LARGE), async (c) => {
+      const { file, fields } = await uploadedForm(c, "Send the file as the form field “file”");
+      const source = fileImportSourceSchema.safeParse(fields.source);
+      if (!source.success) return c.json({ error: "Pick Backloggd, Playnite or CSV" }, 400);
+      if (file.size > MAX_IMPORT_BYTES) return c.json({ error: IMPORT_TOO_LARGE }, 413);
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        const kind = source.data === "playnite" ? "file" : "CSV";
+        return c.json({ error: `Save the ${kind} as UTF-8, then try again` }, 400);
+      }
+      // Playnite exports come as JSON (playnite-json) or CSV (Library Exporter Advanced).
+      const isJson = source.data === "playnite" && /^\uFEFF?\s*[[{]/.test(text);
+      const { rows, notice } = isJson ? rowsFromPlayniteJson(text) : rowsFromCsv(text, source.data);
+      return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
+    })
     .get("/:id", async (c) => c.json(await imports.get(idParam(c.req.param("id"), "Import not found"))))
     .get("/:id/status", async (c) => c.json(await imports.summary(idParam(c.req.param("id"), "Import not found"))))
     .patch("/:id", jsonBody(importChoicesSchema), async (c) =>

@@ -106,7 +106,9 @@ function Weekend({ games }: { games: WeekendGame[] }) {
         onOpen={(p) => open(p.id)}
       />
       {shown.length < fits.length && (
-        <Button size="sm" className="self-start" onClick={showAll}>Show all {fits.length}</Button>
+        <Button size="sm" className="self-start" onClick={showAll}>
+          Show all {fits.length}
+        </Button>
       )}
     </div>
   );

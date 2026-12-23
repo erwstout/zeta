@@ -33,19 +33,20 @@ export const discoverBrowseQuery = (filter: DiscoverSearch, limit: number) =>
     refetchInterval: (q) => (q.state.data?.refreshing ? 2000 : false),
   });
 
-export const hiddenPicksQuery = () =>
-  queryOptions({ queryKey: keys.discoverHidden, queryFn: () => read(api.discover.hidden.$get()) });
+export const hiddenPicksQuery = () => queryOptions({ queryKey: keys.discoverHidden, queryFn: () => read(api.discover.hidden.$get()) });
 
 /** Takes picks out of the cached rows and filtered results right away (dropping rows left empty). */
 function useDropPicks() {
   const qc = useQueryClient();
   return (keysToDrop: string[]) => {
     const keep = (p: { key: string }) => !keysToDrop.includes(p.key);
-    qc.setQueryData<DiscoverState>(keys.discover, (s) =>
-      s && {
-        ...s,
-        rows: s.rows.map((r) => ({ ...r, picks: r.picks.filter(keep) })).filter((r) => r.picks.length),
-      },
+    qc.setQueryData<DiscoverState>(
+      keys.discover,
+      (s) =>
+        s && {
+          ...s,
+          rows: s.rows.map((r) => ({ ...r, picks: r.picks.filter(keep) })).filter((r) => r.picks.length),
+        },
     );
     qc.setQueriesData<DiscoverBrowse>({ queryKey: keys.discoverBrowse }, (b) => {
       if (!b) return b;

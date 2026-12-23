@@ -33,7 +33,17 @@ export interface NowPlayingHeroProps {
 
 /** The heart of Home. Big art, big title, one big action. */
 export function NowPlayingHero({
-  games, index: controlled, onIndexChange, onLog, onOpen, onOpenUpNext, progressFor, metaFor, topRight, overlap, className,
+  games,
+  index: controlled,
+  onIndexChange,
+  onLog,
+  onOpen,
+  onOpenUpNext,
+  progressFor,
+  metaFor,
+  topRight,
+  overlap,
+  className,
 }: NowPlayingHeroProps) {
   const [own, setOwn] = useState(0);
   const count = games.length;
@@ -47,12 +57,18 @@ export function NowPlayingHero({
 
   return (
     <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-raised", className)}>
-      {game && <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" priority className="absolute inset-0 -z-10 size-full" />}
+      {game && (
+        <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" priority className="absolute inset-0 -z-10 size-full" />
+      )}
       <div className="scrim-hero absolute inset-0 -z-10" />
       <div className="flex items-center justify-between gap-3 px-5 pt-5">
         <Wordmark className="text-on-art" />
         <div className="flex items-center gap-2">
-          {count > 1 && <span className="text-small font-semibold text-on-art/80">{index + 1} of {count} playing</span>}
+          {count > 1 && (
+            <span className="text-small font-semibold text-on-art/80">
+              {index + 1} of {count} playing
+            </span>
+          )}
           {topRight}
         </div>
       </div>
@@ -64,9 +80,7 @@ export function NowPlayingHero({
             <h2 className="font-display text-display-xl font-extrabold uppercase">{game.title}</h2>
           </button>
           <div className="text-small text-on-art/80">{metaFor?.(game) ?? [game.platform, game.ownership].filter(Boolean).join(" · ")}</div>
-          {game.minutesPlayed !== undefined && (
-            <div className="font-semibold">{formatMinutes(game.minutesPlayed)} played</div>
-          )}
+          {game.minutesPlayed !== undefined && <div className="font-semibold">{formatMinutes(game.minutesPlayed)} played</div>}
           {progressFor?.(game) !== undefined && <ProgressBar value={progressFor(game)!} label="Progress" className="bg-on-art/20" />}
           <div className="mt-2 flex items-center gap-2">
             <Button variant="primary" icon="play" className="flex-1" onClick={() => onLog(game)}>
@@ -85,7 +99,11 @@ export function NowPlayingHero({
           <StatusPill status="playing">Nothing playing</StatusPill>
           <h2 className="font-display text-display-l font-extrabold">Pick your next game</h2>
           <p className="text-muted">Start something from your Up next queue.</p>
-          {onOpenUpNext && <Button variant="primary" icon="queue" onClick={onOpenUpNext}>Open Up next</Button>}
+          {onOpenUpNext && (
+            <Button variant="primary" icon="queue" onClick={onOpenUpNext}>
+              Open Up next
+            </Button>
+          )}
         </div>
       )}
     </section>
@@ -171,10 +189,7 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
       {/* Fills the space under the bar, so a collapsing title is cut off at the bar's edge. */}
       <div className={cn("flex flex-1 flex-col justify-end", collapsing && "overflow-hidden")}>
         <div
-          className={cn(
-            "flex items-end gap-4 px-5 pb-5",
-            overlap && "pb-[calc(--spacing(5)+var(--spacing-sheet-overlap))]",
-          )}
+          className={cn("flex items-end gap-4 px-5 pb-5", overlap && "pb-[calc(--spacing(5)+var(--spacing-sheet-overlap))]")}
           style={collapsing ? collapseStyle.title : undefined}
         >
           <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={92} className="shadow-float" />

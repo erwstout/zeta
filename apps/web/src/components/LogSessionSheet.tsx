@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_DAY_MINUTES, MAX_SESSION_NOTE_LENGTH, type PlaySession } from "@zeta/shared";
-import {
-  Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast,
-} from "@zeta/ui";
+import { Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
@@ -96,7 +94,11 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       }}
     >
       {fixedGame ? (
-        game ? <GameRow game={toSummary(game)} variant="picker" /> : <p className="font-semibold">{title}</p>
+        game ? (
+          <GameRow game={toSummary(game)} variant="picker" />
+        ) : (
+          <p className="font-semibold">{title}</p>
+        )
       ) : library.isLoadingError ? (
         <PartFailed title="Couldn't load your library" query={library} />
       ) : (
@@ -121,13 +123,18 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
           {session?.fromSteam
             ? "Added by Steam playtime sync. If you play more that day, it's added to this."
             : onSteam
-            ? "Your Steam hours already count, so leave this at 0m for time played on Steam. Time played elsewhere raises Played once your play log and earlier hours pass Steam's total."
-            : "Leave at 0m if you didn't keep track."}
+              ? "Your Steam hours already count, so leave this at 0m for time played on Steam. Time played elsewhere raises Played once your play log and earlier hours pass Steam's total."
+              : "Leave at 0m if you didn't keep track."}
         </span>
       </Field>
 
       <Field label="Note">
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_SESSION_NOTE_LENGTH} placeholder="What happened? Where did you leave off?" />
+        <Textarea
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={MAX_SESSION_NOTE_LENGTH}
+          placeholder="What happened? Where did you leave off?"
+        />
       </Field>
 
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
@@ -143,16 +150,15 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
         </span>
       </label>
 
-      {error && <Banner tone="warn" title="Couldn't save">{error.message}</Banner>}
+      {error && (
+        <Banner tone="warn" title="Couldn't save">
+          {error.message}
+        </Banner>
+      )}
 
       <div className="flex gap-2">
         {session && (
-          <Button
-            type="button"
-            icon="trash"
-            disabled={busy}
-            onClick={() => setDeleting(true)}
-          >
+          <Button type="button" icon="trash" disabled={busy} onClick={() => setDeleting(true)}>
             Delete
           </Button>
         )}

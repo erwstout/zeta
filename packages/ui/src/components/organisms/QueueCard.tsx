@@ -61,17 +61,29 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
         {((position === 1 && onStart) || onRemove) && (
           <div data-drag-ignore className="flex flex-wrap items-center gap-2">
             {position === 1 && onStart && (
-              <Button size="sm" variant="primary" icon="play" disabled={busy} onClick={() => onStart(game)}>Start</Button>
+              <Button size="sm" variant="primary" icon="play" disabled={busy} onClick={() => onStart(game)}>
+                Start
+              </Button>
             )}
-            {onRemove && (
-              <IconButton icon="close" label={`Remove ${game.title} from Up next`} compact disabled={busy} onClick={() => onRemove(game)} />
-            )}
+            {onRemove && <IconButton icon="close" label={`Remove ${game.title} from Up next`} compact disabled={busy} onClick={() => onRemove(game)} />}
           </div>
         )}
       </div>
       <div data-drag-ignore className="flex flex-col">
-        <IconButton icon="arrow-up" label={`Move ${game.title} up`} className="size-touch bg-transparent" disabled={position <= 1} onClick={() => onMove(game, "up")} />
-        <IconButton icon="arrow-down" label={`Move ${game.title} down`} className="size-touch bg-transparent" disabled={position >= total} onClick={() => onMove(game, "down")} />
+        <IconButton
+          icon="arrow-up"
+          label={`Move ${game.title} up`}
+          className="size-touch bg-transparent"
+          disabled={position <= 1}
+          onClick={() => onMove(game, "up")}
+        />
+        <IconButton
+          icon="arrow-down"
+          label={`Move ${game.title} down`}
+          className="size-touch bg-transparent"
+          disabled={position >= total}
+          onClick={() => onMove(game, "down")}
+        />
       </div>
     </div>
   );

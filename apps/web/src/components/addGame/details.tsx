@@ -20,7 +20,14 @@ export function useAddDetails() {
   const [hours, setHours] = useState("");
   const earlier = parseEarlier(hours, status);
   return {
-    status, setStatus, ignoreInYear, setIgnoreInYear, storefront, setStorefront, hours, setHours,
+    status,
+    setStatus,
+    ignoreInYear,
+    setIgnoreInYear,
+    storefront,
+    setStorefront,
+    hours,
+    setHours,
     valid: earlier.valid,
     /** Their part of the request. */
     fields: {
@@ -52,7 +59,13 @@ export function StoreField({ details: d }: Details) {
   const { storefronts } = useOwned();
   return (
     <Field label="Store or format (optional)">
-      <TextInput value={d.storefront} onChange={(e) => d.setStorefront(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Steam, Physical…" list={list} />
+      <TextInput
+        value={d.storefront}
+        onChange={(e) => d.setStorefront(e.target.value)}
+        maxLength={MAX_NAME_LENGTH}
+        placeholder="Steam, Physical…"
+        list={list}
+      />
       <OwnedList id={list} values={storefronts} />
     </Field>
   );

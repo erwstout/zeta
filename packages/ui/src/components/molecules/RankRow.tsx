@@ -36,7 +36,9 @@ export function RankRow({ title, value, fraction, subtitle, leading, onPress, cl
   );
   const cls = cn("flex min-h-13 w-full items-center gap-3 py-2 text-left", className);
   return onPress ? (
-    <button type="button" onClick={onPress} className={cn(cls, "rounded-lg hover:bg-fg/5")}>{content}</button>
+    <button type="button" onClick={onPress} className={cn(cls, "rounded-lg hover:bg-fg/5")}>
+      {content}
+    </button>
   ) : (
     <div className={cls}>{content}</div>
   );

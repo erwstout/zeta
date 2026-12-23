@@ -29,11 +29,17 @@ export function LoginSettings() {
             trailing={
               mode ? undefined : s.enabled ? (
                 <div className="flex flex-wrap justify-end gap-2">
-                  <Button ref={button} size="sm" onClick={() => setMode("change")}>Change</Button>
-                  <Button size="sm" onClick={() => setMode("disable")}>Turn off</Button>
+                  <Button ref={button} size="sm" onClick={() => setMode("change")}>
+                    Change
+                  </Button>
+                  <Button size="sm" onClick={() => setMode("disable")}>
+                    Turn off
+                  </Button>
                 </div>
               ) : (
-                <Button ref={button} size="sm" variant="primary" onClick={() => setMode("enable")}>Turn on</Button>
+                <Button ref={button} size="sm" variant="primary" onClick={() => setMode("enable")}>
+                  Turn on
+                </Button>
               )
             }
           />

@@ -97,10 +97,7 @@ export type ReleasedRange = (typeof releasedRanges)[number];
 export const releasedYear = /^(19[5-9][0-9]|2[0-9]{3})$/;
 
 /** A range, or one year ("2012"). */
-export const releasedSchema = z.union([
-  z.enum(releasedRanges),
-  z.custom<`${number}`>((v) => typeof v === "string" && releasedYear.test(v), "Unknown year"),
-]);
+export const releasedSchema = z.union([z.enum(releasedRanges), z.custom<`${number}`>((v) => typeof v === "string" && releasedYear.test(v), "Unknown year")]);
 export type Released = z.infer<typeof releasedSchema>;
 
 /** A range, not a year. */

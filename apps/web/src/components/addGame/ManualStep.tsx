@@ -33,7 +33,12 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
   const submit = (force = false) => {
     if (!valid) return;
     const game: NewGame = {
-      source: "manual", title: title.trim(), releaseYear, platform: platform.trim() || undefined, ...details.fields, force,
+      source: "manual",
+      title: title.trim(),
+      releaseYear,
+      platform: platform.trim() || undefined,
+      ...details.fields,
+      force,
     };
     add.mutate({ game, cover }, { onSuccess: onDone });
   };

@@ -42,7 +42,15 @@ async function setup(status: LibraryEntry["status"] = "backlog", minutes: number
   await app.request("/api/steam/key", json("PUT", KEY));
   fetch.mockClear();
   return {
-    app, database, steam, fetch, answer, id, hades: steamGames[0]!, steamGames, call,
+    app,
+    database,
+    steam,
+    fetch,
+    answer,
+    id,
+    hades: steamGames[0]!,
+    steamGames,
+    call,
     entry: () => call<LibraryEntry>(`/api/library/${id}`),
     setSync: (enabled: boolean) => call<SteamStatus>("/api/steam/sync", json("PUT", { enabled })),
     syncNow: () => call<SteamStatus>("/api/steam/sync", { method: "POST" }),
@@ -82,7 +90,11 @@ describe("Steam playtime sync", () => {
     Object.assign(t.hades, { playtime_forever: 360, rtime_last_played: unix(played) });
     expect((await t.syncNow()).sync.moved?.titles).toEqual(["Hades"]);
     expect(await t.entry()).toMatchObject({
-      status: "playing", upNextPosition: null, startedOn: localIsoDate(new Date(played)), minutesPlayed: 360, steam: { minutes: 360, counted: true },
+      status: "playing",
+      upNextPosition: null,
+      startedOn: localIsoDate(new Date(played)),
+      minutesPlayed: 360,
+      steam: { minutes: 360, counted: true },
     });
 
     // The last move stays on show after a sync that moves nothing.
@@ -90,7 +102,11 @@ describe("Steam playtime sync", () => {
   });
 
   it.each([
-    ["paused", "playing"], ["wishlist", "playing"], ["playing", "playing"], ["completed", "completed"], ["dropped", "dropped"],
+    ["paused", "playing"],
+    ["wishlist", "playing"],
+    ["playing", "playing"],
+    ["completed", "completed"],
+    ["dropped", "dropped"],
   ] as const)("a %s game with new hours ends up %s", async (from, to) => {
     const t = await setup(from);
     await t.setSync(true);
@@ -403,6 +419,6 @@ describe("Steam playtime sync", () => {
     t.answer.before = async () => t.app.request("/api/steam/enabled", json("PUT", { enabled: false }));
     await t.steam.syncNow();
     expect(await t.entry()).toMatchObject({ status: "backlog", steam: { minutes: 100 } });
-    expect((await t.call<SteamStatus>("/api/steam"))).toMatchObject({ enabled: false, configured: false, sync: { enabled: false, syncedAt: null } });
+    expect(await t.call<SteamStatus>("/api/steam")).toMatchObject({ enabled: false, configured: false, sync: { enabled: false, syncedAt: null } });
   });
 });

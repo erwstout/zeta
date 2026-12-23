@@ -41,11 +41,22 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
       {lookups.isPending ? (
         <Loading />
       ) : current.kind === "search" ? (
-        <SearchStep q={q} onQueryChange={setQ} onPick={(hit) => setStep({ kind: "confirm", hit })} onManual={() => setStep({ kind: "manual" })} onClose={close} />
+        <SearchStep
+          q={q}
+          onQueryChange={setQ}
+          onPick={(hit) => setStep({ kind: "confirm", hit })}
+          onManual={() => setStep({ kind: "manual" })}
+          onClose={close}
+        />
       ) : current.kind === "confirm" ? (
         <ConfirmStep hit={current.hit} onBack={() => setStep(start)} onDone={close} />
       ) : (
-        <ManualStep startTitle={q.trim()} onBack={available ? () => setStep(start) : undefined} note={lookups.data && !available ? note : undefined} onDone={close} />
+        <ManualStep
+          startTitle={q.trim()}
+          onBack={available ? () => setStep(start) : undefined}
+          note={lookups.data && !available ? note : undefined}
+          onDone={close}
+        />
       )}
     </Sheet>
   );

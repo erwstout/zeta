@@ -9,9 +9,7 @@ const [output, ...filters] = process.argv.slice(2);
 if (!output || !filters.length) throw new Error("Usage: third-party-licenses.mjs <output file> <pnpm filter>...");
 
 /** @type {Record<string, { name: string, versions: string[], paths: string[], license: string, homepage?: string }[]>} */
-const byLicense = JSON.parse(
-  execFileSync("pnpm", ["licenses", "list", "--prod", "--json", ...filters.flatMap((f) => ["--filter", f])], { encoding: "utf8" }),
-);
+const byLicense = JSON.parse(execFileSync("pnpm", ["licenses", "list", "--prod", "--json", ...filters.flatMap((f) => ["--filter", f])], { encoding: "utf8" }));
 
 const sections = Object.values(byLicense)
   .flat()

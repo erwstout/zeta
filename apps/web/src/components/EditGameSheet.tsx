@@ -31,9 +31,11 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const patch = usePatchEntry(entry.id);
   const owned = useOwned();
   const storeList = useId();
-  const platformList = platforms.split(",").map((p) => p.trim()).filter(Boolean);
-  const togglePlatform = (p: string) =>
-    setPlatforms((platformList.includes(p) ? platformList.filter((x) => x !== p) : [...platformList, p]).join(", "));
+  const platformList = platforms
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const togglePlatform = (p: string) => setPlatforms((platformList.includes(p) ? platformList.filter((x) => x !== p) : [...platformList, p]).join(", "));
 
   const { year: releaseYear, valid: yearValid } = parseYearInput(year);
   const datesValid = !startedOn || !finishedOn || finishedOn >= startedOn;
@@ -74,7 +76,13 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       </Field>
       <OwnedChips label="My platforms" values={owned.platforms} selected={platformList} onToggle={togglePlatform} />
       <Field label="Store or format">
-        <TextInput value={storefront} onChange={(e) => setStorefront(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Steam, Physical…" list={storeList} />
+        <TextInput
+          value={storefront}
+          onChange={(e) => setStorefront(e.target.value)}
+          maxLength={MAX_NAME_LENGTH}
+          placeholder="Steam, Physical…"
+          list={storeList}
+        />
         <OwnedList id={storeList} values={owned.storefronts} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
@@ -87,7 +95,11 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       </div>
       {canCount && <IgnoreInYearSwitch checked={!finishCounts} onChange={(ignore) => setFinishCounts(!ignore)} />}
       {!datesValid && <FieldError>Finish date is before the start date.</FieldError>}
-      {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
+      {patch.isError && (
+        <Banner tone="warn" title="Couldn't save">
+          {patch.error.message}
+        </Banner>
+      )}
       <Button type="submit" variant="primary" block disabled={!valid || patch.isPending}>
         {patch.isPending ? "Saving…" : "Save"}
       </Button>

@@ -70,7 +70,9 @@ export function SteamSettings() {
                 <Button size="sm" variant="primary" disabled={toggle.isPending} onClick={() => toggle.mutate(true)}>
                   Turn on
                 </Button>
-                <Button size="sm" onClick={() => setConfirming(false)}>Cancel</Button>
+                <Button size="sm" onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
               </div>
             </Banner>
           </div>
@@ -82,8 +84,12 @@ export function SteamSettings() {
             trailing={
               s.configured && !editing ? (
                 <div className="flex gap-2">
-                  <Button ref={change} size="sm" onClick={() => setEditing(true)}>Change</Button>
-                  <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>Remove</Button>
+                  <Button ref={change} size="sm" onClick={() => setEditing(true)}>
+                    Change
+                  </Button>
+                  <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>
+                    Remove
+                  </Button>
                 </div>
               ) : undefined
             }
@@ -175,7 +181,9 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
       )}
       {(failed || (sync.enabled && sync.error)) && (
         <div className="py-4">
-          <Banner tone="warn" title="Steam sync failed">{failed?.message ?? sync.error}</Banner>
+          <Banner tone="warn" title="Steam sync failed">
+            {failed?.message ?? sync.error}
+          </Banner>
         </div>
       )}
     </>
@@ -212,12 +220,10 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
       }}
     >
       <p className="text-small text-muted">
-        Get a key at steamcommunity.com/dev/apikey. Your SteamID64 is the 17-digit number in your profile link. ZETA
-        checks both with Steam before saving.
+        Get a key at steamcommunity.com/dev/apikey. Your SteamID64 is the 17-digit number in your profile link. ZETA checks both with Steam before saving.
       </p>
       <p className="text-small text-muted">
-        Use a key from the same Steam account as the SteamID. If no games or hours show up, set Game details to Public in
-        Steam's privacy settings.
+        Use a key from the same Steam account as the SteamID. If no games or hours show up, set Game details to Public in Steam's privacy settings.
       </p>
       <Field label="Steam Web API key">
         {/* With a Cancel, I just opened the form with a button: start typing. */}
@@ -226,12 +232,20 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
       <Field label="SteamID64">
         <TextInput value={steamId} onChange={(e) => setSteamId(e.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} required />
       </Field>
-      {save.isError && <Banner tone="warn" title="Not saved">{save.error.message}</Banner>}
+      {save.isError && (
+        <Banner tone="warn" title="Not saved">
+          {save.error.message}
+        </Banner>
+      )}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={!apiKey.trim() || !steamId.trim() || save.isPending}>
           {save.isPending ? "Checking…" : "Save"}
         </Button>
-        {onCancel && <Button type="button" size="sm" onClick={onCancel}>Cancel</Button>}
+        {onCancel && (
+          <Button type="button" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
       </div>
     </form>
   );

@@ -101,7 +101,10 @@ export function throttleKey(address: string): string {
   const left = head ? head.split(":") : [];
   const right = tail ? tail.split(":") : [];
   const groups = a.includes("::") ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left;
-  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+  return `${groups
+    .slice(0, 4)
+    .map((g) => g.toLowerCase().replace(/^0+(?=.)/, ""))
+    .join(":")}::/64`;
 }
 
 /**
@@ -111,12 +114,14 @@ export function throttleKey(address: string): string {
 const lastValue = (c: Context, name: string) => c.req.header(name)?.split(",").at(-1)?.trim() || undefined;
 
 /** The host the browser asked for, as sent (it may have a port). */
-const askedHost = (c: Context, trustProxy: boolean) =>
-  (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || new URL(c.req.url).host;
+const askedHost = (c: Context, trustProxy: boolean) => (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || new URL(c.req.url).host;
 
 /** The host name the browser asked for, without the port. */
 function requestHost(c: Context, network: NetworkOptions): string {
-  return askedHost(c, fromTrustedProxy(c, network)).toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+  return askedHost(c, fromTrustedProxy(c, network))
+    .toLowerCase()
+    .replace(/:\d+$/, "")
+    .replace(/^\[(.*)\]$/, "$1");
 }
 
 /** This server's origin as the browser sees it (scheme, host and port). */

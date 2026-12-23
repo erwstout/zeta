@@ -1,8 +1,6 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, keys, retryOnce } from "./lib/api.ts";
-import {
-  createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory,
-} from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
 import { pathId } from "./lib/nav.ts";
 import { ErrorPage } from "./routes/ErrorPage.tsx";

@@ -19,7 +19,10 @@ const RENAMED: Record<string, string> = {
 
 /** "America/Argentina/Buenos_Aires" → "Argentina, Buenos Aires". */
 export function timeZoneCity(timeZone: string): string {
-  const name = timeZone.slice(timeZone.indexOf("/") + 1).replaceAll("_", " ").replaceAll("/", ", ");
+  const name = timeZone
+    .slice(timeZone.indexOf("/") + 1)
+    .replaceAll("_", " ")
+    .replaceAll("/", ", ");
   return RENAMED[name] ?? name;
 }
 

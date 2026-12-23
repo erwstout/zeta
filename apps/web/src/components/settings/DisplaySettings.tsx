@@ -79,9 +79,7 @@ export function DisplaySettings() {
         />
         {editing && (
           <div className="flex flex-col gap-3 py-4">
-            <p className="text-small text-muted">
-              Paste or edit a theme. Colors only: anything that could load from the internet is dropped.
-            </p>
+            <p className="text-small text-muted">Paste or edit a theme. Colors only: anything that could load from the internet is dropped.</p>
             <Textarea
               aria-label="Theme JSON"
               autoFocus
@@ -93,8 +91,12 @@ export function DisplaySettings() {
             />
             {parseError && <Banner tone="warn">{parseError}</Banner>}
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" disabled={save.isPending} onClick={applyTheme}>Apply theme</Button>
-              <Button size="sm" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button variant="primary" size="sm" disabled={save.isPending} onClick={applyTheme}>
+                Apply theme
+              </Button>
+              <Button size="sm" onClick={() => setEditing(false)}>
+                Cancel
+              </Button>
             </div>
           </div>
         )}

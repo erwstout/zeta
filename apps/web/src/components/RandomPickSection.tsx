@@ -95,14 +95,20 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
           picked &&
           (canPlay ? (
             <>
-              <Button size="sm" variant="primary" icon="play" disabled={start.isPending} onClick={() => play(picked)}>Play it</Button>
+              <Button size="sm" variant="primary" icon="play" disabled={start.isPending} onClick={() => play(picked)}>
+                Play it
+              </Button>
               {picked.upNextPosition == null && (
-                <Button size="sm" className={onArt} disabled={queue.isPending} onClick={() => queueUp(picked)}>Up next</Button>
+                <Button size="sm" className={onArt} disabled={queue.isPending} onClick={() => queueUp(picked)}>
+                  Up next
+                </Button>
               )}
             </>
           ) : (
             // Finished games open instead: starting one here would take it out of the finished total.
-            <Button size="sm" variant="primary" onClick={() => open(picked.id)}>Open game</Button>
+            <Button size="sm" variant="primary" onClick={() => open(picked.id)}>
+              Open game
+            </Button>
           ))
         }
         // A spin scrolls the card clear of the filter bar above (it only sticks on tall screens) and, on phones,

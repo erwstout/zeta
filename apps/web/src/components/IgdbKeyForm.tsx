@@ -32,8 +32,8 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
       }}
     >
       <p className="text-small text-muted">
-        At dev.twitch.tv, register an application (any name, redirect URL http://localhost), then copy its Client ID
-        and a new Client Secret here. ZETA checks the key with Twitch before saving it.
+        At dev.twitch.tv, register an application (any name, redirect URL http://localhost), then copy its Client ID and a new Client Secret here. ZETA checks
+        the key with Twitch before saving it.
       </p>
       <Field label="Client ID">
         {/* With a Cancel, I just opened the form with a button: start typing. */}
@@ -42,12 +42,20 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
       <Field label="Client secret">
         <TextInput type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" required />
       </Field>
-      {save.isError && <Banner tone="warn" title="Key not saved">{save.error.message}</Banner>}
+      {save.isError && (
+        <Banner tone="warn" title="Key not saved">
+          {save.error.message}
+        </Banner>
+      )}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" size="sm" disabled={!clientId.trim() || !clientSecret.trim() || save.isPending}>
           {save.isPending ? "Checking…" : "Save key"}
         </Button>
-        {onCancel && <Button type="button" size="sm" onClick={onCancel}>Cancel</Button>}
+        {onCancel && (
+          <Button type="button" size="sm" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
       </div>
     </form>
   );

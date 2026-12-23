@@ -27,7 +27,10 @@ const fields = {
   coverPath: shownCoverPath,
 };
 
-const toSession = ({ title, coverPath, ...s }: Omit<PlaySession, "game"> & { title: string; coverPath: string | null }): PlaySession => ({ ...s, game: { title, coverUrl: imageUrl(coverPath) } });
+const toSession = ({ title, coverPath, ...s }: Omit<PlaySession, "game"> & { title: string; coverPath: string | null }): PlaySession => ({
+  ...s,
+  game: { title, coverUrl: imageUrl(coverPath) },
+});
 
 const joined = (db: Conn) =>
   db
@@ -36,10 +39,7 @@ const joined = (db: Conn) =>
     .innerJoin(libraryEntries, eq(libraryEntries.id, playSessions.entryId))
     .innerJoin(games, eq(games.id, libraryEntries.gameId));
 
-export async function listSessions(
-  db: Db,
-  { entryId, from, limit = 50, offset = 0 }: Partial<SessionQuery>,
-): Promise<PlaySession[]> {
+export async function listSessions(db: Db, { entryId, from, limit = 50, offset = 0 }: Partial<SessionQuery>): Promise<PlaySession[]> {
   if (entryId !== undefined) {
     const entry = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
     if (!entry) throw new AppError("Game not found", 404);
@@ -140,11 +140,7 @@ async function followLatestFinish(tx: Conn, entryId: number, before: string): Pr
     .update(libraryEntries)
     .set({ finishedOn: after })
     .where(
-      and(
-        eq(libraryEntries.id, entryId),
-        eq(libraryEntries.finishedOn, before),
-        or(isNull(libraryEntries.startedOn), lte(libraryEntries.startedOn, after)),
-      ),
+      and(eq(libraryEntries.id, entryId), eq(libraryEntries.finishedOn, before), or(isNull(libraryEntries.startedOn), lte(libraryEntries.startedOn, after))),
     )
     .run();
 }

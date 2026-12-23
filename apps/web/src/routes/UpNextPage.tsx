@@ -47,17 +47,19 @@ export function UpNextPage() {
           entries.length === 0 ? (
             <EmptyState icon="queue" title="Your queue is empty">
               <p>Line up what you'll play next, in order.</p>
-              <Button variant="primary" icon="plus" className="mt-4" onClick={() => setPicking(true)}>Add from backlog</Button>
+              <Button variant="primary" icon="plus" className="mt-4" onClick={() => setPicking(true)}>
+                Add from backlog
+              </Button>
             </EmptyState>
           ) : (
             <>
               {entries.length > UP_NEXT_NUDGE && (
-                <Banner title={`${entries.length} games in Up next`}>
-                  Short queues are easier to stick to. Try keeping it to about {UP_NEXT_NUDGE}.
-                </Banner>
+                <Banner title={`${entries.length} games in Up next`}>Short queues are easier to stick to. Try keeping it to about {UP_NEXT_NUDGE}.</Banner>
               )}
               <Queue entries={entries} />
-              <Button icon="plus" className="self-start" onClick={() => setPicking(true)}>Add from backlog</Button>
+              <Button icon="plus" className="self-start" onClick={() => setPicking(true)}>
+                Add from backlog
+              </Button>
             </>
           )
         }
@@ -134,7 +136,11 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
         if (!canceled && isSortable(operation.source)) move(operation.source.initialIndex, operation.source.index);
       }}
     >
-      {error && <Banner tone="warn" title="Couldn't update Up next">{error.message}</Banner>}
+      {error && (
+        <Banner tone="warn" title="Couldn't update Up next">
+          {error.message}
+        </Banner>
+      )}
       <ol aria-label="Up next" className="flex flex-col gap-2">
         {entries.map((entry, index) => (
           <SortableCard
@@ -150,13 +156,22 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
           />
         ))}
       </ol>
-      <p role="status" className="sr-only">{moved}</p>
+      <p role="status" className="sr-only">
+        {moved}
+      </p>
     </DragDropProvider>
   );
 }
 
 function SortableCard({
-  entry, index, total, busy, onMove, onOpen, onStart, onRemove,
+  entry,
+  index,
+  total,
+  busy,
+  onMove,
+  onOpen,
+  onStart,
+  onRemove,
 }: {
   entry: LibraryEntry;
   index: number;
@@ -236,7 +251,11 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     >
       <div className="flex flex-col gap-3">
         <SearchField value={q} onChange={setQ} placeholder="Search your backlog" aria-label="Search your backlog" />
-        {failed && <Banner tone="warn" title="Couldn't add">{failed}</Banner>}
+        {failed && (
+          <Banner tone="warn" title="Couldn't add">
+            {failed}
+          </Banner>
+        )}
         {choices.length === 0 ? (
           <p className="py-6 text-center text-muted">{needle ? "No matches." : "Nothing left to add. New games land in your backlog."}</p>
         ) : (
