@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.21.0](https://github.com/erwstout/zeta/compare/v0.20.1...v0.21.0) (2026-12-23)
+
+### Features
+
+* exclude many games from a year's finished total at once ([#64](https://github.com/erwstout/zeta/issues/64)) ([f3b0974](https://github.com/erwstout/zeta/commit/f3b0974cb39d620b470430523ff08ce772b745b4))
+
+### Bug Fixes
+
+* say when ZETA can't be reached instead of hanging ([#63](https://github.com/erwstout/zeta/issues/63)) ([b742d32](https://github.com/erwstout/zeta/commit/b742d32a4b2c16981970b6fe31e7db117d1319cd))
+
 ## [0.20.1](https://github.com/erwstout/zeta/compare/v0.20.0...v0.20.1) (2026-12-23)
 
 ### Bug Fixes
