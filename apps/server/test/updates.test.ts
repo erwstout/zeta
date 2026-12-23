@@ -1,7 +1,9 @@
 import { mkdtempSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UpdateStatus } from "@zeta/shared";
 import { Backups } from "../src/backups.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
@@ -19,19 +21,35 @@ const release = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const WATCHTOWER = { url: "http://watchtower:8080", token: "s3cret", image: "ghcr.io/erwstout/zeta" };
+const servers: Server[] = [];
+afterEach(() => {
+  for (const s of servers.splice(0)) {
+    s.closeAllConnections();
+    s.close();
+  }
+});
 
-/** A fetch that answers GitHub with `github` and Watchtower with `watchtower`, and records calls. */
-function fakeFetch({ github = () => Response.json(release()), watchtower = () => new Response("ok") }: {
-  github?: () => Response | Promise<Response>;
-  watchtower?: (req: Request) => Response | Promise<Response>;
-} = {}) {
+/** A Watchtower on this machine. `answer` gives the status to send, or null to never answer. */
+async function fakeWatchtower(answer: (req: IncomingMessage) => number | null = () => 200) {
+  const calls: { method?: string; url?: string; auth?: string }[] = [];
+  const server = createServer((req, res) => {
+    calls.push({ method: req.method, url: req.url, auth: req.headers.authorization });
+    const status = answer(req);
+    if (status !== null) res.writeHead(status).end();
+  });
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return { calls, watchtower: { url: `http://127.0.0.1:${port}`, token: "s3cret", image: "ghcr.io/erwstout/zeta" } };
+}
+
+/** A fetch that answers GitHub with `github`, and records calls. */
+function fakeFetch({ github = () => Response.json(release()) }: { github?: () => Response | Promise<Response> } = {}) {
   const calls: Request[] = [];
   const impl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const req = new Request(input, init);
     calls.push(req);
     if (req.url === RELEASES_URL) return github();
-    if (req.url.startsWith("http://watchtower:8080/")) return watchtower(req);
     throw new Error(`Unexpected fetch ${req.url}`);
   });
   return { fetch: impl as unknown as typeof fetch, calls };
@@ -139,6 +157,17 @@ describe("update checks", () => {
     expect(s.checkError).toMatch(/404/);
   });
 
+  it("says plainly when GitHub's answer makes no sense or GitHub can't be reached", async () => {
+    let github = () => Response.json({ message: "hi" });
+    const { fetch } = fakeFetch({ github: () => github() });
+    const { app } = await testApp({ fetch, version: "0.6.2" });
+    expect((await read(app.request("/api/updates/check", post))).checkError).toBe("Couldn't check for updates: GitHub sent an answer ZETA can't read");
+    github = () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND api.github.com"), { code: "ENOTFOUND" }) });
+    };
+    expect((await read(app.request("/api/updates/check", post))).checkError).toMatch(/its name wasn't found/);
+  });
+
   it("explains GitHub's rate limit", async () => {
     const { fetch } = fakeFetch({ github: () => new Response("", { status: 403 }) });
     const { app } = await testApp({ fetch, version: "0.6.2" });
@@ -183,7 +212,8 @@ describe("updating", () => {
 
   it("is refused when already up to date", async () => {
     const { fetch } = fakeFetch();
-    const { app } = await testApp({ fetch, version: "0.7.0", watchtower: WATCHTOWER });
+    const { watchtower } = await fakeWatchtower();
+    const { app } = await testApp({ fetch, version: "0.7.0", watchtower });
     await app.request("/api/updates/check", post);
     expect((await app.request("/api/updates/apply", post)).status).toBe(409);
   });
@@ -191,32 +221,32 @@ describe("updating", () => {
   it("backs up, then asks Watchtower to update only ZETA's image", async () => {
     const { database, backups } = await fileBackups();
     // Watchtower replaces the container, so its answer never arrives here.
-    const { fetch, calls } = fakeFetch({ watchtower: () => new Promise<Response>(() => {}) });
-    const { app } = await testApp({ database, backups, fetch, version: "0.6.2", watchtower: WATCHTOWER });
+    const { fetch } = fakeFetch();
+    const { watchtower, calls } = await fakeWatchtower(() => null);
+    const { app } = await testApp({ database, backups, fetch, version: "0.6.2", watchtower });
     await app.request("/api/updates/check", post);
     const res = await app.request("/api/updates/apply", post);
     expect(res.status).toBe(202);
     expect(((await res.json()) as UpdateStatus).job).toMatchObject({ state: "backing-up", target: "0.7.0" });
     await waitFor(app, (s) => s.job.state === "updating");
-    await vi.waitFor(() => expect(calls).toHaveLength(2));
-    const call = calls[1]!;
-    expect(call.method).toBe("POST");
-    expect(call.url).toBe("http://watchtower:8080/v1/update?image=ghcr.io%2Ferwstout%2Fzeta");
-    expect(call.headers.get("authorization")).toBe("Bearer s3cret");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual({ method: "POST", url: "/v1/update?image=ghcr.io%2Ferwstout%2Fzeta", auth: "Bearer s3cret" });
     expect(backups.list()).toHaveLength(1);
     // A second press while it runs starts nothing new.
     expect(((await read(app.request("/api/updates/apply", post))).job.state)).toBe("updating");
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(1);
   });
 
   it("starts one update when asked twice at once", async () => {
-    const { fetch, calls } = fakeFetch({ watchtower: () => new Promise<Response>(() => {}) });
-    const { app } = await testApp({ fetch, version: "0.6.2", watchtower: WATCHTOWER });
+    const { fetch } = fakeFetch();
+    const { watchtower, calls } = await fakeWatchtower(() => null);
+    const { app } = await testApp({ fetch, version: "0.6.2", watchtower });
     await app.request("/api/updates/check", post);
     await Promise.all([app.request("/api/updates/apply", post), app.request("/api/updates/apply", post)]);
     await waitFor(app, (s) => s.job.state === "updating");
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
     await new Promise((r) => setTimeout(r, 20));
-    expect(calls.filter((c) => c.url.includes("watchtower"))).toHaveLength(1);
+    expect(calls).toHaveLength(1);
   });
 
   it("reports the same version in health and updates", async () => {
@@ -226,7 +256,8 @@ describe("updating", () => {
 
   it("fails clearly when Watchtower answers but ZETA keeps running", async () => {
     const { fetch } = fakeFetch();
-    const { app } = await testApp({ fetch, version: "0.6.2", watchtower: WATCHTOWER });
+    const { watchtower } = await fakeWatchtower();
+    const { app } = await testApp({ fetch, version: "0.6.2", watchtower });
     await app.request("/api/updates/check", post);
     await app.request("/api/updates/apply", post);
     const s = await waitFor(app, (x) => x.job.state === "failed");
@@ -234,21 +265,27 @@ describe("updating", () => {
   });
 
   it("says when Watchtower refuses the token, and falls back to GET for older builds", async () => {
-    const methods: string[] = [];
-    const { fetch } = fakeFetch({
-      watchtower: (req) => {
-        methods.push(req.method);
-        return new Response("", { status: req.method === "POST" ? 405 : 401 });
-      },
-    });
-    const { app } = await testApp({ fetch, version: "0.6.2", watchtower: WATCHTOWER });
+    const { fetch } = fakeFetch();
+    const { watchtower, calls } = await fakeWatchtower((req) => (req.method === "POST" ? 405 : 401));
+    const { app } = await testApp({ fetch, version: "0.6.2", watchtower });
     await app.request("/api/updates/check", post);
     await app.request("/api/updates/apply", post);
     const s = await waitFor(app, (x) => x.job.state === "failed");
     expect(s.job.error).toMatch(/refused the token/);
-    expect(methods).toEqual(["POST", "GET"]);
+    expect(calls.map((c) => c.method)).toEqual(["POST", "GET"]);
     // A failed update can be tried again.
     expect((await app.request("/api/updates/apply", post)).status).toBe(202);
+  });
+
+  it("says why Watchtower can't be reached", async () => {
+    const { fetch } = fakeFetch();
+    const { watchtower } = await fakeWatchtower();
+    await new Promise((r) => servers.pop()?.close(r));
+    const { app } = await testApp({ fetch, version: "0.6.2", watchtower });
+    await app.request("/api/updates/check", post);
+    await app.request("/api/updates/apply", post);
+    const s = await waitFor(app, (x) => x.job.state === "failed");
+    expect(s.job.error).toBe(`Couldn't reach Watchtower at ${watchtower.url}: the connection was refused`);
   });
 });
 

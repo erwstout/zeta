@@ -53,7 +53,7 @@ describe("related games", () => {
     // One query for both series, so a game in both comes back once. Best known first, only as many as needed.
     expect(bodies.find((b) => b.includes("total_rating_count > 0"))).toMatch(/collections = \(77,78\) .*sort total_rating_count desc; limit 9;/);
     // Suggestions are games in their own right, not DLC or editions.
-    expect(bodies.find((b) => b.includes("id = (61,60,51)"))).toContain("game_type = (0,4,8,9,10,11) & version_parent = null");
+    expect(bodies.find((b) => b.includes("id = (51,60,61)"))).toContain("game_type = (0,4,8,9,10,11) & version_parent = null");
   });
 
   it("shows at most 8 from the series, with a place for the next one, and 18 in all", async () => {

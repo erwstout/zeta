@@ -1,10 +1,10 @@
 import { eq, min } from "drizzle-orm";
 import { addDays, type EarlierPlaytimeInput, type LibraryEntry, localIsoDate } from "@zeta/shared";
+import { checkDate, checkStartFinish } from "./dates.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { libraryEntries, playSessions } from "./db/schema.ts";
-import { checkEarlierStatus, checkStartFinish, requireEntry } from "./library.ts";
-import { checkDate } from "./sessions.ts";
+import { checkEarlierStatus, requireEntry } from "./library.ts";
 
 /**
  * Earlier playtime: hours played before ZETA, kept as one total on the game
@@ -28,7 +28,7 @@ export async function setEarlier(db: Db, id: number, { minutes, until, startedOn
     // A game moved to the wishlist keeps the earlier playtime it had, and it can still be edited.
     if (current.earlierMinutes == null) checkEarlierStatus(current.status, minutes);
     // "Counted up to" may be before Started: adding a game as Playing dates its start today.
-    checkStartFinish(startedOn !== undefined ? startedOn : current.startedOn, current.finishedOn);
+    if (startedOn) checkStartFinish(startedOn, current.finishedOn);
     await tx
       .update(libraryEntries)
       .set({ earlierMinutes: minutes, earlierUntil: until ?? (await defaultUntil(tx, id)), ...(startedOn !== undefined && { startedOn }) })

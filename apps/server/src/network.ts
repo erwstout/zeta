@@ -28,7 +28,7 @@ export type NodeEnv = { Bindings: Partial<HttpBindings> };
  * same machine). Not the private ranges: every LAN device, and with rootless
  * Docker every caller, has one of those, and could fake forwarded headers.
  */
-export const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "::1/128"];
+const DEFAULT_TRUSTED_PROXIES = ["127.0.0.0/8", "::1/128"];
 
 /** Drops the IPv4-mapped prefix (::ffff:10.0.0.1 → 10.0.0.1). */
 const plainAddress = (address: string) => address.replace(/^::ffff:(?=\d+\.)/i, "");
@@ -77,12 +77,15 @@ export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxi
   return list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
 }
 
+/** Some proxies add the caller's port, a new one for each connection: "1.2.3.4:5678", "[::1]:5678". */
+const withoutPort = (address: string) => /^\[(.+)\](?::\d+)?$/.exec(address)?.[1] ?? /^([\d.]+):\d+$/.exec(address)?.[1] ?? address;
+
 /** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
 export function clientAddress(c: Context<NodeEnv>, network: NetworkOptions = {}): string {
   if (fromTrustedProxy(c, network)) {
     // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
-    const hop = lastValue(c, "x-forwarded-for");
-    if (hop) return hop;
+    const hop = withoutPort(lastValue(c, "x-forwarded-for") ?? "");
+    if (isIP(hop)) return hop;
   }
   return c.env?.incoming?.socket.remoteAddress ?? "local";
 }
@@ -107,20 +110,20 @@ export function throttleKey(address: string): string {
  */
 const lastValue = (c: Context, name: string) => c.req.header(name)?.split(",").at(-1)?.trim() || undefined;
 
+/** The host the browser asked for, as sent (it may have a port). */
+const askedHost = (c: Context, trustProxy: boolean) =>
+  (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || new URL(c.req.url).host;
+
 /** The host name the browser asked for, without the port. */
-export function requestHost(c: Context, network: NetworkOptions = {}): string {
-  const forwarded = fromTrustedProxy(c, network) ? lastValue(c, "x-forwarded-host") : undefined;
-  const host = forwarded || c.req.header("host") || new URL(c.req.url).host;
-  return host.toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
+function requestHost(c: Context, network: NetworkOptions): string {
+  return askedHost(c, fromTrustedProxy(c, network)).toLowerCase().replace(/:\d+$/, "").replace(/^\[(.*)\]$/, "$1");
 }
 
 /** This server's origin as the browser sees it (scheme, host and port). */
 export function requestOrigin(c: Context, network: NetworkOptions = {}): string | null {
   const trustProxy = fromTrustedProxy(c, network);
-  const url = new URL(c.req.url);
-  const proto = (trustProxy && lastValue(c, "x-forwarded-proto")) || url.protocol.replace(":", "");
-  const host = (trustProxy && lastValue(c, "x-forwarded-host")) || c.req.header("host") || url.host;
-  const candidate = `${proto}://${host}`;
+  const proto = (trustProxy && lastValue(c, "x-forwarded-proto")) || new URL(c.req.url).protocol.replace(":", "");
+  const candidate = `${proto}://${askedHost(c, trustProxy)}`;
   // new URL() drops default ports, the same way a browser's Origin does.
   return URL.canParse(candidate) ? new URL(candidate).origin : null;
 }

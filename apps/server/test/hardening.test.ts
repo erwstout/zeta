@@ -267,6 +267,27 @@ describe("IGDB connection", () => {
     expect(tokens).toBe(2);
   });
 
+  it("says why IGDB can't be reached", async () => {
+    const p = provider(async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }) });
+    });
+    await expect(p.search("a")).rejects.toThrow("Can't reach IGDB: the connection was refused");
+  });
+
+  it("asks for Steam apps in sorted, smaller batches: an app can have several rows, and an answer holds 500", async () => {
+    const bodies: string[] = [];
+    const p = provider(async (input, init) => {
+      if (String(input).startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "t", expires_in: 5000 });
+      bodies.push(String(init?.body));
+      return Response.json([]);
+    });
+    await p.steamGames(Array.from({ length: 450 }, (_, i) => 450 - i));
+    const ids = bodies.map((b) => [...b.matchAll(/"(\d+)"/g)].map((m) => Number(m[1])));
+    expect(ids.map((b) => b.length)).toEqual([200, 200, 50]);
+    expect(ids.flat()).toEqual(Array.from({ length: 450 }, (_, i) => i + 1));
+    expect(bodies[0]).toContain("limit 500;");
+  });
+
   it("reports an image cut off halfway as a provider problem, not a server error", async () => {
     const p = provider(async () => new Response(new ReadableStream({ start: (c) => c.error(new Error("socket hang up")) })));
     await expect(p.image("abc", "cover")).rejects.toBeInstanceOf(ProviderError);

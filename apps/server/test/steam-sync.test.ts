@@ -365,6 +365,37 @@ describe("Steam playtime sync", () => {
     expect((await t.call<SteamStatus>("/api/steam")).sync).toMatchObject({ syncedAt: "2026-12-22T19:00:00.000Z", error: null, moved: { titles: ["Hades"] } });
   });
 
+  it("forgets where a game missing from a catch-up was, so its hours aren't one day's play later", async () => {
+    const t = await setup("playing");
+    await t.setSync(true);
+    await t.setSync(false);
+    // Not in the answer when sync comes back on, then there again with many more hours.
+    const [hades] = t.steamGames.splice(0, 1, { appid: 1, name: "Other", playtime_forever: 5 });
+    await t.setSync(true);
+    expect((await t.entry()).steam?.minutes).toBe(100);
+    t.steamGames.push({ ...hades!, playtime_forever: 5000 });
+    await t.syncNow();
+    expect((await t.entry()).steam?.minutes).toBe(5000);
+    expect(await t.call<PlaySession[]>("/api/sessions")).toEqual([]);
+  });
+
+  it("keeps no key when Steam is turned off while the key is checked, nor sync without a key", async () => {
+    const t = await setup();
+    t.answer.before = async () => t.app.request("/api/steam/enabled", json("PUT", { enabled: false }));
+    expect((await t.app.request("/api/steam/key", json("PUT", KEY))).status).toBe(409);
+    expect(await t.call<SteamStatus>("/api/steam")).toMatchObject({ enabled: false, configured: false });
+  });
+
+  it("tells a broken answer from a private profile", async () => {
+    const t = await setup();
+    t.fetch.mockImplementationOnce(async () => new Response("<html>busy</html>"));
+    const page = await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect(((await page.json()) as { error: string }).error).toMatch(/can't read/);
+    t.fetch.mockImplementationOnce(async () => new Response(new ReadableStream({ start: (c) => c.error(new Error("terminated")) })));
+    const cut = await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect(((await cut.json()) as { error: string }).error).toMatch(/Can't reach Steam/);
+  });
+
   it("drops Steam's answer when sync is turned off meanwhile", async () => {
     const t = await setup();
     await t.setSync(true);

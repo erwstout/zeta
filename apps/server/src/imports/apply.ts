@@ -1,12 +1,12 @@
 import { and, eq } from "drizzle-orm";
-import { type ImportItem, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
+import { type ImportItem, type ImportResult, type ImportRow, type ImportSource, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import type { Conn, Db } from "../db/client.ts";
 import { AppError, errorMessage } from "../errors.ts";
 import { libraryEntries, playSessions } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
 import { addFromProvider, addManual, DuplicateError, normalizeTitle } from "../library.ts";
-import { LOOKUPS_OFF } from "../lookups.ts";
-import type { GameProvider } from "../providers/types.ts";
+import { type GameProvider, LookupsOffError } from "../providers/types.ts";
+import { yearFits } from "./match.ts";
 
 export interface ApplyOptions {
   source: ImportSource;
@@ -28,8 +28,9 @@ export interface ApplyOptions {
 export async function applyItems(db: Db, items: ImportItem[], options: ApplyOptions): Promise<ImportItem[]> {
   const { source, provider, images, onProgress } = options;
   const out: ImportItem[] = [];
-  // Games added by hand in this run, by title: a second row merges into the first.
-  const manualAdded = new Map<string, number>();
+  // Games added by hand in this run, by title: a second row (another platform) merges into the first, unless the
+  // years say it's another game (a remake). A title with no letters or numbers has no key, and matches nothing.
+  const manualAdded = new Map<string, { entryId: number; releaseYear?: number }[]>();
   // One transaction per game: a merge that fails halfway leaves the game as it was.
   const fillAdded = (entryId: number, row: ImportRow) =>
     db
@@ -39,7 +40,7 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
 
   for (const [i, item] of items.entries()) {
     const { row, target } = item;
-    let result: ImportItem["result"];
+    let result: ImportResult;
     try {
       if (target.type === "skip") {
         result = { outcome: "skipped" };
@@ -47,18 +48,21 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         result = { outcome: "merged", entryId: target.entryId, ...(await merge(target.entryId, row)) };
       } else if (target.type === "manual") {
         const key = normalizeTitle(row.title);
-        const existing = manualAdded.get(key);
+        const sameTitle = key ? (manualAdded.get(key) ?? []) : [];
+        const existing = sameTitle.find((g) => yearFits(row, g));
         if (existing) {
-          result = { outcome: "merged", entryId: existing, ...(await merge(existing, row)) };
+          result = { outcome: "merged", entryId: existing.entryId, ...(await merge(existing.entryId, row)) };
+          existing.releaseYear ??= row.releaseYear;
         } else {
-          result = await db.transaction(async (tx) => {
+          const added = await db.transaction(async (tx) => {
             const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
-            return { outcome: "added", entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
+            return { entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
           });
-          manualAdded.set(key, result.entryId);
+          result = { outcome: "added", ...added };
+          manualAdded.set(key, [...sameTitle, { entryId: added.entryId, releaseYear: row.releaseYear }]);
         }
       } else {
-        if (!provider) throw new AppError(LOOKUPS_OFF, 409);
+        if (!provider) throw new LookupsOffError();
         try {
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
           result = { outcome: "added", entryId: entry.id, ...(await fillAdded(entry.id, row)) };

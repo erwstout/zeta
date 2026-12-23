@@ -45,7 +45,7 @@ export const games = sqliteTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [uniqueIndex("games_source_uq").on(t.source, t.sourceId), index("games_title_idx").on(t.title)],
+  (t) => [uniqueIndex("games_source_uq").on(t.source, t.sourceId)],
 );
 
 /** My copy of a game. */
@@ -91,7 +91,6 @@ export const libraryEntries = sqliteTable(
   },
   (t) => [
     uniqueIndex("library_entries_game_uq").on(t.gameId),
-    index("library_entries_status_idx").on(t.status),
     uniqueIndex("library_entries_steam_uq").on(t.steamAppId),
   ],
 );
@@ -124,7 +123,11 @@ export const playSessions = sqliteTable(
     fromSteam: integer("from_steam", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("play_sessions_entry_idx").on(t.entryId, t.playedOn)],
+  (t) => [
+    index("play_sessions_entry_idx").on(t.entryId, t.playedOn),
+    // The timeline: newest first, over all games.
+    index("play_sessions_played_idx").on(t.playedOn, t.id),
+  ],
 );
 
 /** Key/value app settings (login, lookups, theme, owned platforms...). Values are JSON. */

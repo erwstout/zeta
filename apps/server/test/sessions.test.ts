@@ -156,6 +156,21 @@ describe("play log", () => {
       expect(await entry(app, game)).toMatchObject({ finishedOn: "2026-12-05", finishCounts: true });
     });
 
+    it("goes back to the finish before when the latest is deleted, as when it's unticked", async () => {
+      await finish("2025-01-05");
+      const mistake = await finish("2026-06-05");
+      await send(app, "DELETE", `/api/sessions/${mistake.id}`);
+      expect(await entry(app, game)).toMatchObject({ status: "completed", finishedOn: "2025-01-05" });
+    });
+
+    it("never moves the finish date back past a start date set by hand", async () => {
+      await finish("2025-01-05");
+      const later = await finish("2026-06-05");
+      await send(app, "PATCH", `/api/library/${game}`, { startedOn: "2026-06-01" });
+      await send(app, "DELETE", `/api/sessions/${later.id}`);
+      expect(await entry(app, game)).toMatchObject({ startedOn: "2026-06-01", finishedOn: "2026-06-05" });
+    });
+
     it("stays out when its only session is unticked or deleted", async () => {
       const only = await finish("2026-12-05");
       await leaveOut();

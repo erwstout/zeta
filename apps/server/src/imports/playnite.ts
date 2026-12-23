@@ -1,4 +1,4 @@
-import { type ImportRow, MAX_IMPORT_ROWS, normalizePlatform, z } from "@zeta/shared";
+import { type ImportRow, MAX_IMPORT_ROWS, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizePlatform, z } from "@zeta/shared";
 import { ImportFileError, isPlausibleYear, parseDate, parseSteamAppId, setPlaytime, toHalfStars } from "./csv.ts";
 
 /** A field that doesn't fit is left out; the rest of the game still imports. */
@@ -27,7 +27,7 @@ const playniteGame = z
  * (Steam games only) and UserScore (0–100). It has no completion status or
  * notes, so every game comes in as Backlog.
  */
-export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; skipped: number; notice: string | null } {
+export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; notice: string | null } {
   let data: unknown;
   try {
     data = JSON.parse(raw.replace(/^\uFEFF/, ""));
@@ -41,14 +41,14 @@ export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; skipped:
   let skipped = 0;
   for (const item of data) {
     const g = playniteGame.parse(item);
-    const title = g.Name?.slice(0, 200);
+    const title = g.Name?.slice(0, MAX_TITLE_LENGTH);
     if (!title) {
       skipped++;
       continue;
     }
     const row: ImportRow = { title };
-    if (g.Platform && g.Platform !== "Unknown") row.platform = normalizePlatform(g.Platform).slice(0, 60);
-    if (g.Sources && g.Sources !== "Unknown") row.storefront = g.Sources.slice(0, 60);
+    if (g.Platform && g.Platform !== "Unknown") row.platform = normalizePlatform(g.Platform).slice(0, MAX_NAME_LENGTH);
+    if (g.Sources && g.Sources !== "Unknown") row.storefront = g.Sources.slice(0, MAX_NAME_LENGTH);
     const year = Number((g.ReleaseDate && parseDate(g.ReleaseDate))?.slice(0, 4) ?? 0);
     if (isPlausibleYear(year)) row.releaseYear = year;
     const lastPlayed = g.LastPlayed && parseDate(g.LastPlayed);
@@ -62,5 +62,5 @@ export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; skipped:
   }
   if (!rows.length) throw new ImportFileError("No games found in the file");
   const notice = skipped ? `${skipped} game${skipped === 1 ? "" : "s"} had no name and ${skipped === 1 ? "was" : "were"} skipped.` : null;
-  return { rows, skipped, notice };
+  return { rows, notice };
 }

@@ -32,6 +32,8 @@ function fakeServices({
   steamPrivate = false,
   /** IGDB searches wait for this. */
   gate = Promise.resolve(),
+  /** Called for each IGDB search. Return a status to fail it. */
+  onSearch = (_title: string): number | undefined | Promise<number | undefined> => undefined,
 } = {}) {
   const calls: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -52,6 +54,10 @@ function fakeServices({
       const search = body.match(/^search "([^"]*)"/);
       if (search) {
         await gate;
+        const failed = await onSearch(search[1] ?? "");
+        // As the real fetch does when the request is called off.
+        init?.signal?.throwIfAborted();
+        if (failed) return new Response("", { status: failed });
         const q = search[1]!.toLowerCase();
         return Response.json(Object.values(IGDB).filter((g) => g.name.toLowerCase().includes(q)));
       }
@@ -118,7 +124,7 @@ describe("CSV parsing", () => {
   });
 
   it("maps Backloggd-style columns, statuses, star ratings and dates", () => {
-    const { rows, skipped } = rowsFromCsv(
+    const { rows, notice } = rowsFromCsv(
       "Game,Year Released,Rating,Status,Date Played,Platform\n" +
         "Hades,2020,4.5,Completed,2024-03-05,PC\n" +
         "Celeste,,3,Shelved,2024-01-02,Switch\n" +
@@ -126,7 +132,7 @@ describe("CSV parsing", () => {
         "Doom,1993,,Abandoned,,\n" +
         "Quake,1996,,Played,2023-07-01,\n",
     );
-    expect(skipped).toBe(1);
+    expect(notice).toMatch(/1 row had no title/);
     expect(rows).toEqual([
       { title: "Hades", releaseYear: 2020, rating: 9, status: "completed", finishedOn: "2024-03-05", platform: "PC" },
       { title: "Celeste", rating: 6, status: "paused", startedOn: "2024-01-02", platform: "Nintendo Switch" },
@@ -141,6 +147,14 @@ describe("CSV parsing", () => {
     const hundred = rowsFromCsv("Title,Score\nA,85\nB,30").rows.map((r) => r.rating);
     expect(ten).toEqual([8, 3]);
     expect(hundred).toEqual([9, 3]);
+  });
+
+  it("reads decimal commas, and leaves out dates that are still to come", () => {
+    const { rows } = rowsFromCsv("Title;Rating;Hours Played;Started;Finished\nHades;4,5;12,5;2024-01-02;2099-01-01\nCeleste;3;1,234;;\n");
+    expect(rows).toEqual([
+      { title: "Hades", rating: 9, minutesPlayed: 750, startedOn: "2024-01-02" },
+      { title: "Celeste", rating: 6 },
+    ]);
   });
 
   it("needs a title column and reads only unambiguous dates", () => {
@@ -422,6 +436,90 @@ describe("file import", () => {
     expect(list.map((j) => j.id)).toEqual([job.id]);
     expect((await app.request(`/api/imports/${job.id}`, { method: "DELETE" })).status).toBe(204);
     expect((await app.request(`/api/imports/${job.id}`)).status).toBe(404);
+  });
+
+  it("keeps going when IGDB doesn't answer for a title, and retries it once", async () => {
+    const asked: string[] = [];
+    let blips = 1;
+    const { app } = await setup({
+      onSearch: (t) => {
+        asked.push(t);
+        if (t === "Hades" && blips-- > 0) return 503;
+        return t === "Celeste" ? 503 : undefined;
+      },
+    });
+    const { id } = (await (await uploadCsv(app, "Title\nHades\nCeleste\nOuter Wilds\n")).json()) as ImportJobSummary;
+    const job = await settled(app, id);
+    expect(job.status).toBe("review");
+    expect(job.items.map((i) => [i.row.title, i.state, i.target.type])).toEqual([
+      ["Hades", "auto", "igdb"],
+      ["Celeste", "review", "manual"],
+      ["Outer Wilds", "auto", "igdb"],
+    ]);
+    expect(job.items[1]?.reason).toMatch(/IGDB didn't answer/);
+    expect(asked).toEqual(["Hades", "Hades", "Celeste", "Celeste", "Outer Wilds"]);
+  });
+
+  it("stops asking once IGDB is down, keeping what was matched; fails when it never answered", async () => {
+    let asked = 0;
+    let down = false;
+    const { app } = await setup({
+      onSearch: (t) => {
+        asked++;
+        return down || t !== "Hades" ? 503 : undefined;
+      },
+    });
+    const csv = `Title\nHades\n${Array.from({ length: 20 }, (_, i) => `Game ${i}`).join("\n")}\n`;
+    const job = await settled(app, ((await (await uploadCsv(app, csv)).json()) as ImportJobSummary).id);
+    expect(job).toMatchObject({ status: "review", counts: { auto: 1, review: 20, notFound: 0 } });
+    expect(asked).toBe(1 + 3 * 2);
+    down = true;
+    expect(await settled(app, ((await (await uploadCsv(app, csv)).json()) as ImportJobSummary).id)).toMatchObject({ status: "failed", error: expect.stringMatching(/503/) });
+  });
+
+  it("sends nothing more to IGDB once lookups are turned off or the key is deleted", async () => {
+    for (const off of [json("PUT", { enabled: false }), { method: "DELETE" }]) {
+      let asked = 0;
+      const { app, services } = await setup({
+        onSearch: async () => {
+          if (++asked === 2) await app.request(off.method === "PUT" ? "/api/lookups/enabled" : "/api/lookups/igdb", off);
+          return undefined;
+        },
+      });
+      const job = await settled(app, ((await (await uploadCsv(app, "Title\nHades\nCeleste\nOuter Wilds\nDoom\n")).json()) as ImportJobSummary).id);
+      expect(job.status).toBe("review");
+      expect(job.items.map((i) => i.reason)).toEqual([null, "Game lookups are off", "Game lookups are off", "Game lookups are off"]);
+      expect(asked).toBe(2);
+      const before = services.calls.length;
+      await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
+      expect((await settled(app, job.id)).items.map((i) => i.result?.outcome)).toEqual(["failed", "added", "added", "added"]);
+      expect(services.calls).toHaveLength(before);
+    }
+  });
+
+  it("adds same-title games from different years apart, and titles with no letters or numbers too", async () => {
+    const { app } = await setup({ igdb: false });
+    const csv = "Title,Year,Rating\nResident Evil 4,2005,5\nResident Evil 4,2023,4\nResident Evil 4,2005,5\n!!!,,3\n???,,2\n";
+    const { id } = (await (await uploadCsv(app, csv)).json()) as ImportJobSummary;
+    await settled(app, id);
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    expect((await settled(app, id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added", "merged", "added", "added"]);
+    expect((await library(app)).map((e) => [e.game.title, e.game.releaseYear, e.rating]).sort()).toEqual(
+      [["Resident Evil 4", 2005, 10], ["Resident Evil 4", 2023, 8], ["!!!", null, 6], ["???", null, 4]].sort(),
+    );
+  });
+
+  it("can't be deleted while it is being applied, however close together the two come", async () => {
+    for (let i = 0; i < 20; i++) {
+      const { app } = await setup({ igdb: false });
+      const { id } = (await (await uploadCsv(app, "Title\nHades\n")).json()) as ImportJobSummary;
+      await settled(app, id);
+      const apply = app.request(`/api/imports/${id}/apply`, { method: "POST" });
+      for (let tick = 0; tick < i; tick++) await Promise.resolve();
+      const [applied, removed] = await Promise.all([apply, app.request(`/api/imports/${id}`, { method: "DELETE" })]);
+      expect([applied.status, removed.status]).not.toEqual([202, 204]);
+      if (applied.status === 202) await settled(app, id);
+    }
   });
 
   it("runs one import at a time", async () => {
