@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { LibraryEntry } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../lib/api.ts";
+import { reachingFetch } from "../lib/reach.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderApp } from "../test/renderAt.tsx";
 
@@ -47,6 +48,18 @@ describe("when a reload fails", () => {
     await screen.findByRole("button", { name });
     await failedReload(api, queryClient);
     expect(screen.getByRole("button", { name })).toBeInTheDocument();
+  });
+});
+
+describe("when a save gets no answer", () => {
+  it("reloads later, since it may have been saved", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    const { queryClient } = renderApp("/library");
+    await screen.findByRole("button", { name: /Tunic/ });
+    api.down = true;
+    const save = queryClient.getMutationCache().build(queryClient, { mutationFn: () => reachingFetch("/api/library", { method: "POST" }) });
+    await expect(save.execute(undefined)).rejects.toThrow(/may have gone through/);
+    expect(queryClient.getQueryState(keys.library)?.isInvalidated).toBe(true);
   });
 });
 

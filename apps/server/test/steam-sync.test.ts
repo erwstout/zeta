@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addDays, type LibraryEntry, localIsoDate, type PlaySession, type PlaytimeStats, type SteamStatus } from "@zeta/shared";
+import { log } from "../src/log.ts";
 import { libraryEntries } from "../src/db/schema.ts";
 import { Steam } from "../src/steam.ts";
 import { HOUR } from "../src/time.ts";
@@ -410,6 +411,32 @@ describe("Steam playtime sync", () => {
     t.fetch.mockImplementationOnce(async () => new Response(new ReadableStream({ start: (c) => c.error(new Error("terminated")) })));
     const cut = await t.app.request("/api/steam/key", json("PUT", KEY));
     expect(((await cut.json()) as { error: string }).error).toMatch(/Can't reach Steam/);
+  });
+
+  it("says so when Steam limits requests", async () => {
+    const t = await setup();
+    t.fetch.mockImplementationOnce(async () => new Response("", { status: 429 }));
+    const res = await t.app.request("/api/steam/key", json("PUT", KEY));
+    expect(((await res.json()) as { error: string }).error).toMatch(/limiting requests/);
+  });
+
+  it("logs a request that is stuck, and never the key", async () => {
+    const t = await setup();
+    const lines: string[] = [];
+    const write = (...args: unknown[]) => void lines.push(JSON.stringify(args));
+    for (const level of ["debug", "info", "warn", "error"] as const) vi.spyOn(log, level).mockImplementation(write);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      t.answer.before = async () => vi.advanceTimersByTime(10_000);
+      await t.app.request("/api/steam/key", json("PUT", KEY));
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+    expect(lines.some((l) => l.includes("PUT /api/steam/key is still running after 10 seconds"))).toBe(true);
+    expect(lines.some((l) => l.includes("PUT /api/steam/key ended with 200 after"))).toBe(true);
+    expect(lines.some((l) => l.includes("Steam answered"))).toBe(true);
+    expect(lines.join()).not.toContain(KEY.apiKey);
   });
 
   it("drops Steam's answer when sync is turned off meanwhile", async () => {
