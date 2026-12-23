@@ -64,6 +64,14 @@ describe("Steam settings", () => {
     expect(await screen.findByText("Saved for SteamID 76561197960287930.")).toBeInTheDocument();
   });
 
+  it("leads from a saved key to the import, and says sync adds no games", async () => {
+    fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff } });
+    renderAt("/settings");
+    expect(await screen.findByText(/It never adds games\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Import library" }));
+    expect(await screen.findByRole("button", { name: "Import from Steam" })).toBeInTheDocument();
+  });
+
   it("syncs playtime only once switched on, and says what it moved", async () => {
     const state = fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff } });
     renderAt("/settings");
