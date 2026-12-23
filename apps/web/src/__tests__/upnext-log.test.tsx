@@ -119,6 +119,28 @@ describe("up next", () => {
     expect(api.entries.map((e) => e.upNextPosition)).toEqual([1, 2]);
   });
 
+  it("offers Undo for the last game too", async () => {
+    const api = fakeApi({ entries: [tunic] });
+    renderAt("/up-next");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Tunic from Up next" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: "Remove Tunic from Up next" })).toBeInTheDocument();
+    expect(api.entries[0]!.upNextPosition).toBe(1);
+  });
+
+  it("keeps an order I made after removing a game when I undo that", async () => {
+    const third = makeEntry({ id: 5, upNextPosition: 3, game: { title: "Braid" } });
+    const api = fakeApi({ entries: [tunic, celeste, third] });
+    renderAt("/up-next");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Tunic from Up next" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await userEvent.click(screen.getByRole("button", { name: "Move Braid up" }));
+    await waitFor(() => expect(api.requests).toContainEqual({ method: "PUT", path: "/api/up-next", body: { ids: [5, 3] } }));
+    await userEvent.click(undo);
+    await screen.findByRole("button", { name: "Remove Tunic from Up next" });
+    expect(api.entries.map((e) => [e.game.title, e.upNextPosition])).toEqual([["Tunic", 3], ["Celeste", 2], ["Braid", 1]]);
+  });
+
   it("ignores the second tap of a double tap on Remove", async () => {
     const api = fakeApi({ entries: [tunic, celeste] });
     renderAt("/up-next");
