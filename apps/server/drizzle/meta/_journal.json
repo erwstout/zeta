@@ -78,6 +78,13 @@
       "when": 1797981734961,
       "tag": "0010_steam_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797984641440,
+      "tag": "0011_login_devices",
+      "breakpoints": true
     }
   ]
 }

@@ -88,6 +88,7 @@ export const healthQuery = (client: ApiClient = api) =>
 
 export const keys = {
   auth: ["auth"] as const,
+  devices: ["devices"] as const,
   settings: ["settings"] as const,
   backups: ["backups"] as const,
   updates: ["updates"] as const,
@@ -146,6 +147,10 @@ export const invalidateOwned = (qc: QueryClient) =>
 /** Login and first-run state. Loaded before anything else is shown. */
 export const authQuery = () =>
   queryOptions({ queryKey: keys.auth, queryFn: () => read(api.auth.$get()), staleTime: 5 * 60_000 });
+
+/** Devices logged in to ZETA. */
+export const devicesQuery = () =>
+  queryOptions({ queryKey: keys.devices, queryFn: () => read(api.auth.devices.$get()) });
 
 export const settingsQuery = () =>
   queryOptions({ queryKey: keys.settings, queryFn: () => read(api.settings.$get()), staleTime: 5 * 60_000 });

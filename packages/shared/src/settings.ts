@@ -110,6 +110,18 @@ export interface AuthStatus {
   onboarded: boolean;
 }
 
+/** A device that is logged in to ZETA. */
+export interface LoggedInDevice {
+  id: string;
+  /** What its browser says it is, e.g. "Chrome on Android". Null when it doesn't say. */
+  name: string | null;
+  loggedInAt: string;
+  /** Last use, to within a few minutes. Null when not seen since ZETA started keeping this. */
+  lastSeenAt: string | null;
+  /** The device asking. */
+  current: boolean;
+}
+
 export const loginSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
 /** Turn login on, or change the password. `currentPassword` is required when login is already on. */

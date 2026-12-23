@@ -7,6 +7,7 @@ import { useNewPassword } from "../NewPassword.tsx";
 import { useSessionChanged } from "../../lib/auth.ts";
 import { api, authQuery, keys, read } from "../../lib/api.ts";
 import { Rows, Section } from "../Section.tsx";
+import { DeviceRows } from "./DeviceRows.tsx";
 
 type Mode = null | "enable" | "change" | "disable";
 
@@ -21,6 +22,8 @@ export function LoginSettings() {
   const pw = useNewPassword();
   const close = (s: AuthStatus, text: string) => {
     qc.setQueryData(keys.auth, s);
+    // A password change logs the others out; turning login on or off starts over.
+    void qc.invalidateQueries({ queryKey: keys.devices });
     setMode(null);
     setCurrent("");
     pw.reset();
@@ -55,7 +58,7 @@ export function LoginSettings() {
       <Rows>
         <SettingRow
           title={enabled ? "Password is on" : "Login is off"}
-          hint={enabled ? "Every device needs the password. Sessions last 30 days." : "Anyone on your network can open ZETA."}
+          hint={enabled ? "A login lasts 90 days, or 30 without use." : "Anyone on your network can open ZETA."}
           trailing={
             mode ? undefined : enabled ? (
               <div className="flex flex-wrap justify-end gap-2">
@@ -100,11 +103,7 @@ export function LoginSettings() {
           </form>
         )}
         {enabled && !mode && (
-          <SettingRow
-            title="This device"
-            hint="Log out of ZETA in this browser."
-            trailing={<Button size="sm" disabled={logout.isPending} onClick={() => logout.mutate()}>Log out</Button>}
-          />
+          <DeviceRows onLogout={() => logout.mutate()} loggingOut={logout.isPending} />
         )}
       </Rows>
       {error && <Banner tone="warn">{error.message}</Banner>}

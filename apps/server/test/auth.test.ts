@@ -1,8 +1,12 @@
-import type { AuthStatus } from "@zeta/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import { authSessions } from "../src/db/schema.ts";
+import { deviceName } from "../src/deviceName.ts";
+import { DAY } from "../src/time.ts";
 import { Auth, hashPassword, LoginThrottle, resetLogin, resetLoginOnce, verifyPassword } from "../src/auth.ts";
 import { Hono } from "hono";
 import { fromTrustedProxy, isLocalHost, type NetworkOptions, type NodeEnv, throttleKey } from "../src/network.ts";
@@ -308,6 +312,237 @@ describe("login", () => {
   it("counts a library from before onboarding as set up", async () => {
     await app.request("/api/library", json("POST", { source: "manual", title: "Celeste" }));
     expect(await (await app.request("/api/auth")).json()).toMatchObject({ onboarded: true });
+  });
+});
+
+const CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
+const SAFARI_IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
+const FIREFOX_WINDOWS = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0";
+
+describe("device names", () => {
+  it("names the browser and system", () => {
+    expect(deviceName(CHROME_ANDROID)).toBe("Chrome on Android");
+    expect(deviceName(SAFARI_IPHONE)).toBe("Safari on iOS");
+    expect(deviceName(FIREFOX_WINDOWS)).toBe("Firefox on Windows");
+  });
+
+  it("doesn't name the system twice", () => {
+    const samsung = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36";
+    expect(deviceName(samsung)).toBe("Samsung Internet for Android");
+  });
+
+  it("copes with missing, odd and huge user agents", () => {
+    expect(deviceName(undefined)).toBeNull();
+    expect(deviceName("")).toBeNull();
+    expect(deviceName("???")).toBeNull();
+    expect((deviceName(`${"x".repeat(5000)}/1 `) ?? "").length).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("logged-in devices", () => {
+  const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const start = async (throttle?: LoginThrottle) => {
+    const database = await testDatabase();
+    const auth = new Auth(database.db, throttle);
+    const { app } = await testApp({ database, auth });
+    const as = (cookie: string, userAgent = CHROME_ANDROID) => ({ headers: { "Content-Type": "application/json", Cookie: cookie, "User-Agent": userAgent } });
+    const login = async (userAgent: string, cookie = "", password = "correct horse") =>
+      app.request("/api/auth/login", { method: "POST", ...as(cookie, userAgent), body: JSON.stringify({ password }) });
+    const setup = await app.request("/api/auth/password", { method: "PUT", ...as(""), body: JSON.stringify({ password: "correct horse" }) });
+    const list = async (cookie: string) => (await (await app.request("/api/auth/devices", as(cookie))).json()) as LoggedInDevice[];
+    const status = async (cookie: string) => (await app.request("/api/library", as(cookie))).status;
+    return { app, auth, db: database.db, as, login, list, status, phone: cookies(setup) };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it("lists them, this one first, and needs a session", async () => {
+    const { app, login, list, phone } = await start();
+    await login(FIREFOX_WINDOWS);
+    expect(await list(phone)).toEqual([
+      { id: expect.any(String), name: "Chrome on Android", loggedInAt: expect.any(String), lastSeenAt: expect.any(String), current: true },
+      { id: expect.any(String), name: "Firefox on Windows", loggedInAt: expect.any(String), lastSeenAt: expect.any(String), current: false },
+    ]);
+    expect((await app.request("/api/auth/devices")).status).toBe(401);
+    expect((await app.request("/api/auth/devices", { method: "DELETE" })).status).toBe(401);
+    expect((await app.request("/api/auth/devices/x", { method: "DELETE" })).status).toBe(401);
+  });
+
+  it("lists nothing while login is off", async () => {
+    const { app } = await testApp();
+    expect(await (await app.request("/api/auth/devices")).json()).toEqual([]);
+    expect((await app.request("/api/auth/devices", { method: "DELETE" })).status).toBe(200);
+  });
+
+  it("logs out one device and forgets it", async () => {
+    const { app, as, login, list, status, phone } = await start(new LoginThrottle({ globalMax: 1 }));
+    const laptop = cookies(await login(FIREFOX_WINDOWS));
+    const tablet = cookies(await login(SAFARI_IPHONE));
+    const id = (await list(phone)).find((d) => d.name === "Firefox on Windows")!.id;
+    const res = await app.request(`/api/auth/devices/${id}`, { method: "DELETE", ...as(phone) });
+    expect(((await res.json()) as LoggedInDevice[]).map((d) => d.name)).toEqual(["Chrome on Android", "Safari on iOS"]);
+    expect(await status(laptop)).toBe(401);
+    expect(await status(tablet)).toBe(200);
+    expect((await app.request(`/api/auth/devices/${id}`, { method: "DELETE", ...as(phone) })).status).toBe(404);
+
+    // Its device cookie no longer skips the shared limit; the others' still do.
+    expect((await login(FIREFOX_WINDOWS, "", "nope")).status).toBe(401);
+    expect((await login(FIREFOX_WINDOWS, laptop)).status).toBe(429);
+    expect((await login(SAFARI_IPHONE, tablet)).status).toBe(200);
+  });
+
+  it("won't log out this device that way", async () => {
+    const { app, as, list, status, phone } = await start();
+    const [me] = await list(phone);
+    expect((await app.request(`/api/auth/devices/${me!.id}`, { method: "DELETE", ...as(phone) })).status).toBe(400);
+    expect(await status(phone)).toBe(200);
+  });
+
+  it("logs out and forgets every other device", async () => {
+    const { app, as, login, list, status, phone } = await start(new LoginThrottle({ globalMax: 1 }));
+    const laptop = cookies(await login(FIREFOX_WINDOWS));
+    const res = await app.request("/api/auth/devices", { method: "DELETE", ...as(phone) });
+    expect(await res.json()).toEqual([expect.objectContaining({ name: "Chrome on Android", current: true })]);
+    expect(await status(laptop)).toBe(401);
+    expect(await status(phone)).toBe(200);
+
+    expect((await login(FIREFOX_WINDOWS, "", "nope")).status).toBe(401);
+    expect((await login(FIREFOX_WINDOWS, laptop)).status).toBe(429);
+    // This device got a cookie signed with the new key, and logging in again replaces its session.
+    expect((await login(CHROME_ANDROID, cookies(res))).status).toBe(200);
+    expect(await status(phone)).toBe(401);
+    expect(await list(phone)).toEqual({ error: "Log in first" });
+  });
+
+  it("keeps one session per device", async () => {
+    const { login, list, phone } = await start();
+    const again = cookies(await login(CHROME_ANDROID, phone));
+    expect(await list(again)).toHaveLength(1);
+  });
+
+  it("fills in logins from before devices were kept", async () => {
+    const { app, as, db, login, list, phone } = await start();
+    await db.update(authSessions).set({ device: null, deviceId: null, lastSeenAt: null });
+    await app.request("/api/auth", as(phone));
+    expect(await list(phone)).toEqual([expect.objectContaining({ name: "Chrome on Android", lastSeenAt: expect.any(String) })]);
+    // The device id is back too: logging in again replaces the session.
+    expect(await list(cookies(await login(CHROME_ANDROID, phone)))).toHaveLength(1);
+  });
+
+  it("fills in the device id even when the first request didn't carry it", async () => {
+    const { db, login, list, status, phone } = await start();
+    await db.update(authSessions).set({ device: null, deviceId: null, lastSeenAt: null });
+    // A page that was open during the upgrade: its next call has only the session cookie, and counts as a use.
+    expect(await status(phone.split("; ").find((c) => c.startsWith("zeta_session="))!)).toBe(200);
+    expect((await db.select().from(authSessions))[0]).toMatchObject({ deviceId: null, lastSeenAt: expect.any(String) });
+    await list(phone);
+    expect((await db.select().from(authSessions))[0]!.deviceId).toEqual(expect.any(String));
+    expect(await list(cookies(await login(CHROME_ANDROID, phone)))).toHaveLength(1);
+  });
+
+  it("doesn't trust a session that comes without its device cookie", async () => {
+    const { app, as, login, phone } = await start(new LoginThrottle({ globalMax: 1 }));
+    const stolen = phone.split("; ").find((c) => c.startsWith("zeta_session="))!;
+    const res = await app.request("/api/auth/devices", { method: "DELETE", ...as(stolen) });
+    expect(res.status).toBe(200);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    // The key changed all the same: the old device cookie no longer counts.
+    expect((await login(FIREFOX_WINDOWS, "", "nope")).status).toBe(401);
+    expect((await login(CHROME_ANDROID, phone)).status).toBe(429);
+  });
+
+  it("a device being logged out can't log out the others", async () => {
+    const { app, as, db, list, login, status, phone } = await start();
+    const id = (await list(phone))[0]!.id;
+    for (const path of ["/api/auth/devices", `/api/auth/devices/${id}`]) {
+      const laptop = cookies(await login(FIREFOX_WINDOWS));
+      const laptopId = (await list(phone)).find((d) => !d.current)!.id;
+      // The phone logs the laptop out just after the laptop's request was let in, before its change starts.
+      const transaction = db.transaction.bind(db);
+      const spy = vi.spyOn(db, "transaction").mockImplementationOnce(async (...args) => {
+        await db.delete(authSessions).where(eq(authSessions.id, laptopId));
+        return transaction(...args);
+      });
+      const res = await app.request(path, { method: "DELETE", ...as(laptop) });
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+      expect(res.status).toBe(401);
+      expect(res.headers.getSetCookie()).toEqual([]);
+      expect(await status(phone)).toBe(200);
+    }
+  });
+
+  it("refuses a session that ends right after it was let in", async () => {
+    const { app, auth, as, db, list, login, status, phone } = await start();
+    const id = (await list(phone))[0]!.id;
+    for (const [method, path] of [["GET", "/api/auth/devices"], ["DELETE", "/api/auth/devices"], ["DELETE", `/api/auth/devices/${id}`]] as const) {
+      const laptop = cookies(await login(FIREFOX_WINDOWS));
+      const sessionId = auth.sessionId.bind(auth);
+      const spy = vi.spyOn(auth, "sessionId").mockImplementationOnce(async (c) => {
+        const current = await sessionId(c);
+        await db.delete(authSessions).where(eq(authSessions.id, current!));
+        return current;
+      });
+      const res = await app.request(path, { method, ...as(laptop) });
+      spy.mockRestore();
+      expect(res.status, `${method} ${path}`).toBe(401);
+      expect(await res.json()).toEqual({ error: "Log in first" });
+      expect(await status(phone)).toBe(200);
+    }
+  });
+
+  it("still answers when the last use can't be saved", async () => {
+    const { db, status, phone } = await start();
+    await db.update(authSessions).set({ lastSeenAt: null });
+    const update = vi.spyOn(db, "update").mockImplementation(() => {
+      throw new Error("disk full");
+    });
+    expect(await status(phone)).toBe(200);
+    expect(update).toHaveBeenCalled();
+    update.mockRestore();
+  });
+
+  it("keeps the last use, to within a few minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T12:00:00Z") });
+    const { list, status, phone } = await start();
+    vi.setSystemTime(new Date("2027-01-01T12:04:00Z"));
+    await status(phone);
+    expect((await list(phone))[0]!.lastSeenAt).toBe("2027-01-01T12:00:00.000Z");
+    vi.setSystemTime(new Date("2027-01-01T12:05:00Z"));
+    await status(phone);
+    expect((await list(phone))[0]!.lastSeenAt).toBe("2027-01-01T12:05:00.000Z");
+  });
+
+  it("ends a session after 30 days without use", async () => {
+    const begin = Date.parse("2027-01-01T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: begin });
+    const { login, list, status, phone } = await start();
+    vi.setSystemTime(begin + 31 * DAY);
+    expect(await status(phone)).toBe(401);
+    // Expired ones aren't listed.
+    expect(await list(cookies(await login(FIREFOX_WINDOWS)))).toHaveLength(1);
+  });
+
+  it("ends a session 90 days after its login, however much it is used", async () => {
+    const begin = Date.parse("2027-01-01T12:00:00Z");
+    vi.useFakeTimers({ toFake: ["Date"], now: begin });
+    const { app, as, db, status, phone } = await start();
+    let maxAge = 0;
+    for (let day = 1; day < 90; day++) {
+      vi.setSystemTime(begin + day * DAY);
+      const res = await app.request("/api/library", as(phone));
+      expect(res.status, `day ${day}`).toBe(200);
+      const renewed = res.headers.getSetCookie().find((c) => c.startsWith("zeta_session="));
+      if (renewed) maxAge = Number(/Max-Age=(\d+)/.exec(renewed)![1]);
+    }
+    // The last renewal's cookie ends with the session, not 30 days on.
+    expect(maxAge).toBeLessThan((30 * DAY) / 1000);
+    const [row] = await db.select().from(authSessions);
+    expect(row!.expiresAt).toBe(new Date(begin + 90 * DAY).toISOString());
+    vi.setSystemTime(begin + 90 * DAY);
+    expect(await status(phone)).toBe(401);
+    // Also when an older version had already renewed it past that.
+    await db.update(authSessions).set({ expiresAt: new Date(begin + 110 * DAY).toISOString() }).where(eq(authSessions.id, row!.id));
+    expect(await status(phone)).toBe(401);
   });
 });
 
