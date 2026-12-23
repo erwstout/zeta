@@ -331,6 +331,17 @@ describe("device names", () => {
     expect(deviceName(samsung)).toBe("Samsung Internet for Android");
   });
 
+  it("names the model when the browser gives it", () => {
+    expect(deviceName(CHROME_ANDROID, '"Pixel 10 Pro"')).toBe("Chrome on Pixel 10 Pro");
+    const samsung = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36";
+    expect(deviceName(samsung, '"SM-S938B"')).toBe("Samsung Internet on SM-S938B");
+    // Computers send an empty model.
+    expect(deviceName(FIREFOX_WINDOWS, '""')).toBe("Firefox on Windows");
+    expect(deviceName(CHROME_ANDROID, "not quoted")).toBe("Chrome on Android");
+    expect(deviceName(CHROME_ANDROID, `"${"x".repeat(500)}"`)!.length).toBeLessThanOrEqual(60);
+    expect(deviceName(undefined, '"Pixel 10 Pro"')).toBe("Pixel 10 Pro");
+  });
+
   it("copes with missing, odd and huge user agents", () => {
     expect(deviceName(undefined)).toBeNull();
     expect(deviceName("")).toBeNull();
@@ -515,6 +526,16 @@ describe("logged-in devices", () => {
     expect(await status(phone)).toBe(200);
     expect(update).toHaveBeenCalled();
     update.mockRestore();
+  });
+
+  it("keeps the model a device sends, and adds it to a login that had none", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T12:00:00Z") });
+    const { app, as, list, phone } = await start();
+    expect((await list(phone))[0]!.name).toBe("Chrome on Android");
+    vi.setSystemTime(new Date("2027-01-01T12:10:00Z"));
+    const { headers } = as(phone);
+    await app.request("/api/library", { headers: { ...headers, "Sec-CH-UA-Model": '"Pixel 10 Pro"' } });
+    expect((await list(phone))[0]!.name).toBe("Chrome on Pixel 10 Pro");
   });
 
   it("keeps the last use, to within a few minutes", async () => {

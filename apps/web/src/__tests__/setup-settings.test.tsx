@@ -44,7 +44,8 @@ describe("login", () => {
     const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
     renderAt("/settings");
     expect(await screen.findByText(/^Chrome on Android\. Logged in/)).toBeInTheDocument();
-    expect(screen.getByText("Unknown device")).toBeInTheDocument();
+    expect(screen.getByText("Older login")).toBeInTheDocument();
+    expect(screen.getByText(/Gets a name when that device next opens ZETA/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Log out Firefox on Windows" }));
     expect(await screen.findByText("Firefox on Windows is logged out")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Log out Firefox on Windows" })).not.toBeInTheDocument();
@@ -63,8 +64,8 @@ describe("login", () => {
     expect(await screen.findByText("That device is already logged out")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Log out Firefox on Windows" })).not.toBeInTheDocument());
     // The next one that works clears the message.
-    await userEvent.click(screen.getByRole("button", { name: "Log out Unknown device" }));
-    expect(await screen.findByText("Unknown device is logged out")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log out Older login" }));
+    expect(await screen.findByText("Older login is logged out")).toBeInTheDocument();
     expect(screen.queryByText("That device is already logged out")).not.toBeInTheDocument();
   });
 
@@ -73,7 +74,7 @@ describe("login", () => {
     renderAt("/settings");
     await userEvent.click(await screen.findByRole("button", { name: "Log out all" }));
     expect(await screen.findByText("Every other device is logged out")).toBeInTheDocument();
-    expect(screen.queryByText("Unknown device")).not.toBeInTheDocument();
+    expect(screen.queryByText("Older login")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 

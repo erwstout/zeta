@@ -61,6 +61,10 @@ describe("web app", () => {
 
   it("caches hashed assets forever and makes the app shell revalidate", async () => {
     const { app } = await testApp({ webDir });
+    // The page asks the browser for the phone's model (for Settings' device list); other files don't.
+    expect((await app.request("/library")).headers.get("accept-ch")).toBe("Sec-CH-UA-Model");
+    expect((await app.request("/")).headers.get("accept-ch")).toBe("Sec-CH-UA-Model");
+    expect((await app.request("/assets/app.js")).headers.get("accept-ch")).toBeNull();
     expect((await app.request("/assets/app.js")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     for (const path of ["/", "/index.html", "/library/42"]) {
       expect((await app.request(path)).headers.get("cache-control")).toBe("no-cache");

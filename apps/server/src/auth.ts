@@ -6,7 +6,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
-import { deviceName } from "./deviceName.ts";
+import { requestDevice } from "./deviceName.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
@@ -214,7 +214,7 @@ export class Auth {
         .update(authSessions)
         .set({
           lastSeenAt: new Date(now).toISOString(),
-          device: deviceName(c.req.header("user-agent")),
+          device: requestDevice(c),
           deviceId: row.deviceId ?? foundDevice,
         })
         .where(eq(authSessions.id, row.id));
@@ -389,7 +389,7 @@ export class Auth {
    */
   private async startSession(tx: Conn, c: Context): Promise<LoginCookies> {
     const device = await this.trustDevice(tx, await this.knownDevice(c, tx));
-    return { session: await newSession(tx, device.id, deviceName(c.req.header("user-agent"))), device: device.cookie };
+    return { session: await newSession(tx, device.id, requestDevice(c)), device: device.cookie };
   }
 
   /** Signs a device's id (a new one unless it is known) for its cookie, making the server's device key if there is none. */

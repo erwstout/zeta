@@ -12,6 +12,7 @@ import { ArtCache } from "./discover/artCache.ts";
 import { Lookups } from "./lookups.ts";
 import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
 import { Auth } from "./auth.ts";
+import { DEVICE_HINTS } from "./deviceName.ts";
 import { Backups } from "./backups.ts";
 import {
   authRoutes, dataRoutes, discoverRoutes, handleError, imageRoutes, importRoutes, libraryRoutes, lookupRoutes, type RouteDeps, sessionRoutes,
@@ -117,6 +118,8 @@ function setCacheHeaders(path: string, c: Context) {
   // Also on the uncompressed version, so a proxy's cache keeps them apart. Set on
   // everything for simplicity: files with only one version (fonts) don't need it.
   c.header("Vary", "Accept-Encoding");
+  // Browsers only follow this on the page itself.
+  if (/(^|[\\/])index\.html(\.\w+)?$/.test(path)) c.header("Accept-CH", DEVICE_HINTS);
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 

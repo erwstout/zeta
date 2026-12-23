@@ -113,7 +113,7 @@ export interface AuthStatus {
 /** A device that is logged in to ZETA. */
 export interface LoggedInDevice {
   id: string;
-  /** What its browser says it is, e.g. "Chrome on Android". Null when it doesn't say. */
+  /** What its browser says it is, e.g. "Chrome on Pixel 10 Pro". Null when it doesn't say, or (with `lastSeenAt` null) wasn't asked yet. */
   name: string | null;
   loggedInAt: string;
   /** Last use, to within a few minutes. Null when not seen since ZETA started keeping this. */

@@ -1,17 +1,37 @@
 import Bowser from "bowser";
+import type { Context } from "hono";
 
 const MAX_USER_AGENT = 512;
+const MAX_MODEL = 40;
 const MAX_NAME = 60;
 
 /**
- * A short name for the browser behind a User-Agent header, e.g. "Chrome on
- * Android", so a device can be recognised in Settings. Null when it says
- * nothing useful. A browser can claim to be anything: for display only.
+ * Sent with the web page (as Accept-CH): asks the browser to name the device's
+ * model on its next requests. Chrome (and most browsers built on it) on Android does,
+ * and only over HTTPS. Firefox and Safari never do.
  */
-export function deviceName(userAgent: string | undefined): string | null {
-  if (!userAgent) return null;
-  const { browser, os } = Bowser.parse(userAgent.slice(0, MAX_USER_AGENT));
-  // "Samsung Internet for Android" already says it.
-  const system = os.name && browser.name?.includes(os.name) ? undefined : os.name;
-  return [browser.name, system].filter(Boolean).join(" on ").slice(0, MAX_NAME) || null;
+export const DEVICE_HINTS = "Sec-CH-UA-Model";
+
+/** The model in a Sec-CH-UA-Model header: a quoted string, empty on computers. */
+function modelFrom(header: string | undefined): string | undefined {
+  const quoted = /^"((?:[^"\\]|\\.)*)"$/.exec(header?.trim() ?? "")?.[1];
+  return quoted?.replace(/\\(.)/g, "$1").trim().slice(0, MAX_MODEL) || undefined;
 }
+
+/**
+ * A short name for the browser behind a request, so a device can be recognised
+ * in Settings: "Chrome on Pixel 10 Pro" when it says its model, else "Chrome on
+ * Android". Null when it says nothing useful. A browser can claim to be
+ * anything: for display only.
+ */
+export function deviceName(userAgent: string | undefined, modelHint?: string): string | null {
+  const { browser, os } = userAgent ? Bowser.parse(userAgent.slice(0, MAX_USER_AGENT)) : { browser: {}, os: {} } as Bowser.Parser.ParsedResult;
+  const system = modelFrom(modelHint) ?? os.name;
+  // "Samsung Internet for Android" already says it's Android; with a model, that part can go.
+  const name = system === os.name ? browser.name : browser.name?.replace(/ for Android$/, "");
+  const parts = system && name?.includes(system) ? [name] : [name, system];
+  return parts.filter(Boolean).join(" on ").slice(0, MAX_NAME) || null;
+}
+
+/** The name of the device that sent this request. */
+export const requestDevice = (c: Context) => deviceName(c.req.header("user-agent"), c.req.header(DEVICE_HINTS));
