@@ -213,6 +213,7 @@ export function fakeApi({
     if (p === "/api/auth/devices" && method === "DELETE") state.devices = state.devices.filter((d) => d.current);
     if (p === "/api/auth/devices") return Response.json(state.devices);
     if (p.startsWith("/api/auth/devices/")) {
+      if (!state.devices.some((d) => p.endsWith(`/${d.id}`))) return Response.json({ error: "That device is already logged out" }, { status: 404 });
       state.devices = state.devices.filter((d) => !p.endsWith(`/${d.id}`));
       return Response.json(state.devices);
     }

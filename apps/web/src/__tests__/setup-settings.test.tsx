@@ -53,6 +53,20 @@ describe("login", () => {
     expect(screen.queryByRole("button", { name: "Log out all" })).not.toBeInTheDocument();
   });
 
+  it("says why a device couldn't be logged out, and shows what's true now", async () => {
+    const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
+    renderAt("/settings");
+    const button = await screen.findByRole("button", { name: "Log out Firefox on Windows" });
+    state.devices = state.devices.filter((d) => d.id !== "b"); // logged out somewhere else meanwhile
+    await userEvent.click(button);
+    expect(await screen.findByText("That device is already logged out")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Log out Firefox on Windows" })).not.toBeInTheDocument());
+    // The next one that works clears the message.
+    await userEvent.click(screen.getByRole("button", { name: "Log out Unknown device" }));
+    expect(await screen.findByText("Unknown device is logged out")).toBeInTheDocument();
+    expect(screen.queryByText("That device is already logged out")).not.toBeInTheDocument();
+  });
+
   it("logs out all other devices", async () => {
     fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
     renderAt("/settings");

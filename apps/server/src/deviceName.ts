@@ -11,5 +11,7 @@ const MAX_NAME = 60;
 export function deviceName(userAgent: string | undefined): string | null {
   if (!userAgent) return null;
   const { browser, os } = Bowser.parse(userAgent.slice(0, MAX_USER_AGENT));
-  return [browser.name, os.name].filter(Boolean).join(" on ").slice(0, MAX_NAME) || null;
+  // "Samsung Internet for Android" already says it.
+  const system = os.name && browser.name?.includes(os.name) ? undefined : os.name;
+  return [browser.name, system].filter(Boolean).join(" on ").slice(0, MAX_NAME) || null;
 }

@@ -7,7 +7,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthStatus, LoggedInDevice } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { deviceName } from "./deviceName.ts";
-import { AppError } from "./errors.ts";
+import { AppError, errorMessage } from "./errors.ts";
+import { log } from "./log.ts";
 import { clientAddress, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
@@ -194,25 +195,36 @@ export class Auth {
     const id = tokenId(token);
     const row = await this.db.select().from(authSessions).where(and(eq(authSessions.id, id), liveSession())).get();
     if (!row) return null;
+    try {
+      await this.keepSession(c, token, row);
+    } catch (err) {
+      // The session is good: a write that failed (disk full) is no reason to refuse the request.
+      log.warn(`Couldn't update a login's last use: ${errorMessage(err)}`);
+    }
+    return id;
+  }
+
+  /** Notes a session's last use, and renews it when it is due. */
+  private async keepSession(c: Context, token: string, row: typeof authSessions.$inferSelect): Promise<void> {
     const now = Date.now();
-    if (!row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
+    // Logins from before device ids were kept get theirs from the first request that has the cookie (only /api/auth calls do).
+    const foundDevice = row.deviceId ? null : await this.knownDevice(c);
+    if (foundDevice || !row.lastSeenAt || now - Date.parse(row.lastSeenAt) >= SEEN_EVERY) {
       await this.db
         .update(authSessions)
         .set({
           lastSeenAt: new Date(now).toISOString(),
           device: deviceName(c.req.header("user-agent")),
-          // Logins from before the id was kept. The cookie only comes with /api/auth calls.
-          deviceId: row.deviceId ?? (await this.knownDevice(c)),
+          deviceId: row.deviceId ?? foundDevice,
         })
-        .where(eq(authSessions.id, id));
+        .where(eq(authSessions.id, row.id));
     }
     // Sliding expiry: renew sessions that are past half their life, up to the hard limit.
     const expires = sessionExpiry(Date.parse(row.createdAt), now);
     if (Date.parse(row.expiresAt) - now < (SESSION_DAYS / 2) * DAY && expires > Date.parse(row.expiresAt)) {
-      await this.db.update(authSessions).set({ expiresAt: new Date(expires).toISOString() }).where(eq(authSessions.id, id));
+      await this.db.update(authSessions).set({ expiresAt: new Date(expires).toISOString() }).where(eq(authSessions.id, row.id));
       setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(c, this.network), maxAge: Math.floor((expires - now) / 1000) });
     }
-    return id;
   }
 
   /** Every logged-in device, this one first, then the last used. Empty while login is off. */
@@ -226,8 +238,10 @@ export class Auth {
 
   /** Logs out one other device and forgets it: its next login counts as a new device's. */
   async logoutDevice(c: Context, id: string): Promise<void> {
-    if (id === (await this.sessionId(c))) throw new AppError("That's this device. Use Log out instead.", 400);
+    const current = await this.sessionId(c);
+    if (id === current) throw new AppError("That's this device. Use Log out instead.", 400);
     await this.db.transaction(async (tx) => {
+      if (current) await requireLiveSession(tx, current);
       const [gone] = await tx.delete(authSessions).where(eq(authSessions.id, id)).returning({ deviceId: authSessions.deviceId });
       if (!gone) throw new AppError("That device is already logged out", 404);
       const stored = await getSetting(tx, "deviceKey");
@@ -242,16 +256,18 @@ export class Auth {
     const current = await this.sessionId(c);
     // Login is off: there are no sessions.
     if (!current) return;
-    const device = await this.db.transaction(async (tx) => {
-      const id = await this.knownDevice(c, tx);
+    const cookie = await this.db.transaction(async (tx) => {
+      await requireLiveSession(tx, current);
+      const known = await this.knownDevice(c, tx);
       // A new device key, as for a password change: every other device cookie stops counting.
       await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions).where(ne(authSessions.id, current));
-      const trusted = await this.trustDevice(tx, id);
-      await tx.update(authSessions).set({ deviceId: trusted.id }).where(eq(authSessions.id, current));
-      return trusted;
+      // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
+      const trusted = known ? await this.trustDevice(tx, known) : null;
+      await tx.update(authSessions).set({ deviceId: trusted?.id ?? null }).where(eq(authSessions.id, current));
+      return trusted?.cookie;
     });
-    this.setDeviceCookie(c, device.cookie);
+    if (cookie) this.setDeviceCookie(c, cookie);
   }
 
   async status(c: Context): Promise<AuthStatus> {
@@ -432,6 +448,16 @@ const oldestLogin = () => new Date(Date.now() - SESSION_MAX_DAYS * DAY).toISOStr
 
 /** Sessions that haven't expired. */
 const liveSession = () => and(gt(authSessions.expiresAt, new Date().toISOString()), gt(authSessions.createdAt, oldestLogin()));
+
+/**
+ * Refuses (401) when the session making a change ended since the request was
+ * let in. Called inside the transaction that makes the change, so a device
+ * being logged out can't log out the others on its way.
+ */
+async function requireLiveSession(tx: Conn, id: string): Promise<void> {
+  const row = await tx.select({ id: authSessions.id }).from(authSessions).where(and(eq(authSessions.id, id), liveSession())).get();
+  if (!row) throw new AuthError("Log in first", 401);
+}
 
 /** When a session used at `now` ends: SESSION_DAYS later, but no more than SESSION_MAX_DAYS after its login. */
 const sessionExpiry = (loggedInAt: number, now: number) => Math.min(now + SESSION_DAYS * DAY, loggedInAt + SESSION_MAX_DAYS * DAY);

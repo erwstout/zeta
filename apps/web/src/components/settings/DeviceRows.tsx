@@ -18,7 +18,9 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
   const qc = useQueryClient();
   const toast = useToast();
   const devices = useQuery(devicesQuery());
-  const loggedOut = (left: LoggedInDevice[], text: string) => {
+  const loggedOut = async (left: LoggedInDevice[], text: string) => {
+    // A list still loading was read before this, and would bring the device back.
+    await qc.cancelQueries({ queryKey: keys.devices });
     qc.setQueryData(keys.devices, left);
     toast({ text });
   };
@@ -53,17 +55,34 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           title={nameOf(d)}
           hint={`${d.lastSeenAt ? `Last used ${formatDateTime(d.lastSeenAt)}. ` : ""}Logged in ${formatDate(d.loggedInAt)}.`}
           trailing={({ hintId }) => (
-            <Button size="sm" aria-label={`Log out ${nameOf(d)}`} aria-describedby={hintId} disabled={busy} onClick={() => logoutOne.mutate(d)}>
+            <Button size="sm" aria-label={`Log out ${nameOf(d)}`} aria-describedby={hintId} disabled={busy} onClick={() => {
+                logoutOthers.reset();
+                logoutOne.mutate(d);
+              }}>
               Log out
             </Button>
           )}
         />
       ))}
-      {others.length > 1 && (
+      {others.length > 0 && (
         <SettingRow
           title="All other devices"
           hint="Don't recognize one? Change your password: that logs them all out too."
-          trailing={<Button size="sm" disabled={busy} onClick={() => logoutOthers.mutate()}>Log out all</Button>}
+          trailing={
+            // With one other device, its own button does this.
+            others.length > 1 && (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  logoutOne.reset();
+                  logoutOthers.mutate();
+                }}
+              >
+                Log out all
+              </Button>
+            )
+          }
         />
       )}
       {error && <div className="py-3"><Banner tone="warn">{error.message}</Banner></div>}
