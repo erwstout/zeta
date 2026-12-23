@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.18.0](https://github.com/erwstout/zeta/compare/v0.17.0...v0.18.0) (2026-12-23)
+
+### Features
+
+* list logged-in devices, log them out, and end logins after 90 days ([#53](https://github.com/erwstout/zeta/issues/53)) ([72664e4](https://github.com/erwstout/zeta/commit/72664e44bc9ad199e4f01537f7d06fc0530a061b))
+* show games to finish this weekend on Discover ([#52](https://github.com/erwstout/zeta/issues/52)) ([673cfba](https://github.com/erwstout/zeta/commit/673cfbaba21ae8a516edc5f4741d2ea486385b72))
+
+### Bug Fixes
+
+* forget devices logged in before the update when they are logged out ([3a0ef58](https://github.com/erwstout/zeta/commit/3a0ef583bad2e20da6767f8bd4e926058b07dd26))
+
 ## [0.17.0](https://github.com/erwstout/zeta/compare/v0.16.0...v0.17.0) (2026-12-23)
 
 ### Features
