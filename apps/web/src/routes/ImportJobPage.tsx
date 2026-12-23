@@ -302,7 +302,8 @@ const ItemRow = memo(function ItemRow({
         {details && <div className="truncate text-small text-muted">{details}</div>}
         {item.reason && <div className="text-small text-status-paused">{item.reason}</div>}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {/* On a phone the pickers get their own line, so the title keeps its room. */}
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
         <Select
           size="sm"
           aria-label={`What to do with ${item.row.title}`}

@@ -54,12 +54,12 @@ export function QueueCard({ game, position, total, onMove, onStart, onOpen, onRe
       <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={52} className="shrink-0 rounded-sm" />
       {/* Title and actions stack so long titles keep their room on a phone. */}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="min-w-0 text-left">
+        <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="min-h-touch min-w-0 text-left">
           <span className="block truncate font-display text-[18px] font-extrabold uppercase leading-tight">{game.title}</span>
           <span className="block truncate text-small text-muted">{meta ?? [game.platform, game.ownership].filter(Boolean).join(" · ")}</span>
         </button>
         {((position === 1 && onStart) || onRemove) && (
-          <div data-drag-ignore className="flex items-center gap-2">
+          <div data-drag-ignore className="flex flex-wrap items-center gap-2">
             {position === 1 && onStart && (
               <Button size="sm" variant="primary" icon="play" disabled={busy} onClick={() => onStart(game)}>Start</Button>
             )}
