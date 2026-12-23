@@ -16,9 +16,9 @@ export function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; on
   const platforms = [...mine, ...hit.platforms.filter((p) => !owned.includes(p))];
   const only = hit.platforms.length === 1 ? hit.platforms : mine;
   const [platform, setPlatform] = useState(only.length === 1 ? only[0] : undefined);
-  const add = useAddGame(onDone);
+  const add = useAddGame();
   const submit = (force = false) => {
-    if (details.valid) add.mutate({ game: { source: "igdb", igdbId: hit.igdbId, platform, ...details.fields, force } });
+    if (details.valid) add.mutate({ game: { source: "igdb", igdbId: hit.igdbId, platform, ...details.fields, force } }, { onSuccess: onDone });
   };
 
   return (

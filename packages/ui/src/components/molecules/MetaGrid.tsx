@@ -43,7 +43,7 @@ export function SectionHeader({ title, action, hint, className }: SectionHeaderP
     <div className={cn("flex items-center justify-between gap-3", className)}>
       <h2 className="text-label font-bold uppercase text-muted">{title}</h2>
       {action && (
-        <button type="button" onClick={action.onClick} className="-my-3 flex min-h-11 items-center gap-0.5 text-small font-semibold text-accent">
+        <button type="button" onClick={action.onClick} className="-my-3 flex min-h-touch items-center gap-0.5 text-small font-semibold text-accent">
           {action.label}
           <Icon name="chevron-right" size={16} />
         </button>
@@ -71,7 +71,7 @@ export function ScreenHeader({ title, eyebrow, onBack, actions, className }: Scr
           type="button"
           aria-label="Back"
           onClick={onBack}
-          className="-ml-2 mb-0.5 flex size-11 shrink-0 items-center justify-center rounded-full text-fg hover:bg-fg/10"
+          className="-ml-2 mb-0.5 flex size-touch shrink-0 items-center justify-center rounded-full text-fg hover:bg-fg/10"
         >
           <Icon name="chevron-left" size={24} />
         </button>

@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type PlaySession, z } from "@zeta/shared";
-import { Banner, Button, formatMinutes, Select } from "@zeta/ui";
+import { Banner, Button, formatMinutes, NativeSelect } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { QueryView } from "../components/QueryView.tsx";
 import { SessionList } from "../components/SessionList.tsx";
@@ -9,6 +9,7 @@ import { Page } from "../components/Page.tsx";
 import { libraryQuery, timelinePagesQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { formatDate } from "../lib/format.ts";
+import { byTitle } from "../lib/games.ts";
 import { idParam } from "../lib/search.ts";
 import { sessionsMinutes } from "../lib/sessions.ts";
 
@@ -29,19 +30,23 @@ export function LogPage({ search }: { search: LogSearch }) {
   const actions = useAppActions();
   const library = useQuery(libraryQuery());
   const sessions = useInfiniteQuery(timelinePagesQuery({ entryId: search.game }, PAGE));
-  const games = [...(library.data ?? [])].sort((a, b) => a.game.title.localeCompare(b.game.title));
+  const options = [...(library.data ?? [])].sort(byTitle).map((e) => ({ value: String(e.id), label: e.game.title }));
+  const picked = search.game ? String(search.game) : ALL;
+  // Still loading, or a game that's gone: the filter is on all the same, so don't let it read "All games".
+  if (picked !== ALL && !options.some((o) => o.value === picked)) options.unshift({ value: picked, label: library.isPending ? "Loading…" : "Unknown game" });
 
   return (
     <Page title="Play log">
       <div className="flex flex-wrap items-center gap-3">
-        <Select
+        <NativeSelect
           size="sm"
           aria-label="Filter by game"
-          value={search.game ? String(search.game) : ALL}
+          value={picked}
           onValueChange={(v) => {
             void navigate({ to: "/log", search: v === ALL ? {} : { game: Number(v) }, replace: true });
           }}
-          options={[{ value: ALL, label: "All games" }, ...games.map((e) => ({ value: String(e.id), label: e.game.title }))]}
+          options={[{ value: ALL, label: "All games" }, ...options]}
+          className="min-w-0 max-w-60"
         />
         <Button variant="primary" icon="play" className="ml-auto" onClick={() => actions.logSession({ entryId: search.game })}>
           Log session
@@ -88,6 +93,7 @@ export function LogPage({ search }: { search: LogSearch }) {
 
 function byDay(list: PlaySession[]): [string, PlaySession[]][] {
   const days = new Map<string, PlaySession[]>();
-  for (const s of list) days.set(s.playedOn, [...(days.get(s.playedOn) ?? []), s]);
+  // A session added since the first page moves the rest down one: the last one shown comes again on the next page.
+  for (const s of new Map(list.map((x) => [x.id, x])).values()) days.set(s.playedOn, [...(days.get(s.playedOn) ?? []), s]);
   return [...days];
 }

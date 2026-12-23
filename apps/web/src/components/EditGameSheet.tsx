@@ -1,7 +1,7 @@
 import { type EntryPatch, type LibraryEntry, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
 import { useId, useState } from "react";
-import { Field } from "./Field.tsx";
+import { BAD_YEAR, Field, FieldError } from "./Field.tsx";
 import { IgnoreInYearSwitch } from "./IgnoreInYearSwitch.tsx";
 import { OwnedChips, OwnedList, useOwned } from "./Owned.tsx";
 import { usePatchEntry } from "../lib/games.ts";
@@ -68,6 +68,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
           </Field>
         </div>
       )}
+      {!yearValid && <FieldError>{BAD_YEAR}</FieldError>}
       <Field label="Platforms (comma separated)">
         <TextInput value={platforms} onChange={(e) => setPlatforms(e.target.value)} placeholder="PC, Switch" />
       </Field>
@@ -85,7 +86,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
         </Field>
       </div>
       {canCount && <IgnoreInYearSwitch checked={!finishCounts} onChange={(ignore) => setFinishCounts(!ignore)} />}
-      {!datesValid && <p role="alert" className="text-small text-status-dropped">Finish date is before the start date.</p>}
+      {!datesValid && <FieldError>Finish date is before the start date.</FieldError>}
       {patch.isError && <Banner tone="warn" title="Couldn't save">{patch.error.message}</Banner>}
       <Button type="submit" variant="primary" block disabled={!valid || patch.isPending}>
         {patch.isPending ? "Saving…" : "Save"}

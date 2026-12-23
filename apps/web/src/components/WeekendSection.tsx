@@ -9,6 +9,7 @@ import { hiddenPicksQuery } from "../lib/discover.ts";
 import { plural } from "../lib/format.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { useStartGame } from "../lib/upNext.ts";
+import { useBusySet } from "../lib/useBusySet.ts";
 import { DEFAULT_WEEKEND_HOURS, finishable, fitsWeekend, isStarted, type WeekendGame, type WeekendHours, weekendHours, weekendPick } from "../lib/weekend.ts";
 
 /** Cards shown before "Show all". */
@@ -40,7 +41,7 @@ function Weekend({ games }: { games: WeekendGame[] }) {
   const start = useStartGame();
   const root = useRef<HTMLDivElement>(null);
   const [list, setList] = useState(() => newList(games, qc.getQueryData<WeekendHours>(keys.weekendHours) ?? DEFAULT_WEEKEND_HOURS));
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [busy, mark] = useBusySet<string>();
   const { hours, order, startedFirst, all } = list;
 
   // The order holds until the hours change: a game I start stays under my thumb, not swapped for
@@ -55,14 +56,14 @@ function Weekend({ games }: { games: WeekendGame[] }) {
   // Not mutate() callbacks: those only run for the latest call, and several can run at once.
   const play = async (p: PickSummary) => {
     const entryId = Number(p.id);
-    setBusy((b) => new Set(b).add(p.id));
+    mark(p.id, true);
     try {
       await start.mutateAsync(entryId);
       toast({ text: `Now playing ${p.title}`, action: { label: "Open", onClick: () => open(entryId) } });
     } catch (err) {
       toast({ text: `Couldn't start ${p.title}: ${errorMessage(err)}` });
     } finally {
-      setBusy((b) => new Set([...b].filter((id) => id !== p.id)));
+      mark(p.id, false);
     }
   };
 

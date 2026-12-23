@@ -28,7 +28,7 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
     <Section title="Play log" action={hasSessions ? { label: "See all", onClick: seeAll } : undefined}>
       {/* Only when there is nothing older to show: a failed reload keeps the list. */}
       {sessions.isLoadingError ? (
-        <PartFailed title="Couldn't load the play log" error={sessions.error} onRetry={() => void sessions.refetch()} />
+        <PartFailed title="Couldn't load the play log" query={sessions} />
       ) : hasSessions || earlier ? (
         <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-xl bg-surface px-4">
           {shown?.map((s) => (
@@ -51,7 +51,7 @@ export function PlayLog({ entry, onEarlier }: { entry: LibraryEntry; onEarlier: 
           ))}
           {more && earlier && (
             <li>
-              <button type="button" onClick={seeAll} className="flex min-h-11 w-full items-center gap-1 py-2 text-left text-small font-semibold text-muted">
+              <button type="button" onClick={seeAll} className="flex min-h-touch w-full items-center gap-1 py-2 text-left text-small font-semibold text-muted">
                 Older sessions
                 <Icon name="chevron-right" size={16} />
               </button>

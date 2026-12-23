@@ -2,6 +2,7 @@ import { localTimeZone } from "@zeta/shared";
 import { Banner, Button, SettingRow } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
 import { browserTimeZone, timeIn, timeZoneCity } from "../../lib/timeZone.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 import { TimeZoneSelect } from "../TimeZoneSelect.tsx";
 import { useSettings } from "./useSettings.ts";
@@ -57,7 +58,8 @@ export function TimeZoneSettings() {
           }
         />
       </Rows>
-      {(save.isError || settings.isLoadingError) && <Banner tone="warn">{(save.error ?? settings.error)?.message}</Banner>}
+      <PartFailed title="Couldn't load this section" query={settings} />
+      {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
     </Section>
   );
 }

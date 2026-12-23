@@ -16,10 +16,11 @@ export function LoadFailed({ title, error, onRetry }: { title: string; error: Er
   );
 }
 
-/** The same for one part of a page: a banner in its place. */
-export const PartFailed = ({ title, error, onRetry }: { title: string; error: Error; onRetry: () => void }) => (
-  <Banner tone="warn" title={title} action={{ label: "Try again", onClick: onRetry }}>{error.message}</Banner>
-);
+/** The same for one part of a page: a banner while its query failed with nothing older to show. */
+export const PartFailed = ({ title, query }: { title: string; query: Pick<UseQueryResult, "error" | "isLoadingError"> & { refetch: () => unknown } }) =>
+  query.isLoadingError && (
+    <Banner tone="warn" title={title} action={{ label: "Try again", onClick: () => void query.refetch() }}>{query.error?.message}</Banner>
+  );
 
 export interface QueryViewProps<T> {
   /** A query, or a few put together. */

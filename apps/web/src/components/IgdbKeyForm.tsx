@@ -36,7 +36,8 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
         and a new Client Secret here. ZETA checks the key with Twitch before saving it.
       </p>
       <Field label="Client ID">
-        <TextInput value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} required />
+        {/* With a Cancel, I just opened the form with a button: start typing. */}
+        <TextInput autoFocus={!!onCancel} value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} required />
       </Field>
       <Field label="Client secret">
         <TextInput type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" required />

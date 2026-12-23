@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { AppNav } from "@zeta/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddGameSheet } from "./components/AddGameSheet.tsx";
+import { ImportWatcher } from "./components/ImportWatcher.tsx";
 import { LogSessionSheet } from "./components/LogSessionSheet.tsx";
 import { type AppActions, AppActionsContext, type LogTarget } from "./lib/actions.tsx";
 import { destinationFor, navPaths } from "./lib/nav.ts";
@@ -36,7 +37,8 @@ export function AppShell() {
 
   return (
     <AppActionsContext value={actions}>
-      <div className="flex min-h-dvh">
+      {/* The sides clear a phone's notch when it's held sideways. */}
+      <div className="flex min-h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2"
@@ -59,6 +61,7 @@ export function AppShell() {
             <Outlet />
           </div>
         </main>
+        <ImportWatcher />
         <AddGameSheet open={adding} onOpenChange={setAdding} />
         <LogSessionSheet
           open={logOpen}

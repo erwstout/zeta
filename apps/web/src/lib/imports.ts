@@ -24,10 +24,13 @@ export function parseTargetValue(value: string): ImportTarget {
 
 const yearOf = (c: ImportCandidate) => (c.releaseYear ? ` (${c.releaseYear})` : "");
 
+/** What picking a candidate sets as the target. */
+const candidateTarget = (c: ImportCandidate): ImportTarget => (c.type === "entry" ? { type: "entry", entryId: c.entryId } : { type: "igdb", igdbId: c.igdbId });
+
 /** What each choice does, in words. */
 export function targetOptions(item: ImportItem): { value: string; label: string }[] {
   const options = item.candidates.map((c) => ({
-    value: targetValue(c.type === "entry" ? { type: "entry", entryId: c.entryId } : { type: "igdb", igdbId: c.igdbId }),
+    value: targetValue(candidateTarget(c)),
     label:
       c.type === "entry"
         ? `Merge into my “${c.title}”${c.platforms.length ? ` · ${c.platforms.join(", ")}` : ""}`
@@ -42,7 +45,7 @@ export function targetOptions(item: ImportItem): { value: string; label: string 
 
 /** The candidate the item points at now, for its cover. */
 export const chosenCandidate = (item: ImportItem) =>
-  item.candidates.find((c) => targetValue(c.type === "entry" ? { type: "entry", entryId: c.entryId } : { type: "igdb", igdbId: c.igdbId }) === targetValue(item.target));
+  item.candidates.find((c) => targetValue(candidateTarget(c)) === targetValue(item.target));
 
 /** "PC · Completed · 25h on Steam · ★4.5" */
 export function rowDetails(item: ImportItem): string {

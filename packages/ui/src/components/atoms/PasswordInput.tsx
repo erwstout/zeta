@@ -38,7 +38,7 @@ export function PasswordInput({ className, ref, revealed, onRevealedChange, ...p
         aria-pressed={shown}
         title="Show password"
         disabled={props.disabled}
-        className="absolute inset-y-0 right-1 my-auto flex size-10 items-center justify-center rounded-md text-muted transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+        className="absolute inset-y-0 right-0.5 my-auto flex size-touch items-center justify-center rounded-md text-muted transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
       >
         <Icon name={shown ? "hide" : "show"} />
       </button>

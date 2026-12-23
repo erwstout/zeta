@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LibraryEntry } from "@zeta/shared";
 import { useRef } from "react";
-import { api, invalidateDiscover, invalidateLibrary, keys, libraryQuery, read } from "./api.ts";
+import { api, invalidateDiscover, invalidateLibrary, keys, libraryQuery, read, writeLibrary } from "./api.ts";
 import { useEntryUpdated } from "./games.ts";
 
 /** The queued entries of a library list, in Up next order. */
@@ -39,18 +39,38 @@ function useApplyOrder() {
 }
 
 export function useAddToUpNext() {
+  const qc = useQueryClient();
   const apply = useApplyOrder();
   return useMutation({
     mutationFn: (body: { entryId: number; top?: boolean }) => read(api["up-next"].$post({ json: body })),
-    onSuccess: ({ ids }) => apply(ids),
+    onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),
   });
 }
 
 export function useRemoveFromUpNext() {
+  const qc = useQueryClient();
   const apply = useApplyOrder();
   return useMutation({
     mutationFn: (entryId: number) => read(api["up-next"][":entryId"].$delete({ param: { entryId: String(entryId) } })),
-    onSuccess: ({ ids }) => apply(ids),
+    onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),
+  });
+}
+
+/** Undo for a removal: queues the game again, in the place it had (`order` is Up next before it left). */
+export function useUndoRemove() {
+  const qc = useQueryClient();
+  const apply = useApplyOrder();
+  return useMutation({
+    mutationFn: async ({ entryId, order }: { entryId: number; order: number[] }) => {
+      const { ids } = await read(api["up-next"].$post({ json: { entryId } }));
+      const now = new Set(ids);
+      // Changed since: leave the rest as it is, with this game last.
+      if (ids.length !== order.length || !order.every((id) => now.has(id))) return { ids };
+      return read(api["up-next"].$put({ json: { ids: order } }));
+    },
+    onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),
+    // The first half may have gone through.
+    onError: () => invalidateLibrary(qc),
   });
 }
 

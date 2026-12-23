@@ -2,16 +2,18 @@ import { PointerActivationConstraints } from "@dnd-kit/dom";
 import { DragDropProvider, PointerSensor } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
-import { leavesUpNext, type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
-import { Banner, Button, GameRow, QueueCard, SearchField, Sheet, useToast } from "@zeta/ui";
+import { errorMessage, leavesUpNext, type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
+import { Banner, Button, GameRow, QueueCard, SearchField, Sheet, useSettling, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Page } from "../components/Page.tsx";
 import { QueryView } from "../components/QueryView.tsx";
 import { libraryQuery } from "../lib/api.ts";
-import { timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { byTitle, timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
-import { moveItem, useAddToUpNext, useRemoveFromUpNext, useReorderUpNext, useStartGame, useUpNext } from "../lib/upNext.ts";
+import { fold } from "../lib/text.ts";
+import { moveItem, useAddToUpNext, useRemoveFromUpNext, useReorderUpNext, useStartGame, useUndoRemove, useUpNext } from "../lib/upNext.ts";
+import { useBusySet } from "../lib/useBusySet.ts";
 
 const inIgnored = (target: EventTarget | null) => target instanceof Element && target.closest("[data-drag-ignore]") !== null;
 
@@ -65,17 +67,54 @@ export function UpNextPage() {
   );
 }
 
+const shrank = (before: number, after: number) => after < before;
+
 function Queue({ entries }: { entries: LibraryEntry[] }) {
   const open = useOpenGame();
   const toast = useToast();
   const reorder = useReorderUpNext();
   const remove = useRemoveFromUpNext();
+  const undo = useUndoRemove();
   const start = useStartGame();
   const ids = entries.map((e) => e.id);
   const error = reorder.error ?? remove.error ?? start.error;
+  // An old error doesn't outlive the next thing I do.
+  const clearErrors = () => {
+    for (const m of [reorder, remove, start]) if (m.isError) m.reset();
+  };
+  // When a game leaves, the ones below move up, and their buttons land under my thumb.
+  const settling = useSettling(ids.length, shrank);
+  const leaving = remove.isPending || start.isPending;
+  /** For screen readers: where the game went. */
+  const [moved, setMoved] = useState("");
 
   const move = (from: number, to: number) => {
-    if (from !== to && to >= 0 && to < ids.length) reorder.mutate(moveItem(ids, from, to));
+    const entry = entries[from];
+    if (!entry || from === to || to < 0 || to >= ids.length) return;
+    clearErrors();
+    reorder.mutate(moveItem(ids, from, to));
+    setMoved(`${entry.game.title} is now number ${to + 1} of ${ids.length}`);
+  };
+
+  const startGame = (entry: LibraryEntry) => {
+    if (settling()) return;
+    clearErrors();
+    start.mutate(entry.id, { onSuccess: () => toast({ text: `Now playing ${entry.game.title}` }) });
+  };
+
+  const removeGame = (entry: LibraryEntry) => {
+    if (settling()) return;
+    clearErrors();
+    remove.mutate(entry.id, {
+      onSuccess: () =>
+        toast({
+          text: `Took ${entry.game.title} off Up next`,
+          action: {
+            label: "Undo",
+            onClick: () => undo.mutate({ entryId: entry.id, order: ids }, { onError: (err) => toast({ text: `Couldn't undo: ${err.message}` }) }),
+          },
+        }),
+    });
   };
 
   return (
@@ -95,23 +134,24 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
             total={entries.length}
             onMove={(dir) => move(index, dir === "up" ? index - 1 : index + 1)}
             onOpen={() => open(entry.id)}
-            onStart={() =>
-              start.mutate(entry.id, { onSuccess: () => toast({ text: `Now playing ${entry.game.title}` }) })
-            }
-            onRemove={() => remove.mutate(entry.id)}
+            busy={leaving}
+            onStart={() => startGame(entry)}
+            onRemove={() => removeGame(entry)}
           />
         ))}
       </ol>
+      <p role="status" className="sr-only">{moved}</p>
     </DragDropProvider>
   );
 }
 
 function SortableCard({
-  entry, index, total, onMove, onOpen, onStart, onRemove,
+  entry, index, total, busy, onMove, onOpen, onStart, onRemove,
 }: {
   entry: LibraryEntry;
   index: number;
   total: number;
+  busy: boolean;
   onMove: (dir: "up" | "down") => void;
   onOpen: () => void;
   onStart: () => void;
@@ -126,6 +166,7 @@ function SortableCard({
         game={game}
         position={index + 1}
         total={total}
+        busy={busy}
         meta={meta || undefined}
         handleRef={handleRef}
         dragging={isDragSource}
@@ -146,11 +187,28 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
   const add = useAddToUpNext();
   const [q, setQ] = useState("");
   const [added, setAdded] = useState<number[]>([]);
-  const needle = q.trim().toLowerCase();
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, mark] = useBusySet<number>();
+  const needle = fold(q.trim());
   const choices = (library.data ?? [])
-    .filter((e) => canQueue(e) || added.includes(e.id))
-    .filter((e) => !needle || e.game.title.toLowerCase().includes(needle))
-    .sort((a, b) => a.game.title.localeCompare(b.game.title));
+    .filter((e) => canQueue(e) || busy.has(e.id) || added.includes(e.id))
+    .filter((e) => !needle || fold(e.game.title).includes(needle))
+    .sort(byTitle);
+
+  // Not mutate() callbacks: those only run for the latest tap, and I can tap several in a row.
+  const queue = async (e: LibraryEntry) => {
+    if (busy.has(e.id) || added.includes(e.id)) return;
+    mark(e.id, true);
+    try {
+      await add.mutateAsync({ entryId: e.id });
+      setAdded((a) => [...a, e.id]);
+      setFailed(null);
+    } catch (err) {
+      setFailed(`${e.game.title}: ${errorMessage(err)}`);
+    } finally {
+      mark(e.id, false);
+    }
+  };
 
   return (
     <Sheet
@@ -160,6 +218,7 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
         if (!o) {
           setQ("");
           setAdded([]);
+          setFailed(null);
         }
       }}
       title="Add to Up next"
@@ -167,7 +226,7 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     >
       <div className="flex flex-col gap-3">
         <SearchField value={q} onChange={setQ} placeholder="Search your backlog" aria-label="Search your backlog" />
-        {add.isError && <Banner tone="warn" title="Couldn't add">{add.error.message}</Banner>}
+        {failed && <Banner tone="warn" title="Couldn't add">{failed}</Banner>}
         {choices.length === 0 ? (
           <p className="py-6 text-center text-muted">{needle ? "No matches." : "Nothing left to add. New games land in your backlog."}</p>
         ) : (
@@ -182,10 +241,7 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
                     subtitle={timeToBeatLabel(e) ?? undefined}
                     pressed={isAdded}
                     trailing={<span className="text-small font-semibold text-muted">{isAdded ? "Added" : "Add"}</span>}
-                    onPress={() => {
-                      if (isAdded) return;
-                      add.mutate({ entryId: e.id }, { onSuccess: () => setAdded((a) => [...a, e.id]) });
-                    }}
+                    onPress={() => void queue(e)}
                   />
                 </li>
               );

@@ -109,6 +109,26 @@ describe("up next", () => {
     await waitFor(() => expect(api.requests).toContainEqual({ method: "DELETE", path: "/api/up-next/2" }));
   });
 
+  it("puts a removed game back in its place with Undo", async () => {
+    const api = fakeApi({ entries: [tunic, celeste] });
+    renderAt("/up-next");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Tunic from Up next" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Tunic from Up next" })).not.toBeInTheDocument());
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    expect(await screen.findByRole("button", { name: "Remove Tunic from Up next" })).toBeInTheDocument();
+    expect(api.entries.map((e) => e.upNextPosition)).toEqual([1, 2]);
+  });
+
+  it("ignores the second tap of a double tap on Remove", async () => {
+    const api = fakeApi({ entries: [tunic, celeste] });
+    renderAt("/up-next");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove Tunic from Up next" }));
+    // Celeste moved up, under my thumb.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove Tunic from Up next" })).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Remove Celeste from Up next" }));
+    expect(api.requests.filter((r) => r.method === "DELETE")).toHaveLength(1);
+  });
+
   it("nudges when the queue gets long", async () => {
     const many = Array.from({ length: 8 }, (_, i) => makeEntry({ id: 10 + i, upNextPosition: i + 1 }));
     fakeApi({ entries: many });
@@ -152,7 +172,7 @@ describe("play log", () => {
     const api = fakeApi({ entries: [hades, tunic], sessions });
     const router = renderAt("/log");
     expect(await screen.findByText(/Fox time/)).toBeInTheDocument();
-    expect(screen.getByText("Hades")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Hades/ })).toBeInTheDocument();
 
     await router.navigate({ to: "/log", search: { game: 1 } });
     await waitFor(() => expect(screen.queryByText(/Fox time/)).not.toBeInTheDocument());
@@ -209,6 +229,9 @@ describe("play log", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Tunic/ }));
     const sheet = await screen.findByRole("dialog", { name: "Edit session" });
     await userEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
+    const confirm = await screen.findByRole("dialog", { name: "Delete this session?" });
+    expect(api.requests.some((r) => r.method === "DELETE")).toBe(false);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.requests).toContainEqual({ method: "DELETE", path: "/api/sessions/2" }));
     await waitFor(() => expect(screen.queryByText(/Fox time/)).not.toBeInTheDocument());
   });

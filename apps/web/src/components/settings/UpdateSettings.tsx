@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { UpdateStatus } from "@zeta/shared";
 import { Banner, Button, SettingRow, Switch, useToast } from "@zeta/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, healthQuery, keys, read, updatesQuery } from "../../lib/api.ts";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
 const PRIVACY =
@@ -63,6 +64,11 @@ export function UpdateSettings() {
   });
 
   const s = updates.data;
+  // Started earlier: I left this page, or reloaded it, or it was another device. Follow it from here.
+  const running = s?.job.state === "backing-up" || s?.job.state === "updating" ? s.current : null;
+  useEffect(() => {
+    if (running !== null) setFrom((f) => f ?? running);
+  }, [running]);
   const down = waiting && (updates.isError || health.isError || (!!health.data && health.data.status !== "ok"));
   useEffect(() => {
     if (down) setSawRestart(true);
@@ -107,6 +113,7 @@ export function UpdateSettings() {
 
   return (
     <Section title="Updates">
+      {!waiting && <PartFailed title="Couldn't load update info" query={updates} />}
       <Rows>
         <SettingRow
           title="Version"
@@ -185,8 +192,8 @@ export function UpdateSettings() {
         </Banner>
       )}
       {failed && <Banner tone="warn" title="Update failed">{failed}</Banner>}
-      {(updates.isError && !waiting) || check.isError || auto.isError || apply.isError ? (
-        <Banner tone="warn">{(apply.error ?? check.error ?? auto.error ?? updates.error)?.message}</Banner>
+      {check.isError || auto.isError || apply.isError ? (
+        <Banner tone="warn">{(apply.error ?? check.error ?? auto.error)?.message}</Banner>
       ) : null}
     </Section>
   );
@@ -208,6 +215,17 @@ function versionHint(s: UpdateStatus | undefined): string {
 /** Copy-paste update steps, for servers without Watchtower. */
 function ManualSteps() {
   const toast = useToast();
+  const steps = useRef<HTMLPreElement>(null);
+  const copy = async () => {
+    try {
+      // Throws on plain http, where browsers leave the clipboard out. Most home servers are.
+      await navigator.clipboard.writeText(MANUAL_STEPS);
+      toast({ text: "Copied" });
+    } catch {
+      if (steps.current) window.getSelection()?.selectAllChildren(steps.current);
+      toast({ text: "Your browser doesn't allow copying here. The text is selected: copy it from there." });
+    }
+  };
   return (
     <div className="flex flex-col gap-2">
       <p className="text-small text-muted">
@@ -217,19 +235,9 @@ function ManualSteps() {
         </Link>
         .
       </p>
-      <pre className="overflow-auto rounded-lg bg-bg p-3 font-mono text-small">{MANUAL_STEPS}</pre>
+      <pre ref={steps} className="overflow-auto rounded-lg bg-bg p-3 font-mono text-small">{MANUAL_STEPS}</pre>
       <div>
-        <Button
-          size="sm"
-          onClick={() =>
-            navigator.clipboard.writeText(MANUAL_STEPS).then(
-              () => toast({ text: "Copied" }),
-              () => toast({ text: "Couldn't copy: select the text instead" }),
-            )
-          }
-        >
-          Copy
-        </Button>
+        <Button size="sm" onClick={() => void copy()}>Copy</Button>
       </div>
     </div>
   );

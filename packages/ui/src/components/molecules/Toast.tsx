@@ -59,7 +59,7 @@ export function Toast({ text, action, open, onOpenChange }: ToastProps) {
               if (e.detail > 0) e.currentTarget.blur();
               action.onClick();
             }}
-            className="min-h-11 px-2 font-bold text-bg underline-offset-4 hover:underline"
+            className="min-h-touch px-2 font-bold text-bg underline-offset-4 hover:underline"
           >
             {action.label}
           </button>

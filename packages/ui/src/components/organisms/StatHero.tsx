@@ -37,6 +37,7 @@ export function StatHero({ label, value, meta, game, gameLabel, onOpenGame, clas
             title={game.title}
             seed={game.artSeed}
             shape="hero"
+            priority
             // A cover is too small to fill a wide hero sharply.
             className={cn("absolute inset-0 -z-10 size-full", !game.heroUrl && game.coverUrl && "scale-125 blur-2xl")}
           />
@@ -50,7 +51,7 @@ export function StatHero({ label, value, meta, game, gameLabel, onOpenGame, clas
         {meta && <p className={cn("mt-3 font-semibold", game ? "text-on-art/90" : "text-muted")}>{meta}</p>}
       </div>
       {game && (
-        <button type="button" onClick={() => onOpenGame?.(game)} className="flex min-h-11 min-w-0 items-center gap-3 rounded-lg text-left md:max-w-xs">
+        <button type="button" onClick={() => onOpenGame?.(game)} className="flex min-h-touch min-w-0 items-center gap-3 rounded-lg text-left md:max-w-xs">
           <span className="min-w-0">
             <span className="block text-small text-on-art/80">{gameLabel}</span>
             <span className="block truncate font-semibold">{game.title}</span>

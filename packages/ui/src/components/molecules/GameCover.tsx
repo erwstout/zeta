@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
 import { Art } from "../atoms/Art";
@@ -21,7 +21,8 @@ export interface GameCoverProps {
   className?: string;
 }
 
-export function GameCover({ game, badge = "none", selected, showTitle = true, width, onPress, footer, className }: GameCoverProps) {
+/** Memoized: a library can hold a thousand of them. Give it a stable `onPress`. */
+export const GameCover = memo(function GameCover({ game, badge = "none", selected, showTitle = true, width, onPress, footer, className }: GameCoverProps) {
   const body = (
     <>
       <span className={cn("relative block rounded-lg", selected && "ring-2 ring-accent ring-offset-2 ring-offset-bg")}>
@@ -52,6 +53,7 @@ export function GameCover({ game, badge = "none", selected, showTitle = true, wi
     <button
       type="button"
       onClick={() => onPress(game)}
+      aria-label={showTitle ? undefined : game.title}
       aria-pressed={selected}
       className={cn(cls, "rounded-lg transition-transform active:scale-[0.98]")}
       style={{ width }}
@@ -59,4 +61,4 @@ export function GameCover({ game, badge = "none", selected, showTitle = true, wi
       {body}
     </button>
   );
-}
+});

@@ -13,15 +13,13 @@ import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
 import { validateStatsSearch } from "./lib/stats.ts";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
-import { SettingsPage } from "./routes/SettingsPage.tsx";
 
 const rootRoute = createRootRoute({
   component: AppShell,
   notFoundComponent: NotFoundPage,
 });
 
-const page = <TPath extends string>(path: TPath, component: () => React.ReactNode) =>
-  createRoute({ getParentRoute: () => rootRoute, path, component });
+const homeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage });
 
 const libraryRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -74,6 +72,13 @@ const logRoute = createRoute({
   },
 });
 
+// Lazy: many forms, opened now and then.
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/settings",
+  component: lazyRouteComponent(() => import("./routes/SettingsPage.tsx"), "SettingsPage"),
+});
+
 // Lazy: imports are rare, so their screens load only when opened.
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -95,14 +100,14 @@ const guideRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-  page("/", HomePage),
+  homeRoute,
   libraryRoute,
   gameRoute,
   upNextRoute,
   discoverRoute,
   logRoute,
   statsRoute,
-  page("/settings", SettingsPage),
+  settingsRoute,
   importRoute,
   importJobRoute,
   guideRoute,
@@ -119,16 +124,23 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
     queryCache: new QueryCache({ onError }),
     mutationCache: new MutationCache({ onError }),
     defaultOptions: {
+      // "always": ZETA is on my own network, which can be up while the browser says it's offline.
+      // The default would hold requests back without a word, and a save would just seem to hang.
       queries: {
         staleTime: 30_000,
         retry: retryOnce,
+        networkMode: "always",
+        // "always" turns this off by default.
+        refetchOnReconnect: true,
         ...queries,
       },
+      mutations: { networkMode: "always" },
     },
   });
   // These live only here, so they must not expire while I'm on another page.
   client.setQueryDefaults(keys.randomPick, { gcTime: Infinity });
   client.setQueryDefaults(keys.weekendHours, { gcTime: Infinity });
+  client.setQueryDefaults(keys.noteDrafts, { gcTime: Infinity });
   return client;
 }
 

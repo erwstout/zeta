@@ -20,7 +20,9 @@ export function Chip({ selected, count, icon, leading, className, children, type
       aria-pressed={selected}
       data-selected={selected || undefined}
       className={cn(
-        "inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-small font-semibold transition-colors",
+        "relative inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-small font-semibold transition-colors",
+        // A 44px-tall hit area around a slimmer chip. Rows that scroll need 6px of padding to fit it (see ChipGroup).
+        "before:absolute before:inset-x-0 before:-inset-y-[6px] before:content-['']",
         selected ? "bg-fg text-bg" : "bg-fg/10 text-fg hover:bg-fg/16",
         className,
       )}

@@ -1,11 +1,11 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DiscoverBrowse, type DiscoverPick, type DiscoverState, errorMessage, type GameStatus, type HidePick, type LibraryEntry } from "@zeta/shared";
 import { useToast } from "@zeta/ui";
-import { useState } from "react";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, ApiError, invalidateOwned, keys, read } from "./api.ts";
 import { useOpenGame } from "./nav.ts";
 import { addPickAction } from "./picks.ts";
+import { useBusySet } from "./useBusySet.ts";
 
 /** Discover's rows. Polls while picks are being worked out. */
 export const discoverQuery = () =>
@@ -112,14 +112,7 @@ export function useAddPicks(onOwned: (key: string) => void) {
   const openEntry = useOpenGame();
   const toast = useToast();
   const addPick = useAddPick();
-  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const setPickBusy = (key: string, on: boolean) =>
-    setBusy((b) => {
-      const next = new Set(b);
-      if (on) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+  const [busy, setPickBusy] = useBusySet<string>();
 
   const add = async (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = addPickAction(pick).status, force = false) => {
     if (pick.igdbId == null) return;

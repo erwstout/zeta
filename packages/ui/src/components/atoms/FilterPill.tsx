@@ -25,7 +25,7 @@ export function FilterPill({ label, value, placeholder, icon, onOpen, onClear, c
   return (
     <span
       className={cn(
-        "inline-flex min-h-11 shrink-0 items-center rounded-full text-small font-bold transition-colors",
+        "inline-flex min-h-touch shrink-0 items-center rounded-full text-small font-bold transition-colors",
         set ? "bg-accent text-on-accent" : "bg-fg/10 text-fg hover:bg-fg/16",
         className,
       )}
@@ -34,7 +34,7 @@ export function FilterPill({ label, value, placeholder, icon, onOpen, onClear, c
         type="button"
         onClick={onOpen}
         aria-haspopup="dialog"
-        className={cn("inline-flex min-h-11 items-center gap-2 rounded-full pl-4", set && onClear ? "pr-1.5" : "pr-3.5")}
+        className={cn("inline-flex min-h-touch items-center gap-2 rounded-full pl-4", set && onClear ? "pr-1.5" : "pr-3.5")}
       >
         {icon && <Icon name={icon} size={16} />}
         <span className={set ? "opacity-70" : "text-muted"}>{label}</span>
@@ -46,7 +46,7 @@ export function FilterPill({ label, value, placeholder, icon, onOpen, onClear, c
           type="button"
           onClick={onClear}
           aria-label={`Clear ${label.toLowerCase()}`}
-          className="mr-1.5 inline-flex size-8 items-center justify-center rounded-full bg-shade/12 hover:bg-shade/20"
+          className="relative mr-1.5 inline-flex size-8 items-center justify-center rounded-full bg-shade/12 before:absolute before:-inset-[7px] before:content-[''] hover:bg-shade/20"
         >
           <Icon name="close" size={14} />
         </button>
