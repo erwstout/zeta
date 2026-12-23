@@ -4,7 +4,7 @@
 #
 # The Release workflow keeps the version current. An exact one, because Render
 # can keep using an old copy of `latest`.
-ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.20.0
+ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.20.1
 FROM ${ZETA_IMAGE}
 
 USER root

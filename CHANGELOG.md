@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.20.1](https://github.com/erwstout/zeta/compare/v0.20.0...v0.20.1) (2026-12-23)
+
+### Bug Fixes
+
+* **build:** make releases safer and app updates smaller ([9f3935d](https://github.com/erwstout/zeta/commit/9f3935d0814f1cf538c21a56d7ee0c5b49ad8578))
+* explain Steam's privacy setting when no games show up ([#58](https://github.com/erwstout/zeta/issues/58)) ([bf155b0](https://github.com/erwstout/zeta/commit/bf155b04166703d073cef52a7f08143f935b3b2d))
+* **server:** keep imports, Discover and dates right when something goes wrong ([#60](https://github.com/erwstout/zeta/issues/60)) ([eb5bbf0](https://github.com/erwstout/zeta/commit/eb5bbf0a7dde567c17988f7bd89116245d25128f))
+* **web:** keep a later order when undoing an up next removal ([#61](https://github.com/erwstout/zeta/issues/61)) ([7deadb8](https://github.com/erwstout/zeta/commit/7deadb8c65571ad300bb0651d1bc7b906d4d68f5))
+* **web:** keep phone rows from overlapping in up next and import review ([#61](https://github.com/erwstout/zeta/issues/61)) ([97f0d0b](https://github.com/erwstout/zeta/commit/97f0d0b57c61d05c540b4060d73542f5fc8b8c6e))
+* **web:** keep saves, notes and focus right on slow or shaky connections ([#61](https://github.com/erwstout/zeta/issues/61)) ([b9d7c35](https://github.com/erwstout/zeta/commit/b9d7c357f2b3d30470b18ef99cf78afe4df5608c))
+* **web:** link the Steam import from Steam settings ([#58](https://github.com/erwstout/zeta/issues/58)) ([9d55580](https://github.com/erwstout/zeta/commit/9d55580b1e3e10ccd240b8a857d6c8c4f746b38d))
+
 ## [0.20.0](https://github.com/erwstout/zeta/compare/v0.19.0...v0.20.0) (2026-12-23)
 
 ### Features
