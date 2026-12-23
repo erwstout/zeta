@@ -247,15 +247,18 @@ export class Auth {
   async logoutDevice(c: Context, id: string): Promise<void> {
     const current = await this.currentSession(c);
     if (id === current) throw new AppError("That's this device. Use Log out instead.", 400);
-    await this.db.transaction(async (tx) => {
+    const cookie = await this.db.transaction(async (tx) => {
       if (current) await requireLiveSession(tx, current);
       const [gone] = await tx.delete(authSessions).where(eq(authSessions.id, id)).returning({ deviceId: authSessions.deviceId });
       if (!gone) throw new AppError("That device is already logged out", 404);
+      // Logged in before device ids were kept, and not seen by /api/auth since: there's no id to forget,
+      // so every device cookie but this one's stops counting.
+      if (!gone.deviceId) return current ? this.forgetOtherDevices(tx, c, current) : null;
       const stored = await getSetting(tx, "deviceKey");
-      if (stored && gone.deviceId) {
-        await setSetting(tx, "deviceKey", { ...stored, forgotten: [...(stored.forgotten ?? []), gone.deviceId] });
-      }
+      if (stored) await setSetting(tx, "deviceKey", { ...stored, forgotten: [...(stored.forgotten ?? []), gone.deviceId] });
+      return null;
     });
+    if (cookie) this.setDeviceCookie(c, cookie);
   }
 
   /** Logs out and forgets every device but this one. */
@@ -265,16 +268,20 @@ export class Auth {
     if (!current) return;
     const cookie = await this.db.transaction(async (tx) => {
       await requireLiveSession(tx, current);
-      const known = await this.knownDevice(c, tx);
-      // A new device key, as for a password change: every other device cookie stops counting.
-      await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions).where(ne(authSessions.id, current));
-      // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
-      const trusted = known ? await this.trustDevice(tx, known) : null;
-      await tx.update(authSessions).set({ deviceId: trusted?.id ?? null }).where(eq(authSessions.id, current));
-      return trusted?.cookie;
+      return this.forgetOtherDevices(tx, c, current);
     });
     if (cookie) this.setDeviceCookie(c, cookie);
+  }
+
+  /** Makes a new device key, as a password change does: old device cookies stop counting. Returns this device's new cookie, if it was known. */
+  private async forgetOtherDevices(tx: Conn, c: Context, current: string): Promise<string | null> {
+    const known = await this.knownDevice(c, tx);
+    await deleteSetting(tx, "deviceKey");
+    // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
+    const trusted = known ? await this.trustDevice(tx, known) : null;
+    await tx.update(authSessions).set({ deviceId: trusted?.id ?? null }).where(eq(authSessions.id, current));
+    return trusted?.cookie ?? null;
   }
 
   async status(c: Context): Promise<AuthStatus> {
