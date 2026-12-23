@@ -37,6 +37,9 @@ export function finishable(entries: LibraryEntry[], hidden: ReadonlySet<PickKey>
   });
 }
 
+/** I've started it: playing or paused. */
+export const isStarted = ({ entry }: WeekendGame) => entry.status === "playing" || entry.status === "paused";
+
 /**
  * The games that fit in the time. Started ones first, closest to done first;
  * then Up next in its order; then the backlog, fullest weekend first (so more
@@ -54,8 +57,8 @@ export function fitsWeekend(games: WeekendGame[], hours: WeekendHours): WeekendG
     .map(({ game }) => game);
 }
 
-/** An estimate reads better without odd minutes: over an hour, to the nearest half hour. */
-const roughly = (minutes: number) => formatMinutes(minutes > 60 ? Math.round(minutes / 30) * 30 : minutes);
+/** An estimate reads better without odd minutes: over an hour, up to the next half hour (up, so "~5h" always fits in 5h). */
+const roughly = (minutes: number) => formatMinutes(minutes > 60 ? Math.ceil(minutes / 30) * 30 : minutes);
 
 /** "Paused, ~3h left", "Up next, ~8h to beat". Short: a card has two lines for it. */
 export function weekendWhy({ entry, minutesLeft, mine }: WeekendGame): string {

@@ -9,7 +9,7 @@ import { hiddenPicksQuery } from "../lib/discover.ts";
 import { plural } from "../lib/format.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { useStartGame } from "../lib/upNext.ts";
-import { DEFAULT_WEEKEND_HOURS, finishable, fitsWeekend, type WeekendGame, type WeekendHours, weekendHours, weekendPick } from "../lib/weekend.ts";
+import { DEFAULT_WEEKEND_HOURS, finishable, fitsWeekend, isStarted, type WeekendGame, type WeekendHours, weekendHours, weekendPick } from "../lib/weekend.ts";
 
 /** Cards shown before "Show all". */
 const FIRST = 12;
@@ -29,8 +29,7 @@ export function WeekendSection() {
 /** The list as it was when these hours were picked. */
 function newList(games: WeekendGame[], hours: WeekendHours) {
   const fits = fitsWeekend(games, hours);
-  const first = fits[0]?.entry.status;
-  return { hours, order: fits.map((g) => g.entry.id), startedFirst: first === "playing" || first === "paused", all: false };
+  return { hours, order: fits.map((g) => g.entry.id), startedFirst: !!fits[0] && isStarted(fits[0]), all: false };
 }
 
 function Weekend({ games }: { games: WeekendGame[] }) {
@@ -49,6 +48,8 @@ function Weekend({ games }: { games: WeekendGame[] }) {
   const place = new Map(order.map((id, i) => [id, i]));
   const at = (g: WeekendGame) => place.get(g.entry.id) ?? order.length;
   const fits = fitsWeekend(games, hours).sort((a, b) => at(a) - at(b));
+  // Still true? The started ones may have been finished since.
+  const saysStarted = startedFirst && !!fits[0] && isStarted(fits[0]);
   const shown = all ? fits : fits.slice(0, FIRST);
 
   // Not mutate() callbacks: those only run for the latest call, and several can run at once.
@@ -75,13 +76,15 @@ function Weekend({ games }: { games: WeekendGame[] }) {
     <div ref={root} className="flex flex-col gap-3">
       <PickRow
         title="Finish this weekend"
-        hint={fits.length ? `${plural(fits.length, "game")} you could finish in ${hours}h.${startedFirst ? " Ones you've started come first." : ""}` : undefined}
+        hint={fits.length ? `${plural(fits.length, "game")} you could finish in ${hours}h.${saysStarted ? " Ones you've started come first." : ""}` : undefined}
         controls={
           <ChipGroup
             aria-label="Free time"
             options={weekendHours.map((value) => ({ value, label: `${value}h` }))}
             value={hours}
             onChange={(h) => {
+              // Tapping the same hours again keeps the list as it is.
+              if (h === hours) return;
               setList(newList(games, h));
               // Kept while the app is open, like Random pick.
               qc.setQueryData(keys.weekendHours, h);

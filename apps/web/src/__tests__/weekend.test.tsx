@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { LibraryEntry } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { keys } from "../lib/api.ts";
 import { finishable, fitsWeekend, weekendWhy } from "../lib/weekend.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-import { renderAt } from "../test/renderAt.tsx";
+import { renderApp, renderAt } from "../test/renderAt.tsx";
 
 type Over = Partial<Omit<LibraryEntry, "game">>;
 const entry = (id: number, title: string, status: LibraryEntry["status"], h: number | null, over: Over = {}) =>
@@ -49,8 +50,9 @@ describe("what fits a weekend", () => {
     expect(why(library[1]!)).toBe("~8h to beat");
     expect(why(library[8]!)).toBe("Up next, ~4h to beat");
     expect(why(entry(1, "Mine", "backlog", null, { customTtbMinutes: 180 }))).toBe("~3h to beat (your est.)");
-    // Rounded to the half hour once over an hour.
+    // Rounded up to the half hour once over an hour, so "~5h" always fits in 5h.
     expect(why(entry(1, "A", "playing", 10, { minutesPlayed: 301 }))).toBe("Playing, ~5h left");
+    expect(why(entry(1, "A", "playing", 10, { minutesPlayed: 290 }))).toBe("Playing, ~5h 30m left");
     expect(why(entry(1, "A", "playing", 10, { minutesPlayed: 555 }))).toBe("Playing, ~45m left");
   });
 });
@@ -94,8 +96,20 @@ describe("Finish this weekend on Discover", () => {
     await userEvent.click(within(celeste()).getByRole("button", { name: "Play" }));
     expect(await within(celeste()).findByRole("button", { name: "Log" })).toBeInTheDocument();
     expect(titles(s)).toEqual(["Elden Ring", "Hades", "Inside", "Celeste", "Gris"]);
+    // Tapping the same hours again changes nothing.
+    await userEvent.click(within(s).getByRole("button", { name: "10h" }));
+    expect(titles(s)).toEqual(["Elden Ring", "Hades", "Inside", "Celeste", "Gris"]);
     await userEvent.click(within(s).getByRole("button", { name: "15h" }));
     expect(titles(s)).toEqual(["Elden Ring", "Celeste", "Hades", "Inside", "Tunic", "Gris"]);
+  });
+
+  it("stops saying started games come first once none are left", async () => {
+    fakeApi({ entries: [library[2]!, library[1]!] });
+    const { queryClient } = renderApp("/discover");
+    const s = await section();
+    expect(within(s).getByText(/Ones you've started come first/)).toBeInTheDocument();
+    act(() => void queryClient.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.map((e) => (e.id === 3 ? { ...e, status: "completed" } : e))));
+    expect(await within(s).findByText("1 game you could finish in 10h.")).toBeInTheDocument();
   });
 
   it("starts the list over when the hours change", async () => {
