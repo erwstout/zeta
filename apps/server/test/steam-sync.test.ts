@@ -100,6 +100,8 @@ describe("Steam playtime sync", () => {
   });
 
   it("keeps a status picked after the last play, and moves the game on later play", async () => {
+    // Midday: just after midnight, "an hour ago" is yesterday, and so is the start date.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00Z") });
     const t = await setup("playing");
     await t.setSync(true);
     Object.assign(t.hades, { playtime_forever: 160, rtime_last_played: unix(Date.now()) - 3600 });

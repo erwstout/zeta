@@ -126,8 +126,9 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
       },
     },
   });
-  // Lives only here, so it must not expire while I'm on another page.
+  // These live only here, so they must not expire while I'm on another page.
   client.setQueryDefaults(keys.randomPick, { gcTime: Infinity });
+  client.setQueryDefaults(keys.weekendHours, { gcTime: Infinity });
   return client;
 }
 
