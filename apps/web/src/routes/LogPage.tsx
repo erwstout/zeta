@@ -46,7 +46,7 @@ export function LogPage({ search }: { search: LogSearch }) {
             void navigate({ to: "/log", search: v === ALL ? {} : { game: Number(v) }, replace: true });
           }}
           options={[{ value: ALL, label: "All games" }, ...options]}
-          className="min-w-0 max-w-60"
+          className="min-w-0 max-w-60 flex-1 basis-28"
         />
         <Button variant="primary" icon="play" className="ml-auto" onClick={() => actions.logSession({ entryId: search.game })}>
           Log session
