@@ -5,6 +5,13 @@ import { ProviderError } from "./types.ts";
 const OWNED_GAMES_URL = "https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/";
 const TIMEOUT_MS = 30_000;
 
+/**
+ * What to try when Steam's answer has no games. A key made by the same account
+ * should see a private profile too, so Public is a fallback, not a must.
+ */
+export const NO_GAMES_HELP =
+  "Check that the API key and the SteamID are from the same Steam account. If they are, set Game details to Public in Steam's privacy settings, then try again.";
+
 /** A game in my Steam library. */
 export interface SteamOwnedGame {
   appId: number;
@@ -67,7 +74,7 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
   const body = parsed.success ? parsed.data : {};
   // A private profile answers 200 with an empty response.
   if (!body.response || body.response.game_count === undefined) {
-    throw new ProviderError("Steam sent no games. In Steam, set Privacy → Game details to Public, then try again.");
+    throw new ProviderError(`Steam sent no games. ${NO_GAMES_HELP}`);
   }
   return (body.response.games ?? []).flatMap((item) => {
     const g = rawOwnedGame.safeParse(item);
