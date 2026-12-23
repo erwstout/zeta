@@ -18,6 +18,7 @@ delete process.env.HASSIO_TOKEN;
  * Gives a folder and everything in it to the node user. Never follows links:
  * this runs as root, and a link could point outside the folder. The folder
  * itself goes last, so a stop halfway is redone.
+ * @param {string} folder
  */
 function giveToNode(folder) {
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -28,13 +29,16 @@ function giveToNode(folder) {
   lchownSync(folder, NODE, NODE);
 }
 
-const dir = process.env.ZETA_DATA_DIR;
+const dir = process.env.ZETA_DATA_DIR ?? "/data/zeta";
 mkdirSync(dir, { recursive: true });
 // Root owns the folder on the first start, and everything in it after a
 // restored backup.
 if (lstatSync(dir).uid !== NODE) giveToNode(dir);
 
-process.setgroups([NODE]);
-process.setgid(NODE);
-process.setuid(NODE);
+// Node's types mark these as missing on Windows.
+const linux = /** @type {Required<NodeJS.Process>} */ (process);
+linux.setgroups([NODE]);
+linux.setgid(NODE);
+linux.setuid(NODE);
+// @ts-expect-error Only there in the image.
 await import("./dist/index.js");

@@ -2,9 +2,11 @@ name: Release
 
 # semantic-release picks the version from Conventional Commits on main
 # (fix → patch, feat → minor; while 0.x a breaking change is also minor).
-# Order: ask for the next version (dry run) → CI → build, smoke-test and tag
-# the image → only then create the git tag, CHANGELOG.md and GitHub release.
-# Pushes with no fix/feat/perf commits release nothing.
+# Order: ask for the next version (dry run) → CI → build the image and push it
+# without a tag → smoke-test it on amd64 and arm64 → then, in one step, tag the
+# image, commit CHANGELOG.md, tag main and create the GitHub release.
+# Pushes with no fix/feat/perf/revert commits release nothing.
+# After a failure, "Re-run failed jobs" picks up where it stopped.
 on:
   push:
     branches: [main]
@@ -18,10 +20,15 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # adds pipefail
+
 jobs:
   version:
     name: Next version
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write # the dry run checks it may push the tag; first run seeds v0.0.0
     outputs:
@@ -36,12 +43,9 @@ jobs:
             git tag v0.0.0 "$(git rev-list --max-parents=0 HEAD | tail -1)"
             git push origin v0.0.0
           fi
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          filter: zeta # only the root's tools: this job can write to the repo
       - id: next
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -54,9 +58,10 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   publish:
-    name: Publish image
+    name: Build image
     needs: [version, ci]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -66,14 +71,16 @@ jobs:
     outputs:
       digest: ${{ steps.push.outputs.digest }}
       image: ${{ steps.image.outputs.image }}
+      tags: ${{ steps.meta.outputs.tags }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Image name
         id: image
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0, to run the arm64 image in the smoke test
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -84,6 +91,8 @@ jobs:
       # main, so each one is the newest.
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ${{ steps.image.outputs.image }}
           flavor: latest=false
@@ -92,12 +101,15 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
             type=semver,pattern={{major}},value=${{ env.VERSION }},enable=${{ !startsWith(env.VERSION, '0.') }}
             type=raw,value=latest
-          labels: |
+          labels: &about |
             org.opencontainers.image.title=ZETA
             org.opencontainers.image.description=A privacy-focused, self-hosted video game backlog tracker.
             org.opencontainers.image.licenses=MIT
+          annotations: *about
       # Push by digest only: no tag points at the image until it passes the smoke test.
-      # No cache-to: CI on main already writes the cache this reads.
+      # No shared build cache: other jobs can write to it, and this is what people run.
+      # The build stage runs natively and the runtime stage has no RUN steps, so
+      # arm64 needs no emulation.
       - id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -107,22 +119,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           build-args: ZETA_VERSION=${{ env.VERSION }}
-          cache-from: type=gha
           sbom: true
           provenance: mode=max
-      - name: Check both architectures were built
-        env:
-          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
-        run: |
-          docker buildx imagetools inspect "$REF" | tee manifest.txt
-          grep -q 'linux/amd64' manifest.txt
-          grep -q 'linux/arm64' manifest.txt
-      - name: Smoke test amd64 and arm64
-        env:
-          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
-        run: |
-          .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/amd64
-          .github/scripts/smoke-test.sh "$REF" "$VERSION" linux/arm64
       # GitHub only stores attestations for public repos (or orgs on paid plans).
       # The image still carries buildx's SBOM and provenance either way.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -131,65 +129,72 @@ jobs:
           subject-name: ${{ steps.image.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
-      - name: Stop if main moved
-        run: |
-          # semantic-release only releases the tip of main. If a newer push landed,
-          # leave the tags alone: that push's run releases both.
-          tip=$(git ls-remote origin refs/heads/main | cut -f1)
-          [ "$tip" = "$GITHUB_SHA" ] || { echo "::error::main moved to $tip. The next run releases."; exit 1; }
-      - name: Tag the tested image
-        env:
-          REF: ${{ steps.image.outputs.image }}@${{ steps.push.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          args=()
-          while read -r tag; do [ -n "$tag" ] && args+=(-t "$tag"); done <<< "$TAGS"
-          # One source: a carbon copy, so the tags keep the tested (and attested) digest.
-          docker buildx imagetools create "${args[@]}" "$REF"
-          first=$(head -n1 <<< "$TAGS")
-          tagged=$(docker buildx imagetools inspect "$first" --format '{{json .Manifest.Digest}}' | tr -d '"')
-          [ "$tagged" = "${REF#*@}" ] || { echo "::error::$first points at $tagged, not ${REF#*@}"; exit 1; }
-          echo "Tagged: $TAGS"
 
-  release:
-    name: Tag, changelog and GitHub release
+  smoke:
+    name: Smoke test (${{ matrix.arch }})
     needs: [version, publish]
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64 # Raspberry Pi
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
     permissions:
-      contents: write # tag, the release commit, GitHub release
-      issues: write # "released in" comments
-      pull-requests: write
+      contents: read
+      packages: read
     env:
+      REF: ${{ needs.publish.outputs.image }}@${{ needs.publish.outputs.digest }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The image is out, so Home Assistant can be offered this version.
-      - run: .github/scripts/set-home-assistant-version.sh "$VERSION"
-      # Commits CHANGELOG.md and the Home Assistant version to main ([skip ci]),
-      # tags that commit and creates the release.
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: .github/scripts/retry.sh docker pull --quiet "$REF"
+      - run: .github/scripts/smoke-test.sh "$REF" "$VERSION"
+
+  release:
+    name: Tag, changelog and GitHub release
+    needs: [version, publish, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # tag, the release commit, GitHub release
+      packages: write # the image's tags
+      issues: write # "released in" comments
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE: ${{ needs.publish.outputs.image }}
+      DIGEST: ${{ needs.publish.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          filter: zeta # only the root's tools: this job can write to the repo
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Runs publish-tested-image.sh (image tags, Home Assistant and Render
+      # versions), commits the result with CHANGELOG.md to main ([skip ci]), tags
+      # that commit and creates the release. If main moved since the dry run it
+      # does nothing: that push's run releases both.
       - run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Check the release matches the image
-        run: |
-          # If main moved since the dry run, semantic-release skips; the next push releases.
-          git fetch --tags --force origin
-          git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null \
-            || { echo "::error::No tag v$VERSION: main moved after the image was built. The next push to main will release."; exit 1; }
-      - name: Add the Docker image to the release notes
+          TAGS: ${{ needs.publish.outputs.tags }}
+      - name: Check the release and add the Docker image to its notes
+        run: .github/scripts/finish-github-release.sh "$VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
-          IMAGE: ${{ needs.publish.outputs.image }}
-        run: |
-          body=$(gh release view "v$VERSION" --json body -q .body)
-          image=$(printf 'Docker image (amd64 + arm64):\n\n```sh\ndocker pull %s:%s\n```\n\nDigest: `%s`' "$IMAGE" "$VERSION" "$DIGEST")
-          gh release edit "v$VERSION" --title "ZETA $VERSION" --notes "$(printf '%s\n\n%s' "$body" "$image")"

@@ -17,75 +17,83 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # adds pipefail
+
 jobs:
   check:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from package.json "packageManager"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          persist-credentials: false
+      - uses: ./.github/actions/setup
       - run: pnpm lint
+      - name: Lint workflows and shell scripts
+        run: |
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          shellcheck .github/scripts/*.sh
       - run: pnpm build
+      - run: pnpm --filter @zeta/ui build-storybook
+      - name: Check that generated files are committed
+        run: |
+          # The build writes tokens.css. db:generate writes a migration when schema.ts has a change without one.
+          pnpm --filter @zeta/server db:generate
+          changed=$(git status --porcelain)
+          [ -z "$changed" ] || { echo "::error::Generated files are out of date. Run pnpm build and pnpm --filter @zeta/server db:generate, then commit:"; echo "$changed"; git diff; exit 1; }
       - run: pnpm typecheck
       - run: pnpm test
 
   image:
-    name: Docker image (amd64 + arm64)
-    runs-on: ubuntu-latest
+    name: Docker image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64 # Raspberry Pi
+            runner: ubuntu-26.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Build only; release.yml publishes to GHCR on a version tag.
-      # The build stage runs natively and the runtime stage has no RUN steps,
-      # so arm64 needs no QEMU.
+      # Build only: release.yml publishes to GHCR.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
-          build-args: ZETA_VERSION=ci-${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Load amd64 image for a smoke test
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64
           load: true
           tags: zeta:ci
           build-args: ZETA_VERSION=ci-${{ github.sha }}
-          cache-from: type=gha
+          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+      # Releases build both on one amd64 machine, without emulation. That only
+      # works while the runtime stage has no RUN steps.
+      - name: Check that arm64 builds on amd64
+        if: matrix.arch == 'amd64'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          push: false
+          build-args: ZETA_VERSION=ci-${{ github.sha }}
+          cache-from: type=gha,scope=amd64
       - name: Smoke test (healthy, serves the web app)
         run: .github/scripts/smoke-test.sh zeta:ci
       - name: Smoke test as a Home Assistant app
         run: .github/scripts/smoke-test-home-assistant.sh zeta:ci
-
-  render-image:
-    name: Render demo image
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/render/Dockerfile
-          load: true
-          tags: zeta:render
-          cache-from: type=gha
-      # Like Render: a root-owned disk at /data, PORT=10000, a public host name.
-      - name: Smoke test (chowns /data, runs as node, answers on a public host)
+      # Home Assistant builds from main, so until the next release (and after
+      # restoring an old backup) this run.mjs runs on an image that is already out.
+      - name: Smoke test the Home Assistant app on the published image
         run: |
-          sudo mkdir -p /tmp/render-data && sudo chown root:root /tmp/render-data
-          docker run -d --name zeta-render -p 10000:10000 -e PORT=10000 -e ZETA_TRUST_PROXY=1 -e ZETA_ALLOWED_HOSTS='*' \
-            -v /tmp/render-data:/data zeta:render >/dev/null
-          trap 'docker logs zeta-render; docker rm -f zeta-render >/dev/null' EXIT
-          for _ in $(seq 1 30); do curl -fsS -o /dev/null http://localhost:10000/api/health 2>/dev/null && break; sleep 2; done
-          curl -fsS -H 'Host: zeta-demo.onrender.com' http://localhost:10000/api/health
-          [ "$(docker exec zeta-render stat -c %U /data/zeta.db)" = node ] || { echo "/data not handed to node"; exit 1; }
-          [ "$(docker exec zeta-render stat -c %U /proc/1)" = node ] || { echo "not running as node"; exit 1; }
+          image=ghcr.io/erwstout/zeta:$(sed -n 's/^version: "\(.*\)"$/\1/p' deploy/home-assistant/config.yaml)
+          .github/scripts/retry.sh docker pull --quiet "$image"
+          .github/scripts/smoke-test-home-assistant.sh "$image"
+      - name: Smoke test the Render demo
+        run: .github/scripts/smoke-test-render.sh zeta:ci

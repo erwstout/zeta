@@ -1,0 +1,12 @@
+{
+  // The repo's own scripts. Each workspace package has its own tsconfig.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "checkJs": true,
+    "allowJs": true,
+    "lib": ["ES2024"],
+    "types": ["node"]
+  },
+  "include": [".github/scripts/*.mjs", "deploy/home-assistant/*.mjs", "scripts/*.mjs", "*.config.mjs"]
+}

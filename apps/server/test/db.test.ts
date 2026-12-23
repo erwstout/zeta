@@ -35,6 +35,16 @@ describe("database", () => {
     expect(tables).toEqual(["auth_sessions", "discover_hidden", "discover_picks", "discover_pool", "games", "import_jobs", "library_entries", "play_sessions", "settings", "up_next"]);
   });
 
+  it("lists migrations in date order", () => {
+    // Drizzle only runs migrations dated after the last one it ran. One merged with an
+    // earlier date (from a branch that was open longer) would never reach existing databases:
+    // delete it and run db:generate again.
+    const journal = JSON.parse(readFileSync(join(migrationsDir, "meta", "_journal.json"), "utf8")) as { entries: { when: number }[] };
+    const dates = journal.entries.map((entry) => entry.when);
+    expect(dates.length).toBeGreaterThan(0);
+    expect(dates).toEqual([...new Set(dates)].sort((a, b) => a - b));
+  });
+
   it("is safe to migrate twice and keeps data on disk", async () => {
     dir = mkdtempSync(join(tmpdir(), "zeta-"));
     const file = join(dir, "nested", "zeta.db");
