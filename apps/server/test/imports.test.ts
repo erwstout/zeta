@@ -197,7 +197,16 @@ describe("Steam settings", () => {
     await app.request("/api/steam/enabled", json("PUT", { enabled: true }));
     const res = await app.request("/api/steam/key", json("PUT", KEY));
     expect(res.status).toBe(502);
-    expect(((await res.json()) as { error: string }).error).toMatch(/Game details to Public/);
+    expect(((await res.json()) as { error: string }).error).toMatch(/same Steam account.*Game details to Public/);
+  });
+
+  it("gives the same help when an import finds no games", async () => {
+    const { app } = await setup({ owned: [] });
+    await app.request("/api/steam/enabled", json("PUT", { enabled: true }));
+    await app.request("/api/steam/key", json("PUT", KEY));
+    const res = await app.request("/api/imports/steam", { method: "POST" });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/no games to import.*same Steam account.*Game details to Public/);
   });
 });
 

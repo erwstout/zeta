@@ -209,8 +209,12 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
       }}
     >
       <p className="text-small text-muted">
-        Get a key at steamcommunity.com/dev/apikey. Your SteamID64 is the 17-digit number in your profile link. In Steam's
-        privacy settings, set Game details to Public. ZETA checks both with Steam before saving.
+        Get a key at steamcommunity.com/dev/apikey. Your SteamID64 is the 17-digit number in your profile link. ZETA
+        checks both with Steam before saving.
+      </p>
+      <p className="text-small text-muted">
+        Use a key from the same Steam account as the SteamID. If no games or hours show up, set Game details to Public in
+        Steam's privacy settings.
       </p>
       <Field label="Steam Web API key">
         <TextInput type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" required />

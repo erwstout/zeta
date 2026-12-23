@@ -8,6 +8,7 @@ import { importJobs } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
 import { AppError, errorMessage } from "../errors.ts";
 import type { Lookups } from "../lookups.ts";
+import { NO_GAMES_HELP } from "../providers/steam.ts";
 import type { Steam } from "../steam.ts";
 import { applyItems } from "./apply.ts";
 import { LibraryIndex, matchRows } from "./match.ts";
@@ -147,7 +148,7 @@ export class Imports {
     try {
       // A game without a name can't be matched or added.
       const owned = (await this.steam.ownedGames(key)).flatMap((g) => (g.title ? [{ ...g, title: g.title }] : []));
-      if (!owned.length) throw new AppError("Your Steam library is empty", 400);
+      if (!owned.length) throw new AppError(`Steam sent no games to import. ${NO_GAMES_HELP}`, 400);
       // Very large libraries: take the most played games and say so.
       const kept = owned.length > MAX_IMPORT_ROWS ? [...owned].sort((a, b) => b.minutes - a.minutes).slice(0, MAX_IMPORT_ROWS) : owned;
       const notice =
