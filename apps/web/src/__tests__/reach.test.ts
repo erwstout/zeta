@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, read, retryOnce } from "../lib/api.ts";
-import { CHECK_AFTER_MS, reachingFetch, UnreachableError } from "../lib/reach.ts";
+import { CHECK_AFTER_MS, reachingFetch, SIGN_OF_LIFE, UnreachableError } from "../lib/reach.ts";
 
 /** Silence, like a phone that left the Wi-Fi: only giving up ends it. */
 const silence = (init?: RequestInit) => new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
 
-const isHealth = (input: RequestInfo | URL) => String(input) === "/api/health";
+const isCheck = (input: RequestInfo | URL) => String(input) === SIGN_OF_LIFE;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -33,14 +33,14 @@ describe("requests to ZETA", () => {
     const err = await key;
     expect(err).toBeInstanceOf(UnreachableError);
     expect(await off).toBeInstanceOf(UnreachableError);
-    expect(fetch.mock.calls.filter(([input]) => isHealth(input))).toHaveLength(1);
+    expect(fetch.mock.calls.filter(([input]) => isCheck(input))).toHaveLength(1);
     // The wait was long enough: no silent second round.
     expect(retryOnce(0, err)).toBe(false);
   });
 
   it("keep waiting for a slow answer while ZETA is there", async () => {
     const fetch = vi.fn((input: RequestInfo | URL) =>
-      isHealth(input) ? Promise.resolve(new Response("{}", { status: 503 })) : new Promise((r) => setTimeout(() => r(new Response("done")), 60_000)),
+      isCheck(input) ? Promise.resolve(new Response("{}", { status: 503 })) : new Promise((r) => setTimeout(() => r(new Response("done")), 60_000)),
     );
     vi.stubGlobal("fetch", fetch);
     const slow = reachingFetch("/api/steam/key");
@@ -56,7 +56,7 @@ describe("requests to ZETA", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
-        isHealth(input)
+        isCheck(input)
           ? silence(init)
           : Promise.resolve(new Response(new ReadableStream({ start: (c) => init?.signal?.addEventListener("abort", () => c.error(init.signal?.reason)) }))),
       ),

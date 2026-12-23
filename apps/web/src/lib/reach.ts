@@ -14,9 +14,12 @@ export class UnreachableError extends Error {
 
 let checking: Promise<boolean> | null = null;
 
+/** A small file, not /api/health: that waits for the database, which can be busy while ZETA is fine. */
+export const SIGN_OF_LIFE = "/favicon.svg";
+
 /** Whether ZETA answers at all, whatever it says. Requests that wait together share one check. */
 function answers(): Promise<boolean> {
-  checking ??= fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(CHECK_AFTER_MS) })
+  checking ??= fetch(SIGN_OF_LIFE, { cache: "no-store", signal: AbortSignal.timeout(CHECK_AFTER_MS) })
     .then(
       () => true,
       () => false,
