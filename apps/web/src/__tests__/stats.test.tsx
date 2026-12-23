@@ -205,6 +205,36 @@ describe("stats page", () => {
     expect(within(shelf).getAllByRole("listitem")).toHaveLength(30);
   });
 
+  it("leaves many games out of the year at once, and brings them back", async () => {
+    const api = fakeApi({ entries: structuredClone(entries) });
+    renderAt("/stats");
+    await userEvent.click(await screen.findByRole("button", { name: "Manage" }));
+    let sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    // Every game finished this year, the ones left out already ticked.
+    expect(within(sheet).getAllByRole("checkbox")).toHaveLength(2);
+    expect(within(sheet).getByRole("checkbox", { name: /Tunic/ })).toBeChecked();
+    expect(within(sheet).getByRole("checkbox", { name: /Hades/ })).not.toBeChecked();
+    expect(within(sheet).getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Select all" }));
+    expect(within(sheet).getByText("2 excluded, 0 count")).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    // Only what changed is sent.
+    expect(api.requests).toContainEqual(expect.objectContaining({ method: "PATCH", path: "/api/library/finishes", body: { include: [], exclude: [1] } }));
+    expect(await screen.findByText("No finished games in 2026.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    // With none left the button stays, to undo it.
+    await userEvent.click(screen.getByRole("button", { name: "Manage" }));
+    sheet = await screen.findByRole("dialog", { name: "Exclude from 2026" });
+    await userEvent.click(within(sheet).getByRole("checkbox", { name: /Hades/ }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("region", { name: "Finished in 2026 · 1" })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "All time" }));
+    expect(await screen.findByRole("region", { name: "Finished · 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Manage" })).not.toBeInTheDocument();
+  });
+
   it("says so when a year is empty", async () => {
     fakeApi({ entries, sessions: [session({})] });
     renderAt("/stats?year=2019");

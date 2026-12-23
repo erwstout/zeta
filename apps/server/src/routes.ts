@@ -7,6 +7,7 @@ import {
   type ApiErrorBody,
   type ArtKind,
   bulkStatusSchema,
+  finishCountsSchema,
   currentPasswordSchema,
   discoverBrowseSchema,
   entryPatchSchema,
@@ -44,6 +45,7 @@ import { type ImageStore, providerImageUrl } from "./images.ts";
 import {
   addFromProvider,
   addManual,
+  bulkFinishCounts,
   bulkStatus,
   deleteEntry,
   entryIdForIgdb,
@@ -146,6 +148,7 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       const { ids, status } = c.req.valid("json");
       return c.json({ updated: await bulkStatus(db, ids, status) });
     })
+    .patch("/finishes", jsonBody(finishCountsSchema), async (c) => c.json({ updated: await bulkFinishCounts(db, c.req.valid("json")) }))
     .get("/:id", async (c) => c.json(await requireEntry(db, idParam(c.req.param("id")))))
     .patch("/:id", jsonBody(entryPatchSchema), async (c) => c.json(await patchEntry(db, idParam(c.req.param("id")), c.req.valid("json"))))
     .delete("/:id", async (c) => {

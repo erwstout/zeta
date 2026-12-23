@@ -4,6 +4,7 @@ import {
   type ArtKind,
   entryKey,
   type EntryPatch,
+  type FinishCountsInput,
   type GameSource,
   type GameStatus,
   hasTimeToBeat,
@@ -391,6 +392,29 @@ export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Pro
         .run();
     }
     if (leavesUpNext(status)) await tx.delete(upNext).where(inArray(upNext.entryId, ids)).run();
+    return changed;
+  });
+}
+
+/** Sets whether many games' current finish counts in its year. Returns how many changed; games with no finish date can't. */
+export async function bulkFinishCounts(db: Db, { include, exclude }: FinishCountsInput): Promise<number> {
+  return db.transaction(async (tx) => {
+    let changed = 0;
+    for (const [ids, counts] of [
+      [include, true],
+      [exclude, false],
+    ] as const) {
+      const rows = await tx.select().from(libraryEntries).where(inArray(libraryEntries.id, ids)).all();
+      for (const row of rows) {
+        if (!row.finishedOn || finishCounts(row) === counts) continue;
+        changed++;
+        await tx
+          .update(libraryEntries)
+          .set({ uncountedFinishes: withFinish(row.uncountedFinishes, row.finishedOn, counts) })
+          .where(eq(libraryEntries.id, row.id))
+          .run();
+      }
+    }
     return changed;
   });
 }
