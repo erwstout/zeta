@@ -1,0 +1,32 @@
+# ZETA
+
+## Start
+
+1. Press **Start**, then **Open web UI**.
+2. Follow ZETA's setup. Setting a password is a good idea: ZETA has its own login, and without one anyone on your network can open it.
+
+ZETA opens at `http://<your Home Assistant address>:9382`. Bookmark it, or add it to your phone's home screen. If another app already uses port 9382, change it on the **Configuration** tab under **Network**.
+
+ZETA doesn't open inside Home Assistant's sidebar yet, and Home Assistant Cloud's remote address doesn't reach it.
+
+If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.
+
+## Options
+
+- **Allowed host names**: other names you open ZETA on while its login is off.
+- **Log level**: how much ZETA writes to the **Log** tab.
+- **Reset login**: for a forgotten password. Turn it on, save and restart ZETA. Set a new password in ZETA's Settings, then turn it off again.
+
+## Backups
+
+Home Assistant's backups include your whole ZETA library: the database, art and ZETA's own nightly copies. ZETA stops for a moment while one is made, and each one also holds a copy of the app itself (roughly 100 MB) and the art Discover has downloaded. They also hold your password hash and any IGDB or Steam keys, so keep them private.
+
+Uninstalling ZETA can delete its data. Make a backup first, or use Settings → Export in ZETA.
+
+## Updates
+
+Home Assistant shows new versions of ZETA on its own, usually within a few hours of a release. Tick **Create backup before updating** so you have a way back: restoring that backup brings back the older version and its data.
+
+## Help
+
+Questions and bugs: <https://github.com/erwstout/zeta/issues>

@@ -156,7 +156,7 @@ jobs:
     needs: [version, publish]
     runs-on: ubuntu-latest
     permissions:
-      contents: write # tag, CHANGELOG.md commit, GitHub release
+      contents: write # tag, the release commit, GitHub release
       issues: write # "released in" comments
       pull-requests: write
     env:
@@ -171,7 +171,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Commits CHANGELOG.md to main ([skip ci]), tags that commit and creates the release.
+      # The image is out, so Home Assistant can be offered this version.
+      - run: .github/scripts/set-home-assistant-version.sh "$VERSION"
+      # Commits CHANGELOG.md and the Home Assistant version to main ([skip ci]),
+      # tags that commit and creates the release.
       - run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ github.token }}

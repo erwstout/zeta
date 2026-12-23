@@ -326,6 +326,10 @@ section {
   min-width: 104px;
 }
 
+.option {
+  margin-block: 32px 8px;
+}
+
 code {
   font: 14px/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }

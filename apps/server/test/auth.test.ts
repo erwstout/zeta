@@ -659,6 +659,13 @@ describe("host check (DNS rebinding)", () => {
     expect((await put(app, "192.168.1.20:8080")).status).toBe(200);
   });
 
+  it("names the app's option, not the variable, in Home Assistant", async () => {
+    const { app } = await testApp({ homeAssistant: true });
+    const { error } = (await (await put(app, "homeassistant.fritz.box")).json()) as { error: string };
+    expect(error).toContain("Allowed host names");
+    expect(error).not.toContain("ZETA_ALLOWED_HOSTS");
+  });
+
   it("allows listed hosts, and any host once login is on", async () => {
     const { app } = await testApp({ allowedHosts: ["zeta.example.com"] });
     expect((await put(app, "zeta.example.com")).status).toBe(200);

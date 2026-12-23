@@ -62,6 +62,8 @@ jobs:
           cache-from: type=gha
       - name: Smoke test (healthy, serves the web app)
         run: .github/scripts/smoke-test.sh zeta:ci
+      - name: Smoke test as a Home Assistant app
+        run: .github/scripts/smoke-test-home-assistant.sh zeta:ci
 
   render-image:
     name: Render demo image

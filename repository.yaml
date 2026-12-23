@@ -1,0 +1,4 @@
+# Lets Home Assistant read this repo as an app repository. The app itself is in
+# deploy/home-assistant.
+name: ZETA
+url: https://github.com/erwstout/zeta

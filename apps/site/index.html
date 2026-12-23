@@ -115,7 +115,7 @@
 
       <section class="wrap" aria-labelledby="install">
         <h2 id="install">Install</h2>
-        <p class="lede">You need Docker. It runs on a PC, a NAS or a Raspberry Pi 4 or 5.</p>
+        <p class="lede">You need Docker or Home Assistant OS. It runs on a PC, a NAS or a Raspberry Pi 4 or 5.</p>
         <div class="command">
           <!-- biome-ignore lint/a11y/noNoninteractiveTabindex: focusable so the keyboard can scroll it on small screens -->
           <pre tabindex="0"><code id="command">docker run -d --name zeta --restart unless-stopped \
@@ -124,6 +124,8 @@
           <button type="button" id="copy" class="button" aria-live="polite" hidden>Copy</button>
         </div>
         <p>Then open <code>http://&lt;your-server&gt;:8080</code>. Prefer Compose? <a href="https://github.com/erwstout/zeta#install">See the README</a>.</p>
+        <h3 class="option">On Home Assistant</h3>
+        <p>ZETA is also a Home Assistant app, with updates and backups built in. <a href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ferwstout%2Fzeta">Add ZETA to your app store</a>, then install it from there. <a href="https://github.com/erwstout/zeta/blob/main/deploy/home-assistant/DOCS.md">Read the guide</a>.</p>
       </section>
     </main>
 

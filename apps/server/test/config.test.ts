@@ -43,6 +43,11 @@ describe("config", () => {
     expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "ftp://wt", ZETA_WATCHTOWER_TOKEN: "t" })).toThrow(/http/);
   });
 
+  it("knows when it runs as a Home Assistant app", () => {
+    expect(loadConfig({}, "/app/dist").homeAssistant).toBe(false);
+    expect(loadConfig({ ZETA_HOME_ASSISTANT: "1" }, "/app/dist").homeAssistant).toBe(true);
+  });
+
   it("rejects a bad port", () => {
     expect(() => loadConfig({ PORT: "abc" })).toThrow(/PORT/);
   });

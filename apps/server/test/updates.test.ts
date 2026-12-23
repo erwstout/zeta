@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { UpdateStatus } from "@zeta/shared";
 import { Backups } from "../src/backups.ts";
 import { openDatabase, runMigrations } from "../src/db/client.ts";
-import { isNewer, parseRelease, plainNotes, RELEASES_URL } from "../src/updates.ts";
+import { isNewer, parseRelease, plainNotes, RELEASES_URL, Updates } from "../src/updates.ts";
 import { migrationsDir, testApp } from "./helpers.ts";
 
 const release = (over: Record<string, unknown> = {}) => ({
@@ -112,6 +112,14 @@ describe("update checks", () => {
     expect(calls[0]?.method).toBe("GET");
     expect(calls[0]?.headers.get("user-agent")).toBe("ZETA");
     expect(calls[0]?.headers.get("cookie")).toBeNull();
+  });
+
+  it("leaves updating to Home Assistant when running as its app", async () => {
+    const { fetch } = fakeFetch();
+    const { database, backups } = await fileBackups();
+    const updates = new Updates({ db: database.db, backups, version: "0.6.2", fetch, homeAssistant: true });
+    expect(await updates.check()).toMatchObject({ available: true, method: "home-assistant" });
+    await expect(updates.start()).rejects.toThrow(/Watchtower/);
   });
 
   it("is up to date when the newest release is this one", async () => {
