@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.20.0](https://github.com/erwstout/zeta/compare/v0.19.0...v0.20.0) (2026-12-23)
+
+### Features
+
+* install ZETA as a Home Assistant app ([#57](https://github.com/erwstout/zeta/issues/57)) ([182fe48](https://github.com/erwstout/zeta/commit/182fe481abe076ce0e4fd52895ace9f65a3862a9))
+
 ## [0.19.0](https://github.com/erwstout/zeta/compare/v0.18.0...v0.19.0) (2026-12-23)
 
 ### Features
