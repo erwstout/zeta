@@ -135,7 +135,21 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:`, `perf:` and `revert:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
 
-On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, and publishes a GitHub release with the notes. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
+On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, and publishes a GitHub release with the notes, and puts that version on the Render demo. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
+
+#### Trying a release first
+
+To ship several PRs as one release, and try them together on the Render demo before that:
+
+1. Create `release/<version>` from `main` (e.g. `release/0.22.0`), change the PRs' base to it and squash-merge them there.
+2. Each push to the branch runs CI, then deploys it to the demo as a release candidate (e.g. `0.22.0-rc.7`, shown in Settings → Updates). Nothing is released: `latest`, the changelog and Home Assistant stay as they are.
+3. Open a PR from the branch to `main` and use **Rebase and merge**, so every change gets its own line in the changelog. That publishes the version and moves the demo to it.
+
+The commits decide the version, not the branch name. If they differ, the candidate's run fails and says which version it should be. To update the branch, rebase it on `main`.
+
+The demo keeps its data from candidate to release. Once a candidate has run a database migration there, don't edit or drop that migration: add a new one.
+
+**Setup, once:** copy the Deploy Hook URL from the service's Settings on Render into a repository secret named `RENDER_DEPLOY_HOOK_URL`. The first deploy through it turns off Render's own auto-deploy, so other merges to `main` leave the demo alone. The `render-demo` branch is generated: don't edit it.
 
 #### Commit messages
 
