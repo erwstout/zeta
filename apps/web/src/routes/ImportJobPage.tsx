@@ -111,7 +111,7 @@ export function ImportJobPage({ id }: { id: number }) {
         </Banner>
       )}
 
-      {j.notice && j.status === "review" && <Banner title="How the file was read">{j.notice}</Banner>}
+      {j.notice && j.status === "review" && <Banner title={j.source === "steam" ? "About your Steam library" : "How the file was read"}>{j.notice}</Banner>}
       {items && j.status === "review" && <Review job={items} applying={apply.isPending} onApply={() => apply.mutate()} />}
       {items && j.status === "done" && <Results job={items} />}
       {apply.isError && <Banner tone="warn">{apply.error.message}</Banner>}

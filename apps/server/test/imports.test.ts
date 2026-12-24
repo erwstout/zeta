@@ -28,7 +28,9 @@ const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5
 
 /** Fake Twitch, IGDB and Steam. `owned` is what Steam says I own. */
 function fakeServices({
-  owned = [] as { appid: number; name: string; playtime_forever: number }[],
+  owned = [] as { appid: number; name?: string; playtime_forever: number }[],
+  /** Owned games Steam only sends when asked for unvetted ones. */
+  unvetted = [] as typeof owned,
   steamPrivate = false,
   /** IGDB searches wait for this. */
   gate = Promise.resolve(),
@@ -44,7 +46,8 @@ function fakeServices({
     if (url.startsWith("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/")) {
       const q = new URL(url).searchParams;
       if (q.get("key") !== KEY.apiKey) return new Response("Forbidden", { status: 403 });
-      return Response.json(steamPrivate ? { response: {} } : { response: { game_count: owned.length, games: owned } });
+      const games = q.get("skip_unvetted_apps") === "false" ? [...owned, ...unvetted] : owned;
+      return Response.json(steamPrivate ? { response: {} } : { response: { game_count: games.length, games } });
     }
     if (url === "https://api.igdb.com/v4/external_games") {
       const uids = [...body.matchAll(/"(\d+)"/g)].map((m) => Number(m[1]));
@@ -307,6 +310,31 @@ describe("Steam import", () => {
     const done = await settled(app, job.id);
     expect(done.items[1]!.result).toMatchObject({ outcome: "merged", note: expect.stringMatching(/link wasn't changed. Its Steam playtime wasn't added/) });
     expect((await library(app))[0]!.steam).toEqual({ appId: 1145360, minutes: 100, counted: false });
+  });
+
+  it("imports new and small games Steam leaves out unless asked", async () => {
+    const { app } = await setup({
+      owned: [{ appid: 1145360, name: "Hades", playtime_forever: 0 }],
+      unvetted: [{ appid: 5124540, name: "Too Much Baggage", playtime_forever: 30 }],
+    });
+    await enableSteam(app);
+    const job = await settled(app, ((await (await app.request("/api/imports/steam", { method: "POST" })).json()) as ImportJobSummary).id);
+    expect(job.items.map((it) => it.row.title)).toEqual(["Hades", "Too Much Baggage"]);
+    expect(job.notice).toBeNull();
+  });
+
+  it("says when Steam sends games that can't be imported", async () => {
+    const { app } = await setup({
+      owned: [
+        { appid: 1145360, name: "Hades", playtime_forever: 0 },
+        { appid: 42, playtime_forever: 0 },
+        { appid: -1, name: "Bad id", playtime_forever: 0 },
+      ],
+    });
+    await enableSteam(app);
+    const job = await settled(app, ((await (await app.request("/api/imports/steam", { method: "POST" })).json()) as ImportJobSummary).id);
+    expect(job.items.map((it) => it.row.title)).toEqual(["Hades"]);
+    expect(job.notice).toBe("2 games were left out because Steam didn't send enough about them. Steam app ids: 42. You can add them by hand.");
   });
 
   it("turning Steam import off removes the saved key", async () => {

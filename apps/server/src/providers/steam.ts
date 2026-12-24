@@ -23,7 +23,14 @@ export interface SteamOwnedGame {
   lastPlayedAt: Date | null;
 }
 
-/** Steam's answer, checked as it arrives. A game that doesn't fit is skipped. */
+/** What Steam says I own. */
+export interface SteamLibrary {
+  games: SteamOwnedGame[];
+  /** Games in the answer that ZETA couldn't read, so they aren't in `games`. */
+  unreadable: number;
+}
+
+/** Steam's answer, checked as it arrives. A game that doesn't fit is skipped and counted. */
 const rawOwnedGames = z.object({
   response: z
     .object({
@@ -50,13 +57,16 @@ const lastPlayed = (seconds: number | undefined) => (seconds && seconds > TOO_OL
  * is switched on: when I save the key, start an import, or sync playtime. The key goes in the query string
  * (Steam's API requires it), so URLs are never logged.
  */
-export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamOwnedGame[]> {
+export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamLibrary> {
   const url = new URL(OWNED_GAMES_URL);
   url.search = new URLSearchParams({
     key: key.apiKey,
     steamid: key.steamId,
     include_appinfo: "1",
     include_played_free_games: "1",
+    // Else Steam silently leaves out new and small games ("Steam is learning about this game", "Profile Features Limited").
+    // Not in Valve's docs, but it is in the API's own parameter list.
+    skip_unvetted_apps: "false",
     format: "json",
   }).toString();
 
@@ -74,12 +84,14 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
   if (!body.response || body.response.game_count === undefined) {
     throw new ProviderError(`Steam sent no games. ${NO_GAMES_HELP}`);
   }
-  return (body.response.games ?? []).flatMap((item) => {
+  const sent = body.response.games ?? [];
+  const games = sent.flatMap((item) => {
     const g = rawOwnedGame.safeParse(item);
     if (!g.success) return [];
     const { appid, name, playtime_forever, rtime_last_played } = g.data;
     return [{ appId: appid, title: name, minutes: Math.max(0, Math.round(playtime_forever ?? 0)), lastPlayedAt: lastPlayed(rtime_last_played) }];
   });
+  return { games, unreadable: sent.length - games.length };
 }
 
 /** Steam's answer. One that isn't JSON (an error page) isn't about my privacy settings, so it says so. */
