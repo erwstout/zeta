@@ -1,7 +1,7 @@
 import { z } from "./zod.ts";
 
 /** Discover's rows, in the order they show. */
-export const discoverRowIds = ["backlog", "loved", "forYou", "series"] as const;
+export const discoverRowIds = ["backlog", "forYou", "loved", "series"] as const;
 export type DiscoverRowId = (typeof discoverRowIds)[number];
 
 /** Why a pick was hidden. "genre" lowers that genre in the taste profile. */
