@@ -21,9 +21,9 @@ import { type GameProvider, LookupsOffError } from "../providers/types.ts";
 import { deleteSetting, getSetting, setSetting } from "../settings.ts";
 import { DAY, HOUR, MINUTE } from "../time.ts";
 import type { ArtCache, ArtRef } from "./artCache.ts";
-import { backlogByTaste, backlogPicks } from "./backlog.ts";
+import { BacklogRow, backlogByTaste } from "./backlog.ts";
 import { type BrowseItem, browseItems, storedPick } from "./browse.ts";
-import { genreHides, loadLibrary, suggestable, updateLibraryMeta } from "./library.ts";
+import { genreHides as countGenreHides, loadLibrary, showsTaste, suggestable, updateLibraryMeta } from "./library.ts";
 import { buildProfile, isReleased } from "./score.ts";
 import { type Scored, suggest, type Suggestions } from "./suggest.ts";
 
@@ -49,7 +49,7 @@ export type ProviderSource = () => Promise<GameProvider | null>;
 /**
  * Discover: picks from my own library, worked out on the server.
  *
- * The backlog row is built on each request from local data. The other rows
+ * The backlog row is drawn once a day from local data. The other rows
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
  * demand), then stored.
  *
@@ -70,6 +70,7 @@ export class Discover {
   private lastError: string | null = null;
   private lastFailedAt: number | null = null;
 
+  private readonly backlogRow = new BacklogRow();
   private readonly db: Db;
   private readonly provider: ProviderSource;
   private readonly lookupsAvailable: () => Promise<boolean>;
@@ -228,18 +229,20 @@ export class Discover {
       this.lookupsAvailable(),
     ]);
     const hidden = new Set(hiddenRows.map((h) => h.key));
-    const profile = buildProfile(library, genreHides(hiddenRows));
+    const genreHides = countGenreHides(hiddenRows);
+    const profile = buildProfile(library, genreHides);
     const rated = library.filter((g) => g.rating != null).length;
-    return { library, hidden, profile, rated, showUnreleased: unreleased?.enabled ?? true, refreshed, lookups };
+    return { library, hidden, profile, genreHides, rated, showUnreleased: unreleased?.enabled ?? true, refreshed, lookups };
   }
 
   /** The Discover screen. Starts the first refresh when there are no picks yet. */
   async state(): Promise<DiscoverState> {
-    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
+    const { library, hidden, profile, genreHides, rated, showUnreleased, refreshed, lookups } = await this.context();
 
     const rows: DiscoverRow[] = [];
     let coversMissing = false;
-    const backlog = backlogPicks(library, profile, hidden, this.now());
+    const playedProfile = buildProfile(library.filter(showsTaste), genreHides);
+    const backlog = this.backlogRow.picks({ library, profile, playedProfile, genreHides, hidden }, this.now());
     if (backlog.length) rows.push({ id: "backlog", title: rowTitles.backlog, picks: backlog });
 
     const canSuggest = lookups && rated >= DISCOVER_MIN_RATED;
@@ -328,7 +331,7 @@ export class Discover {
     return imageId && (!this.art || this.art.has(size, imageId)) ? imageId : null;
   }
 
-  /** Hides a pick for good (until restored). Hiding a genre refreshes picks so it counts at once. */
+  /** Hides a pick for good (until restored). Hiding a genre refreshes the new-game picks so it counts at once; the backlog row reads hides on each request. */
   async hide(input: HidePick): Promise<HiddenPick> {
     const title = await this.pickTitle(input.key);
     if (!title) throw new AppError("That pick is gone. Refresh Discover.", 404);
@@ -346,7 +349,7 @@ export class Discover {
   /**
    * Restores a hidden pick. A new game's pick was left out of the stored
    * picks, and a genre hide lowered the profile, so both refresh at once.
-   * Backlog picks are built per request and need no refresh.
+   * Backlog picks come from local data and need no refresh.
    */
   async unhide(key: PickKey): Promise<void> {
     const row = await this.db.delete(discoverHidden).where(eq(discoverHidden.key, key)).returning({ reason: discoverHidden.reason }).get();
