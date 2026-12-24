@@ -135,7 +135,7 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:`, `perf:` and `revert:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
 
-On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, and publishes a GitHub release with the notes, and puts that version on the Render demo. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
+On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, publishes a GitHub release with the notes, and puts that version on the Render demo. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
 
 #### Trying a release first
 
@@ -147,9 +147,13 @@ To ship several PRs as one release, and try them together on the Render demo bef
 
 The commits decide the version, not the branch name. If they differ, the candidate's run fails and says which version it should be. To update the branch, rebase it on `main`.
 
-The demo keeps its data from candidate to release. Once a candidate has run a database migration there, don't edit or drop that migration: add a new one.
+The demo keeps its data from candidate to release. Once a candidate has run a database migration there, don't edit or drop that migration: add a new one. If two PRs each add a migration, regenerate the one you merge last on the release branch: the demo skips migrations older than its newest one (a test checks their order).
 
-**Setup, once:** copy the Deploy Hook URL from the service's Settings on Render into a repository secret named `RENDER_DEPLOY_HOOK_URL`. The first deploy through it turns off Render's own auto-deploy, so other merges to `main` leave the demo alone. The `render-demo` branch is generated: don't edit it.
+A hotfix released from `main` meanwhile leaves the demo on the candidate. Rebase the release branch on `main` to pick it up.
+
+If you drop a release branch, delete `render-demo` too, or the demo stays on the candidate until a release passes its version. If the candidate had upgraded the database, also put back the demo's `zeta-before-…` backup ([how](docs/updating.md#go-back-to-the-version-you-had)) or start over with a new disk. Then deploy `main` from Render.
+
+**Setup, once:** copy the Deploy Hook URL from the service's Settings on Render into a repository secret named `RENDER_DEPLOY_HOOK_URL`. The first deploy through it turns off Render's own auto-deploy, so other merges to `main` leave the demo alone. If the service came from `render.yaml`, also set **Auto Sync** to **No** in its Blueprint's Settings, or a later change to that file turns auto-deploy back on. The `render-demo` branch is generated: don't edit it.
 
 #### Commit messages
 

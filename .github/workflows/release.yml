@@ -27,6 +27,7 @@ defaults:
 jobs:
   version:
     name: Next version
+    if: github.ref == 'refs/heads/main' # "Run workflow" can be started on any branch
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -205,6 +206,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
+      VERSION: ${{ needs.version.outputs.version }}
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
     steps:
       # The release commit: its deploy/render/Dockerfile names the new version.
@@ -214,4 +216,4 @@ jobs:
           persist-credentials: false
       # Without the secret (e.g. a fork), Render's own auto-deploy on main still works.
       - if: env.RENDER_DEPLOY_HOOK_URL != ''
-        run: .github/scripts/deploy-render.sh "$(git rev-parse HEAD)"
+        run: .github/scripts/deploy-release.sh "$VERSION"

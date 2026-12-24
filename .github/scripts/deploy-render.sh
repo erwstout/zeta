@@ -5,6 +5,6 @@
 # Usage: deploy-render.sh <commit SHA>
 # Needs: RENDER_DEPLOY_HOOK_URL (Render → the service → Settings → Deploy Hook)
 set -euo pipefail
-[ -n "${RENDER_DEPLOY_HOOK_URL:-}" ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Releasing\" in the README."; exit 1; }
+[ -n "${RENDER_DEPLOY_HOOK_URL:-}" ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Trying a release first\" in the README."; exit 1; }
 curl -fsS --retry 3 -o /dev/null -X POST "$RENDER_DEPLOY_HOOK_URL&ref=$1"
 echo "Render is deploying $1"

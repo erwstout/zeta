@@ -9,9 +9,10 @@ on:
   push:
     branches: ["release/**"]
 
-# There is one demo: the newest push wins.
+# There is one demo: the newest push wins. Deleting a branch can count as a push:
+# that must not cancel another branch's run.
 concurrency:
-  group: release-candidate
+  group: release-candidate${{ github.event.deleted && '-deleted' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -24,6 +25,7 @@ defaults:
 jobs:
   version:
     name: Next version
+    if: ${{ !github.event.deleted }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -31,6 +33,11 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
+      # Now, not after everything is built. Only whether it's set, not its value.
+      - name: Check that the Render secret is set
+        env:
+          SET: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        run: '[ "$SET" = true ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Trying a release first\" in the README."; exit 1; }'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # semantic-release reads all tags and commits
