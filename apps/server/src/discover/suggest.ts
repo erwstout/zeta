@@ -112,7 +112,11 @@ async function becauseYouLoved(provider: GameProvider, library: LibraryRow[], pr
   });
   // At most 4 from one favorite, so the row isn't all one game's neighbors.
   const perSeed = new Map<number, number>();
+  const seen = new Set<number>();
   return scored.sort(bestFirst).filter((s) => {
+    // A repeat would use up one of the favorite's 4.
+    if (seen.has(s.c.id)) return false;
+    seen.add(s.c.id);
     const n = perSeed.get(s.seed.entryId) ?? 0;
     perSeed.set(s.seed.entryId, n + 1);
     return n < 4;

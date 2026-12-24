@@ -512,7 +512,19 @@ describe("discover", () => {
     expect(failed.error).toMatch(/^Something went wrong in ZETA/);
     await db.run(sql`DROP TRIGGER fail_picks`);
     await discover.refresh();
-    expect((await discover.state()).error).toBeNull();
+    const recovered = await discover.state();
+    expect(recovered.error).toBeNull();
+    expect(recovered.rows).toEqual(before);
+  });
+
+  it("counts a repeated game once toward the most from one favorite", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const similar = Array.from({ length: 5 }, (_, i) => candidate(800 + i, `Like Hades ${i}`, { genres: [ROGUE] }));
+    const hades = { ...library[0]!, similar: similar.map((c) => c.id) };
+    fake.provider.discoverMeta = async (_ids, mainOnly) => (mainOnly ? similar.flatMap((c) => [c, c]) : [hades, ...library.slice(1)]);
+    await discover.refresh();
+    expect(titles(await discover.state(), "loved")).toHaveLength(4);
   });
 
   it("refreshes stale picks only", async () => {
@@ -860,6 +872,37 @@ describe("IGDB queries for Discover", () => {
     }) as typeof globalThis.fetch;
     return { fetch, bodies };
   }
+
+  it("saves a game once when it is in two series asked about in separate queries", async () => {
+    const { IgdbProvider } = await import("../src/providers/igdb.ts");
+    // 21 series: one more than fits in a query. The first and the last share a game.
+    const owned = Array.from({ length: 21 }, (_, i) => ({ id: 1000 + i, name: `Played ${i}`, collections: [{ id: 1 + i, name: `Series ${i}` }] }));
+    const shared = { id: 5000, name: "Crossover", first_release_date: nowSec - YEAR, collections: [owned[0]!.collections[0]!, owned[20]!.collections[0]!] };
+    const seriesQueries: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000000 });
+      const body = String(init?.body);
+      if (!url.endsWith("/games")) return Response.json([]);
+      if (body.includes("where id = (")) return Response.json(owned);
+      const asked = /collections = \(([\d,]+)\)/.exec(body)?.[1]?.split(",").map(Number);
+      if (!asked) return Response.json([]);
+      seriesQueries.push(body);
+      return Response.json(shared.collections.some((s) => asked.includes(s.id)) ? [shared] : []);
+    }) as typeof globalThis.fetch;
+    const { db } = await testDatabase();
+    for (const g of owned) await addGame(db, g.name, { igdbId: g.id, status: "completed", rating: 9 });
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    const discover = new Discover(
+      db,
+      async () => igdb,
+      async () => true,
+      () => NOW,
+    );
+    await discover.refresh();
+    expect(seriesQueries).toHaveLength(2);
+    expect(titles(await discover.state(), "series")).toEqual(["Crossover"]);
+  });
 
   it("skips a bad item in an IGDB list instead of dropping the game", async () => {
     const { IgdbProvider } = await import("../src/providers/igdb.ts");
