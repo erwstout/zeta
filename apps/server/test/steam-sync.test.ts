@@ -28,7 +28,7 @@ interface Owned {
 async function setup(status: LibraryEntry["status"] = "backlog", minutes: number | null = 100) {
   const steamGames: Owned[] = [{ appid: HADES, name: "Hades", playtime_forever: minutes ?? 100 }];
   const answer: { status: number; before?: () => Promise<unknown> } = { status: 200 };
-  const fetch = vi.fn(async () => {
+  const fetch = vi.fn(async (_url: string | URL | Request) => {
     await answer.before?.();
     if (answer.status !== 200) return new Response("no", { status: answer.status });
     return Response.json({ response: { game_count: steamGames.length, games: steamGames } });
@@ -71,6 +71,13 @@ describe("Steam playtime sync", () => {
     expect(t.fetch).not.toHaveBeenCalled();
     await t.app.request("/api/steam/enabled", json("PUT", { enabled: false }));
     expect((await t.app.request("/api/steam/sync", json("PUT", { enabled: true }))).status).toBe(409);
+  });
+
+  it("asks Steam for new and small games too", async () => {
+    const t = await setup();
+    await t.setSync(true);
+    const [url] = t.fetch.mock.calls[0]!;
+    expect(new URL(String(url)).searchParams.get("skip_unvetted_apps")).toBe("false");
   });
 
   it("catches up hours first, then moves a played game to Playing", async () => {

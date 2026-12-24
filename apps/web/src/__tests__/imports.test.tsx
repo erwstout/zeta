@@ -185,6 +185,15 @@ describe("import", () => {
     expect(screen.getByRole("link", { name: "Go to my library" })).toBeInTheDocument();
   });
 
+  it("titles a Steam import's notice after my library, not a file", async () => {
+    const notice = "1 game was left out because Steam didn't send enough about it.";
+    fakeApi({ importItems: items, jobs: [{ ...job("review"), source: "steam", label: null, notice }] });
+    renderAt("/import/7");
+    expect(await screen.findByText("About your Steam library")).toBeInTheDocument();
+    expect(screen.getByText(notice)).toBeInTheDocument();
+    expect(screen.queryByText("How the file was read")).not.toBeInTheDocument();
+  });
+
   it("asks before discarding a review", async () => {
     const state = fakeApi({ importItems: items, jobs: [job("review")] });
     const router = renderAt("/import/7");

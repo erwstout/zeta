@@ -4,7 +4,7 @@ import type { Conn, Db } from "./db/client.ts";
 import { games, libraryEntries } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
-import { type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
+import { type SteamLibrary, type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
 import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
 import { repeat } from "./schedule.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
@@ -105,7 +105,7 @@ export class Steam {
     return key;
   }
 
-  ownedGames(key: SteamKey): Promise<SteamOwnedGame[]> {
+  ownedGames(key: SteamKey): Promise<SteamLibrary> {
     return steamOwnedGames(key, this.fetchImpl);
   }
 
@@ -161,7 +161,7 @@ export class Steam {
     let owned: SteamOwnedGame[] = [];
     let error: string | null = null;
     try {
-      owned = await this.ownedGames(key);
+      owned = (await this.ownedGames(key)).games;
     } catch (err) {
       error = errorMessage(err);
       log.warn(`Steam sync failed: ${error}`);
