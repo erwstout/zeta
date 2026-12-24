@@ -96,11 +96,13 @@ export function quality(c: { rating: number | null; ratingCount: number }): numb
 /** "Role-playing (RPG)" → "Role-playing": shorter for a why line. */
 export const shortName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "").trim() || name;
 
+type JustName = Pick<Named, "name">;
+
 /** The genres and themes of a game I like most, best first. */
-export function topLikes(meta: Pick<GameMeta, "genres" | "themes">, profile: Profile, n = 2, min = 0.25): string[] {
-  const named: [string, Named][] = [
-    ...meta.genres.map((g): [string, Named] => [`genre:${g.name}`, g]),
-    ...meta.themes.map((t): [string, Named] => [`theme:${t.name}`, t]),
+export function topLikes(meta: { genres: JustName[]; themes: JustName[] }, profile: Profile, n = 2, min = 0.25): string[] {
+  const named: [string, JustName][] = [
+    ...meta.genres.map((g): [string, JustName] => [`genre:${g.name}`, g]),
+    ...meta.themes.map((t): [string, JustName] => [`theme:${t.name}`, t]),
   ];
   return named
     .map(([key, x]) => ({ name: shortName(x.name), v: profile.get(key) ?? 0 }))
