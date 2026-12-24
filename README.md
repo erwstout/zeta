@@ -153,7 +153,7 @@ A hotfix released from `main` meanwhile leaves the demo on the candidate. Rebase
 
 If you drop a release branch, delete `render-demo` too, or the demo stays on the candidate until a release passes its version. If the candidate had upgraded the database, also put back the demo's `zeta-before-…` backup ([how](docs/updating.md#go-back-to-the-version-you-had)) or start over with a new disk. Then deploy `main` from Render.
 
-**Setup, once:** copy the Deploy Hook URL from the service's Settings on Render into a repository secret named `RENDER_DEPLOY_HOOK_URL`. The first deploy through it turns off Render's own auto-deploy, so other merges to `main` leave the demo alone. If the service came from `render.yaml`, also set **Auto Sync** to **No** in its Blueprint's Settings, or a later change to that file turns auto-deploy back on. The `render-demo` branch is generated: don't edit it.
+**Setup, once:** copy the Deploy Hook URL from the service's Settings on Render (it has `/deploy/srv-` in it; the Blueprint's own hook is a different one) into a repository secret named `RENDER_DEPLOY_HOOK_URL`. The first deploy through it turns off Render's own auto-deploy, so other merges to `main` leave the demo alone. If the service came from `render.yaml`, also set **Auto Sync** to **No** in its Blueprint's Settings, or a later change to that file turns auto-deploy back on. The `render-demo` branch is generated: don't edit it.
 
 #### Commit messages
 

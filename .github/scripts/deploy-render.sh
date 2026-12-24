@@ -9,6 +9,8 @@
 set -euo pipefail
 demo=https://zeta-demo.onrender.com
 [ -n "${RENDER_DEPLOY_HOOK_URL:-}" ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Trying a release first\" in the README."; exit 1; }
+# A Blueprint has a hook too. It answers happily, but only syncs render.yaml.
+[[ "$RENDER_DEPLOY_HOOK_URL" == */deploy/srv-*\?key=* ]] || { echo "::error::RENDER_DEPLOY_HOOK_URL isn't a service's Deploy Hook (…/deploy/srv-…?key=…). Copy it from zeta-demo → Settings → Deploy Hook, not from the Blueprint."; exit 1; }
 
 health() { curl -sS --max-time 10 "$demo/api/health" 2>&1 || true; }
 echo "Before: $(health)"
