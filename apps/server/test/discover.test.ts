@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
@@ -9,7 +9,7 @@ import { generalWhy } from "../src/discover/suggest.ts";
 import { playedMinutes } from "../src/library.ts";
 import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
 import type { GameMeta } from "../src/discover/types.ts";
-import { type GameProvider, LookupsOffError, type ProviderCandidate } from "../src/providers/types.ts";
+import { type GameProvider, LookupsOffError, type ProviderCandidate, ProviderError } from "../src/providers/types.ts";
 import { setSetting } from "../src/settings.ts";
 import { ArtCache } from "../src/discover/artCache.ts";
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -461,13 +461,58 @@ describe("discover", () => {
     await ratedLibrary(db);
     await discover.refresh();
     fake.provider.inSeries = async () => {
-      throw new Error("IGDB is down");
+      throw new ProviderError("IGDB is down");
     };
     await db.update(games).set({ discoverMetaAt: null }).run();
     await expect(discover.refresh()).rejects.toThrow("IGDB is down");
     const state = await discover.state();
     expect(state.error).toBe("IGDB is down");
     expect(titles(state, "series")).toContain("Hades II");
+  });
+
+  it("shows a game IGDB lists twice only once, in every row", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const { inSeries, popular, recentAndUpcoming, discoverMeta } = fake.provider;
+    // A game in two series comes back once per query, and a popular one can be on two pages.
+    fake.provider.inSeries = async (ids) => (await inSeries(ids)).flatMap((c) => [c, c]);
+    fake.provider.popular = async () => (await popular()).flatMap((c) => [c, c]);
+    fake.provider.recentAndUpcoming = async (since, now) => (await recentAndUpcoming(since, now)).flatMap((c) => [c, c]);
+    fake.provider.discoverMeta = async (ids, mainOnly) => (await discoverMeta(ids, mainOnly)).flatMap((c) => (mainOnly ? [c, c] : [c]));
+    await discover.refresh();
+    const state = await discover.state();
+    expect(state.error).toBeNull();
+    for (const [row, title] of [
+      ["series", "Hades II"],
+      ["loved", "Similar Rogue"],
+      ["forYou", "Popular Rogue"],
+    ] as const) {
+      expect(titles(state, row).filter((t) => t === title)).toEqual([title]);
+    }
+  });
+
+  it("fills a row past a game listed twice", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const many = Array.from({ length: 14 }, (_, i) => candidate(900 + i, `Hades Side ${i}`, { series: [HADES_SERIES] }));
+    fake.provider.inSeries = async () => many.flatMap((c) => [c, c]);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toHaveLength(12);
+  });
+
+  it("keeps old picks and shows no database error when saving new ones fails, then recovers", async () => {
+    const { db, discover } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    const before = (await discover.state()).rows;
+    await db.run(sql`CREATE TRIGGER fail_picks BEFORE INSERT ON discover_picks BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed'); END`);
+    await expect(discover.refresh()).rejects.toThrow();
+    const failed = await discover.state();
+    expect(failed.rows).toEqual(before);
+    expect(failed.error).toMatch(/^Something went wrong in ZETA/);
+    await db.run(sql`DROP TRIGGER fail_picks`);
+    await discover.refresh();
+    expect((await discover.state()).error).toBeNull();
   });
 
   it("refreshes stale picks only", async () => {
@@ -626,7 +671,7 @@ describe("discover refresh rules", () => {
     let calls = 0;
     fake.provider.discoverMeta = async () => {
       calls++;
-      throw new Error("IGDB refused the key");
+      throw new ProviderError("IGDB refused the key");
     };
     await discover.state();
     await expect(discover.refresh()).rejects.toThrow(); // joins the run state() started
