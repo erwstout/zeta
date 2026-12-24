@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.22.0](https://github.com/erwstout/zeta/compare/v0.21.0...v0.22.0) (2026-12-24)
+
+### Features
+
+* **discover:** browse by genre tabs, with the release date on the same line ([#71](https://github.com/erwstout/zeta/issues/71)) ([7ddd226](https://github.com/erwstout/zeta/commit/7ddd226d04713f8c3e3e97459e1c13043ed62197))
+* **discover:** mix up the backlog row and change it daily ([#67](https://github.com/erwstout/zeta/issues/67)) ([2f2fe5a](https://github.com/erwstout/zeta/commit/2f2fe5a6895160f39dc51ae8b9e628629aedf9a1))
+* **discover:** put the backlog row first and reorder the page ([#72](https://github.com/erwstout/zeta/issues/72)) ([39e5425](https://github.com/erwstout/zeta/commit/39e5425d1064e48c5615de5d37265aba15937fff))
+* keep saved times to beat up to date with IGDB ([#73](https://github.com/erwstout/zeta/issues/73)) ([4991f05](https://github.com/erwstout/zeta/commit/4991f05396ce0de47892eb980e1cce0726423129))
+* show the studio, exact release date and game modes on the game page ([#68](https://github.com/erwstout/zeta/issues/68)) ([aae4822](https://github.com/erwstout/zeta/commit/aae4822479bcb7ab807f78207591b7511188f265))
+
+### Bug Fixes
+
+* **server:** import new and small games Steam leaves out by default ([#74](https://github.com/erwstout/zeta/issues/74)) ([eb220a8](https://github.com/erwstout/zeta/commit/eb220a8edc9aac759a9abd8a37bd495cc2355d33))
+* **web:** stop cover and hero uploads from hanging when ZETA is gone ([#66](https://github.com/erwstout/zeta/issues/66)) ([213477b](https://github.com/erwstout/zeta/commit/213477b0f642e4bc550df023252533bbd69def5c))
+
 ## [0.21.0](https://github.com/erwstout/zeta/compare/v0.20.1...v0.21.0) (2026-12-23)
 
 ### Features
