@@ -106,13 +106,22 @@ export class Discover {
     setInterval(check, HOUR).unref();
   }
 
-  /** Refreshes when lookups are on, enough games are rated, and picks are over a day old (or never made). */
+  /**
+   * Refreshes when lookups are on, enough games are rated, and picks are over
+   * a day old (or never made). Otherwise only brings library games' details up
+   * to date: their pages show some of them, with or without Discover.
+   */
   async refreshIfStale(): Promise<void> {
     if (this.running || !(await this.lookupsAvailable())) return;
     const last = await getSetting(this.db, "discoverRefreshedAt");
-    if (last && this.now().getTime() - Date.parse(last.at) < REFRESH_EVERY_MS) return;
-    if ((await this.ratedCount()) < DISCOVER_MIN_RATED) return;
-    await this.refresh();
+    const fresh = last && this.now().getTime() - Date.parse(last.at) < REFRESH_EVERY_MS;
+    if (!fresh && (await this.ratedCount()) >= DISCOVER_MIN_RATED) return this.refresh();
+    const provider = await this.provider();
+    if (!provider) return;
+    await updateLibraryMeta(this.db, provider, this.now()).catch((err: unknown) => {
+      // Lookups went off halfway: nothing failed.
+      if (!(err instanceof LookupsOffError)) throw err;
+    });
   }
 
   /**

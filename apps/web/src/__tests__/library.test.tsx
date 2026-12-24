@@ -645,3 +645,25 @@ describe("library filters", () => {
     expect(filterLibrary(list, { q: "HAD" }).map((e) => e.id)).toEqual([1]);
   });
 });
+
+describe("about", () => {
+  const about = async () => within((await screen.findByRole("heading", { name: "About" })).closest("section")!);
+
+  it("shows the studio, exact release date and game modes", async () => {
+    const game = { ...hades.game, releasedOn: "2020-09-17", studios: ["Supergiant Games"], gameModes: ["Single player", "Co-operative"] };
+    fakeApi({ entries: [{ ...hades, game }] });
+    renderAt("/library/1");
+    const section = await about();
+    expect(section.getByText("Studio").nextSibling).toHaveTextContent("Supergiant Games");
+    expect(section.getByText("Release date").nextSibling).toHaveTextContent("Sep 17, 2020");
+    expect(section.getByText("Game modes").nextSibling).toHaveTextContent("Single player, Co-operative");
+  });
+
+  it("shows just the year when the day isn't known, and leaves out what's missing", async () => {
+    fakeApi({ entries: [hades] });
+    renderAt("/library/1");
+    const section = await about();
+    expect(section.getByText("Release date").nextSibling).toHaveTextContent(/^2020$/);
+    expect(section.queryByText(/Studio|Game modes/)).not.toBeInTheDocument();
+  });
+});

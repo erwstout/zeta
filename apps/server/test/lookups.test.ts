@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared";
 import { eq } from "drizzle-orm";
 import { games } from "../src/db/schema.ts";
+import { IgdbProvider } from "../src/providers/igdb.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -23,6 +24,15 @@ const HADES = {
   ],
   cover: { image_id: "co2i0p" },
   artworks: [{ image_id: "ar9xy" }],
+  involved_companies: [
+    { developer: true, company: { id: 500, name: "Supergiant Games" } },
+    { developer: false, company: { id: 600, name: "Some Publisher" } },
+  ],
+  game_modes: [{ name: "Single player" }],
+  release_dates: [
+    { date: 1600300800, date_format: { id: 0, format: "YYYYMMMMDD" } },
+    { date: 1640908800, date_format: { id: 2, format: "YYYY" } },
+  ],
 };
 
 const ADDONS = [
@@ -59,6 +69,27 @@ async function setup(fake = fakeIgdb()) {
   const res = await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "secret" }));
   return { ...t, fake, saved: res };
 }
+
+describe("release day", () => {
+  const DEC_31_2027 = Date.UTC(2027, 11, 31) / 1000;
+  it.each([
+    ["a day", [{ date: DEC_31_2027, date_format: { format: "YYYYMMMMDD" } }], "2027-12-31"],
+    ["only a year", [{ date: DEC_31_2027, date_format: { format: "YYYY" } }], null],
+    ["only a quarter", [{ date: DEC_31_2027, date_format: { format: "YYYYQ4" } }], null],
+    ["a day for a later release only", [{ date: DEC_31_2027 + 86_400, date_format: { format: "YYYYMMMMDD" } }], null],
+    ["no release dates", undefined, null],
+  ])("is kept only when IGDB knows it: %s", async (_name, release_dates, expected) => {
+    const fetch = (async (input: string | URL | Request) =>
+      Response.json(
+        String(input).startsWith("https://id.twitch.tv/")
+          ? { access_token: "tok", expires_in: 5000 }
+          : [{ id: 1, name: "Soon", first_release_date: DEC_31_2027, release_dates }],
+      )) as typeof globalThis.fetch;
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    expect(await igdb.game(1)).toMatchObject({ releaseYear: 2027, releasedOn: expected });
+    expect((await igdb.libraryGames([1]))[0]).toMatchObject({ releaseYear: 2027, releasedOn: expected });
+  });
+});
 
 describe("lookups", () => {
   it("starts unconfigured, so search is off", async () => {
@@ -128,6 +159,9 @@ describe("lookups", () => {
         sourceId: "113112",
         title: "Hades",
         releaseYear: 2020,
+        releasedOn: "2020-09-17",
+        studios: ["Supergiant Games"],
+        gameModes: ["Single player"],
         genres: ["Roguelike", "Action"],
         summary: "Defy the god of the dead.",
         timeToBeat: { rushed: 1200, normal: 1500, complete: 3600 },

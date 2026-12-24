@@ -12,8 +12,17 @@ export interface ProviderSearchHit {
   coverImageId: string | null;
 }
 
+/** Facts for the game page's About section. */
+export interface GameFacts {
+  /** The first release's day, YYYY-MM-DD. Null unless the database knows the exact day. */
+  releasedOn: string | null;
+  /** Developers' names. */
+  studios: string[];
+  gameModes: string[];
+}
+
 /** Full details for adding a game. */
-export interface ProviderGame {
+export interface ProviderGame extends GameFacts {
   id: number;
   title: string;
   releaseYear: number | null;
@@ -48,6 +57,9 @@ export interface ProviderCandidate extends GameMeta {
   ratingCount: number;
 }
 
+/** A library game's details, kept up to date: what Discover needs, plus the facts its page shows. */
+export type ProviderLibraryGame = ProviderCandidate & GameFacts;
+
 export interface SeriesHighlights {
   rated: ProviderCandidate[];
   next: ProviderCandidate | null;
@@ -71,9 +83,11 @@ export interface GameProvider {
   steamGames(appIds: number[]): Promise<Map<number, number>>;
   /**
    * Discover details for these games. `mainOnly` leaves out DLC, bundles
-   * and editions (for suggestions); library games are fetched as they are.
+   * and editions (for suggestions).
    */
   discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]>;
+  /** Details of games in my library, whatever type they are. */
+  libraryGames(ids: number[]): Promise<ProviderLibraryGame[]>;
   /**
    * A fixed list of well-rated, well-known games (about 1,500). The same for everyone:
    * nothing about my taste goes into the query; picks are scored locally.

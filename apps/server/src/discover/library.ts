@@ -51,7 +51,11 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
   }));
 }
 
-/** Fetches IGDB details for library games that have none, or old ones. */
+/**
+ * Fetches IGDB details for library games that have none, or old ones: what
+ * Discover scores with, and the facts on the game's page. Release dates move,
+ * so the year is brought up to date too.
+ */
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - META_MAX_AGE_DAYS * DAY).toISOString();
   const stale = await db
@@ -62,7 +66,7 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
     .all();
   const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
   if (!byIgdb.size) return;
-  const found = await provider.discoverMeta([...byIgdb.keys()], false);
+  const found = await provider.libraryGames([...byIgdb.keys()]);
   const at = now.toISOString();
   await db.transaction(async (tx) => {
     for (const c of found) {
@@ -71,7 +75,15 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
       const meta = { genres: c.genres, themes: c.themes, developers: c.developers, series: c.series, similar: c.similar };
       await tx
         .update(games)
-        .set({ discoverMeta: meta, discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` })
+        .set({
+          discoverMeta: meta,
+          discoverMetaAt: at,
+          releaseYear: c.releaseYear,
+          releasedOn: c.releasedOn,
+          studios: c.studios,
+          gameModes: c.gameModes,
+          updatedAt: sql`${games.updatedAt}`,
+        })
         .where(eq(games.id, id))
         .run();
     }

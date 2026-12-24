@@ -56,6 +56,10 @@ function fakeProvider(all: ProviderCandidate[]) {
       calls.push(`meta:${mainOnly}:${ids.join(",")}`);
       return ids.flatMap((id) => byId.get(id) ?? []);
     },
+    async libraryGames(ids) {
+      const found = await this.discoverMeta!(ids, false);
+      return found.map((c) => ({ ...c, releasedOn: "2024-05-06", studios: c.developers.map((d) => d.name), gameModes: ["Single player"] }));
+    },
     async popular() {
       calls.push("popular");
       return all.filter((c) => c.ratingCount >= 20);
@@ -232,14 +236,14 @@ describe("discover", () => {
     expect(titles(await discover.state(), "backlog")).toEqual(["Old Long"]);
   });
 
-  it("suggests nothing new until 5 games are rated, and never calls IGDB for it", async () => {
+  it("suggests nothing new until 5 games are rated, and only asks IGDB about my own games", async () => {
     const { db, discover, fake } = await setup();
     await addGame(db, "Hades", { igdbId: 101, status: "completed", rating: 10 });
     await discover.refreshIfStale();
     const state = await discover.state();
     expect(state.rated).toBe(1);
     expect(state.rows).toEqual([]);
-    expect(fake.calls).toEqual([]);
+    expect(fake.calls).toEqual(["meta:false:101"]);
   });
 
   it("works out all three new-game rows, each game once, with a why line", async () => {
@@ -336,6 +340,18 @@ describe("discover", () => {
     expect(n).toBeGreaterThan(0);
     await discover.refreshIfStale();
     expect(fake.calls.length).toBe(n);
+  });
+
+  it("fills in facts for library games without a refresh, even with too few rated for picks", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 204, releaseYear: 2020 });
+    const before = (await db.select().from(games).get())!;
+    await discover.refreshIfStale();
+    expect(fake.calls).toEqual(["meta:false:204"]);
+    const after = (await db.select().from(games).get())!;
+    expect(after).toMatchObject({ releasedOn: "2024-05-06", releaseYear: 2024, gameModes: ["Single player"], updatedAt: before.updatedAt });
+    await discover.refreshIfStale();
+    expect(fake.calls).toHaveLength(1);
   });
 });
 
