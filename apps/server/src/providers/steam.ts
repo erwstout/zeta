@@ -23,7 +23,14 @@ export interface SteamOwnedGame {
   lastPlayedAt: Date | null;
 }
 
-/** Steam's answer, checked as it arrives. A game that doesn't fit is skipped. */
+/** What Steam says I own. */
+export interface SteamLibrary {
+  games: SteamOwnedGame[];
+  /** One per game in the answer that ZETA couldn't read: its app id, or null when that didn't fit either. Not in `games`. */
+  unreadable: (number | null)[];
+}
+
+/** Steam's answer, checked as it arrives. A game that doesn't fit is skipped and counted. */
 const rawOwnedGames = z.object({
   response: z
     .object({
@@ -33,8 +40,12 @@ const rawOwnedGames = z.object({
     .optional(),
 });
 
+const appId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+/** What is left of a game that doesn't fit: enough to name it. */
+const rawAppId = z.object({ appid: appId });
+
 const rawOwnedGame = z.object({
-  appid: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+  appid: appId,
   name: z.string().trim().min(1).nullable().catch(null),
   playtime_forever: z.number().optional(),
   /** Unix seconds. 0 = never. Steam only sends it to the profile's owner. */
@@ -50,13 +61,17 @@ const lastPlayed = (seconds: number | undefined) => (seconds && seconds > TOO_OL
  * is switched on: when I save the key, start an import, or sync playtime. The key goes in the query string
  * (Steam's API requires it), so URLs are never logged.
  */
-export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamOwnedGame[]> {
+export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamLibrary> {
   const url = new URL(OWNED_GAMES_URL);
   url.search = new URLSearchParams({
     key: key.apiKey,
     steamid: key.steamId,
     include_appinfo: "1",
     include_played_free_games: "1",
+    // Else Steam silently leaves out new and small games ("Steam is learning about this game", "Profile Features Limited").
+    // Not in Valve's docs, but it is in the API's own parameter list:
+    // https://github.com/SteamTracking/SteamTracking/blob/7e3842e11b61393018e21febde0902b8c56c8a01/API/IPlayerService.json
+    skip_unvetted_apps: "false",
     format: "json",
   }).toString();
 
@@ -69,17 +84,23 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
   if (!res.ok) throw new ProviderError(`Steam request failed (${res.status})`);
 
   const body = parseAnswer(await reaching("Steam", () => res.text()));
-  log.info({ games: body.response?.game_count ?? null, ms: Date.now() - asked }, "Steam answered");
+  const ms = Date.now() - asked;
+  const unreadable: SteamLibrary["unreadable"] = [];
+  const games = (body.response?.games ?? []).flatMap((item) => {
+    const g = rawOwnedGame.safeParse(item);
+    if (!g.success) {
+      unreadable.push(rawAppId.safeParse(item).data?.appid ?? null);
+      return [];
+    }
+    const { appid, name, playtime_forever, rtime_last_played } = g.data;
+    return [{ appId: appid, title: name, minutes: Math.max(0, Math.round(playtime_forever ?? 0)), lastPlayedAt: lastPlayed(rtime_last_played) }];
+  });
+  log.info({ games: body.response?.game_count ?? null, unreadable: unreadable.length, ms }, "Steam answered");
   // A private profile answers 200 with an empty response.
   if (!body.response || body.response.game_count === undefined) {
     throw new ProviderError(`Steam sent no games. ${NO_GAMES_HELP}`);
   }
-  return (body.response.games ?? []).flatMap((item) => {
-    const g = rawOwnedGame.safeParse(item);
-    if (!g.success) return [];
-    const { appid, name, playtime_forever, rtime_last_played } = g.data;
-    return [{ appId: appid, title: name, minutes: Math.max(0, Math.round(playtime_forever ?? 0)), lastPlayedAt: lastPlayed(rtime_last_played) }];
-  });
+  return { games, unreadable };
 }
 
 /** Steam's answer. One that isn't JSON (an error page) isn't about my privacy settings, so it says so. */
