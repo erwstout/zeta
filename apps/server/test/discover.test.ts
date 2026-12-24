@@ -564,6 +564,15 @@ describe("library details without a refresh", () => {
     expect((await loadLibrary(db))[0]!.ttbMinutes).toBe(600);
   });
 
+  it("keeps the saved time to beat when IGDB's answer doesn't say for sure, and updates the rest", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 101, ttbNormal: 300 });
+    const real = fake.provider.libraryGames.bind(fake.provider);
+    fake.provider.libraryGames = async (ids) => (await real(ids)).map((g) => ({ ...g, timeToBeat: undefined }));
+    await discover.refreshIfStale();
+    expect(await db.select().from(games).get()).toMatchObject({ ttbNormal: 300, releasedOn: "2024-05-06" });
+  });
+
   it("keeps the saved time to beat when IGDB doesn't know the game or can't be reached", async () => {
     const { db, discover, fake } = await setup();
     await addGame(db, "Gone", { igdbId: 999, ttbNormal: 300 });

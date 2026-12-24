@@ -64,6 +64,7 @@ export const showsTaste = (g: LibraryRow) => g.rating != null || (g.status !== "
  * Discover scores with, and the facts and time to beat on the game's page.
  * Release dates move, so the year is brought up to date too. A time to beat is
  * an average of what players sent in: it changes, and goes when IGDB drops it.
+ * It stays when IGDB's answer doesn't say for sure.
  */
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
   const olderThan = (days: number) => lt(games.discoverMetaAt, new Date(now.getTime() - days * DAY).toISOString());
@@ -99,9 +100,11 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
           releasedOn: c.releasedOn,
           studios: c.studios,
           gameModes: c.gameModes,
-          ttbRushed: c.timeToBeat?.rushed ?? null,
-          ttbNormal: c.timeToBeat?.normal ?? null,
-          ttbComplete: c.timeToBeat?.complete ?? null,
+          ...(c.timeToBeat !== undefined && {
+            ttbRushed: c.timeToBeat?.rushed ?? null,
+            ttbNormal: c.timeToBeat?.normal ?? null,
+            ttbComplete: c.timeToBeat?.complete ?? null,
+          }),
           updatedAt: sql`${games.updatedAt}`,
         })
         .where(eq(games.id, id))

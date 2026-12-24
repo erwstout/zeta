@@ -58,7 +58,10 @@ export interface ProviderCandidate extends GameMeta {
 }
 
 /** A library game's details, kept up to date: what Discover needs, plus the facts and time to beat its page shows. */
-export type ProviderLibraryGame = ProviderCandidate & GameFacts & Pick<ProviderGame, "timeToBeat">;
+export interface ProviderLibraryGame extends ProviderCandidate, GameFacts {
+  /** In minutes. Null when the database has none, undefined when its answer doesn't say for sure. */
+  timeToBeat: TimeToBeat | null | undefined;
+}
 
 export interface SeriesHighlights {
   rated: ProviderCandidate[];

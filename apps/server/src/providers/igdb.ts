@@ -109,7 +109,8 @@ const rawCandidate = z.object({
 type RawCandidate = z.infer<typeof rawCandidate>;
 const rawLibraryGame = rawCandidate.extend(rawFacts);
 
-const rawTimeToBeat = z.object({ game_id: opt(z.number()), hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
+/** A row that can't be read is kept without a game_id, so libraryGames knows a time may be missing. */
+const rawTimeToBeat = z.object({ game_id: opt(z.number()), hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) }).catch({});
 type RawTimeToBeat = z.infer<typeof rawTimeToBeat>;
 
 const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
@@ -200,7 +201,8 @@ const year = (unix?: number) => (unix == null ? null : new Date(unix * 1000).get
 /** IGDB's dates are midnight UTC. */
 const isoDay = (unix: number) => new Date(unix * 1000).toISOString().slice(0, 10);
 
-const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(seconds / 60) : null);
+/** Null for no time, and for one that rounds to 0 minutes. */
+const toMinutes = (seconds?: number) => (seconds && seconds >= 30 ? Math.round(seconds / 60) : null);
 
 /** Null when IGDB has no row for the game, or a row without any time. */
 function toTimeToBeat(t?: RawTimeToBeat): TimeToBeat | null {
@@ -282,7 +284,7 @@ export class IgdbProvider implements GameProvider {
         rawFullGame,
         `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id,involved_companies.developer,involved_companies.company.name,${FACT_FIELDS}; where id = ${id}; limit 1;`,
       ),
-      this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
+      this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; sort id asc; limit 1;`),
     ]);
     const g = games[0];
     if (!g) {
@@ -346,10 +348,19 @@ export class IgdbProvider implements GameProvider {
       const batch = all.slice(i, i + ID_BATCH);
       const [rows, times] = await Promise.all([
         this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`),
-        this.query("game_time_to_beats", rawTimeToBeat, `fields game_id,hastily,normally,completely; where game_id = (${batch.join(",")}); limit ${ID_BATCH};`),
+        this.query(
+          "game_time_to_beats",
+          rawTimeToBeat,
+          `fields game_id,hastily,normally,completely; where game_id = (${batch.join(",")}); sort id asc; limit ${ID_BATCH};`,
+        ),
       ]);
-      const timesOf = new Map(times.map((t) => [t.game_id, t]));
-      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g), timeToBeat: toTimeToBeat(timesOf.get(g.id)) })));
+      // The first row of a game counts, as in game().
+      const timesOf = new Map<number, RawTimeToBeat>();
+      for (const t of times) if (t.game_id != null && !timesOf.has(t.game_id)) timesOf.set(t.game_id, t);
+      // An unreadable row, or a full answer that may be cut off, could hold any game's time: having no row then proves nothing.
+      const allRead = times.length < ID_BATCH && times.every((t) => t.game_id != null);
+      const timeOf = (id: number) => (timesOf.has(id) || allRead ? toTimeToBeat(timesOf.get(id)) : undefined);
+      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g), timeToBeat: timeOf(g.id) })));
     }
     return out;
   }
