@@ -287,8 +287,7 @@ describe("discover", () => {
     const { discover, row } = await imported();
     const first = (await row()).map((p) => p.key);
     const gone = first[4]!;
-    // A genre hide lowers the genre for the whole profile, and still moves nothing else.
-    await discover.hide({ key: gone, reason: "genre", genre: "RPG" });
+    await discover.hide({ key: gone });
     const after = (await row()).map((p) => p.key);
     expect(after).toHaveLength(12);
     expect(first).not.toContain(after[4]);
@@ -296,6 +295,67 @@ describe("discover", () => {
 
     await discover.unhide(gone);
     expect((await row()).map((p) => p.key)).toEqual(first);
+  });
+
+  it("takes matches out of the backlog row once I'm not into their genre", async () => {
+    const { discover, row } = await imported();
+    const first = await row();
+    const long = first.filter((p) => p.title.startsWith("Long"));
+    // One hide lowers the genre, two leave nothing to like about it.
+    await discover.hide({ key: long[0]!.key, reason: "genre", genre: "RPG" });
+    await discover.hide({ key: long[1]!.key, reason: "genre", genre: "RPG" });
+    const after = await row();
+    expect(after).toHaveLength(12);
+    first.forEach((p, i) => {
+      if (p.title.startsWith("Short")) expect(after[i]!.key).toBe(p.key);
+      else expect(after[i]!.title).toMatch(/^Short/);
+    });
+    await discover.unhide(long[0]!.key);
+    await discover.unhide(long[1]!.key);
+    expect(await row()).toEqual(first);
+  });
+
+  it("doesn't take owning a genre for liking it", async () => {
+    const { db, discover } = await setup();
+    const genres = ["Sport", "Shooter", "Platform", "Puzzle"];
+    for (let i = 0; i < 40; i++) await addGame(db, `Owned ${i}`, { ttbNormal: i < 15 ? 300 : 3000, genres: [genres[i % 4]!] });
+    // Nothing played: no taste to match.
+    const whys = async () => rowOf(await discover.state(), "backlog")!.picks.map((p) => p.why);
+    expect(new Set(await whys())).toEqual(new Set(["About 5 hours to beat"]));
+
+    const second = await setup();
+    await addGame(second.db, "Bad Shooter", { status: "dropped", rating: 1, genres: ["Shooter"] });
+    await addGame(second.db, "Good Puzzle", { status: "completed", rating: 9, genres: ["Puzzle"] });
+    for (let i = 0; i < 200; i++) await addGame(second.db, `Owned ${i}`, { ttbNormal: 3000, genres: [genres[i % 4]!] });
+    const picks = rowOf(await second.discover.state(), "backlog")!.picks;
+    expect(picks).toHaveLength(12);
+    expect(new Set(picks.map((p) => p.why))).toEqual(new Set(["You like Puzzle"]));
+  });
+
+  it("draws forgotten games from all that have waited, not just the first ones imported", async () => {
+    const { db, discover, setNow } = await setup();
+    for (let i = 0; i < 100; i++) await addGame(db, `Old ${i}`, { createdAt: "2026-01-02T10:00:00.000Z" });
+    const seen = new Set<string>();
+    for (let day = 1; day <= 10; day++) {
+      setNow(new Date(2026, 10, day, 12));
+      for (const t of titles(await discover.state(), "backlog")) seen.add(t);
+    }
+    expect(seen.size).toBeGreaterThan(50);
+  });
+
+  it("can draw a stand-in again once the game it stood in for is back", async () => {
+    const { db, discover } = await setup();
+    const a = await addGame(db, "A", { ttbNormal: 300 });
+    await addGame(db, "B", { ttbNormal: 300 });
+    const row = async () => titles(await discover.state(), "backlog").sort();
+    expect(await row()).toEqual(["A", "B"]);
+    await discover.hide({ key: `entry:${a}` });
+    await addGame(db, "C", { ttbNormal: 300 });
+    expect(await row()).toEqual(["B", "C"]);
+    await discover.unhide(`entry:${a}`);
+    expect(await row()).toEqual(["A", "B", "C"]);
+    await discover.hide({ key: `entry:${a}` });
+    expect(await row()).toEqual(["B", "C"]);
   });
 
   it("fills up the backlog row when games are added during the day", async () => {

@@ -5,11 +5,11 @@ import { DAY } from "../time.ts";
 import type { LibraryRow } from "./library.ts";
 import { featuresOf, monthYear, type Profile, tasteScore, topLikes, ttbLabel } from "./score.ts";
 
-/** Picks from my own backlog: worked out on each request, from local data only. */
+/** Picks from my own backlog, from local data only: the row (drawn once a day) and what a filtered view searches (worked out on each request). */
 
 /** How many games the backlog row shows. */
 const ROW_SIZE = 12;
-/** Each day's games of a kind are drawn from its best this many, so the row changes but the picks stay good. */
+/** Short and matching games are drawn from the best this many, so the row changes daily but the picks stay good. */
 const DRAW_FROM = 30;
 /** "Short and sweet": time to beat at most this, in minutes. */
 const SHORT_MINUTES = 10 * 60;
@@ -23,11 +23,33 @@ const waitingGames = (library: LibraryRow[], hidden: ReadonlySet<PickKey>) =>
 const isForgotten = (g: LibraryRow, now: Date) => Date.parse(g.createdAt) <= now.getTime() - FORGOTTEN_DAYS * DAY;
 const backlogSince = (g: LibraryRow) => `In your backlog since ${monthYear(g.createdAt)}`;
 
+/** IGDB's genres, or the library's for games without IGDB details (as featuresOf does). */
+const genreNames = (g: LibraryRow) => (g.meta?.genres.length ? g.meta.genres.map((x) => x.name) : g.genres);
 const tasteOf = (g: LibraryRow, profile: Profile) => tasteScore(featuresOf(g.meta, g.genres), profile);
 /** What a game says for itself: how long it takes, else that I own it. */
 function plainWhy(g: LibraryRow, now: Date): string {
   if (g.ttbMinutes != null && g.ttbMinutes > 0) return ttbLabel(g.ttbMinutes);
   return isForgotten(g, now) ? backlogSince(g) : "In your backlog";
+}
+
+/** What the row is drawn from. */
+export interface BacklogSource {
+  library: LibraryRow[];
+  /** Taste over the whole library, where owning a game counts a little. Ranks the short games. */
+  profile: Profile;
+  /** Taste from games I played or rated only: a big backlog says what I own, not what I like. Judges matches. */
+  playedProfile: Profile;
+  /** Genres I'm "not into", from hides. */
+  genreHides: ReadonlyMap<string, number>;
+  hidden: ReadonlySet<PickKey>;
+}
+
+/** What I like about a game, from games I played. Empty when it doesn't fit my taste. */
+function likesOf(g: LibraryRow, playedProfile: Profile): string[] {
+  if (tasteOf(g, playedProfile) <= 0) return [];
+  // Games added by hand have no IGDB details, only genre names.
+  const genres = genreNames(g).map((name) => ({ name }));
+  return topLikes({ genres, themes: g.meta?.themes ?? [] }, playedProfile);
 }
 
 /** Why a game is in the backlog row: it's short, it fits my taste (any length), or it has waited long. */
@@ -40,14 +62,22 @@ interface Drawn {
 }
 
 /** The games each day's row is drawn from, per kind. A game can be in more than one. */
-function drawPools(waiting: LibraryRow[], profile: Profile, now: Date): Record<Kind, number[]> {
-  const byTaste = waiting.map((g) => ({ g, taste: tasteOf(g, profile) })).sort((a, b) => b.taste - a.taste || a.g.entryId - b.g.entryId);
+function drawPools(waiting: LibraryRow[], { profile, playedProfile }: BacklogSource, now: Date): Record<Kind, number[]> {
   const isShort = (g: LibraryRow) => g.ttbMinutes != null && g.ttbMinutes > 0 && g.ttbMinutes <= SHORT_MINUTES;
-  const best = (games: LibraryRow[]) => games.slice(0, DRAW_FROM).map((g) => g.entryId);
+  const best = (games: LibraryRow[], by: Profile) =>
+    games
+      .map((g) => ({ id: g.entryId, taste: tasteOf(g, by) }))
+      .sort((a, b) => b.taste - a.taste || a.id - b.id)
+      .slice(0, DRAW_FROM)
+      .map(({ id }) => id);
   return {
-    short: best(byTaste.filter(({ g }) => isShort(g)).map(({ g }) => g)),
-    match: best(byTaste.filter(({ taste }) => taste > 0).map(({ g }) => g)),
-    forgotten: best(waiting.filter((g) => isForgotten(g, now)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.entryId - b.entryId)),
+    short: best(waiting.filter(isShort), profile),
+    match: best(
+      waiting.filter((g) => likesOf(g, playedProfile).length),
+      playedProfile,
+    ),
+    // All of them: an import adds hundreds at once, so the oldest few would always be the same ones.
+    forgotten: waiting.filter((g) => isForgotten(g, now)).map((g) => g.entryId),
   };
 }
 
@@ -63,37 +93,50 @@ function shuffled<T extends { entryId: number }>(items: T[], seed: string): T[] 
 /**
  * The backlog row: games I own and haven't started, not already queued. Short
  * ones, ones that fit my taste at any length, and ones that have waited
- * longest, drawn anew each day (in ZETA's time zone) and mixed together.
+ * long, drawn anew each day (in ZETA's time zone) and mixed together.
  *
  * The day's draw is remembered, so rating or adding a game doesn't reshuffle
- * the row. It is kept in memory only: a restart draws again with the same
- * seed, which gives the same row unless the library changed since.
+ * the row. Only "not into this genre" takes out more than the hidden game:
+ * matches it leaves without anything I like. It is kept in memory only: a
+ * restart draws again with the same seed, which gives the same row unless the
+ * library changed since.
  */
 export class BacklogRow {
   private day = "";
-  /** One per place in the row: the game drawn for it, then its stand-ins. The first one still waiting shows, so an undone hide gets its place back. */
+  /** One per place in the row: the game drawn for it, then its stand-ins. The first one that can show does, so an undone hide gets its place back. */
   private places: Drawn[][] = [];
 
-  picks(library: LibraryRow[], profile: Profile, hidden: ReadonlySet<PickKey>, now: Date): DiscoverPick[] {
+  picks(source: BacklogSource, now: Date): DiscoverPick[] {
     const day = localIsoDate(now);
     if (day !== this.day) {
       this.day = day;
       this.places = [];
     }
-    const waiting = new Map(waitingGames(library, hidden).map((g) => [g.entryId, g]));
-    const showing = (place: Drawn[]) => place.find((d) => waiting.has(d.entryId));
-    if (this.places.length < ROW_SIZE || !this.places.every(showing)) this.fill([...waiting.values()], profile, now, showing);
+    const waiting = new Map(waitingGames(source.library, source.hidden).map((g) => [g.entryId, g]));
+    const canShow = ({ entryId, kind }: Drawn) => {
+      const g = waiting.get(entryId);
+      if (!g) return false;
+      const genreHidden = kind === "match" && genreNames(g).some((name) => source.genreHides.has(name));
+      return !genreHidden || likesOf(g, source.playedProfile).length > 0;
+    };
+    if (this.places.length < ROW_SIZE || !this.places.every((place) => place.some(canShow))) {
+      this.fill(drawPools([...waiting.values()], source, now), canShow);
+    }
     return this.places.flatMap((place) => {
-      const drawn = showing(place);
+      const drawn = place.find(canShow);
       const g = drawn && waiting.get(drawn.entryId);
-      return g ? [backlogPick(g, rowWhy(g, drawn.kind, profile, now))] : [];
+      return g ? [backlogPick(g, rowWhy(g, drawn.kind, source.playedProfile, now))] : [];
     });
   }
 
-  /** Draws a stand-in for each place whose game is gone, then new places up to a full row. */
-  private fill(waiting: LibraryRow[], profile: Profile, now: Date, showing: (place: Drawn[]) => Drawn | undefined): void {
+  /** Draws a stand-in for each place with nothing to show, then new places up to a full row. */
+  private fill(pools: Record<Kind, number[]>, canShow: (d: Drawn) => boolean): void {
+    // Stand-ins no longer needed (their place's own game is back) can be drawn again.
+    this.places = this.places.map((place) => {
+      const shown = place.findIndex(canShow);
+      return shown < 0 ? place : place.filter((d, i) => i <= shown || !canShow(d));
+    });
     const used = new Set(this.places.flat().map((d) => d.entryId));
-    const pools = drawPools(waiting, profile, now);
     const draws = new Map(
       kinds.map((kind) => [
         kind,
@@ -110,7 +153,7 @@ export class BacklogRow {
     };
 
     for (const place of this.places) {
-      if (showing(place)) continue;
+      if (place.some(canShow)) continue;
       // The same kind if there is one, so the mix holds through the day.
       const kind = place[0]?.kind;
       const next = (kind && draw(kind)) ?? draw("short") ?? draw("match") ?? draw("forgotten");
@@ -135,15 +178,10 @@ export class BacklogRow {
 }
 
 /** Why a game is in the row, from its data now. */
-function rowWhy(g: LibraryRow, kind: Kind, profile: Profile, now: Date): string {
+function rowWhy(g: LibraryRow, kind: Kind, playedProfile: Profile, now: Date): string {
   if (kind === "forgotten") return backlogSince(g);
-  if (kind === "match") {
-    // Games added by hand have no IGDB details, only genre names.
-    const genres = g.meta?.genres.length ? g.meta.genres : g.genres.map((name) => ({ name }));
-    const likes = topLikes({ genres, themes: g.meta?.themes ?? [] }, profile);
-    if (likes.length) return `You like ${likes.join(" and ")}`;
-  }
-  return plainWhy(g, now);
+  const likes = kind === "match" ? likesOf(g, playedProfile) : [];
+  return likes.length ? `You like ${likes.join(" and ")}` : plainWhy(g, now);
 }
 
 /** Every backlog game that can be picked, best fit first: what a filtered view searches. */
@@ -163,7 +201,7 @@ function backlogPick(g: LibraryRow, why: string): DiscoverPick {
     releaseYear: g.releaseYear,
     coverUrl: imageUrl(g.coverPath),
     heroUrl: imageUrl(g.heroPath),
-    genres: g.meta?.genres.map((x) => x.name) ?? g.genres,
+    genres: genreNames(g),
     summary: g.summary,
     why,
     comingSoon: false,

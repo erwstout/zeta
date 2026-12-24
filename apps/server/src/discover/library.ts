@@ -51,6 +51,9 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
   }));
 }
 
+/** Whether a game says what I like: I rated it, started it, or put in an hour. One I only own doesn't. */
+export const showsTaste = (g: LibraryRow) => g.rating != null || (g.status !== "backlog" && g.status !== "wishlist") || g.minutes >= 60;
+
 /** Fetches IGDB details for library games that have none, or old ones. */
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - META_MAX_AGE_DAYS * DAY).toISOString();
