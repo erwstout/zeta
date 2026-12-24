@@ -210,6 +210,24 @@ describe("migrations", () => {
     database.close();
   });
 
+  it("takes studios from Discover's details, and has the details fetched again", async () => {
+    dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
+    const database = openDatabase(join(dir, "zeta.db"));
+    await runMigrations(database, migrationsUpTo(dir, "0012_timeline_index"));
+    const add = database.sqlite.prepare("INSERT INTO games (title, discover_meta, discover_meta_at) VALUES (?, ?, '2026-12-20T00:00:00.000Z')");
+    add.run("Hades", JSON.stringify({ developers: [{ id: 500, name: "Supergiant Games" }] }));
+    add.run("Old Game", JSON.stringify({ developers: [] }));
+    add.run("By Hand", null);
+    await runMigrations(database, migrationsDir);
+    const rows = await database.db.select().from(games);
+    expect(rows.map((g) => [g.studios, g.discoverMetaAt])).toEqual([
+      [["Supergiant Games"], null],
+      [[], null],
+      [[], null],
+    ]);
+    database.close();
+  });
+
   it("backs up the old database before upgrading it, and only then", async () => {
     dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
     const file = join(dir, "zeta.db");

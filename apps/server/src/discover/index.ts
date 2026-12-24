@@ -65,6 +65,8 @@ export type ProviderSource = () => Promise<GameProvider | null>;
  */
 export class Discover {
   private running: Promise<void> | null = null;
+  /** Library details being brought up to date outside a refresh. */
+  private updatingDetails: Promise<void> | null = null;
   /** A refresh was asked for while one ran: run once more, so the newest data counts. */
   private again = false;
   private lastError: string | null = null;
@@ -107,13 +109,33 @@ export class Discover {
     setInterval(check, HOUR).unref();
   }
 
-  /** Refreshes when lookups are on, enough games are rated, and picks are over a day old (or never made). */
+  /**
+   * Refreshes when lookups are on, enough games are rated, and picks are over
+   * a day old (or never made). Otherwise only brings library games' details up
+   * to date: their pages show some of them, with or without Discover.
+   */
   async refreshIfStale(): Promise<void> {
     if (this.running || !(await this.lookupsAvailable())) return;
     const last = await getSetting(this.db, "discoverRefreshedAt");
-    if (last && this.now().getTime() - Date.parse(last.at) < REFRESH_EVERY_MS) return;
-    if ((await this.ratedCount()) < DISCOVER_MIN_RATED) return;
-    await this.refresh();
+    const fresh = last && this.now().getTime() - Date.parse(last.at) < REFRESH_EVERY_MS;
+    if (!fresh && (await this.ratedCount()) >= DISCOVER_MIN_RATED) return this.refresh();
+    await this.updateDetails();
+  }
+
+  /** Brings library games' details up to date. A failure is only logged: the next check tries again. */
+  private async updateDetails(): Promise<void> {
+    const provider = await this.provider();
+    // A refresh started meanwhile updates them itself.
+    if (!provider || this.running || this.updatingDetails) return;
+    this.updatingDetails = updateLibraryMeta(this.db, provider, this.now())
+      .catch((err: unknown) => {
+        // Lookups went off halfway: nothing failed.
+        if (!(err instanceof LookupsOffError)) log.error(`Updating game details from IGDB failed: ${errorMessage(err)}`);
+      })
+      .finally(() => {
+        this.updatingDetails = null;
+      });
+    await this.updatingDetails;
   }
 
   /**
@@ -310,10 +332,14 @@ export class Discover {
         });
       }
     }
+    const releaseDays = new Map(library.map((g) => [g.entryId, g.releasedOn]));
     for (const pick of backlogByTaste(library, profile, hidden, now)) {
       const year = pick.releaseYear;
-      // Only a year is known for library games: a later year isn't out yet.
-      items.push({ kind: "backlog", pick, date: null, year, released: year == null || year <= now.getUTCFullYear() });
+      const day = pick.entryId != null ? releaseDays.get(pick.entryId) : null;
+      const date = day ? Date.parse(day) / 1000 : null;
+      // With only a year, a later one isn't out yet.
+      const released = date != null ? date * 1000 <= now.getTime() : year == null || year <= now.getUTCFullYear();
+      items.push({ kind: "backlog", pick, date, year, released });
     }
 
     return {
@@ -394,6 +420,8 @@ export class Discover {
   private async doRefresh(): Promise<void> {
     const provider = await this.provider();
     if (!provider) return;
+    // What that fetched isn't asked for again.
+    await this.updatingDetails;
     await updateLibraryMeta(this.db, provider, this.now());
 
     const { library, hidden, profile, rated } = await this.context();
