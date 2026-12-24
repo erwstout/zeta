@@ -244,9 +244,10 @@ export async function addManual(db: Db, input: EntryInput & { title: string; rel
 }
 
 /**
- * Adds a game from IGDB: details, time to beat and art are fetched once and
- * kept locally, so the game page shows them without calling out. Only its
- * expansions and DLC list asks IGDB, and only while lookups are on.
+ * Adds a game from IGDB: details, time to beat and art are kept locally, so
+ * the game page shows them without calling out. Only its expansions and DLC
+ * list asks IGDB, and only while lookups are on. Time to beat and some details
+ * are later brought up to date in the background (updateLibraryMeta).
  */
 export async function addFromProvider(db: Db, provider: GameProvider, images: ImageStore, input: EntryInput & { igdbId: number }): Promise<LibraryEntry> {
   checkEarlierStatus(input.status, input.earlierMinutes);

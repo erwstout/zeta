@@ -1,4 +1,4 @@
-import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
+import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, type TimeToBeat, z } from "@zeta/shared";
 import {
   type GameFacts,
   type GameProvider,
@@ -109,7 +109,9 @@ const rawCandidate = z.object({
 type RawCandidate = z.infer<typeof rawCandidate>;
 const rawLibraryGame = rawCandidate.extend(rawFacts);
 
-const rawTimeToBeat = z.object({ hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
+/** A row that can't be read is kept without a game_id, so libraryGames knows a time may be missing. */
+const rawTimeToBeat = z.object({ game_id: opt(z.number()), hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) }).catch({});
+type RawTimeToBeat = z.infer<typeof rawTimeToBeat>;
 
 const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
 
@@ -199,7 +201,14 @@ const year = (unix?: number) => (unix == null ? null : new Date(unix * 1000).get
 /** IGDB's dates are midnight UTC. */
 const isoDay = (unix: number) => new Date(unix * 1000).toISOString().slice(0, 10);
 
-const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(seconds / 60) : null);
+/** Null for no time, and for one that rounds to 0 minutes. */
+const toMinutes = (seconds?: number) => (seconds && seconds >= 30 ? Math.round(seconds / 60) : null);
+
+/** Null when IGDB has no row for the game, or a row without any time. */
+function toTimeToBeat(t?: RawTimeToBeat): TimeToBeat | null {
+  const times = { rushed: toMinutes(t?.hastily), normal: toMinutes(t?.normally), complete: toMinutes(t?.completely) };
+  return hasTimeToBeat(times) ? times : null;
+}
 
 /**
  * IGDB over its v4 API, with the person's own Twitch app key. Tokens are
@@ -275,7 +284,7 @@ export class IgdbProvider implements GameProvider {
         rawFullGame,
         `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id,involved_companies.developer,involved_companies.company.name,${FACT_FIELDS}; where id = ${id}; limit 1;`,
       ),
-      this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
+      this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; sort id asc; limit 1;`),
     ]);
     const g = games[0];
     if (!g) {
@@ -287,7 +296,6 @@ export class IgdbProvider implements GameProvider {
       { igdbId: g.id, cover: !!g.cover, artworks: g.artworks?.length ?? 0, screenshots: g.screenshots?.length ?? 0, timeToBeat: !!t },
       `IGDB game "${g.name}"`,
     );
-    const timeToBeat = t ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) } : null;
     return {
       id: g.id,
       title: g.name,
@@ -298,7 +306,7 @@ export class IgdbProvider implements GameProvider {
       platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
       coverImageId: g.cover?.image_id ?? null,
       heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
-      timeToBeat: hasTimeToBeat(timeToBeat) ? timeToBeat : null,
+      timeToBeat: toTimeToBeat(t),
     };
   }
 
@@ -338,8 +346,21 @@ export class IgdbProvider implements GameProvider {
     const out: ProviderLibraryGame[] = [];
     for (let i = 0; i < all.length; i += ID_BATCH) {
       const batch = all.slice(i, i + ID_BATCH);
-      const rows = await this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`);
-      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g) })));
+      const [rows, times] = await Promise.all([
+        this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`),
+        this.query(
+          "game_time_to_beats",
+          rawTimeToBeat,
+          `fields game_id,hastily,normally,completely; where game_id = (${batch.join(",")}); sort id asc; limit ${ID_BATCH};`,
+        ),
+      ]);
+      // The first row of a game counts, as in game().
+      const timesOf = new Map<number, RawTimeToBeat>();
+      for (const t of times) if (t.game_id != null && !timesOf.has(t.game_id)) timesOf.set(t.game_id, t);
+      // An unreadable row, or a full answer that may be cut off, could hold any game's time: having no row then proves nothing.
+      const allRead = times.length < ID_BATCH && times.every((t) => t.game_id != null);
+      const timeOf = (id: number) => (timesOf.has(id) || allRead ? toTimeToBeat(timesOf.get(id)) : undefined);
+      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g), timeToBeat: timeOf(g.id) })));
     }
     return out;
   }
