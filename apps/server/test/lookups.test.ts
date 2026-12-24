@@ -115,6 +115,61 @@ it("leaves out a date that can't be one, and keeps the game and the others", asy
   expect(await igdb.game(1)).toMatchObject({ title: "Odd", releaseYear: null, releasedOn: null });
 });
 
+it("matches times to beat to library games by id, in one request", async () => {
+  const bodies: string[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
+    if (!url.endsWith("/game_time_to_beats")) return Response.json([1, 2, 3].map((id) => ({ id, name: `Game ${id}` })));
+    bodies.push(String(init?.body));
+    return Response.json([
+      { id: 9, game_id: 3, hastily: 0 },
+      { id: 8, game_id: 2, hastily: 72000, normally: 554400 },
+    ]);
+  }) as typeof globalThis.fetch;
+  const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+  expect((await igdb.libraryGames([3, 1, 2])).map((g) => g.timeToBeat)).toEqual([null, { rushed: 1200, normal: 9240, complete: null }, null]);
+  expect(bodies).toEqual(["fields game_id,hastily,normally,completely; where game_id = (1,2,3); sort id asc; limit 500;"]);
+});
+
+describe("times to beat of library games", () => {
+  const timesFor = async (rows: unknown[]) => {
+    const fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
+      return Response.json(url.endsWith("/game_time_to_beats") ? rows : [1, 2].map((id) => ({ id, name: `Game ${id}` })));
+    }) as typeof globalThis.fetch;
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    return (await igdb.libraryGames([1, 2])).map((g) => g.timeToBeat);
+  };
+  const tenHours = { rushed: null, normal: 600, complete: null };
+
+  it.each([
+    ["no game_id", { normally: 7200 }],
+    ["a game_id that isn't a number", { game_id: "2", normally: 7200 }],
+    ["something that isn't a row", null],
+  ])("are unknown, not none, for games without a row when one can't be read: %s", async (_name, odd) => {
+    expect(await timesFor([{ game_id: 1, normally: 36_000 }, odd])).toEqual([tenHours, undefined]);
+  });
+
+  it("are unknown for games without a row when the answer may be cut off", async () => {
+    expect(await timesFor(Array.from({ length: 500 }, () => ({ game_id: 1, normally: 36_000 })))).toEqual([tenHours, undefined]);
+  });
+
+  it("come from the first row of a game", async () => {
+    expect(
+      await timesFor([
+        { game_id: 1, normally: 36_000 },
+        { game_id: 1, normally: 7200 },
+      ]),
+    ).toEqual([tenHours, null]);
+  });
+
+  it("leave out a time that rounds to 0 minutes", async () => {
+    expect(await timesFor([{ game_id: 1, hastily: 29, normally: 30, completely: 36_000 }])).toEqual([{ rushed: null, normal: 1, complete: 600 }, null]);
+  });
+});
+
 describe("lookups", () => {
   it("starts unconfigured, so search is off", async () => {
     const { app } = await testApp({ fetch: fakeIgdb().fetch });

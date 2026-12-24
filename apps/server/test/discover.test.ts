@@ -4,6 +4,7 @@ import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
 import type { Db } from "../src/db/client.ts";
 import { Discover } from "../src/discover/index.ts";
+import { loadLibrary } from "../src/discover/library.ts";
 import { generalWhy } from "../src/discover/suggest.ts";
 import { playedMinutes } from "../src/library.ts";
 import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
@@ -59,7 +60,7 @@ function fakeProvider(all: ProviderCandidate[]) {
     },
     async libraryGames(ids) {
       const found = await this.discoverMeta!(ids, false);
-      return found.map((c) => ({ ...c, releasedOn: "2024-05-06", studios: c.developers.map((d) => d.name), gameModes: ["Single player"] }));
+      return found.map((c) => ({ ...c, releasedOn: "2024-05-06", studios: c.developers.map((d) => d.name), gameModes: ["Single player"], timeToBeat: null }));
     },
     async popular() {
       calls.push("popular");
@@ -536,6 +537,54 @@ describe("library details without a refresh", () => {
     await add(7, 6, { releasedOn: "2027-02-01", releaseYear: 2027 });
     await discover.refreshIfStale();
     expect(fake.calls).toEqual(["meta:false:1,2,3,6"]);
+  });
+
+  it("brings time to beat up to date, and drops it when IGDB has none any more", async () => {
+    const { db, discover, fake, setNow } = await setup();
+    const entryId = await addGame(db, "GTA", { igdbId: 101, ttbNormal: 200_000 });
+    await db.update(libraryEntries).set({ customTtbMinutes: 600 }).where(eq(libraryEntries.id, entryId)).run();
+    const saved = async () => {
+      const g = (await db.select().from(games).get())!;
+      return [g.ttbRushed, g.ttbNormal, g.ttbComplete];
+    };
+    const real = fake.provider.libraryGames.bind(fake.provider);
+    fake.provider.libraryGames = async (ids) => (await real(ids)).map((g) => ({ ...g, timeToBeat: { rushed: null, normal: 9240, complete: 12_000 } }));
+    await discover.refreshIfStale();
+    expect(await saved()).toEqual([null, 9240, 12_000]);
+    // My own estimate waits behind IGDB's time, as on the game page.
+    expect((await loadLibrary(db))[0]!.ttbMinutes).toBe(9240);
+
+    fake.provider.libraryGames = real;
+    setNow(new Date(NOW.getTime() + 29 * 24 * 3600 * 1000));
+    await discover.refreshIfStale();
+    expect(await saved()).toEqual([null, 9240, 12_000]);
+    setNow(new Date(NOW.getTime() + 31 * 24 * 3600 * 1000));
+    await discover.refreshIfStale();
+    expect(await saved()).toEqual([null, null, null]);
+    expect((await loadLibrary(db))[0]!.ttbMinutes).toBe(600);
+  });
+
+  it("keeps the saved time to beat when IGDB's answer doesn't say for sure, and updates the rest", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 101, ttbNormal: 300 });
+    const real = fake.provider.libraryGames.bind(fake.provider);
+    fake.provider.libraryGames = async (ids) => (await real(ids)).map((g) => ({ ...g, timeToBeat: undefined }));
+    await discover.refreshIfStale();
+    expect(await db.select().from(games).get()).toMatchObject({ ttbNormal: 300, releasedOn: "2024-05-06" });
+  });
+
+  it("keeps the saved time to beat when IGDB doesn't know the game or can't be reached", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Gone", { igdbId: 999, ttbNormal: 300 });
+    const real = fake.provider.libraryGames;
+    fake.provider.libraryGames = async () => {
+      throw new Error("down");
+    };
+    await discover.refreshIfStale();
+    expect(await db.select().from(games).get()).toMatchObject({ ttbNormal: 300, discoverMetaAt: null });
+    fake.provider.libraryGames = real;
+    await discover.refreshIfStale();
+    expect(await db.select().from(games).get()).toMatchObject({ ttbNormal: 300, discoverMetaAt: NOW.toISOString() });
   });
 
   it("isn't done twice when a refresh starts meanwhile", async () => {
