@@ -204,7 +204,7 @@ jobs:
     name: Deploy to the Render demo
     needs: [version, release]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     env:
       VERSION: ${{ needs.version.outputs.version }}
       RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
