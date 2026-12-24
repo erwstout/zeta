@@ -67,13 +67,19 @@ function toSummary(row: Omit<JobRow, "results">): ImportJobSummary {
 /** Most Steam app ids listed in a notice. */
 const MAX_LISTED_APPS = 10;
 
-/** Says which games Steam sent that can't be imported, or null when all can. App ids let me look them up on Steam. */
-function leftOutNotice(namelessApps: number[], unreadable: number): string | null {
-  const count = namelessApps.length + unreadable;
-  if (!count) return null;
-  const listed = namelessApps.slice(0, MAX_LISTED_APPS).join(", ");
-  const apps = listed ? ` Steam app ids: ${listed}${namelessApps.length > MAX_LISTED_APPS ? " and more" : ""}.` : "";
-  return `${count === 1 ? "1 game was" : `${count.toLocaleString("en-US")} games were`} left out because Steam didn't send enough about ${count === 1 ? "it" : "them"}.${apps} You can add ${count === 1 ? "it" : "them"} by hand.`;
+/**
+ * Says which games Steam sent that can't be imported, or null when all can.
+ * One per game: its app id, which lets me look it up on Steam, or null when Steam didn't send a usable one.
+ */
+function leftOutNotice(leftOut: (number | null)[]): string | null {
+  if (!leftOut.length) return null;
+  const [games, them] = leftOut.length === 1 ? ["1 game was", "it"] : [`${leftOut.length.toLocaleString("en-US")} games were`, "them"];
+  const text = `${games} left out because Steam didn't send enough about ${them}.`;
+  const apps = leftOut.filter((id) => id !== null);
+  if (!apps.length) return text;
+  const listed = apps.slice(0, MAX_LISTED_APPS).join(", ");
+  const more = apps.length > MAX_LISTED_APPS ? ` and ${apps.length - MAX_LISTED_APPS} more` : "";
+  return `${text} Look up these app ids on Steam to add them by hand: ${listed}${more}.`;
 }
 
 /**
@@ -178,10 +184,12 @@ export class Imports {
     const key = await this.steam.requireKey();
     const release = this.claim();
     try {
-      // A game without a name can't be matched or added.
+      // A row needs a title, so a game without a name is left out.
       const { games, unreadable } = await this.steam.ownedGames(key);
       const owned = games.flatMap((g) => (g.title ? [{ ...g, title: g.title }] : []));
-      if (!owned.length) throw new AppError(`Steam sent no games to import. ${NO_GAMES_HELP}`, 400);
+      const leftOut = leftOutNotice([...games.flatMap((g) => (g.title ? [] : [g.appId])), ...unreadable]);
+      // Steam did send games when some were left out: then the key and privacy settings are fine.
+      if (!owned.length) throw new AppError(leftOut ?? `Steam sent no games to import. ${NO_GAMES_HELP}`, 400);
       // Very large libraries: take the most played games and say so.
       const kept = owned.length > MAX_IMPORT_ROWS ? [...owned].sort((a, b) => b.minutes - a.minutes).slice(0, MAX_IMPORT_ROWS) : owned;
       const notices: string[] = [];
@@ -190,10 +198,6 @@ export class Imports {
           `Your Steam library has ${owned.length.toLocaleString("en-US")} games. This import has the ${MAX_IMPORT_ROWS.toLocaleString("en-US")} you played most.`,
         );
       }
-      const leftOut = leftOutNotice(
-        games.flatMap((g) => (g.title ? [] : [g.appId])),
-        unreadable,
-      );
       if (leftOut) notices.push(leftOut);
       const rows: ImportRow[] = kept.map((g) => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes }));
       return await this.start("steam", null, notices.join(" ") || null, rows);
