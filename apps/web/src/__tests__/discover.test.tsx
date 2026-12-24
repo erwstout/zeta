@@ -75,6 +75,43 @@ describe("discover", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument());
   });
 
+  const partNames = ["From your backlog", "Random pick", "Made for you", "Finish this weekend", "Because you loved…", "Series and studios"];
+  /** The parts shown, top to bottom. */
+  const parts = () =>
+    screen
+      .getAllByRole("region")
+      .map((r) => r.getAttribute("aria-label") ?? "")
+      .filter((name) => partNames.includes(name));
+  const short = makeEntry({ id: 2, status: "backlog", game: { title: "Tunic", timeToBeat: { rushed: null, normal: 240, complete: null } } });
+
+  it("shows every part in its place, whatever order the rows come in", async () => {
+    const forYou = { id: "forYou" as const, title: "Made for you", picks: [pick({ key: "igdb:400", igdbId: 400, title: "Balatro", why: "Fits your taste" })] };
+    fakeApi({ entries: [short], discover: { ...full, rows: [...full.rows, forYou] } });
+    renderAt("/discover");
+    await screen.findByRole("region", { name: "Finish this weekend" });
+    expect(parts()).toEqual(partNames);
+  });
+
+  it("keeps the random pick and the weekend when the picks don't load", async () => {
+    fakeApi({ entries: [short], discover: full });
+    const real = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+      down && new URL(input instanceof Request ? input.url : input, location.href).pathname === "/api/discover"
+        ? Response.json({ error: "Picks are stuck" }, { status: 500 })
+        : real(input, init),
+    );
+    renderAt("/discover");
+    expect(await screen.findByText("Couldn't load Discover")).toBeInTheDocument();
+    await screen.findByRole("region", { name: "Finish this weekend" });
+    expect(parts()).toEqual(["Random pick", "Finish this weekend"]);
+
+    down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("region", { name: "From your backlog" });
+    expect(parts()).toEqual(["From your backlog", "Random pick", "Finish this weekend", "Because you loved…", "Series and studios"]);
+  });
+
   it("queues a backlog pick", async () => {
     const api = fakeApi({ entries: [tunic], discover: full });
     renderAt("/discover");
