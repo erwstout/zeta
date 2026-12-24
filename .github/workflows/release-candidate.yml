@@ -1,0 +1,92 @@
+name: Release candidate
+
+# Every push to a release/* branch puts that branch on the Render demo, to try
+# before it's released. Order: ask for the version it would become (dry run) →
+# CI → build and smoke-test the image → push it as e.g. 0.22.0-rc.7 → deploy.
+# Nothing is released: no git tag, no changelog, and `latest` doesn't move.
+# Merging the release PR into main does that (release.yml).
+on:
+  push:
+    branches: ["release/**"]
+
+# There is one demo: the newest push wins. Deleting a branch can count as a push:
+# that must not cancel another branch's run.
+concurrency:
+  group: release-candidate${{ github.event.deleted && '-deleted' || '' }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  version:
+    name: Next version
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the dry run checks it may push the tag
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      # Now, not after everything is built. Only whether it's set, not its value.
+      - name: Check that the Render secret is set
+        env:
+          SET: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        run: '[ "$SET" = true ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Trying a release first\" in the README."; exit 1; }'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # semantic-release reads all tags and commits
+      - uses: ./.github/actions/setup
+        with:
+          filter: zeta # only the root's tools: this job can write to the repo
+      - id: next
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/next-version.mjs
+
+  ci:
+    name: CI
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  demo:
+    name: Deploy to the Render demo
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # the generated render-demo branch
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CANDIDATE: ${{ needs.version.outputs.version }}-rc.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$CANDIDATE" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # amd64 only: that's what Render runs.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: ZETA_VERSION=${{ env.CANDIDATE }}
+          cache-from: type=gha,scope=amd64
+      - run: .github/scripts/smoke-test.sh "$IMAGE" "$CANDIDATE"
+      - run: .github/scripts/smoke-test-render.sh "$IMAGE"
+      - run: .github/scripts/retry.sh docker push --quiet "$IMAGE"
+      - run: .github/scripts/deploy-candidate.sh "$IMAGE" "$VERSION"
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}

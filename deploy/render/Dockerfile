@@ -3,7 +3,8 @@
 # starts as root, hands /data to the node user, then drops to it.
 #
 # The Release workflow keeps the version current. An exact one, because Render
-# can keep using an old copy of `latest`.
+# can keep using an old copy of `latest`. Release candidates (release/* branches)
+# set it on the generated render-demo branch.
 ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.21.0
 FROM ${ZETA_IMAGE}
 
