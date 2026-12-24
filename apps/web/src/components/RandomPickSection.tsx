@@ -113,7 +113,7 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
         }
         // A spin scrolls the card clear of the filter bar above (it only sticks on tall screens) and, on phones,
         // the nav and Add button below. A phone on its side only has room to clear the nav.
-        className="scroll-mt-2 scroll-mb-[150px] tall:scroll-mt-[76px] squat:scroll-mt-0 squat:scroll-mb-[62px] md:scroll-mb-4"
+        className="scroll-mt-2 scroll-mb-[150px] tall:scroll-mt-[64px] squat:scroll-mt-0 squat:scroll-mb-[62px] md:scroll-mb-4"
       />
       {sources.length > 1 && (
         <ChipGroup

@@ -76,7 +76,7 @@ export function DiscoverPage() {
               <IconButton
                 icon="refresh"
                 label={state.refreshing ? "Refreshing…" : "Refresh"}
-                className={state.refreshing ? "animate-spin" : undefined}
+                spinning={state.refreshing}
                 disabled={state.refreshing || refresh.isPending}
                 onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}
               />
@@ -88,11 +88,23 @@ export function DiscoverPage() {
           {state?.refreshing ? " Refreshing…" : state?.refreshedAt && ` ${updatedLabel(state.refreshedAt)}.`}
         </p>
       </div>
-      <DiscoverFilters filter={filter} browse={browse.data ?? null} genres={everything.data?.genres.map((g) => g.value) ?? []} onChange={setFilter} />
+      <DiscoverFilters
+        filter={filter}
+        browse={browse.data ?? null}
+        genres={(everything.data ?? browse.data)?.genres.map((g) => g.value) ?? []}
+        onChange={setFilter}
+      />
       {!filtered && <RandomPickSection />}
       {!filtered && <WeekendSection />}
       {noResults ? (
-        <LoadFailed title="Couldn't filter Discover" error={browse.error} onRetry={() => void browse.refetch()} />
+        <LoadFailed
+          title="Couldn't filter Discover"
+          error={browse.error}
+          onRetry={() => {
+            void browse.refetch();
+            if (!everything.data) void everything.refetch();
+          }}
+        />
       ) : (
         <QueryView query={discover} failed="Couldn't load Discover">
           {(data) => (

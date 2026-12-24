@@ -1,6 +1,7 @@
 import type { DiscoverBrowse, Released } from "@zeta/shared";
+import { useRouter } from "@tanstack/react-router";
 import { Chip, cn, GenreTile, Icon, Sheet, TabRow, TabRowButton, YearTile } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type DiscoverSearch, genreLabel, rangeLabels, releasedLabel } from "../lib/discoverFilter.ts";
 
 export interface DiscoverFiltersProps {
@@ -15,6 +16,10 @@ export interface DiscoverFiltersProps {
 /** Discover's filters on one line: a tab per genre, and the release date at the end. */
 export function DiscoverFilters({ filter, browse, genres, onChange }: DiscoverFiltersProps) {
   const [open, setOpen] = useState<"released" | "genre" | null>(null);
+  // The router puts the row back where it was scrolled, after the new tab is drawn. This runs after that.
+  const router = useRouter();
+  const [rendered, setRendered] = useState(0);
+  useEffect(() => router.subscribe("onRendered", () => setRendered((n) => n + 1)), [router]);
   const setReleased = (released: Released | undefined) => onChange({ ...filter, released });
   const setGenre = (genre: string | undefined) => onChange({ ...filter, genre });
   const any = filter.released != null || filter.genre != null;
@@ -37,9 +42,10 @@ export function DiscoverFilters({ filter, browse, genres, onChange }: DiscoverFi
         className="flex-1 pl-5 md:pl-10"
         options={[
           { value: null, label: filter.released ? "All" : "For you" },
-          ...tabs.map((g) => ({ value: g, label: genreLabel(g), empty: withPicks != null && !withPicks.has(g) })),
+          ...tabs.map((g) => ({ value: g, label: genreLabel(g), empty: withPicks && !withPicks.has(g) ? "no picks" : undefined })),
         ]}
         value={filter.genre ?? null}
+        placeKey={rendered}
         onChange={(g) => setGenre(g ?? undefined)}
         end={
           tabs.length > 0 && (

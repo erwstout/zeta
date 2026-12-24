@@ -21,8 +21,9 @@ import { FeaturedPick } from "../components/organisms/FeaturedPick";
 import { RandomPick } from "../components/organisms/RandomPick";
 import { landedReel, restingReel, spinReel } from "../lib/reel";
 import { PickGrid } from "../components/organisms/PickGrid";
+import { Icon } from "../components/atoms/Icon";
 import { GenreTile, YearTile } from "../components/molecules/GenreTile";
-import { TabRow } from "../components/molecules/TabRow";
+import { TabRow, TabRowButton } from "../components/molecules/TabRow";
 import { PickTile } from "../components/molecules/PickTile";
 import { sampleGames } from "./fixtures";
 
@@ -310,11 +311,17 @@ export const DiscoverFiltered: StoryObj = {
             { value: null, label: "For you" },
             { value: "Role-playing", label: "Role-playing" },
             { value: "Adventure", label: "Adventure" },
-            { value: "Shooter", label: "Shooter", empty: true },
+            { value: "Shooter", label: "Shooter", empty: "no picks" },
             { value: "Indie", label: "Indie" },
           ]}
           value={genre}
           onChange={setGenre}
+          end={
+            <TabRowButton onClick={() => {}}>
+              <Icon name="grid" size={16} />
+              All genres
+            </TabRowButton>
+          }
         />
         <FeaturedPick
           title={best.title}

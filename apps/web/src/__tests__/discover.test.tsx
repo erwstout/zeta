@@ -284,7 +284,9 @@ describe("discover filters", () => {
     renderAt("/discover?released=2012");
     expect(await screen.findByRole("article", { name: "Best match: Old Shooter" })).toBeInTheDocument();
     const tabs = screen.getByRole("group", { name: "Genre" });
-    await within(tabs).findByRole("button", { name: "Role-playing" });
+    // Dimmed ones say why.
+    await within(tabs).findByRole("button", { name: "Role-playing, no picks" });
+    expect(within(tabs).getByRole("button", { name: "Shooter" })).toBeInTheDocument();
     expect(
       within(tabs)
         .getAllByRole("button")
@@ -292,11 +294,40 @@ describe("discover filters", () => {
     ).toEqual(["All", "Role-playing", "Adventure", "Shooter", "All genres"]);
   });
 
+  it("clears both filters at once, from the results and when nothing matches", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const router = renderAt("/discover?released=2025&genre=Adventure");
+    await screen.findByRole("article", { name: "Best match: Expedition" });
+    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+
+    await router.navigate({ to: "/discover", search: { released: "2012", genre: "Adventure" } });
+    await screen.findByText("No picks match");
+    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+  });
+
+  it("brings the tabs back when a failed load is tried again", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const real = globalThis.fetch;
+    let down = true;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+      down && String(input instanceof Request ? input.url : input).includes("/discover/browse")
+        ? Response.json({ error: "Broken" }, { status: 500 })
+        : real(input, init),
+    );
+    renderAt("/discover?genre=Shooter");
+    await screen.findByText("Couldn't filter Discover");
+    down = false;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await within(screen.getByRole("group", { name: "Genre" })).findByRole("button", { name: "Adventure" })).toBeInTheDocument();
+  });
+
   it("shows a tab for a linked genre that has no picks", async () => {
     fakeApi({ entries: [tunic], discover: full, browse: pool });
     renderAt("/discover?genre=Puzzle");
     expect(await screen.findByText("No picks match")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Puzzle" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Puzzle, no picks" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("opens straight from a link, says when nothing matches, and widens or clears", async () => {
