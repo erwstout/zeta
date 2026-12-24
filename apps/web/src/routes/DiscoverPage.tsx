@@ -94,8 +94,6 @@ export function DiscoverPage() {
         genres={(everything.data ?? browse.data)?.genres.map((g) => g.value) ?? []}
         onChange={setFilter}
       />
-      {!filtered && <RandomPickSection />}
-      {!filtered && <WeekendSection />}
       {noResults ? (
         <LoadFailed
           title="Couldn't filter Discover"
@@ -120,6 +118,13 @@ export function DiscoverPage() {
             />
           )}
         </QueryView>
+      )}
+      {/* These two work without Discover's picks, so a failed load doesn't take them away. */}
+      {!filtered && !state && discover.isFetched && (
+        <>
+          <RandomPickSection />
+          <WeekendSection />
+        </>
       )}
     </div>
   );
@@ -200,11 +205,11 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
     else viewing.show(pick);
   };
 
-  const suggestRows = state.rows.filter((r) => r.id !== "backlog");
   const needsRatings = state.lookups && state.rated < state.ratedNeeded;
 
-  return (
-    <div className="flex flex-col gap-8">
+  /** Why there are no new picks, or no newer ones. Sits where those picks start. */
+  const notices = (
+    <>
       {!state.lookups && (
         <Banner title="New picks need game lookups" action={{ label: "Settings", onClick: () => void navigate({ to: "/settings" }) }}>
           Turn on game lookups with your IGDB key to get picks of new games. Your backlog picks work without it.
@@ -223,6 +228,42 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           {state.error}
         </Banner>
       )}
+    </>
+  );
+
+  /** These rows, in this order, leaving out the ones with no picks. */
+  const rowsOf = (...ids: DiscoverRow["id"][]) =>
+    ids
+      .flatMap((id) => state.rows.filter((r) => r.id === id))
+      .map((row) => (
+        <PickRow
+          key={row.id}
+          title={row.title}
+          hint={rowHints[row.id]}
+          picks={row.picks.map(pickSummary)}
+          busyIds={busy}
+          actionLabel={row.id === "backlog" ? "Up next" : "Add"}
+          actionIcon={row.id === "backlog" ? "queue" : "plus"}
+          onAction={(p) => {
+            const pick = byKey.get(p.id);
+            if (!pick) return;
+            if (row.id === "backlog") void queueUp(pick);
+            else void add(pick);
+          }}
+          onOpen={(p) => {
+            const pick = byKey.get(p.id);
+            if (pick) open(pick);
+          }}
+          onHide={(p) => {
+            const pick = byKey.get(p.id);
+            if (pick) hiding.show(pick);
+          }}
+        />
+      ));
+
+  return (
+    <div className="flex flex-col gap-8">
+      {filtered && notices}
 
       {filtered && (
         <DiscoverResults
@@ -239,37 +280,20 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         />
       )}
 
-      {!filtered &&
-        state.rows.map((row) => (
-          <PickRow
-            key={row.id}
-            title={row.title}
-            hint={rowHints[row.id]}
-            picks={row.picks.map(pickSummary)}
-            busyIds={busy}
-            actionLabel={row.id === "backlog" ? "Up next" : "Add"}
-            actionIcon={row.id === "backlog" ? "queue" : "plus"}
-            onAction={(p) => {
-              const pick = byKey.get(p.id);
-              if (!pick) return;
-              if (row.id === "backlog") void queueUp(pick);
-              else void add(pick);
-            }}
-            onOpen={(p) => {
-              const pick = byKey.get(p.id);
-              if (pick) open(pick);
-            }}
-            onHide={(p) => {
-              const pick = byKey.get(p.id);
-              if (pick) hiding.show(pick);
-            }}
-          />
-        ))}
-
-      {!filtered && state.refreshing && suggestRows.length === 0 && (
-        <p role="status" className="rounded-xl bg-surface p-4 text-muted">
-          Finding picks for you…
-        </p>
+      {!filtered && (
+        <>
+          {rowsOf("backlog")}
+          <RandomPickSection />
+          {notices}
+          {state.refreshing && !state.rows.some((r) => r.id !== "backlog") && (
+            <p role="status" className="rounded-xl bg-surface p-4 text-muted">
+              Finding picks for you…
+            </p>
+          )}
+          {rowsOf("forYou")}
+          <WeekendSection />
+          {rowsOf("loved", "series")}
+        </>
       )}
       {!filtered && state.rows.length === 0 && !state.refreshing && (
         <EmptyState icon="discover" title="Nothing to discover yet">
