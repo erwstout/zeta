@@ -33,11 +33,11 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
-      # Now, not after everything is built. Only whether it's set, not its value.
-      - name: Check that the Render secret is set
+      # Now, not after everything is built. Only whether it looks right, not its value.
+      - name: Check the Render secret
         env:
-          SET: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
-        run: '[ "$SET" = true ] || { echo "::error::Add the RENDER_DEPLOY_HOOK_URL secret: see \"Trying a release first\" in the README."; exit 1; }'
+          VALID: ${{ contains(secrets.RENDER_DEPLOY_HOOK_URL, '/deploy/srv-') }}
+        run: '[ "$VALID" = true ] || { echo "::error::The RENDER_DEPLOY_HOOK_URL secret is missing or is not the service''s Deploy Hook: see \"Trying a release first\" in the README."; exit 1; }'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # semantic-release reads all tags and commits
