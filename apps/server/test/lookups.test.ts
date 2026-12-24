@@ -115,6 +115,23 @@ it("leaves out a date that can't be one, and keeps the game and the others", asy
   expect(await igdb.game(1)).toMatchObject({ title: "Odd", releaseYear: null, releasedOn: null });
 });
 
+it("matches times to beat to library games by id, in one request", async () => {
+  const bodies: string[] = [];
+  const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
+    if (!url.endsWith("/game_time_to_beats")) return Response.json([1, 2, 3].map((id) => ({ id, name: `Game ${id}` })));
+    bodies.push(String(init?.body));
+    return Response.json([
+      { id: 9, game_id: 3, hastily: 0 },
+      { id: 8, game_id: 2, hastily: 72000, normally: 554400 },
+    ]);
+  }) as typeof globalThis.fetch;
+  const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+  expect((await igdb.libraryGames([3, 1, 2])).map((g) => g.timeToBeat)).toEqual([null, { rushed: 1200, normal: 9240, complete: null }, null]);
+  expect(bodies).toEqual(["fields game_id,hastily,normally,completely; where game_id = (1,2,3); limit 500;"]);
+});
+
 describe("lookups", () => {
   it("starts unconfigured, so search is off", async () => {
     const { app } = await testApp({ fetch: fakeIgdb().fetch });

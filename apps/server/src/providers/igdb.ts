@@ -1,4 +1,4 @@
-import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
+import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, type TimeToBeat, z } from "@zeta/shared";
 import {
   type GameFacts,
   type GameProvider,
@@ -109,7 +109,8 @@ const rawCandidate = z.object({
 type RawCandidate = z.infer<typeof rawCandidate>;
 const rawLibraryGame = rawCandidate.extend(rawFacts);
 
-const rawTimeToBeat = z.object({ hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
+const rawTimeToBeat = z.object({ game_id: opt(z.number()), hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
+type RawTimeToBeat = z.infer<typeof rawTimeToBeat>;
 
 const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
 
@@ -201,6 +202,12 @@ const isoDay = (unix: number) => new Date(unix * 1000).toISOString().slice(0, 10
 
 const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(seconds / 60) : null);
 
+/** Null when IGDB has no row for the game, or a row without any time. */
+function toTimeToBeat(t?: RawTimeToBeat): TimeToBeat | null {
+  const times = { rushed: toMinutes(t?.hastily), normal: toMinutes(t?.normally), complete: toMinutes(t?.completely) };
+  return hasTimeToBeat(times) ? times : null;
+}
+
 /**
  * IGDB over its v4 API, with the person's own Twitch app key. Tokens are
  * cached until shortly before they expire and renewed once on a 401.
@@ -287,7 +294,6 @@ export class IgdbProvider implements GameProvider {
       { igdbId: g.id, cover: !!g.cover, artworks: g.artworks?.length ?? 0, screenshots: g.screenshots?.length ?? 0, timeToBeat: !!t },
       `IGDB game "${g.name}"`,
     );
-    const timeToBeat = t ? { rushed: toMinutes(t.hastily), normal: toMinutes(t.normally), complete: toMinutes(t.completely) } : null;
     return {
       id: g.id,
       title: g.name,
@@ -298,7 +304,7 @@ export class IgdbProvider implements GameProvider {
       platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
       coverImageId: g.cover?.image_id ?? null,
       heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
-      timeToBeat: hasTimeToBeat(timeToBeat) ? timeToBeat : null,
+      timeToBeat: toTimeToBeat(t),
     };
   }
 
@@ -338,8 +344,12 @@ export class IgdbProvider implements GameProvider {
     const out: ProviderLibraryGame[] = [];
     for (let i = 0; i < all.length; i += ID_BATCH) {
       const batch = all.slice(i, i + ID_BATCH);
-      const rows = await this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`);
-      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g) })));
+      const [rows, times] = await Promise.all([
+        this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`),
+        this.query("game_time_to_beats", rawTimeToBeat, `fields game_id,hastily,normally,completely; where game_id = (${batch.join(",")}); limit ${ID_BATCH};`),
+      ]);
+      const timesOf = new Map(times.map((t) => [t.game_id, t]));
+      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g), timeToBeat: toTimeToBeat(timesOf.get(g.id)) })));
     }
     return out;
   }
