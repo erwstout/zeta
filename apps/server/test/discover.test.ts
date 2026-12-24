@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
@@ -352,6 +353,84 @@ describe("discover", () => {
     expect(after).toMatchObject({ releasedOn: "2024-05-06", releaseYear: 2024, gameModes: ["Single player"], updatedAt: before.updatedAt });
     await discover.refreshIfStale();
     expect(fake.calls).toHaveLength(1);
+  });
+});
+
+describe("library details without a refresh", () => {
+  const old = (days: number) => new Date(NOW.getTime() - days * 24 * 3600 * 1000).toISOString();
+
+  it("asks for nothing while lookups are off", async () => {
+    const { db, discover, fake, setLookups } = await setup();
+    await addGame(db, "Hades", { igdbId: 101 });
+    setLookups(false);
+    await discover.refreshIfStale();
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("isn't a failure when lookups go off halfway, and tries again later", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 101 });
+    const real = fake.provider.libraryGames;
+    fake.provider.libraryGames = async () => {
+      throw new LookupsOffError();
+    };
+    await discover.refreshIfStale();
+    expect((await discover.state()).error).toBeNull();
+    fake.provider.libraryGames = real;
+    await discover.refreshIfStale();
+    expect(fake.calls).toEqual(["meta:false:101"]);
+  });
+
+  it("fetches games that may not be out yet weekly, others monthly", async () => {
+    const { db, discover, fake } = await setup();
+    const add = async (igdbId: number, days: number, facts: { releasedOn?: string; releaseYear?: number }) => {
+      await addGame(db, `Game ${igdbId}`, { igdbId });
+      await db
+        .update(games)
+        .set({ ...facts, discoverMetaAt: old(days) })
+        .where(eq(games.sourceId, String(igdbId)))
+        .run();
+    };
+    await add(1, 8, { releasedOn: "2027-02-01", releaseYear: 2027 });
+    await add(2, 8, { releaseYear: 2026 });
+    await add(3, 8, {});
+    await add(4, 8, { releasedOn: "2026-02-01", releaseYear: 2026 });
+    await add(5, 8, { releaseYear: 2020 });
+    await add(6, 31, { releaseYear: 2020 });
+    await add(7, 6, { releasedOn: "2027-02-01", releaseYear: 2027 });
+    await discover.refreshIfStale();
+    expect(fake.calls).toEqual(["meta:false:1,2,3,6"]);
+  });
+
+  it("isn't done twice when a refresh starts meanwhile", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 101 });
+    const real = fake.provider.libraryGames.bind(fake.provider);
+    let release = () => {};
+    let started = () => {};
+    const waiting = new Promise<void>((r) => (release = r));
+    const asked = new Promise<void>((r) => (started = r));
+    fake.provider.libraryGames = async (ids) => {
+      started();
+      await waiting;
+      return real(ids);
+    };
+    const update = discover.refreshIfStale();
+    await asked;
+    const refresh = discover.refresh();
+    release();
+    await Promise.all([update, refresh]);
+    expect(fake.calls.filter((c) => c.startsWith("meta:false:"))).toEqual(["meta:false:101"]);
+  });
+
+  it("treats a backlog game due later this year as coming soon", async () => {
+    const { db, discover } = await setup();
+    await addGame(db, "Almost", { releaseYear: 2026 });
+    await addGame(db, "Out", { releaseYear: 2026 });
+    await db.update(games).set({ releasedOn: "2026-12-30" }).where(eq(games.title, "Almost")).run();
+    await db.update(games).set({ releasedOn: "2026-03-01" }).where(eq(games.title, "Out")).run();
+    expect((await discover.browse({ released: "coming-soon" })).backlog.map((p) => p.title)).toEqual(["Almost"]);
+    expect((await discover.browse({ released: "past-year" })).backlog.map((p) => p.title)).toEqual(["Out"]);
   });
 });
 

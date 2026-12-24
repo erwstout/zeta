@@ -61,6 +61,8 @@ const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefine
 const list = <T extends z.ZodType>(item: T) => opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
 
 const image = z.object({ image_id: z.string() });
+/** A time in unix seconds that a Date can hold (dates past that throw when written out). */
+const unixTime = z.number().refine((s) => !Number.isNaN(new Date(s * 1000).getTime()));
 const named = z.object({ name: z.string() });
 const idNamed = z.object({ id: z.number(), name: z.string() });
 
@@ -68,17 +70,17 @@ const companies = list(z.object({ developer: opt(z.boolean()), company: opt(idNa
 
 /** What the About section's facts are read from: see toFacts. */
 const rawFacts = {
-  first_release_date: opt(z.number()),
+  first_release_date: opt(unixTime),
   involved_companies: companies,
   game_modes: list(named),
-  release_dates: list(z.object({ date: opt(z.number()), date_format: opt(z.object({ format: opt(z.string()) })) })),
+  release_dates: list(z.object({ date: opt(unixTime), date_format: opt(z.object({ format: opt(z.string()) })) })),
 };
 type RawFacts = z.infer<z.ZodObject<typeof rawFacts>>;
 
 const rawGame = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: opt(z.number()),
+  first_release_date: opt(unixTime),
   game_type: opt(z.number()),
   summary: opt(z.string()),
   genres: list(named),
@@ -92,7 +94,7 @@ const rawFullGame = rawGame.extend(rawFacts);
 const rawCandidate = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: opt(z.number()),
+  first_release_date: opt(unixTime),
   summary: opt(z.string()),
   cover: opt(image),
   artworks: list(image),

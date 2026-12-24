@@ -91,6 +91,30 @@ describe("release day", () => {
   });
 });
 
+it("leaves out a date that can't be one, and keeps the game and the others", async () => {
+  const day = { format: "YYYYMMMMDD" };
+  const rows = [
+    { id: 1, name: "Odd", first_release_date: 1e15, release_dates: [{ date: 1e15, date_format: day }] },
+    {
+      id: 2,
+      name: "Hades",
+      first_release_date: 1600300800,
+      release_dates: [
+        { date: 1e15, date_format: day },
+        { date: 1600300800, date_format: day },
+      ],
+    },
+  ];
+  const fetch = (async (input: string | URL | Request) =>
+    Response.json(String(input).startsWith("https://id.twitch.tv/") ? { access_token: "tok", expires_in: 5000 } : rows)) as typeof globalThis.fetch;
+  const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+  expect(await igdb.libraryGames([1, 2])).toMatchObject([
+    { title: "Odd", releaseYear: null, releasedOn: null },
+    { title: "Hades", releaseYear: 2020, releasedOn: "2020-09-17" },
+  ]);
+  expect(await igdb.game(1)).toMatchObject({ title: "Odd", releaseYear: null, releasedOn: null });
+});
+
 describe("lookups", () => {
   it("starts unconfigured, so search is off", async () => {
     const { app } = await testApp({ fetch: fakeIgdb().fetch });
