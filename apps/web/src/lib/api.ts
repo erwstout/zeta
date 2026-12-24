@@ -243,42 +243,82 @@ export const relatedQuery = (igdbId: number) =>
 /** For file inputs: the image types the server takes. */
 export const imageAccept = Object.values(imageTypes).join(",");
 
+interface UploadOptions {
+  method: "PUT" | "POST";
+  url: string;
+  file: File;
+  /** Fields next to the file. */
+  fields?: Record<string, string>;
+  /** Shown when the file can't be read, e.g. it was deleted after I picked it. */
+  unreadable: string;
+  /** See whileReachable. */
+  onlyOnce: boolean;
+  /** Gets 0–1. */
+  onProgress?: (fraction: number) => void;
+  signal?: AbortSignal;
+}
+
 /**
- * Uploads a cover or hero image. Multipart through XMLHttpRequest: the typed
- * client can't send a File, and fetch can't report upload progress.
- * `onProgress` gets 0–1.
+ * Uploads a file as the form field "file". Multipart through XMLHttpRequest:
+ * the typed client can't send a File, and fetch can't report progress, which
+ * also shows that a slow upload still moves.
  */
-export function uploadArt(
-  id: number,
-  kind: ArtKind,
-  file: File,
-  { onProgress, signal }: { onProgress?: (fraction: number) => void; signal?: AbortSignal } = {},
-): Promise<LibraryEntry> {
-  // Same limit as the server: don't send a file it will refuse.
-  if (file.size > MAX_IMAGE_BYTES) return Promise.reject(new Error(IMAGE_TOO_LARGE));
-  if (signal?.aborted) return Promise.reject(new Error("Upload cancelled"));
+async function upload({ method, url, file, fields = {}, unreadable, onlyOnce, onProgress, signal }: UploadOptions): Promise<Response> {
   const form = new FormData();
   form.set("file", file);
+  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  const cancelled = () => new Error("Upload cancelled");
   const send = (stop: AbortSignal, moving: () => void) =>
     new Promise<Response>((resolve, reject) => {
+      if (stop.aborted) return reject(cancelled());
       const xhr = new XMLHttpRequest();
       stop.addEventListener("abort", () => xhr.abort(), { once: true });
-      xhr.open("PUT", `${API_BASE}/library/${id}/${kind}`);
+      xhr.open(method, url);
       xhr.upload.onprogress = (e) => {
         moving();
         if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
       };
       xhr.onload = () => resolve(new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status }));
-      // As fetch does without a connection.
-      xhr.onerror = () => reject(new TypeError("Upload failed"));
-      xhr.onabort = () => reject(new Error("Upload cancelled"));
-      if (stop.aborted) return reject(new Error("Upload cancelled"));
+      // The same event for no connection (a TypeError, as fetch has it) and for a file the browser can't read.
+      xhr.onerror = () => void readable(file).then((ok) => reject(ok ? new TypeError("Upload failed") : new Error(unreadable)));
+      xhr.onabort = () => reject(cancelled());
       xhr.send(form);
     });
-  return readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(whileReachable({ signal, changes: true }, send)).catch((err: unknown) => {
-    // Cancelled while it waited its turn, too.
-    throw signal?.aborted ? new Error("Upload cancelled") : err;
-  });
+  try {
+    return await whileReachable({ signal, onlyOnce }, send);
+  } catch (err) {
+    // Also when it was cancelled while it waited its turn.
+    throw signal?.aborted ? cancelled() : err;
+  }
+}
+
+/** Reads it all: in Chrome, a first piece of a deleted file comes back empty, without an error. Files are at most 10 MB. */
+const readable = (file: File) =>
+  file.arrayBuffer().then(
+    () => true,
+    () => false,
+  );
+
+/** Uploads a cover or hero image. `onProgress` gets 0–1. */
+export async function uploadArt(
+  id: number,
+  kind: ArtKind,
+  file: File,
+  { onProgress, signal }: Pick<UploadOptions, "onProgress" | "signal"> = {},
+): Promise<LibraryEntry> {
+  // Same limit as the server: don't send a file it will refuse.
+  if (file.size > MAX_IMAGE_BYTES) throw new Error(IMAGE_TOO_LARGE);
+  return readRaw<(typeof api.library)[":id"][typeof kind]["$put"]>(
+    upload({
+      method: "PUT",
+      url: `${API_BASE}/library/${id}/${kind}`,
+      file,
+      unreadable: "Couldn't read that picture. Pick it again.",
+      onlyOnce: false,
+      onProgress,
+      signal,
+    }),
+  );
 }
 
 export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read(api.steam.$get()) });
@@ -308,10 +348,16 @@ export const importJobQuery = (id: number) =>
     queryFn: () => read(api.imports[":id"].$get({ param: { id: String(id) } })),
   });
 
-/** Starts a file import (multipart: the typed client can't send a File). */
+/** Starts a file import. */
 export async function uploadImport(file: File, source: FileImportSource): Promise<ImportJobSummary> {
-  const form = new FormData();
-  form.set("file", file);
-  form.set("source", source);
-  return readRaw<typeof api.imports.file.$post>(reachingFetch(`${API_BASE}/imports/file`, { method: "POST", body: form }));
+  return readRaw<typeof api.imports.file.$post>(
+    upload({
+      method: "POST",
+      url: `${API_BASE}/imports/file`,
+      file,
+      fields: { source },
+      unreadable: "Couldn't read that file. Pick it again.",
+      onlyOnce: true,
+    }),
+  );
 }
