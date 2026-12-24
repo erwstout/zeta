@@ -27,6 +27,7 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
         Finding picks…
       </p>
     );
+  const both = filter.released != null && filter.genre != null;
   const [best, ...rest] = results.picks;
   const count = results.total + results.backlogTotal;
   const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
@@ -54,6 +55,11 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
               Any time
             </Button>
           )}
+          {both && (
+            <Button size="sm" onClick={() => onFilter({})}>
+              Clear all
+            </Button>
+          )}
         </div>
       </EmptyState>
     );
@@ -61,10 +67,21 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
 
   return (
     <div className={loading ? "flex flex-col gap-8 opacity-70 transition-opacity" : "flex flex-col gap-8 transition-opacity"} aria-busy={loading}>
-      <p className="text-small text-muted" role="status">
-        <strong className="text-fg">{plural(count, "pick")}</strong>
-        {phrase && ` · ${phrase}`} · best fit first
-      </p>
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-small text-muted" role="status">
+          <strong className="text-fg">{plural(count, "pick")}</strong>
+          {phrase && ` · ${phrase}`} · best fit first
+        </p>
+        {both && (
+          <button
+            type="button"
+            onClick={() => onFilter({})}
+            className="-my-3 min-h-touch shrink-0 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg"
+          >
+            Clear all
+          </button>
+        )}
+      </div>
       {best && (
         <FeaturedPick
           title={best.title}

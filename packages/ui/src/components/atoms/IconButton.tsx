@@ -23,15 +23,17 @@ export const iconButtonVariants = cva(
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">, VariantProps<typeof iconButtonVariants> {
   icon: IconName;
+  /** Spins the icon while something runs. Still for people who ask for less motion. */
+  spinning?: boolean;
   /** Required: icon-only buttons need an accessible name. */
   label: string;
   ref?: Ref<HTMLButtonElement>;
 }
 
-export function IconButton({ icon, label, variant, compact, className, type, ...props }: IconButtonProps) {
+export function IconButton({ icon, label, variant, compact, spinning, className, type, ...props }: IconButtonProps) {
   return (
     <button type={type ?? "button"} aria-label={label} title={label} className={cn(iconButtonVariants({ variant, compact }), className)} {...props}>
-      <Icon name={icon} size={variant === "primary" ? 26 : 20} />
+      <Icon name={icon} size={variant === "primary" ? 26 : 20} className={spinning ? "animate-spin motion-reduce:animate-none" : undefined} />
     </button>
   );
 }
