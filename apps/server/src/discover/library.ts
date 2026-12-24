@@ -50,7 +50,8 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
     releaseYear: game.releaseYear,
     releasedOn: game.releasedOn,
     summary: game.summary,
-    ttbMinutes: entry.customTtbMinutes ?? game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete,
+    // Like the game page: my own estimate only counts while IGDB has no time.
+    ttbMinutes: game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete ?? entry.customTtbMinutes,
     queued: inQueue.has(entry.id),
   }));
 }
@@ -60,8 +61,10 @@ export const showsTaste = (g: LibraryRow) => g.rating != null || (g.status !== "
 
 /**
  * Fetches IGDB details for library games that have none, or old ones: what
- * Discover scores with, and the facts on the game's page. Release dates move,
- * so the year is brought up to date too.
+ * Discover scores with, and the facts and time to beat on the game's page.
+ * Release dates move, so the year is brought up to date too. A time to beat is
+ * an average of what players sent in: it changes, and goes when IGDB drops it.
+ * It stays when IGDB's answer doesn't say for sure.
  */
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
   const olderThan = (days: number) => lt(games.discoverMetaAt, new Date(now.getTime() - days * DAY).toISOString());
@@ -97,6 +100,11 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
           releasedOn: c.releasedOn,
           studios: c.studios,
           gameModes: c.gameModes,
+          ...(c.timeToBeat !== undefined && {
+            ttbRushed: c.timeToBeat?.rushed ?? null,
+            ttbNormal: c.timeToBeat?.normal ?? null,
+            ttbComplete: c.timeToBeat?.complete ?? null,
+          }),
           updatedAt: sql`${games.updatedAt}`,
         })
         .where(eq(games.id, id))

@@ -38,8 +38,8 @@ const HERO_TOP = 10;
 
 const rowTitles: Record<DiscoverRowId, string> = {
   backlog: "From your backlog",
-  loved: "Because you loved…",
   forYou: "Made for you",
+  loved: "Because you loved…",
   series: "Series and studios",
 };
 
@@ -272,7 +272,7 @@ export class Discover {
       const canSuggestGame = suggestable(library, hidden);
       const nowSec = this.now().getTime() / 1000;
       const stored = await this.db.select().from(discoverPicks).orderBy(asc(discoverPicks.row), asc(discoverPicks.position)).all();
-      for (const id of ["loved", "forYou", "series"] as const) {
+      for (const id of ["forYou", "loved", "series"] as const) {
         const picks = stored
           .filter((p) => p.row === id && canSuggestGame(p))
           .filter((p) => showUnreleased || isReleased(p, nowSec))
