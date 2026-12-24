@@ -38,6 +38,14 @@ export class UnreachableError extends Error {
 let checking: Promise<boolean> | null = null;
 
 /**
+ * When any upload last moved. An upload can crowd out the check, so for every
+ * request it shows that ZETA is there, for as long as a silent request is
+ * given: the wait before a check, and the check.
+ */
+let uploadMovedAt = Number.NEGATIVE_INFINITY;
+const uploadMoves = () => Date.now() - uploadMovedAt < CHECK_AFTER_MS * 2;
+
+/**
  * Resolves when anything arrives from ZETA, such as a picture: with many slow
  * pictures, the check itself can still be in the browser's line. Never does in
  * a browser that doesn't report how much was sent.
@@ -76,7 +84,7 @@ function answers(): Promise<boolean> {
       () => false,
     );
     try {
-      return await Promise.race([check, heard(done.signal)]);
+      return (await Promise.race([check, heard(done.signal)])) || uploadMoves();
     } finally {
       clearTimeout(timer);
       done.abort();
@@ -133,32 +141,42 @@ function failQueue(): void {
   queue.clear();
 }
 
+interface WatchOptions {
+  /** The caller's cancel. */
+  signal?: AbortSignal | null;
+  /** Sending it twice would do harm. So without an answer, the message says it may have gone through anyway. */
+  onlyOnce: boolean;
+}
+
 /**
- * fetch for ZETA's own API that never waits on a server that isn't there. A
- * phone that left the home Wi-Fi gets no error, only silence, and a browser
+ * Runs one request to ZETA without ever waiting on a server that isn't there.
+ * A phone that left the home Wi-Fi gets no error, only silence, and a browser
  * can take minutes to give up. A short time limit would cut off requests that
  * are slow for a good reason (ZETA waiting for Steam or IGDB), so this asks a
  * waiting server for a sign of life, and gives up without one.
  *
- * The body is read here too: the connection can also go silent halfway through.
+ * `send` stops when its signal aborts, and rejects with a TypeError when there
+ * is no connection, as fetch does. It calls `moving` while data still flows: a
+ * slow upload is no silence.
  *
  * One controller takes both the caller's cancel and giving up: AbortSignal.any
  * is missing on iPhones before iOS 17.4.
  */
-export async function reachingFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  await takePlace(init?.signal);
+export async function whileReachable<T>({ signal, onlyOnce }: WatchOptions, send: (signal: AbortSignal, moving: () => void) => Promise<T>): Promise<T> {
+  await takePlace(signal);
   const stop = new AbortController();
-  const cancel = () => stop.abort(init?.signal?.reason);
-  init?.signal?.addEventListener("abort", cancel);
+  const cancel = () => stop.abort(signal?.reason);
+  signal?.addEventListener("abort", cancel);
   let gone = false;
-  const sentAt = Date.now();
+  let movedAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let settled = false;
   const watch = () => {
     timer = setTimeout(async () => {
+      if (Date.now() - movedAt < CHECK_AFTER_MS) return watch();
       const there = await answers();
       if (settled) return;
-      if (there && Date.now() - sentAt < GIVE_UP_AFTER_MS) return watch();
+      if (there && Date.now() - movedAt < GIVE_UP_AFTER_MS) return watch();
       if (!there) failQueue();
       gone = true;
       stop.abort();
@@ -167,21 +185,31 @@ export async function reachingFetch(input: RequestInfo | URL, init?: RequestInit
   watch();
   try {
     // Cancelled in the moment between getting a place and now.
-    if (init?.signal?.aborted) cancel();
-    const res = await fetch(input, { ...init, signal: stop.signal });
-    const body = await res.arrayBuffer();
-    // A 204 can't be given a body, not even an empty one.
-    return new Response(body.byteLength ? body : null, { status: res.status, statusText: res.statusText, headers: res.headers });
+    if (signal?.aborted) cancel();
+    return await send(stop.signal, () => {
+      movedAt = Date.now();
+      uploadMovedAt = movedAt;
+    });
   } catch (err) {
-    const maybeDone = (init?.method ?? "GET").toUpperCase() !== "GET";
-    if (gone) throw new UnreachableError({ waited: true, maybeDone });
+    if (gone) throw new UnreachableError({ waited: true, maybeDone: onlyOnce });
     // What fetch throws when there's no connection. Its own words ("Failed to fetch") say little.
-    if (err instanceof TypeError) throw new UnreachableError({ waited: false, maybeDone });
+    if (err instanceof TypeError) throw new UnreachableError({ waited: false, maybeDone: onlyOnce });
     throw err;
   } finally {
     settled = true;
     clearTimeout(timer);
-    init?.signal?.removeEventListener("abort", cancel);
+    signal?.removeEventListener("abort", cancel);
     leavePlace();
   }
+}
+
+/** fetch for ZETA's own API, with whileReachable. The body is read here too: the connection can also go silent halfway through. */
+export function reachingFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const onlyOnce = (init?.method ?? "GET").toUpperCase() !== "GET";
+  return whileReachable({ signal: init?.signal, onlyOnce }, async (signal) => {
+    const res = await fetch(input, { ...init, signal });
+    const body = await res.arrayBuffer();
+    // A 204 can't be given a body, not even an empty one.
+    return new Response(body.byteLength ? body : null, { status: res.status, statusText: res.statusText, headers: res.headers });
+  });
 }

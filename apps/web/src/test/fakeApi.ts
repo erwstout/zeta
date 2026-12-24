@@ -601,7 +601,7 @@ function fakeXhr(fetchImpl: (input: string, init: RequestInit) => Promise<Respon
         this.status = res.status;
         this.responseText = await res.text();
         this.onload?.();
-      })();
+      })().catch(() => this.onerror?.());
     }
   };
 }
