@@ -232,11 +232,11 @@ describe("discover filters", () => {
     pick({ key: "entry:2", entryId: 2, title: "Tunic", why: "About 12 hours to beat", releaseYear: 2025, genres: ["Adventure"] }),
   ];
 
-  it("filters by a release range from the chips, with the best match big and backlog matches", async () => {
+  it("filters by a release range, with the best match big and backlog matches", async () => {
     fakeApi({ entries: [tunic], discover: full, browse: pool });
     const router = renderAt("/discover");
-    const filters = await screen.findByRole("group", { name: "Released" });
-    await userEvent.click(within(filters).getByRole("button", { name: /^Past 2 years/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Released: Any time" }));
+    await userEvent.click(await within(await screen.findByRole("dialog", { name: "Released" })).findByRole("button", { name: /^Past 2 years/ }));
     await waitFor(() => expect(router.state.location.search).toEqual({ released: "past-2-years" }));
 
     const best = await screen.findByRole("article", { name: "Best match: Expedition" });
@@ -249,17 +249,17 @@ describe("discover filters", () => {
     expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument();
   });
 
-  it("picks a genre from cover tiles and a year from the year picker", async () => {
+  it("picks a genre from its tab and a year from the year picker", async () => {
     fakeApi({ entries: [tunic], discover: full, browse: pool });
     const router = renderAt("/discover");
-    await userEvent.click(await screen.findByRole("button", { name: /^Genre/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Genre" });
-    await userEvent.click(within(sheet).getByRole("button", { name: "Role-playing, 3 picks" }));
+    const tabs = await screen.findByRole("group", { name: "Genre" });
+    expect(within(tabs).getByRole("button", { name: "For you" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(await within(tabs).findByRole("button", { name: "Role-playing" }));
     await waitFor(() => expect(router.state.location.search).toEqual({ genre: RPG }));
     expect(await screen.findByRole("article", { name: "Best match: Expedition" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Clear genre" })).toBeInTheDocument();
+    expect(within(tabs).getByRole("button", { name: "Role-playing" })).toHaveAttribute("aria-pressed", "true");
 
-    await userEvent.click(screen.getByRole("button", { name: "Pick a year…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Released: Any time" }));
     const years = await screen.findByRole("dialog", { name: "Released" });
     expect(within(years).getByRole("region", { name: "2020s" })).toBeInTheDocument();
     // Only years with picks in this genre.
@@ -270,6 +270,35 @@ describe("discover filters", () => {
     expect(screen.getByRole("button", { name: "Add to wishlist" })).toBeInTheDocument();
   });
 
+  it("picks a genre from the cover tiles", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    const router = renderAt("/discover");
+    await userEvent.click((await screen.findAllByRole("button", { name: "All genres" }))[0]!);
+    const sheet = await screen.findByRole("dialog", { name: "Genre" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Role-playing, 3 picks" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ genre: RPG }));
+  });
+
+  it("keeps every genre's tab, in the same order, when the time changes", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?released=2012");
+    expect(await screen.findByRole("article", { name: "Best match: Old Shooter" })).toBeInTheDocument();
+    const tabs = screen.getByRole("group", { name: "Genre" });
+    await within(tabs).findByRole("button", { name: "Role-playing" });
+    expect(
+      within(tabs)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["All", "Role-playing", "Adventure", "Shooter", "All genres"]);
+  });
+
+  it("shows a tab for a linked genre that has no picks", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?genre=Puzzle");
+    expect(await screen.findByText("No picks match")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Puzzle" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("opens straight from a link, says when nothing matches, and widens or clears", async () => {
     fakeApi({ entries: [tunic], discover: full, browse: pool });
     const router = renderAt("/discover?released=2012&genre=Adventure");
@@ -278,7 +307,8 @@ describe("discover filters", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ released: "2012" }));
     expect(await screen.findByRole("article", { name: "Best match: Old Shooter" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await userEvent.click(screen.getByRole("button", { name: "Released: 2012" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Released" })).getByRole("button", { name: /^Any time/ }));
     await waitFor(() => expect(router.state.location.search).toEqual({}));
     expect(await screen.findByRole("region", { name: "Because you loved…" })).toBeInTheDocument();
   });

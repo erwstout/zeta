@@ -10,7 +10,7 @@ import {
   errorMessage,
   type HidePick,
 } from "@zeta/shared";
-import { Banner, Button, PickRow, ScreenHeader, useToast } from "@zeta/ui";
+import { Banner, IconButton, PickRow, ScreenHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
 import { DiscoverResults } from "../components/DiscoverResults.tsx";
@@ -56,6 +56,8 @@ export function DiscoverPage() {
   const limit = more.key === filterKey ? more.limit : DISCOVER_BROWSE_PAGE;
   const discover = useQuery(discoverQuery());
   const browse = useQuery(discoverBrowseQuery(filter, limit));
+  // The tabs keep every genre in the same order whatever the filters, so they never move under a thumb.
+  const everything = useQuery(discoverBrowseQuery({}, DISCOVER_BROWSE_PAGE));
   const refresh = useRefreshDiscover();
   const toast = useToast();
   usePageTitle("Discover");
@@ -71,23 +73,22 @@ export function DiscoverPage() {
           title="Discover"
           actions={
             state?.lookups && state.rated >= state.ratedNeeded ? (
-              <Button
-                size="sm"
+              <IconButton
                 icon="refresh"
+                label={state.refreshing ? "Refreshing…" : "Refresh"}
+                className={state.refreshing ? "animate-spin" : undefined}
                 disabled={state.refreshing || refresh.isPending}
                 onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}
-              >
-                {state.refreshing ? "Refreshing…" : "Refresh"}
-              </Button>
+              />
             ) : undefined
           }
         />
         <p className="text-small text-muted">
           Picks from your own library, worked out on your server.
-          {state?.refreshedAt && !state.refreshing && ` ${updatedLabel(state.refreshedAt)}.`}
+          {state?.refreshing ? " Refreshing…" : state?.refreshedAt && ` ${updatedLabel(state.refreshedAt)}.`}
         </p>
       </div>
-      <DiscoverFilters filter={filter} browse={browse.data ?? null} onChange={setFilter} />
+      <DiscoverFilters filter={filter} browse={browse.data ?? null} genres={everything.data?.genres.map((g) => g.value) ?? []} onChange={setFilter} />
       {!filtered && <RandomPickSection />}
       {!filtered && <WeekendSection />}
       {noResults ? (

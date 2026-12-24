@@ -1,82 +1,77 @@
-import type { DiscoverBrowse, Released, ReleasedRange } from "@zeta/shared";
-import { Chip, cn, FilterPill, GenreTile, Sheet, YearTile } from "@zeta/ui";
+import type { DiscoverBrowse, Released } from "@zeta/shared";
+import { Chip, cn, GenreTile, Icon, Sheet, TabRow, TabRowButton, YearTile } from "@zeta/ui";
 import { useState } from "react";
 import { type DiscoverSearch, genreLabel, rangeLabels, releasedLabel } from "../lib/discoverFilter.ts";
 
 export interface DiscoverFiltersProps {
   filter: DiscoverSearch;
-  /** Counts for each choice. Null while the first answer loads. */
+  /** Counts for each choice under the filters that are on. Null while the first answer loads. */
   browse: DiscoverBrowse | null;
+  /** Every genre with picks, whatever the filters. */
+  genres: string[];
   onChange: (next: DiscoverSearch) => void;
 }
 
-const isYear = (r: Released | undefined): r is `${number}` => r != null && !(r in rangeLabels);
-
-/** Quick chips before the first browse answers. */
-const defaultRanges: ReleasedRange[] = ["past-year", "past-2-years", "past-5-years"];
-
-/**
- * Discover's filter bar: a Released pill and a Genre pill (each opens its
- * picker), and quick chips for the release ranges.
- */
-export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersProps) {
+/** Discover's filters on one line: a tab per genre, and the release date at the end. */
+export function DiscoverFilters({ filter, browse, genres, onChange }: DiscoverFiltersProps) {
   const [open, setOpen] = useState<"released" | "genre" | null>(null);
-  const count = (r: ReleasedRange) => browse?.ranges.find((x) => x.value === r)?.count;
-  const ranges = browse ? browse.ranges.map((r) => r.value) : defaultRanges;
   const setReleased = (released: Released | undefined) => onChange({ ...filter, released });
   const setGenre = (genre: string | undefined) => onChange({ ...filter, genre });
   const any = filter.released != null || filter.genre != null;
+  const withPicks = browse && new Set(browse.genres.map((g) => g.value));
+  // A genre from a link may have no picks: its tab still shows, so it's clear what is on.
+  const tabs = filter.genre && !genres.includes(filter.genre) ? [filter.genre, ...genres] : genres;
 
   return (
-    // Sticky, so the pills and Clear all stay in reach down long results. With no filter on, a short
+    // Sticky, so the filters stay in reach down long results. With no filter on, a short
     // screen has no room to spare for it.
     <section
       aria-label="Filters"
       className={cn(
-        "top-0 z-20 -mx-5 flex flex-col gap-3 border-b border-line bg-bg/95 px-5 py-3 backdrop-blur-sm md:-mx-10 md:px-10",
+        "top-0 z-20 -mx-5 flex items-center gap-2 border-b border-line bg-bg/95 pr-5 backdrop-blur-sm md:-mx-10 md:pr-10",
         any ? "sticky" : "tall:sticky",
       )}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterPill
-          label="Released"
-          icon="calendar"
-          placeholder="Any time"
-          value={filter.released ? releasedLabel(filter.released) : null}
-          onOpen={() => setOpen("released")}
-          onClear={() => setReleased(undefined)}
-        />
-        <FilterPill
-          label="Genre"
-          icon="tag"
-          placeholder="Any genre"
-          value={filter.genre ? genreLabel(filter.genre) : null}
-          onOpen={() => setOpen("genre")}
-          onClear={() => setGenre(undefined)}
-        />
-        {any && (
-          <button
-            type="button"
-            onClick={() => onChange({})}
-            className="min-h-touch px-2 text-small font-semibold text-muted underline underline-offset-4 hover:text-fg"
-          >
-            Clear all
-          </button>
-        )}
-      </div>
-      <div role="group" aria-label="Released" className="-mx-5 -my-[6px] flex gap-2 overflow-x-auto px-5 py-[6px] md:mx-0 md:flex-wrap md:px-0">
-        <Chip selected={filter.released == null} count={browse?.anyTime} onClick={() => setReleased(undefined)}>
-          Any time
-        </Chip>
-        {ranges.map((r) => (
-          <Chip key={r} selected={filter.released === r} count={count(r)} onClick={() => setReleased(r)}>
-            {rangeLabels[r]}
-          </Chip>
-        ))}
-        <Chip icon="calendar" selected={isYear(filter.released)} onClick={() => setOpen("released")}>
-          {isYear(filter.released) ? filter.released : "Pick a year…"}
-        </Chip>
-      </div>
+      <TabRow
+        aria-label="Genre"
+        className="flex-1 pl-5 md:pl-10"
+        options={[
+          { value: null, label: filter.released ? "All" : "For you" },
+          ...tabs.map((g) => ({ value: g, label: genreLabel(g), empty: withPicks != null && !withPicks.has(g) })),
+        ]}
+        value={filter.genre ?? null}
+        onChange={(g) => setGenre(g ?? undefined)}
+        end={
+          tabs.length > 0 && (
+            <TabRowButton onClick={() => setOpen("genre")} className="md:hidden">
+              <Icon name="grid" size={16} />
+              All genres
+            </TabRowButton>
+          )
+        }
+      />
+      {/* A mouse can't swipe to the end of the tabs, so on wide screens this stays in view. */}
+      {tabs.length > 0 && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setOpen("genre")}
+          className={cn(pill, "hidden bg-fg/10 text-fg hover:bg-fg/16 md:inline-flex")}
+        >
+          <Icon name="grid" size={15} />
+          All genres
+        </button>
+      )}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`Released: ${filter.released ? releasedLabel(filter.released) : "Any time"}`}
+        onClick={() => setOpen("released")}
+        className={cn(pill, "inline-flex", filter.released ? "bg-accent text-on-accent hover:bg-accent/90" : "bg-fg/10 text-fg hover:bg-fg/16")}
+      >
+        {filter.released ? releasedLabel(filter.released) : "Any time"}
+        <Icon name="chevron-down" size={15} />
+      </button>
 
       <ReleasedSheet
         open={open === "released"}
@@ -102,6 +97,8 @@ export function DiscoverFilters({ filter, browse, onChange }: DiscoverFiltersPro
     </section>
   );
 }
+
+const pill = "my-1.5 min-h-touch shrink-0 items-center gap-1.5 rounded-full px-3.5 text-small font-bold transition-colors";
 
 interface PickerProps<V> {
   open: boolean;

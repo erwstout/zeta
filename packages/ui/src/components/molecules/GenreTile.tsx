@@ -24,7 +24,8 @@ export function GenreTile({ name, count, covers, selected, onSelect, className }
       onClick={onSelect}
       className={cn(
         "group relative isolate h-26 overflow-hidden rounded-xl bg-raised text-left outline-offset-2 transition-transform active:scale-[0.98]",
-        selected ? "ring-3 ring-accent ring-inset" : "",
+        // Drawn over the covers: a ring on the button itself would sit behind them.
+        selected && "after:absolute after:inset-0 after:rounded-xl after:border-3 after:border-accent after:content-['']",
         className,
       )}
     >

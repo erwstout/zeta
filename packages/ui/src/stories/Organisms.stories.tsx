@@ -21,8 +21,8 @@ import { FeaturedPick } from "../components/organisms/FeaturedPick";
 import { RandomPick } from "../components/organisms/RandomPick";
 import { landedReel, restingReel, spinReel } from "../lib/reel";
 import { PickGrid } from "../components/organisms/PickGrid";
-import { FilterPill } from "../components/atoms/FilterPill";
 import { GenreTile, YearTile } from "../components/molecules/GenreTile";
+import { TabRow } from "../components/molecules/TabRow";
 import { PickTile } from "../components/molecules/PickTile";
 import { sampleGames } from "./fixtures";
 
@@ -298,24 +298,24 @@ export const DiscoverRows: StoryObj = {
 
 export const DiscoverFiltered: StoryObj = {
   render: function Render() {
-    const [released, setReleased] = useState<string | null>("Past 2 years");
     const [genre, setGenre] = useState<string | null>("Role-playing");
     const [year, setYear] = useState("2012");
     const picks = sampleGames.map((g, i) => ({ id: g.id, title: g.title, coverUrl: g.coverUrl, why: whys[i % whys.length]!, releaseYear: 2025 }));
     const best = sampleGames[0]!;
     return (
       <div className="flex max-w-5xl flex-col gap-8">
-        <div className="flex flex-wrap gap-2">
-          <FilterPill
-            label="Released"
-            icon="calendar"
-            placeholder="Any time"
-            value={released}
-            onOpen={() => setReleased("Past 2 years")}
-            onClear={() => setReleased(null)}
-          />
-          <FilterPill label="Genre" icon="tag" placeholder="Any genre" value={genre} onOpen={() => setGenre("Role-playing")} onClear={() => setGenre(null)} />
-        </div>
+        <TabRow
+          aria-label="Genre"
+          options={[
+            { value: null, label: "For you" },
+            { value: "Role-playing", label: "Role-playing" },
+            { value: "Adventure", label: "Adventure" },
+            { value: "Shooter", label: "Shooter", empty: true },
+            { value: "Indie", label: "Indie" },
+          ]}
+          value={genre}
+          onChange={setGenre}
+        />
         <FeaturedPick
           title={best.title}
           coverUrl={best.coverUrl}

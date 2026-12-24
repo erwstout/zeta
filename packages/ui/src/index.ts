@@ -16,7 +16,6 @@ export * from "./components/atoms/Art";
 export * from "./components/atoms/Button";
 export * from "./components/atoms/Checkbox";
 export * from "./components/atoms/Chip";
-export * from "./components/atoms/FilterPill";
 export * from "./components/atoms/Icon";
 export * from "./components/atoms/IconButton";
 export * from "./components/atoms/Label";
@@ -52,6 +51,7 @@ export * from "./components/molecules/SearchField";
 export * from "./components/molecules/SettingRow";
 export * from "./components/molecules/StarRating";
 export * from "./components/molecules/StatBlock";
+export * from "./components/molecules/TabRow";
 export * from "./components/molecules/Toast";
 
 // Organisms
