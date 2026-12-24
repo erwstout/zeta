@@ -145,14 +145,15 @@ async function setup(art: ArtCache | null = null) {
   const { db } = database;
   const fake = fakeProvider([...library, ...pool]);
   let lookups = true;
+  let now = NOW;
   const discover = new Discover(
     db,
     async () => (lookups ? fake.provider : null),
     async () => lookups,
-    () => NOW,
+    () => now,
     art,
   );
-  return { db, discover, fake, setLookups: (on: boolean) => (lookups = on) };
+  return { db, discover, fake, setLookups: (on: boolean) => (lookups = on), setNow: (d: Date) => (now = d) };
 }
 
 const rowOf = (state: DiscoverState, id: string) => state.rows.find((r) => r.id === id);
@@ -223,13 +224,88 @@ describe("discover", () => {
     const state = await discover.state();
     expect(state).toMatchObject({ lookups: false, rated: 0, ratedNeeded: 5, refreshing: false });
     expect(state.rows.map((r) => r.id)).toEqual(["backlog"]);
-    expect(rowOf(state, "backlog")!.picks).toMatchObject([
-      { key: `entry:${short}`, entryId: short, why: "About 5 hours to beat" },
-      { key: `entry:${old}`, entryId: old, why: "In your backlog since Mar 2024" },
-    ]);
+    const picks = rowOf(state, "backlog")!.picks;
+    expect(picks).toHaveLength(2);
+    expect(picks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: `entry:${short}`, entryId: short, why: "About 5 hours to beat" }),
+        expect.objectContaining({ key: `entry:${old}`, entryId: old, why: "In your backlog since Mar 2024" }),
+      ]),
+    );
 
     await discover.hide({ key: `entry:${short}` });
     expect(titles(await discover.state(), "backlog")).toEqual(["Old Long"]);
+  });
+
+  /** A just-imported library: 40 short games, 40 long RPGs, and none that has waited 30 days. */
+  async function imported() {
+    const s = await setup();
+    s.setLookups(false);
+    await addGame(s.db, "Loved RPG", { status: "completed", rating: 10, genres: ["RPG"] });
+    await addGame(s.db, "Bad Shooter", { status: "dropped", rating: 1, genres: ["Shooter"] });
+    for (let i = 0; i < 40; i++) {
+      await addGame(s.db, `Short ${i}`, { ttbNormal: 300, genres: ["Puzzle"], createdAt: NOW.toISOString() });
+      await addGame(s.db, `Long ${i}`, { ttbNormal: 3600, genres: ["RPG"], createdAt: NOW.toISOString() });
+      await addGame(s.db, `Shooter ${i}`, { ttbNormal: 3600, genres: ["Shooter"], createdAt: NOW.toISOString() });
+    }
+    const row = async () => rowOf(await s.discover.state(), "backlog")!.picks;
+    return { ...s, row };
+  }
+
+  it("fills the backlog row with short games and long ones I'd like, mixed", async () => {
+    const { row } = await imported();
+    const picks = await row();
+    expect(new Set(picks.map((p) => p.key)).size).toBe(12);
+    const isLong = picks.map((p) => p.title.startsWith("Long"));
+    expect(isLong.filter(Boolean)).toHaveLength(6);
+    expect(picks.filter((p) => p.title.startsWith("Shooter"))).toEqual([]);
+    for (const p of picks) expect(p.why).toBe(p.title.startsWith("Long") ? "You like RPG" : "About 5 hours to beat");
+    // Neither in blocks nor taking turns.
+    const switches = isLong.filter((long, i) => i > 0 && long !== isLong[i - 1]).length;
+    expect(switches).toBeGreaterThan(1);
+    expect(switches).toBeLessThan(11);
+  });
+
+  it("keeps the backlog row all day, and draws a new one the next day", async () => {
+    const { db, row, setNow } = await imported();
+    // Local times: the day changes at midnight in ZETA's time zone.
+    setNow(new Date(2026, 11, 19, 0, 1));
+    const first = (await row()).map((p) => p.key);
+    // A changed taste doesn't reshuffle it.
+    await addGame(db, "Loved Puzzle", { status: "completed", rating: 10, genres: ["Puzzle"] });
+    await addGame(db, "New Short", { ttbNormal: 60, genres: ["Puzzle"] });
+    setNow(new Date(2026, 11, 19, 23, 59));
+    expect((await row()).map((p) => p.key)).toEqual(first);
+
+    setNow(new Date(2026, 11, 20, 0, 0));
+    const next = (await row()).map((p) => p.key);
+    expect(next).toHaveLength(12);
+    expect(next.filter((k) => !first.includes(k)).length).toBeGreaterThan(3);
+  });
+
+  it("puts one new game in a hidden backlog pick's place, and gives the place back on undo", async () => {
+    const { discover, row } = await imported();
+    const first = (await row()).map((p) => p.key);
+    const gone = first[4]!;
+    // A genre hide lowers the genre for the whole profile, and still moves nothing else.
+    await discover.hide({ key: gone, reason: "genre", genre: "RPG" });
+    const after = (await row()).map((p) => p.key);
+    expect(after).toHaveLength(12);
+    expect(first).not.toContain(after[4]);
+    expect(after.toSpliced(4, 1)).toEqual(first.toSpliced(4, 1));
+
+    await discover.unhide(gone);
+    expect((await row()).map((p) => p.key)).toEqual(first);
+  });
+
+  it("fills up the backlog row when games are added during the day", async () => {
+    const { db, discover } = await setup();
+    await addGame(db, "Only One", { ttbNormal: 300 });
+    expect(titles(await discover.state(), "backlog")).toEqual(["Only One"]);
+    for (let i = 0; i < 20; i++) await addGame(db, `Short ${i}`, { ttbNormal: 300 });
+    const row = titles(await discover.state(), "backlog");
+    expect(row).toHaveLength(12);
+    expect(row[0]).toBe("Only One");
   });
 
   it("suggests nothing new until 5 games are rated, and never calls IGDB for it", async () => {

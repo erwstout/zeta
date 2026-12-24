@@ -31,7 +31,7 @@ import type { DiscoverSearch } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
 const rowHints: Partial<Record<DiscoverRow["id"], string>> = {
-  backlog: "Games you already own: short ones, and ones that have waited longest.",
+  backlog: "Games you already own. A new mix every day.",
 };
 
 /** "just now", "5 min ago", "3 h ago", "2 days ago". */
