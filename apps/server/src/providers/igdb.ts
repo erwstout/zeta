@@ -1,11 +1,13 @@
 import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, z } from "@zeta/shared";
 import {
+  type GameFacts,
   type GameProvider,
   type ImageSize,
   LookupsOffError,
   type ProviderAddon,
   type ProviderCandidate,
   type ProviderGame,
+  type ProviderLibraryGame,
   type ProviderSearchHit,
   ProviderError,
   reaching,
@@ -59,13 +61,26 @@ const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefine
 const list = <T extends z.ZodType>(item: T) => opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
 
 const image = z.object({ image_id: z.string() });
+/** A time in unix seconds that a Date can hold (dates past that throw when written out). */
+const unixTime = z.number().refine((s) => !Number.isNaN(new Date(s * 1000).getTime()));
 const named = z.object({ name: z.string() });
 const idNamed = z.object({ id: z.number(), name: z.string() });
+
+const companies = list(z.object({ developer: opt(z.boolean()), company: opt(idNamed) }));
+
+/** What the About section's facts are read from: see toFacts. */
+const rawFacts = {
+  first_release_date: opt(unixTime),
+  involved_companies: companies,
+  game_modes: list(named),
+  release_dates: list(z.object({ date: opt(unixTime), date_format: opt(z.object({ format: opt(z.string()) })) })),
+};
+type RawFacts = z.infer<z.ZodObject<typeof rawFacts>>;
 
 const rawGame = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: opt(z.number()),
+  first_release_date: opt(unixTime),
   game_type: opt(z.number()),
   summary: opt(z.string()),
   genres: list(named),
@@ -74,23 +89,25 @@ const rawGame = z.object({
   artworks: list(image),
   screenshots: list(image),
 });
+const rawFullGame = rawGame.extend(rawFacts);
 
 const rawCandidate = z.object({
   id: z.number(),
   name: z.string(),
-  first_release_date: opt(z.number()),
+  first_release_date: opt(unixTime),
   summary: opt(z.string()),
   cover: opt(image),
   artworks: list(image),
   genres: list(idNamed),
   themes: list(idNamed),
-  involved_companies: list(z.object({ developer: opt(z.boolean()), company: opt(idNamed) })),
+  involved_companies: companies,
   collections: list(idNamed),
   similar_games: list(z.number()),
   total_rating: opt(z.number()),
   total_rating_count: opt(z.number()),
 });
 type RawCandidate = z.infer<typeof rawCandidate>;
+const rawLibraryGame = rawCandidate.extend(rawFacts);
 
 const rawTimeToBeat = z.object({ hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) });
 
@@ -99,9 +116,15 @@ const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) }
 const rawToken = z.object({ access_token: z.string().optional(), expires_in: z.number().optional() });
 type RawToken = z.infer<typeof rawToken>;
 
+/** Fields for the About section's facts that no other list below asks for. */
+const FACT_FIELDS = "game_modes.name,release_dates.date,release_dates.date_format.format";
+
 /** Fields for Discover: what a pick card shows, and what scoring needs. */
 const CANDIDATE_FIELDS =
   "fields name,first_release_date,summary,cover.image_id,artworks.image_id,genres.name,themes.name,involved_companies.developer,involved_companies.company.name,collections.name,similar_games,total_rating,total_rating_count;";
+
+/** The same for library games, plus their facts. */
+const LIBRARY_FIELDS = CANDIDATE_FIELDS.replace(/;$/, `,${FACT_FIELDS};`);
 
 /** A main game, not an edition or port listed under another. */
 const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent = null`;
@@ -117,9 +140,33 @@ const UNRATED_IN_SERIES = 20;
 
 const idsAndNames = (items?: z.infer<typeof idNamed>[]) => (items ?? []).filter((x) => x.id && x.name).map(({ id, name }) => ({ id, name }));
 
-function toCandidate(g: RawCandidate): ProviderCandidate {
+/** Developers only (not publishers or porters), each once. */
+function developersOf(g: Pick<RawFacts, "involved_companies">) {
   const developers = new Map<number, string>();
   for (const ic of g.involved_companies ?? []) if (ic.developer && ic.company?.id) developers.set(ic.company.id, ic.company.name);
+  return [...developers].map(([id, name]) => ({ id, name }));
+}
+
+/**
+ * The first release's day, only when IGDB says it knows the day. A game due
+ * "in 2027" also has a first release date (December 31), which would read as
+ * a promise. IGDB names the precision of each release date: "YYYYMMMMDD" is a
+ * day; "YYYYMMMM", "YYYY", "YYYYQ1" and "TBD" aren't.
+ */
+function releaseDay(g: Pick<RawFacts, "first_release_date" | "release_dates">): string | null {
+  if (g.first_release_date == null) return null;
+  const day = isoDay(g.first_release_date);
+  const exact = g.release_dates?.some((r) => r.date != null && isoDay(r.date) === day && r.date_format?.format?.endsWith("DD"));
+  return exact ? day : null;
+}
+
+const toFacts = (g: RawFacts): GameFacts => ({
+  releasedOn: releaseDay(g),
+  studios: developersOf(g).map((d) => d.name),
+  gameModes: (g.game_modes ?? []).map((m) => m.name),
+});
+
+function toCandidate(g: RawCandidate): ProviderCandidate {
   return {
     id: g.id,
     title: g.name,
@@ -130,7 +177,7 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
     heroImageId: g.artworks?.find((a) => IMAGE_ID.test(a.image_id))?.image_id ?? null,
     genres: idsAndNames(g.genres),
     themes: idsAndNames(g.themes),
-    developers: [...developers].map(([id, name]) => ({ id, name })),
+    developers: developersOf(g),
     series: idsAndNames(g.collections),
     similar: (g.similar_games ?? []).filter((id) => Number.isSafeInteger(id) && id > 0),
     rating: g.total_rating ?? null,
@@ -148,6 +195,9 @@ const safeIds = (ids: number[]) => [...new Set(ids.filter((id) => Number.isSafeI
 const clean = (q: string) => q.replace(/["\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 100);
 
 const year = (unix?: number) => (unix == null ? null : new Date(unix * 1000).getUTCFullYear());
+
+/** IGDB's dates are midnight UTC. */
+const isoDay = (unix: number) => new Date(unix * 1000).toISOString().slice(0, 10);
 
 const toMinutes = (seconds?: number) => (seconds && seconds > 0 ? Math.round(seconds / 60) : null);
 
@@ -222,8 +272,8 @@ export class IgdbProvider implements GameProvider {
     const [games, times] = await Promise.all([
       this.query(
         "games",
-        rawGame,
-        `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id; where id = ${id}; limit 1;`,
+        rawFullGame,
+        `fields name,first_release_date,summary,genres.name,platforms.name,cover.image_id,artworks.image_id,screenshots.image_id,involved_companies.developer,involved_companies.company.name,${FACT_FIELDS}; where id = ${id}; limit 1;`,
       ),
       this.query("game_time_to_beats", rawTimeToBeat, `fields hastily,normally,completely; where game_id = ${id}; limit 1;`),
     ]);
@@ -242,6 +292,7 @@ export class IgdbProvider implements GameProvider {
       id: g.id,
       title: g.name,
       releaseYear: year(g.first_release_date),
+      ...toFacts(g),
       genres: (g.genres ?? []).map((x) => x.name),
       summary: g.summary ?? null,
       platforms: normalizePlatforms((g.platforms ?? []).map((p) => p.name)),
@@ -278,6 +329,17 @@ export class IgdbProvider implements GameProvider {
       const where = `id = (${batch.join(",")})${mainOnly ? ` & ${MAIN_ONLY}` : ""}`;
       const rows = await this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where}; limit ${ID_BATCH};`);
       out.push(...rows.map(toCandidate));
+    }
+    return out;
+  }
+
+  async libraryGames(ids: number[]): Promise<ProviderLibraryGame[]> {
+    const all = safeIds(ids);
+    const out: ProviderLibraryGame[] = [];
+    for (let i = 0; i < all.length; i += ID_BATCH) {
+      const batch = all.slice(i, i + ID_BATCH);
+      const rows = await this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`);
+      out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g) })));
     }
     return out;
   }

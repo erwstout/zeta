@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { igdbKey, type PickKey } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { shownArt } from "../db/art.ts";
@@ -12,12 +12,15 @@ import type { LibraryGame } from "./score.ts";
 
 /** Library details from IGDB are fetched again after this. */
 export const META_MAX_AGE_DAYS = 30;
+/** The same for games that aren't out yet, or may not be: their dates still move. */
+const UNRELEASED_MAX_AGE_DAYS = 7;
 
 export interface LibraryRow extends LibraryGame {
   createdAt: string;
   coverPath: string | null;
   heroPath: string | null;
   releaseYear: number | null;
+  releasedOn: string | null;
   summary: string | null;
   ttbMinutes: number | null;
   queued: boolean;
@@ -45,6 +48,7 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
     coverPath: shownArt(game, "cover"),
     heroPath: shownArt(game, "hero"),
     releaseYear: game.releaseYear,
+    releasedOn: game.releasedOn,
     summary: game.summary,
     ttbMinutes: entry.customTtbMinutes ?? game.ttbNormal ?? game.ttbRushed ?? game.ttbComplete,
     queued: inQueue.has(entry.id),
@@ -54,18 +58,30 @@ export async function loadLibrary(db: Db): Promise<LibraryRow[]> {
 /** Whether a game says what I like: I rated it, started it, or put in an hour. One I only own doesn't. */
 export const showsTaste = (g: LibraryRow) => g.rating != null || (g.status !== "backlog" && g.status !== "wishlist") || g.minutes >= 60;
 
-/** Fetches IGDB details for library games that have none, or old ones. */
+/**
+ * Fetches IGDB details for library games that have none, or old ones: what
+ * Discover scores with, and the facts on the game's page. Release dates move,
+ * so the year is brought up to date too.
+ */
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
-  const cutoff = new Date(now.getTime() - META_MAX_AGE_DAYS * DAY).toISOString();
+  const olderThan = (days: number) => lt(games.discoverMetaAt, new Date(now.getTime() - days * DAY).toISOString());
+  const today = now.toISOString().slice(0, 10);
+  // No exact day and a year that isn't over (or no year): it may be out, or not.
+  const maybeUnreleased = or(
+    gt(games.releasedOn, today),
+    and(isNull(games.releasedOn), or(isNull(games.releaseYear), gte(games.releaseYear, now.getUTCFullYear()))),
+  );
   const stale = await db
     .select({ id: games.id, sourceId: games.sourceId })
     .from(games)
     .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
-    .where(and(eq(games.source, "igdb"), or(isNull(games.discoverMetaAt), lt(games.discoverMetaAt, cutoff))))
+    .where(
+      and(eq(games.source, "igdb"), or(isNull(games.discoverMetaAt), olderThan(META_MAX_AGE_DAYS), and(maybeUnreleased, olderThan(UNRELEASED_MAX_AGE_DAYS)))),
+    )
     .all();
   const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
   if (!byIgdb.size) return;
-  const found = await provider.discoverMeta([...byIgdb.keys()], false);
+  const found = await provider.libraryGames([...byIgdb.keys()]);
   const at = now.toISOString();
   await db.transaction(async (tx) => {
     for (const c of found) {
@@ -74,7 +90,15 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
       const meta = { genres: c.genres, themes: c.themes, developers: c.developers, series: c.series, similar: c.similar };
       await tx
         .update(games)
-        .set({ discoverMeta: meta, discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` })
+        .set({
+          discoverMeta: meta,
+          discoverMetaAt: at,
+          releaseYear: c.releaseYear,
+          releasedOn: c.releasedOn,
+          studios: c.studios,
+          gameModes: c.gameModes,
+          updatedAt: sql`${games.updatedAt}`,
+        })
         .where(eq(games.id, id))
         .run();
     }

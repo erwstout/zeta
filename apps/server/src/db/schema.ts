@@ -32,6 +32,11 @@ export const games = sqliteTable(
     sourceId: text("source_id"),
     title: text("title").notNull(),
     releaseYear: integer("release_year"),
+    /** The first release's day, YYYY-MM-DD. Null when IGDB only knows a year, quarter or month, or nothing. */
+    releasedOn: text("released_on"),
+    /** Developers' names. */
+    studios: text("studios", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
+    gameModes: text("game_modes", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     genres: text("genres", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     summary: text("summary"),
     /** Paths under the data dir's images folder. Art from the game database (or none). */

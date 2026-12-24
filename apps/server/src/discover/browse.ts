@@ -40,7 +40,7 @@ export function storedPick(
 export interface BrowseItem {
   kind: "new" | "backlog";
   pick: DiscoverPick;
-  /** Unix seconds, when known (new games). */
+  /** Unix seconds, when known (for library games, only when the exact day is). */
   date: number | null;
   year: number | null;
   released: boolean;
@@ -50,8 +50,8 @@ const RANGE_YEARS: Record<Exclude<ReleasedRange, "coming-soon">, number> = { "pa
 
 /**
  * Whether a game fits a release choice. "Past year" is the last 12 months
- * up to today. Library games know only a year: they count when that year
- * overlaps the range.
+ * up to today. A library game with only a year counts when that
+ * year overlaps the range.
  */
 function matchesReleased(i: BrowseItem, r: Released | null, now: Date): boolean {
   if (r == null) return true;

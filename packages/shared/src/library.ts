@@ -82,6 +82,12 @@ export interface LibraryEntry {
     sourceId: string | null;
     title: string;
     releaseYear: number | null;
+    /** The release day (YYYY-MM-DD). Null when only a year, or nothing, is known. */
+    releasedOn: string | null;
+    /** Who developed it. */
+    studios: string[];
+    /** "Single player", "Co-operative"… */
+    gameModes: string[];
     genres: string[];
     summary: string | null;
     /** Served URLs (under /api/images), or null. */
