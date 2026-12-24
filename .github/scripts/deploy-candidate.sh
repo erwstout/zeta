@@ -26,4 +26,4 @@ git update-index --add --cacheinfo "100644,$blob,$render"
 commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
   commit-tree "$(git write-tree)" -m "chore: demo ${image##*:}")
 git push --force origin "$commit:refs/heads/render-demo"
-.github/scripts/deploy-render.sh "$commit"
+.github/scripts/deploy-render.sh "$commit" "${image##*:}"

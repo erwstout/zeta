@@ -16,4 +16,4 @@ if [ -n "$(git ls-remote origin refs/heads/render-demo)" ]; then
     exit
   fi
 fi
-.github/scripts/deploy-render.sh "$(git rev-parse HEAD)"
+.github/scripts/deploy-render.sh "$(git rev-parse HEAD)" "$1"
