@@ -50,9 +50,14 @@ export async function suggest(
       const cur = pool.get(s.c.id);
       if (!cur || s.score > cur.score) pool.set(s.c.id, s);
     }
-    for (const s of fresh.sort(bestFirst).slice(0, ROW_SIZE)) {
+    // IGDB can list a game twice, e.g. when it is in two series asked about in separate queries: its best entry counts.
+    let left = ROW_SIZE;
+    for (const s of fresh.sort(bestFirst)) {
+      if (!left) break;
+      if (taken.has(s.c.id)) continue;
       taken.add(s.c.id);
       picks.push({ row, s });
+      left--;
     }
   };
   // Fixed public lists, the same for everyone. Fetched once: rows and the pool share them.
@@ -107,7 +112,11 @@ async function becauseYouLoved(provider: GameProvider, library: LibraryRow[], pr
   });
   // At most 4 from one favorite, so the row isn't all one game's neighbors.
   const perSeed = new Map<number, number>();
+  const seen = new Set<number>();
   return scored.sort(bestFirst).filter((s) => {
+    // A repeat would use up one of the favorite's 4.
+    if (seen.has(s.c.id)) return false;
+    seen.add(s.c.id);
     const n = perSeed.get(s.seed.entryId) ?? 0;
     perSeed.set(s.seed.entryId, n + 1);
     return n < 4;

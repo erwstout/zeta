@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import type { DiscoverBrowse, DiscoverState, HiddenPick } from "@zeta/shared";
 import { games, libraryEntries, upNext } from "../src/db/schema.ts";
@@ -9,7 +9,7 @@ import { generalWhy } from "../src/discover/suggest.ts";
 import { playedMinutes } from "../src/library.ts";
 import { buildProfile, GENRE_HIDE_PENALTY, quality, starsLabel, topLikes, ttbLabel, weightOf } from "../src/discover/score.ts";
 import type { GameMeta } from "../src/discover/types.ts";
-import { type GameProvider, LookupsOffError, type ProviderCandidate } from "../src/providers/types.ts";
+import { type GameProvider, LookupsOffError, type ProviderCandidate, ProviderError } from "../src/providers/types.ts";
 import { setSetting } from "../src/settings.ts";
 import { ArtCache } from "../src/discover/artCache.ts";
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -461,13 +461,70 @@ describe("discover", () => {
     await ratedLibrary(db);
     await discover.refresh();
     fake.provider.inSeries = async () => {
-      throw new Error("IGDB is down");
+      throw new ProviderError("IGDB is down");
     };
     await db.update(games).set({ discoverMetaAt: null }).run();
     await expect(discover.refresh()).rejects.toThrow("IGDB is down");
     const state = await discover.state();
     expect(state.error).toBe("IGDB is down");
     expect(titles(state, "series")).toContain("Hades II");
+  });
+
+  it("shows a game IGDB lists twice only once, in every row", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const { inSeries, popular, recentAndUpcoming, discoverMeta } = fake.provider;
+    // A game in two series comes back once per query, and a popular one can be on two pages.
+    fake.provider.inSeries = async (ids) => (await inSeries(ids)).flatMap((c) => [c, c]);
+    fake.provider.popular = async () => (await popular()).flatMap((c) => [c, c]);
+    fake.provider.recentAndUpcoming = async (since, now) => (await recentAndUpcoming(since, now)).flatMap((c) => [c, c]);
+    fake.provider.discoverMeta = async (ids, mainOnly) => (await discoverMeta(ids, mainOnly)).flatMap((c) => (mainOnly ? [c, c] : [c]));
+    await discover.refresh();
+    const state = await discover.state();
+    expect(state.error).toBeNull();
+    for (const [row, title] of [
+      ["series", "Hades II"],
+      ["loved", "Similar Rogue"],
+      ["forYou", "Popular Rogue"],
+    ] as const) {
+      expect(titles(state, row).filter((t) => t === title)).toEqual([title]);
+    }
+  });
+
+  it("fills a row past a game listed twice", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const many = Array.from({ length: 14 }, (_, i) => candidate(900 + i, `Hades Side ${i}`, { series: [HADES_SERIES] }));
+    fake.provider.inSeries = async () => many.flatMap((c) => [c, c]);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toHaveLength(12);
+  });
+
+  it("keeps old picks and shows no database error when saving new ones fails, then recovers", async () => {
+    const { db, discover } = await setup();
+    await ratedLibrary(db);
+    await discover.refresh();
+    const before = (await discover.state()).rows;
+    await db.run(sql`CREATE TRIGGER fail_picks BEFORE INSERT ON discover_picks BEGIN SELECT RAISE(ABORT, 'UNIQUE constraint failed'); END`);
+    await expect(discover.refresh()).rejects.toThrow();
+    const failed = await discover.state();
+    expect(failed.rows).toEqual(before);
+    expect(failed.error).toMatch(/^Something went wrong in ZETA/);
+    await db.run(sql`DROP TRIGGER fail_picks`);
+    await discover.refresh();
+    const recovered = await discover.state();
+    expect(recovered.error).toBeNull();
+    expect(recovered.rows).toEqual(before);
+  });
+
+  it("counts a repeated game once toward the most from one favorite", async () => {
+    const { db, discover, fake } = await setup();
+    await ratedLibrary(db);
+    const similar = Array.from({ length: 5 }, (_, i) => candidate(800 + i, `Like Hades ${i}`, { genres: [ROGUE] }));
+    const hades = { ...library[0]!, similar: similar.map((c) => c.id) };
+    fake.provider.discoverMeta = async (_ids, mainOnly) => (mainOnly ? similar.flatMap((c) => [c, c]) : [hades, ...library.slice(1)]);
+    await discover.refresh();
+    expect(titles(await discover.state(), "loved")).toHaveLength(4);
   });
 
   it("refreshes stale picks only", async () => {
@@ -626,7 +683,7 @@ describe("discover refresh rules", () => {
     let calls = 0;
     fake.provider.discoverMeta = async () => {
       calls++;
-      throw new Error("IGDB refused the key");
+      throw new ProviderError("IGDB refused the key");
     };
     await discover.state();
     await expect(discover.refresh()).rejects.toThrow(); // joins the run state() started
@@ -815,6 +872,37 @@ describe("IGDB queries for Discover", () => {
     }) as typeof globalThis.fetch;
     return { fetch, bodies };
   }
+
+  it("saves a game once when it is in two series asked about in separate queries", async () => {
+    const { IgdbProvider } = await import("../src/providers/igdb.ts");
+    // 21 series: one more than fits in a query. The first and the last share a game.
+    const owned = Array.from({ length: 21 }, (_, i) => ({ id: 1000 + i, name: `Played ${i}`, collections: [{ id: 1 + i, name: `Series ${i}` }] }));
+    const shared = { id: 5000, name: "Crossover", first_release_date: nowSec - YEAR, collections: [owned[0]!.collections[0]!, owned[20]!.collections[0]!] };
+    const seriesQueries: string[] = [];
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000000 });
+      const body = String(init?.body);
+      if (!url.endsWith("/games")) return Response.json([]);
+      if (body.includes("where id = (")) return Response.json(owned);
+      const asked = /collections = \(([\d,]+)\)/.exec(body)?.[1]?.split(",").map(Number);
+      if (!asked) return Response.json([]);
+      seriesQueries.push(body);
+      return Response.json(shared.collections.some((s) => asked.includes(s.id)) ? [shared] : []);
+    }) as typeof globalThis.fetch;
+    const { db } = await testDatabase();
+    for (const g of owned) await addGame(db, g.name, { igdbId: g.id, status: "completed", rating: 9 });
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    const discover = new Discover(
+      db,
+      async () => igdb,
+      async () => true,
+      () => NOW,
+    );
+    await discover.refresh();
+    expect(seriesQueries).toHaveLength(2);
+    expect(titles(await discover.state(), "series")).toEqual(["Crossover"]);
+  });
 
   it("skips a bad item in an IGDB list instead of dropping the game", async () => {
     const { IgdbProvider } = await import("../src/providers/igdb.ts");

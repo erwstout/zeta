@@ -31,6 +31,8 @@ import { type Scored, suggest, type Suggestions } from "./suggest.ts";
 const REFRESH_EVERY_MS = DAY;
 /** After a failed refresh, opening Discover retries no sooner than this. */
 const RETRY_AFTER_MS = 15 * MINUTE;
+/** Shown when a refresh failed for a reason that says nothing to the person, like a database error. */
+const REFRESH_FAILED = "Something went wrong in ZETA. It will try again by itself, and its log has the details.";
 /** Pool rows are inserted in chunks of this many. */
 const INSERT_CHUNK = 100;
 /** Heroes cached at refresh: the overall best this many, plus the best of each genre and each year. */
@@ -161,7 +163,8 @@ export class Discover {
       } catch (err) {
         // Lookups went off halfway: nothing failed, and turning them on again starts afresh.
         if (err instanceof LookupsOffError) return;
-        this.lastError = errorMessage(err);
+        // Only errors written for people are shown. Anything else is ours to fix, and is in the log.
+        this.lastError = err instanceof AppError ? err.message : REFRESH_FAILED;
         this.lastFailedAt = this.now().getTime();
         throw err;
       } finally {
