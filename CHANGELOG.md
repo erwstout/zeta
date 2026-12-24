@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.22.1](https://github.com/erwstout/zeta/compare/v0.22.0...v0.22.1) (2026-12-24)
+
+### Bug Fixes
+
+* **discover:** refresh picks when IGDB lists a game twice ([#75](https://github.com/erwstout/zeta/issues/75)) ([1c5309a](https://github.com/erwstout/zeta/commit/1c5309a2445a39f393b810a1d138e6e5e99978b8))
+
 ## [0.22.0](https://github.com/erwstout/zeta/compare/v0.21.0...v0.22.0) (2026-12-24)
 
 ### Features
