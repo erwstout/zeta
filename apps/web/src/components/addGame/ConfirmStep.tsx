@@ -3,13 +3,13 @@ import { GameRow, Select } from "@zeta/ui";
 import { useState } from "react";
 import { igdbArtSeed } from "../../lib/games.ts";
 import { Field } from "../Field.tsx";
-import { useOwned } from "../Owned.tsx";
+import { useOwnedPlatforms } from "../Owned.tsx";
 import { AddButtons, EarlierHoursField, StatusFields, StoreField, useAddDetails } from "./details.tsx";
 import { AddError, useAddGame } from "./useAddGame.tsx";
 
 /** Add a game found on IGDB: only my own details are left to fill in. */
 export function ConfirmStep({ hit, onBack, onDone }: { hit: GameSearchResult; onBack: () => void; onDone: () => void }) {
-  const owned = useOwned().platforms;
+  const owned = useOwnedPlatforms();
   const details = useAddDetails();
   // Platforms I own first; preselect when only one fits.
   const mine = hit.platforms.filter((p) => owned.includes(p));
