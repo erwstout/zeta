@@ -355,7 +355,7 @@ export function authRoutes({ auth }: RouteDeps) {
 }
 
 /** Display and "what I own" settings. */
-export function settingsRoutes({ database: { db }, backups }: RouteDeps) {
+export function settingsRoutes({ database: { db }, backups, discover }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await getAppSettings(db)))
     .patch("/", jsonBody(settingsPatchSchema), async (c) => {
@@ -366,6 +366,7 @@ export function settingsRoutes({ database: { db }, backups }: RouteDeps) {
         applyTimeZone(saved.timeZone);
         backups.reschedule();
       }
+      if (patch.hideVersions !== undefined) await discover.hideVersionsChanged(patch.hideVersions);
       return c.json(saved);
     });
 }

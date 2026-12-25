@@ -1,5 +1,5 @@
 import type { GameStatus } from "@zeta/shared";
-import type { GameMeta, Named } from "./types.ts";
+import type { GameMeta, LibraryMeta, Named } from "./types.ts";
 
 /** A library game, as Discover scores it. */
 export interface LibraryGame {
@@ -13,7 +13,7 @@ export interface LibraryGame {
   minutes: number;
   /** Genre names from the library (also set for manual games). */
   genres: string[];
-  meta: GameMeta | null;
+  meta: LibraryMeta | null;
 }
 
 /** Feature keys: `genre:<name>`, `theme:<name>`, `dev:<id>`. */

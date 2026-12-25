@@ -63,6 +63,16 @@ export interface ProviderLibraryGame extends ProviderCandidate, GameFacts {
   timeToBeat: TimeToBeat | null | undefined;
 }
 
+/** How IGDB links a game to its other versions. Each list is by IGDB id. */
+export interface VersionLinks {
+  id: number;
+  /** The same game again: remasters, ports and expanded versions. */
+  sameGame: number[];
+  remakes: number[];
+  /** The main game, when this is an edition of it (a Gold edition). */
+  editionOf: number | null;
+}
+
 export interface SeriesHighlights {
   rated: ProviderCandidate[];
   next: ProviderCandidate | null;
@@ -91,6 +101,8 @@ export interface GameProvider {
   discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]>;
   /** Details of games in my library, whatever type they are. */
   libraryGames(ids: number[]): Promise<ProviderLibraryGame[]>;
+  /** Version links of these games, and of every game that lists one of them as its remaster, remake, port or expanded version. */
+  versionLinks(ids: number[]): Promise<VersionLinks[]>;
   /**
    * A fixed list of well-rated, well-known games (about 1,500). The same for everyone:
    * nothing about my taste goes into the query; picks are scored locally.

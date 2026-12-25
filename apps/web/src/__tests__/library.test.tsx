@@ -677,7 +677,15 @@ describe("add game", () => {
   it("picks the one platform I own", async () => {
     const api = fakeApi({
       lookups: { configured: true, enabled: true, available: true },
-      settings: { theme: null, libraryView: "grid", platforms: ["PlayStation 4"], storefronts: [], discoverUnreleased: true, timeZone: "UTC" },
+      settings: {
+        theme: null,
+        libraryView: "grid",
+        platforms: ["PlayStation 4"],
+        storefronts: [],
+        discoverUnreleased: true,
+        hideVersions: true,
+        timeZone: "UTC",
+      },
       searchResults: [{ igdbId: 7, title: "Outer Wilds", releaseYear: 2019, platforms: ["PC", "PlayStation 4"], coverUrl: null, inLibrary: null }],
     });
     renderAt("/");
@@ -699,6 +707,7 @@ describe("add game", () => {
     platforms: ["PlayStation 4"],
     storefronts: ["GOG", "Humble"],
     discoverUnreleased: true,
+    hideVersions: true,
     timeZone: "UTC",
   } as const;
 

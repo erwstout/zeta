@@ -15,3 +15,9 @@ export interface GameMeta {
   /** IGDB's similar games, by id. */
   similar: number[];
 }
+
+/** What is kept for a library game: the same, plus its other versions. */
+export interface LibraryMeta extends GameMeta {
+  /** Other versions of this game, by IGDB id: see versions.ts. Missing until they are looked up. */
+  versions?: number[];
+}

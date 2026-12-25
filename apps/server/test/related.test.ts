@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import type { RelatedGame } from "@zeta/shared";
-import { games } from "../src/db/schema.ts";
+import { games, libraryEntries } from "../src/db/schema.ts";
 import { testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -13,12 +13,21 @@ const rated = (id: number, total_rating_count = 100): Raw => ({ id, name: `Game 
 const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
 
 /** A fake IGDB that knows one game (id 5), its series and its similar games. */
-async function setup({ base = {}, known = true, ratedInSeries = [] as Raw[], next = [] as Raw[], unrated = [] as Raw[], similar = [] as Raw[] } = {}) {
+async function setup({
+  base = {},
+  known = true,
+  ratedInSeries = [] as Raw[],
+  next = [] as Raw[],
+  unrated = [] as Raw[],
+  similar = [] as Raw[],
+  versions = [] as Record<string, unknown>[],
+} = {}) {
   const bodies: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     if (String(input).startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5_000_000 });
     const body = String(init?.body);
     bodies.push(body);
+    if (body.includes("version_parent; where")) return Response.json(versions);
     if (body.includes("total_rating_count > 0")) return Response.json(ratedInSeries);
     if (body.includes("sort first_release_date asc; limit 1;")) return Response.json(next);
     if (body.includes("total_rating_count = null")) return Response.json(unrated);
@@ -80,6 +89,23 @@ describe("related games", () => {
   it("keeps the place for an announced game when none has a date", async () => {
     const { related } = await setup({ base: series, ratedInSeries: range(100, 9).map((id) => rated(id)), unrated: [{ id: 192, name: "Announced" }] });
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(100, 7), 192]);
+  });
+
+  it("leaves out other versions of the game, unless they are in the library or the setting is off", async () => {
+    const { app, database, related } = await setup({
+      base: { similar_games: [60, 61, 62] },
+      similar: [rated(60), rated(61), rated(62)],
+      versions: [{ id: 60, remasters: [5, 61], remakes: [62] }],
+    });
+    const ids = async () => (await related()).map((g) => g.igdbId);
+    expect(await ids()).toEqual([62]);
+
+    const game = await database.db.insert(games).values({ source: "igdb", sourceId: "60", title: "Original" }).returning().get();
+    await database.db.insert(libraryEntries).values({ gameId: game.id, status: "backlog" }).run();
+    expect(await ids()).toEqual([60, 62]);
+
+    await app.request("/api/settings", json("PATCH", { hideVersions: false }));
+    expect(await ids()).toEqual([60, 61, 62]);
   });
 
   it("keeps the answer for a while instead of asking IGDB on every visit", async () => {

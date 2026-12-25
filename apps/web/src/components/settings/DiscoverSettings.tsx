@@ -10,18 +10,17 @@ import { Rows, Section } from "../Section.tsx";
 const reasonLabel = (h: HiddenPick) =>
   h.reason === "genre" ? `Not into ${h.genre}` : h.reason === "played" ? "Already played" : h.reason === "notInterested" ? "Not interested" : "Hidden";
 
-/** Discover: show unreleased games, and restore hidden picks. */
+/** Discover: show unreleased games, hide other versions of my games, and restore hidden picks. */
 export function DiscoverSettings() {
   const { settings, save } = useSettings();
   const hidden = useQuery(hiddenPicksQuery());
   const unhide = useUnhidePick();
   const qc = useQueryClient();
-  const on = settings.data?.discoverUnreleased ?? true;
   return (
     <Section title="Discover">
       <p className="text-small text-muted">
-        Picks are chosen and scored on your server. IGDB only sees the games in your library, the similar games and series of every game you played, and lists
-        that are the same for everyone. Your ratings, favorites and taste never leave.
+        Picks are chosen and scored on your server. IGDB only sees the games in your library, their original versions, the similar games and series of every
+        game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
       </p>
       <Rows>
         <SettingRow
@@ -31,10 +30,33 @@ export function DiscoverSettings() {
             <Switch
               aria-labelledby={labelId}
               aria-describedby={hintId}
-              checked={on}
+              checked={settings.data?.discoverUnreleased ?? true}
               disabled={!settings.data || save.isPending}
               onCheckedChange={(discoverUnreleased) =>
                 save.mutate({ discoverUnreleased }, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) })
+              }
+            />
+          )}
+        />
+        <SettingRow
+          title="Hide other versions of my games"
+          hint="Originals, remasters, ports and expanded versions of games in your library, in Discover and Related games. Remakes still show."
+          trailing={({ labelId, hintId }) => (
+            <Switch
+              aria-labelledby={labelId}
+              aria-describedby={hintId}
+              checked={settings.data?.hideVersions ?? true}
+              disabled={!settings.data || save.isPending}
+              onCheckedChange={(hideVersions) =>
+                save.mutate(
+                  { hideVersions },
+                  {
+                    onSuccess: () => {
+                      void qc.invalidateQueries({ queryKey: keys.discover });
+                      void qc.invalidateQueries({ queryKey: keys.relatedAll });
+                    },
+                  },
+                )
               }
             />
           )}
@@ -64,7 +86,7 @@ export function DiscoverSettings() {
           )}
         </div>
       </Rows>
-      <PartFailed title="Couldn't load the Discover setting" query={settings} />
+      <PartFailed title="Couldn't load the Discover settings" query={settings} />
       {(save.isError || unhide.isError) && <Banner tone="warn">{(save.error ?? unhide.error)?.message}</Banner>}
     </Section>
   );

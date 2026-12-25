@@ -87,7 +87,15 @@ export function fakeApi({
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
   /** Logged-in devices, while login is on. */
   devices = [] as LoggedInDevice[],
-  settings = { theme: null, libraryView: "grid", platforms: [], storefronts: [], discoverUnreleased: true, timeZone: localTimeZone() } as AppSettings,
+  settings = {
+    theme: null,
+    libraryView: "grid",
+    platforms: [],
+    storefronts: [],
+    discoverUnreleased: true,
+    hideVersions: true,
+    timeZone: localTimeZone(),
+  } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
   steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,

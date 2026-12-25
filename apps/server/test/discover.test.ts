@@ -62,6 +62,9 @@ function fakeProvider(all: ProviderCandidate[]) {
       const found = await this.discoverMeta!(ids, false);
       return found.map((c) => ({ ...c, releasedOn: "2024-05-06", studios: c.developers.map((d) => d.name), gameModes: ["Single player"], timeToBeat: null }));
     },
+    async versionLinks() {
+      return [];
+    },
     async popular() {
       calls.push("popular");
       return all.filter((c) => c.ratingCount >= 20);
@@ -446,6 +449,57 @@ describe("discover", () => {
     await discover.refresh();
     await setSetting(db, "discoverUnreleased", { enabled: false });
     expect(titles(await discover.state(), "series")).not.toContain("Hades III");
+  });
+
+  it("hides other versions of my games, and brings them back when that is turned off", async () => {
+    const { db, discover, fake } = await setup();
+    // 211 is the original of Hades (101): Hades is its remaster, 205 its port, 206 its remake.
+    fake.provider.versionLinks = async (ids) =>
+      ids.some((id) => id === 101 || id === 211) ? [{ id: 211, sameGame: [101, 205], remakes: [206], editionOf: null }] : [];
+    await ratedLibrary(db);
+    await discover.refresh();
+    const series = titles(await discover.state(), "series");
+    expect(series).toContain("Hades III");
+    expect(series).not.toContain("God of War");
+    expect(series).not.toContain("Hades II");
+    expect((await discover.browse({})).picks.map((p) => p.title)).not.toContain("God of War");
+
+    await setSetting(db, "hideVersions", { enabled: false });
+    await discover.hideVersionsChanged(false);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toEqual(expect.arrayContaining(["God of War", "Hades II"]));
+
+    // Back on: no refresh needed.
+    await setSetting(db, "hideVersions", { enabled: true });
+    expect(titles(await discover.state(), "series")).not.toContain("God of War");
+  });
+
+  it("still refreshes when versions can't be looked up, and asks again next time", async () => {
+    const { db, discover, fake } = await setup();
+    const works = fake.provider.versionLinks;
+    fake.provider.versionLinks = async () => {
+      throw new ProviderError("IGDB refused");
+    };
+    await ratedLibrary(db);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toContain("Hades II");
+
+    fake.provider.versionLinks = works;
+    await discover.refresh();
+    expect((await db.select().from(games).all()).every((g) => Array.isArray(g.discoverMeta?.versions))).toBe(true);
+    const asked = fake.calls.filter((c) => c.startsWith("meta:false")).length;
+    await discover.refresh();
+    expect(fake.calls.filter((c) => c.startsWith("meta:false"))).toHaveLength(asked);
+  });
+
+  it("stops asking about versions of a game IGDB no longer knows", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Gone", { igdbId: 999 });
+    await db.update(games).set({ discoverMeta: meta(), discoverMetaAt: NOW.toISOString() }).run();
+    await discover.refresh();
+    await discover.refresh();
+    expect(fake.calls.filter((c) => c === "meta:false:999")).toHaveLength(1);
+    expect((await db.select().from(games).get())?.discoverMeta).toEqual(meta({ versions: [] } as Partial<GameMeta>));
   });
 
   it("drops a pick once the game is added to the library", async () => {
@@ -902,6 +956,22 @@ describe("IGDB queries for Discover", () => {
     await discover.refresh();
     expect(seriesQueries).toHaveLength(2);
     expect(titles(await discover.state(), "series")).toEqual(["Crossover"]);
+  });
+
+  it("finds originals by what they list as their versions", async () => {
+    const { IgdbProvider } = await import("../src/providers/igdb.ts");
+    const { fetch, bodies } = fakeFetch({
+      games: [
+        { id: 1, remasters: [2], ports: [3], expanded_games: [4], remakes: [5, "x"] },
+        { id: 6, version_parent: 1 },
+      ],
+    });
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+    expect(await igdb.versionLinks([6, 2])).toEqual([
+      { id: 1, sameGame: [2, 3, 4], remakes: [5], editionOf: null },
+      { id: 6, sameGame: [], remakes: [], editionOf: 1 },
+    ]);
+    expect(bodies[0]!.body).toContain("where id = (2,6) | remasters = (2,6) | remakes = (2,6) | ports = (2,6) | expanded_games = (2,6);");
   });
 
   it("skips a bad item in an IGDB list instead of dropping the game", async () => {

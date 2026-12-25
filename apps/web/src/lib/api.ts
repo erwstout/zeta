@@ -119,6 +119,7 @@ export const keys = {
   /** Every add-ons list. They say which ones are in the library too. */
   allAddons: ["lookups", "addons"] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
+  relatedAll: ["lookups", "related"] as const,
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
   steam: ["steam"] as const,
   imports: ["imports"] as const,

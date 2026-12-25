@@ -42,6 +42,8 @@ export interface SettingsMap {
   storefronts: string[];
   /** Discover shows games that aren't out yet. Missing = on. */
   discoverUnreleased: { enabled: boolean };
+  /** Discover and Related games leave out other versions of games in my library. Missing = on. */
+  hideVersions: { enabled: boolean };
   /** Picked in setup or Settings. Missing = the TZ variable's, or UTC. */
   timeZone: string;
   /** When Discover's new-game picks were last worked out. */
@@ -72,14 +74,20 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
   await db.delete(settings).where(eq(settings.key, key));
 }
 
+/** Whether suggestions leave out other versions of games in my library. */
+export async function hidesVersions(db: Conn): Promise<boolean> {
+  return (await getSetting(db, "hideVersions"))?.enabled ?? true;
+}
+
 /** Display and "what I own" settings, with defaults filled in. */
 export async function getAppSettings(db: Conn): Promise<AppSettings> {
-  const [theme, libraryView, platforms, storefronts, discoverUnreleased, timeZone] = await Promise.all([
+  const [theme, libraryView, platforms, storefronts, discoverUnreleased, hideVersions, timeZone] = await Promise.all([
     getSetting(db, "theme"),
     getSetting(db, "libraryView"),
     getSetting(db, "platforms"),
     getSetting(db, "storefronts"),
     getSetting(db, "discoverUnreleased"),
+    hidesVersions(db),
     getSetting(db, "timeZone"),
   ]);
   return {
@@ -88,6 +96,7 @@ export async function getAppSettings(db: Conn): Promise<AppSettings> {
     platforms: platforms ?? [],
     storefronts: storefronts ?? [],
     discoverUnreleased: discoverUnreleased?.enabled ?? true,
+    hideVersions,
     timeZone: timeZone ?? localTimeZone(),
   };
 }
@@ -101,6 +110,7 @@ export async function patchAppSettings(db: Db, patch: SettingsPatch): Promise<Ap
     if (patch.platforms) await setSetting(tx, "platforms", patch.platforms);
     if (patch.storefronts) await setSetting(tx, "storefronts", patch.storefronts);
     if (patch.discoverUnreleased !== undefined) await setSetting(tx, "discoverUnreleased", { enabled: patch.discoverUnreleased });
+    if (patch.hideVersions !== undefined) await setSetting(tx, "hideVersions", { enabled: patch.hideVersions });
     if (patch.timeZone) await setSetting(tx, "timeZone", patch.timeZone);
   });
   return getAppSettings(db);
