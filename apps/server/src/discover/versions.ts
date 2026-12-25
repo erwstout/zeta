@@ -2,34 +2,30 @@ import { errorMessage } from "../errors.ts";
 import { log } from "../log.ts";
 import { type GameProvider, LookupsOffError, type VersionLinks } from "../providers/types.ts";
 
-/** Which other versions of my games not to suggest: the original, remasters, ports and expanded versions, but not remakes. */
+/** Which other versions of my games not to suggest: originals, remasters, ports and expanded versions, but not newer remakes. */
 
-/** How far up to look for originals: a port of a remaster of a remake is 3 steps from the first game. */
-const MAX_STEPS = 3;
+/** How many links away from a game to look: a port of a remaster of a remake is 3 from the first game, and one more finds that game's other remakes. */
+const MAX_STEPS = 4;
 
 /**
- * Other versions of each of these games, by IGDB id: every game it was made
- * from, and the remasters, ports and expanded versions of it and of those.
- * A remake is left out (it is often a new game), unless this game was made from it.
+ * Other versions of each of these games, by IGDB id. Remasters, ports, expanded
+ * versions and editions count as the same game, whichever of them I have. A
+ * remake is a game of its own: it hides what it was made from, and older
+ * remakes of that, but a newer remake is never hidden.
  * Null when IGDB couldn't be asked: versions are an extra, so nothing else fails over them.
  */
 export async function otherVersions(provider: GameProvider, ids: number[]): Promise<Map<number, number[]> | null> {
+  if (!ids.length) return new Map();
   const links = new Map<number, VersionLinks>();
-  /** What each game was made from. */
-  const madeFrom = new Map<number, Set<number>>();
-  const addParent = (id: number, parent: number) => madeFrom.set(id, (madeFrom.get(id) ?? new Set()).add(parent));
-
   const asked = new Set<number>();
-  let ask = [...new Set(ids)];
+  let ask = new Set(ids);
   try {
-    for (let step = 0; step < MAX_STEPS && ask.length; step++) {
+    for (let step = 0; step < MAX_STEPS && ask.size; step++) {
       for (const id of ask) asked.add(id);
-      for (const row of await provider.versionLinks(ask)) {
-        links.set(row.id, row);
-        for (const id of [...row.sameGame, ...row.remakes]) addParent(id, row.id);
-        if (row.editionOf != null) addParent(row.id, row.editionOf);
-      }
-      ask = [...new Set(ask.flatMap((id) => [...(madeFrom.get(id) ?? [])]))].filter((id) => !asked.has(id));
+      const rows = await provider.versionLinks([...ask]);
+      for (const row of rows) links.set(row.id, row);
+      const linked = rows.flatMap((row) => [row.id, ...row.sameGame, ...row.remakes, ...(row.editionOf != null ? [row.editionOf] : [])]);
+      ask = new Set(linked.filter((id) => !asked.has(id)));
     }
   } catch (err) {
     if (err instanceof LookupsOffError) throw err;
@@ -37,14 +33,44 @@ export async function otherVersions(provider: GameProvider, ids: number[]): Prom
     return null;
   }
 
+  /** Links between versions of the same game, both ways. */
+  const same = new Map<number, Set<number>>();
+  /** What each remake was made from. */
+  const madeFrom = new Map<number, Set<number>>();
+  const add = (to: Map<number, Set<number>>, from: number, id: number) => to.set(from, (to.get(from) ?? new Set()).add(id));
+  for (const row of links.values()) {
+    for (const id of [...row.sameGame, ...(row.editionOf != null ? [row.editionOf] : [])]) {
+      add(same, row.id, id);
+      add(same, id, row.id);
+    }
+    for (const id of row.remakes) add(madeFrom, id, row.id);
+  }
+
+  /** Every version of the same game as this one, itself included. A set grows while it is walked and never repeats, so loops end. */
+  const versionsOf = (id: number) => {
+    const out = new Set([id]);
+    for (const member of out) for (const other of same.get(member) ?? []) out.add(other);
+    return out;
+  };
+  /** When a game first came out, in any version. Unknown counts as newest. */
+  const firstOut = (versions: Set<number>) => Math.min(...[...versions].map((id) => links.get(id)?.releaseDate ?? Number.POSITIVE_INFINITY));
+
   return new Map(
     ids.map((id) => {
-      // A set grows while it is walked, and never holds a game twice: loops in IGDB's links end.
-      const family = new Set([id]);
-      for (const member of family) for (const parent of madeFrom.get(member) ?? []) family.add(parent);
-      const versions = new Set([...family].flatMap((member) => [member, ...(links.get(member)?.sameGame ?? [])]));
-      versions.delete(id);
-      return [id, [...versions]];
+      const mine = versionsOf(id);
+      const myDate = firstOut(mine);
+      const hide = new Set(mine);
+      for (const member of hide) {
+        for (const original of madeFrom.get(member) ?? []) for (const v of versionsOf(original)) hide.add(v);
+        // Not of my own game: its remakes are all newer.
+        if (mine.has(member)) continue;
+        for (const remake of links.get(member)?.remakes ?? []) {
+          const versions = versionsOf(remake);
+          if (firstOut(versions) < myDate) for (const v of versions) hide.add(v);
+        }
+      }
+      hide.delete(id);
+      return [id, [...hide]];
     }),
   );
 }

@@ -116,6 +116,7 @@ type RawTimeToBeat = z.infer<typeof rawTimeToBeat>;
 
 const rawVersions = z.object({
   id: z.number(),
+  first_release_date: opt(unixTime),
   remasters: list(z.number()),
   remakes: list(z.number()),
   ports: list(z.number()),
@@ -386,10 +387,15 @@ export class IgdbProvider implements GameProvider {
       const batch = `(${all.slice(i, i + VERSIONS_BATCH).join(",")})`;
       // The links only go from the original to its versions, so originals are found by what they list.
       const where = ["id", ...VERSION_LISTS].map((field) => `${field} = ${batch}`).join(" | ");
-      const rows = await this.query("games", rawVersions, `fields ${VERSION_LISTS.join(",")},version_parent; where ${where}; limit ${ID_BATCH};`);
+      const rows = await this.query(
+        "games",
+        rawVersions,
+        `fields first_release_date,${VERSION_LISTS.join(",")},version_parent; where ${where}; limit ${ID_BATCH};`,
+      );
       out.push(
         ...rows.map((g) => ({
           id: g.id,
+          releaseDate: g.first_release_date ?? null,
           sameGame: [...(g.remasters ?? []), ...(g.ports ?? []), ...(g.expanded_games ?? [])],
           remakes: g.remakes ?? [],
           editionOf: g.version_parent ?? null,

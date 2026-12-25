@@ -1,4 +1,4 @@
-import { and, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lt, or, type SQL, sql } from "drizzle-orm";
 import { igdbKey, type PickKey } from "@zeta/shared";
 import type { Db } from "../db/client.ts";
 import { shownArt } from "../db/art.ts";
@@ -76,26 +76,23 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
     gt(games.releasedOn, today),
     and(isNull(games.releasedOn), or(isNull(games.releaseYear), gte(games.releaseYear, now.getUTCFullYear()))),
   );
-  // Saved before other versions were looked up, or when that failed.
+  const staleDetails = or(isNull(games.discoverMetaAt), olderThan(META_MAX_AGE_DAYS), and(maybeUnreleased, olderThan(UNRELEASED_MAX_AGE_DAYS)));
+  // Saved before other versions were looked up, or when that failed: only those are asked for.
   const noVersions = sql`${games.discoverMeta} is not null and json_extract(${games.discoverMeta}, '$.versions') is null`;
-  const stale = await db
-    .select({ id: games.id, sourceId: games.sourceId })
-    .from(games)
-    .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
-    .where(
-      and(
-        eq(games.source, "igdb"),
-        or(isNull(games.discoverMetaAt), olderThan(META_MAX_AGE_DAYS), and(maybeUnreleased, olderThan(UNRELEASED_MAX_AGE_DAYS)), noVersions),
-      ),
-    )
-    .all();
+  const mine = (which: SQL | undefined) =>
+    db
+      .select({ id: games.id, sourceId: games.sourceId, meta: games.discoverMeta })
+      .from(games)
+      .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
+      .where(and(eq(games.source, "igdb"), which))
+      .all();
+  const [stale, unversioned] = [await mine(staleDetails), await mine(noVersions)];
   const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
-  if (!byIgdb.size) return;
-  const found = await provider.libraryGames([...byIgdb.keys()]);
-  const versions = await otherVersions(
-    provider,
-    found.map((c) => c.id),
-  );
+  const oldVersions = new Map(stale.map((g) => [g.id, g.meta?.versions]));
+  const found = byIgdb.size ? await provider.libraryGames([...byIgdb.keys()]) : [];
+  const needVersions = new Map(unversioned.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
+  if (!byIgdb.size && !needVersions.size) return;
+  const versions = await otherVersions(provider, [...new Set([...needVersions.keys(), ...found.map((c) => c.id)])]);
   const at = now.toISOString();
   await db.transaction(async (tx) => {
     for (const c of found) {
@@ -107,7 +104,8 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
         developers: c.developers,
         series: c.series,
         similar: c.similar,
-        versions: versions?.get(c.id),
+        // Kept when they can't be looked up now.
+        versions: versions?.get(c.id) ?? oldVersions.get(id),
       };
       await tx
         .update(games)
@@ -134,16 +132,28 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
     if (missing.length) {
       await tx
         .update(games)
-        .set({
-          discoverMetaAt: at,
-          // Null stays null. Without this, details saved before versions were would be asked for each time.
-          discoverMeta: sql`json_set(${games.discoverMeta}, '$.versions', json(coalesce(json_extract(${games.discoverMeta}, '$.versions'), '[]')))`,
-          updatedAt: sql`${games.updatedAt}`,
-        })
+        .set({ discoverMetaAt: at, updatedAt: sql`${games.updatedAt}` })
         .where(inArray(games.id, missing))
         .run();
     }
+    for (const [igdbId, id] of needVersions) {
+      const list = versions?.get(igdbId);
+      // One with new details has them already.
+      if (!list || known.has(igdbId)) continue;
+      await tx
+        .update(games)
+        .set({ discoverMeta: sql`json_set(${games.discoverMeta}, '$.versions', json(${JSON.stringify(list)}))`, updatedAt: sql`${games.updatedAt}` })
+        .where(eq(games.id, id))
+        .run();
+    }
   });
+}
+
+/** Other versions of the games in my library, by IGDB id, but none that I have too. */
+export function versionsNotOwned(library: { igdbId: number | null; meta: LibraryMeta | null }[]): Set<number> {
+  const out = new Set(library.flatMap((g) => g.meta?.versions ?? []));
+  for (const g of library) if (g.igdbId != null) out.delete(g.igdbId);
+  return out;
 }
 
 /**
@@ -152,9 +162,11 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
  * another version of a game in it.
  */
 export function suggestable(library: LibraryRow[], hidden: ReadonlySet<PickKey>, hideVersions: boolean) {
-  const owned = new Set(library.flatMap((g) => [...(g.igdbId ? [g.igdbId] : []), ...((hideVersions && g.meta?.versions) || [])]));
+  const owned = new Set(library.flatMap((g) => (g.igdbId ? [g.igdbId] : [])));
+  const versions = hideVersions ? versionsNotOwned(library) : new Set<number>();
   const ownedByHand = handAdded(library);
-  return (g: { igdbId: number; title: string; releaseYear: number | null }) => !owned.has(g.igdbId) && !ownedByHand(g) && !hidden.has(igdbKey(g.igdbId));
+  return (g: { igdbId: number; title: string; releaseYear: number | null }) =>
+    !owned.has(g.igdbId) && !versions.has(g.igdbId) && !ownedByHand(g) && !hidden.has(igdbKey(g.igdbId));
 }
 
 /**

@@ -64,8 +64,8 @@ describe("related games", () => {
       [60, "similar", false],
     ]);
     expect(list[0]?.coverUrl).toBe("/api/lookups/cover/co51");
-    // One query for both series, so a game in both comes back once. Best known first, only as many as needed.
-    expect(bodies.find((b) => b.includes("total_rating_count > 0"))).toMatch(/collections = \(77,78\) .*sort total_rating_count desc; limit 9;/);
+    // One query for both series, so a game in both comes back once. Best known first, with some to spare.
+    expect(bodies.find((b) => b.includes("total_rating_count > 0"))).toMatch(/collections = \(77,78\) .*sort total_rating_count desc; limit 24;/);
     // Suggestions are games in their own right, not DLC or editions.
     expect(bodies.find((b) => b.includes("id = (51,60,61)"))).toContain("game_type = (0,4,8,9,10,11) & version_parent = null");
   });
@@ -106,6 +106,37 @@ describe("related games", () => {
 
     await app.request("/api/settings", json("PATCH", { hideVersions: false }));
     expect(await ids()).toEqual([60, 61, 62]);
+  });
+
+  it("leaves out versions of other games in the library", async () => {
+    const { database, related } = await setup({ base: { similar_games: [60, 61] }, similar: [rated(60), rated(61)] });
+    const meta = { genres: [], themes: [], developers: [], series: [], similar: [], versions: [60] };
+    const game = await database.db.insert(games).values({ source: "igdb", sourceId: "900", title: "Remaster", discoverMeta: meta }).returning().get();
+    await database.db.insert(libraryEntries).values({ gameId: game.id, status: "backlog" }).run();
+    expect((await related()).map((g) => g.igdbId)).toEqual([61]);
+  });
+
+  it("fills the places hidden versions leave in the series", async () => {
+    const { related } = await setup({
+      base: series,
+      ratedInSeries: range(100, 20).map((id) => rated(id)),
+      next: [{ ...rated(190, 3), first_release_date: FUTURE }],
+      versions: [{ id: 100, remasters: [5, 101, 102, 103] }],
+    });
+    expect((await related()).map((g) => g.igdbId)).toEqual([...range(104, 7), 190]);
+  });
+
+  it("asks for versions only while they are hidden, and at once when that is turned on", async () => {
+    const { app, bodies, related } = await setup({
+      base: { similar_games: [60, 61] },
+      similar: [rated(60), rated(61)],
+      versions: [{ id: 60, remasters: [5] }],
+    });
+    await app.request("/api/settings", json("PATCH", { hideVersions: false }));
+    expect((await related()).map((g) => g.igdbId)).toEqual([60, 61]);
+    expect(bodies.some((b) => b.includes("version_parent; where"))).toBe(false);
+    await app.request("/api/settings", json("PATCH", { hideVersions: true }));
+    expect((await related()).map((g) => g.igdbId)).toEqual([61]);
   });
 
   it("keeps the answer for a while instead of asking IGDB on every visit", async () => {

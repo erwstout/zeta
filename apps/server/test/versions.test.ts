@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { otherVersions } from "../src/discover/versions.ts";
 import type { GameProvider, VersionLinks } from "../src/providers/types.ts";
 
-const link = (id: number, over: Partial<VersionLinks> = {}): VersionLinks => ({ id, sameGame: [], remakes: [], editionOf: null, ...over });
+const link = (id: number, over: Partial<VersionLinks> = {}): VersionLinks => ({ id, releaseDate: null, sameGame: [], remakes: [], editionOf: null, ...over });
 
 /** Answers like IGDB: the games asked about, and those that list one of them. */
 function provider(all: VersionLinks[]) {
@@ -31,6 +31,26 @@ describe("other versions of a game", () => {
   it("follows several steps up: a port of a remake, an edition of a remaster", async () => {
     expect(await versionsOf(lastOfUs, 4)).toEqual([1, 2, 3]);
     expect(await versionsOf(lastOfUs, 5)).toEqual([1, 2]);
+  });
+
+  it("works both ways along nested links: a port of a remaster of the original", async () => {
+    const all = [link(1, { sameGame: [2] }), link(2, { sameGame: [3] }), link(3)];
+    expect(await versionsOf(all, 1)).toEqual([2, 3]);
+    expect(await versionsOf(all, 3)).toEqual([1, 2]);
+  });
+
+  it("hides an older remake and its remaster when I have a newer one, but not the other way around", async () => {
+    // 1 the original, 2 the first remake, 3 its remaster (out after the newest remake), 4 the newest remake, 5 one without a date.
+    const all = [
+      link(1, { releaseDate: 100, remakes: [2, 4, 5] }),
+      link(2, { releaseDate: 200, sameGame: [3] }),
+      link(3, { releaseDate: 500 }),
+      link(4, { releaseDate: 400 }),
+      link(5),
+    ];
+    expect(await versionsOf(all, 4)).toEqual([1, 2, 3]);
+    expect(await versionsOf(all, 3)).toEqual([1, 2]);
+    expect(await versionsOf(all, 1)).toEqual([]);
   });
 
   it("ends when links go in a circle, and has nothing for a game without versions", async () => {

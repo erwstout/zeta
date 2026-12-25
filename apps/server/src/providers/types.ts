@@ -66,6 +66,8 @@ export interface ProviderLibraryGame extends ProviderCandidate, GameFacts {
 /** How IGDB links a game to its other versions. Each list is by IGDB id. */
 export interface VersionLinks {
   id: number;
+  /** Unix seconds. Null = no date yet. */
+  releaseDate: number | null;
   /** The same game again: remasters, ports and expanded versions. */
   sameGame: number[];
   remakes: number[];

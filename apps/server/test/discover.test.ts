@@ -455,7 +455,7 @@ describe("discover", () => {
     const { db, discover, fake } = await setup();
     // 211 is the original of Hades (101): Hades is its remaster, 205 its port, 206 its remake.
     fake.provider.versionLinks = async (ids) =>
-      ids.some((id) => id === 101 || id === 211) ? [{ id: 211, sameGame: [101, 205], remakes: [206], editionOf: null }] : [];
+      ids.some((id) => id === 101 || id === 211) ? [{ id: 211, releaseDate: null, sameGame: [101, 205], remakes: [206], editionOf: null }] : [];
     await ratedLibrary(db);
     await discover.refresh();
     const series = titles(await discover.state(), "series");
@@ -487,19 +487,41 @@ describe("discover", () => {
     fake.provider.versionLinks = works;
     await discover.refresh();
     expect((await db.select().from(games).all()).every((g) => Array.isArray(g.discoverMeta?.versions))).toBe(true);
-    const asked = fake.calls.filter((c) => c.startsWith("meta:false")).length;
+    // Only the versions were asked for again, not every game's details.
+    expect(fake.calls.filter((c) => c.startsWith("meta:false"))).toHaveLength(1);
+  });
+
+  it("keeps the versions it knows when details are renewed and the versions can't be looked up", async () => {
+    const { db, discover, fake } = await setup();
+    await addGame(db, "Hades", { igdbId: 101 });
+    await db
+      .update(games)
+      .set({ discoverMeta: { ...meta(), versions: [211] }, discoverMetaAt: "2026-01-01T00:00:00.000Z" })
+      .run();
+    fake.provider.versionLinks = async () => {
+      throw new ProviderError("IGDB refused");
+    };
     await discover.refresh();
-    expect(fake.calls.filter((c) => c.startsWith("meta:false"))).toHaveLength(asked);
+    expect(await db.select().from(games).get()).toMatchObject({
+      discoverMetaAt: NOW.toISOString(),
+      discoverMeta: { similar: [201, 202, 104], versions: [211] },
+    });
   });
 
   it("stops asking about versions of a game IGDB no longer knows", async () => {
     const { db, discover, fake } = await setup();
     await addGame(db, "Gone", { igdbId: 999 });
     await db.update(games).set({ discoverMeta: meta(), discoverMetaAt: NOW.toISOString() }).run();
+    let asked = 0;
+    fake.provider.versionLinks = async () => {
+      asked++;
+      return [];
+    };
     await discover.refresh();
     await discover.refresh();
-    expect(fake.calls.filter((c) => c === "meta:false:999")).toHaveLength(1);
-    expect((await db.select().from(games).get())?.discoverMeta).toEqual(meta({ versions: [] } as Partial<GameMeta>));
+    expect(asked).toBe(1);
+    expect(fake.calls).not.toContain("meta:false:999");
+    expect((await db.select().from(games).get())?.discoverMeta).toEqual({ ...meta(), versions: [] });
   });
 
   it("drops a pick once the game is added to the library", async () => {
@@ -962,14 +984,14 @@ describe("IGDB queries for Discover", () => {
     const { IgdbProvider } = await import("../src/providers/igdb.ts");
     const { fetch, bodies } = fakeFetch({
       games: [
-        { id: 1, remasters: [2], ports: [3], expanded_games: [4], remakes: [5, "x"] },
+        { id: 1, first_release_date: 1000, remasters: [2], ports: [3], expanded_games: [4], remakes: [5, "x"] },
         { id: 6, version_parent: 1 },
       ],
     });
     const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
     expect(await igdb.versionLinks([6, 2])).toEqual([
-      { id: 1, sameGame: [2, 3, 4], remakes: [5], editionOf: null },
-      { id: 6, sameGame: [], remakes: [], editionOf: 1 },
+      { id: 1, releaseDate: 1000, sameGame: [2, 3, 4], remakes: [5], editionOf: null },
+      { id: 6, releaseDate: null, sameGame: [], remakes: [], editionOf: 1 },
     ]);
     expect(bodies[0]!.body).toContain("where id = (2,6) | remasters = (2,6) | remakes = (2,6) | ports = (2,6) | expanded_games = (2,6);");
   });
