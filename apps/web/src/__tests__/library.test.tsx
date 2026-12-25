@@ -791,8 +791,8 @@ describe("ratings", () => {
   it("shows critics and players, each with how many rated it", async () => {
     show({ critics: { score: 93, count: 61 }, players: { score: 88, count: 1734 } });
     const section = within(await screen.findByRole("region", { name: "Ratings" }));
-    expect(section.getByText("Critics").nextSibling).toHaveTextContent("9361 reviews");
-    expect(section.getByText("Players").nextSibling).toHaveTextContent("881,734 ratings");
+    expect(section.getByText("Critics").nextSibling).toHaveTextContent("93 out of 100, 61 reviews");
+    expect(section.getByText("Players").nextSibling).toHaveTextContent("88 out of 100, 1,734 ratings");
   });
 
   it("says so when only one side has rated it", async () => {
@@ -800,6 +800,13 @@ describe("ratings", () => {
     const section = within(await screen.findByRole("region", { name: "Ratings" }));
     expect(section.getByText("Critics").nextSibling).toHaveTextContent("No reviews yet");
     expect(section.getByText("1 rating")).toBeInTheDocument();
+  });
+
+  it("greys a score made of fewer than 5", async () => {
+    show({ critics: { score: 91, count: 4 }, players: { score: 72, count: 5 } });
+    const section = within(await screen.findByRole("region", { name: "Ratings" }));
+    expect(section.getByText("91")).toHaveClass("text-muted");
+    expect(section.getByText("72")).not.toHaveClass("text-muted");
   });
 
   it("is left out when nobody has", async () => {

@@ -72,8 +72,11 @@ export const showsTaste = (g: LibraryRow) => g.rating != null || (g.status !== "
 export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Date): Promise<void> {
   const olderThan = (days: number) => lt(games.discoverMetaAt, new Date(now.getTime() - days * DAY).toISOString());
   const justOut = new Date(now.getTime() - JUST_OUT_DAYS * DAY).toISOString().slice(0, 10);
-  // No exact day and a year that isn't over (or no year): it may be out, or not.
-  const moving = or(gt(games.releasedOn, justOut), and(isNull(games.releasedOn), or(isNull(games.releaseYear), gte(games.releaseYear, now.getUTCFullYear()))));
+  // No exact day and a year that wasn't over at `justOut` (or no year): it may be just out, or not out yet.
+  const moving = or(
+    gt(games.releasedOn, justOut),
+    and(isNull(games.releasedOn), or(isNull(games.releaseYear), gte(games.releaseYear, Number(justOut.slice(0, 4))))),
+  );
   const stale = await db
     .select({ id: games.id, sourceId: games.sourceId })
     .from(games)

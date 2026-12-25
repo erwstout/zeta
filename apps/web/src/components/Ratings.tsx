@@ -32,7 +32,16 @@ function Score({ label, rating, counted }: { label: string; rating: OutsideRatin
     <div className="min-w-0">
       <dt className="text-label font-bold uppercase text-muted">{label}</dt>
       <dd className="mt-1">
-        <span className={cn("block font-display text-heading font-extrabold tabular-nums", quiet && "text-muted")}>{rating?.score ?? "—"}</span>
+        <span className={cn("block font-display text-heading font-extrabold tabular-nums", quiet && "text-muted")}>
+          {rating ? (
+            <>
+              {rating.score}
+              <span className="sr-only"> out of 100, </span>
+            </>
+          ) : (
+            <span aria-hidden>—</span>
+          )}
+        </span>
         <span aria-hidden className="mt-2 block h-1 overflow-hidden rounded-full bg-fg/10">
           <span className={cn("block h-full rounded-full", quiet ? "bg-fg/35" : "bg-fg/80")} style={{ width: `${rating?.score ?? 0}%` }} />
         </span>

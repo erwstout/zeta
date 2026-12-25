@@ -612,6 +612,21 @@ describe("library details without a refresh", () => {
     expect(fake.calls).toEqual(["meta:false:1,2,3,6,8"]);
   });
 
+  it("keeps last year's games without an exact day weekly in early January, not in March", async () => {
+    const { db, discover, fake, setNow } = await setup();
+    await addGame(db, "December Game", { igdbId: 1, releaseYear: 2026 });
+    const checkedDaysAgo = async (now: string, days: number) => {
+      setNow(new Date(now));
+      const at = new Date(Date.parse(now) - days * 24 * 3600 * 1000).toISOString();
+      await db.update(games).set({ releasedOn: null, releaseYear: 2026, discoverMetaAt: at }).run();
+      fake.calls.length = 0;
+      await discover.refreshIfStale();
+      return fake.calls.length;
+    };
+    expect(await checkedDaysAgo("2027-01-05T12:00:00Z", 8)).toBe(1);
+    expect(await checkedDaysAgo("2027-03-10T12:00:00Z", 8)).toBe(0);
+  });
+
   it("brings time to beat up to date, and drops it when IGDB has none any more", async () => {
     const { db, discover, fake, setNow } = await setup();
     const entryId = await addGame(db, "GTA", { igdbId: 101, ttbNormal: 200_000 });

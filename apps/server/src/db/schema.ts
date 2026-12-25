@@ -54,7 +54,7 @@ export const games = sqliteTable(
     criticsCount: integer("critics_count"),
     playersScore: integer("players_score"),
     playersCount: integer("players_count"),
-    /** IGDB details Discover uses (themes, studios, series, similar games). A cache: fetched again after 30 days. */
+    /** IGDB details Discover uses (themes, studios, series, similar games). A cache: updateLibraryMeta fetches it again. */
     discoverMeta: text("discover_meta", { mode: "json" }).$type<GameMeta>(),
     discoverMetaAt: text("discover_meta_at"),
     createdAt: createdAt(),
