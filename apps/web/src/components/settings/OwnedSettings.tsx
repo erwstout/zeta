@@ -2,11 +2,9 @@ import { MAX_NAME_LENGTH, platformNames } from "@zeta/shared";
 import { Banner, Button, Chip, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { useSettings } from "./useSettings.ts";
+import { STOREFRONTS } from "../Owned.tsx";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
-
-/** Common storefronts and formats; anything else can be typed in. */
-const STOREFRONTS = ["Steam", "Epic Games Store", "GOG", "PlayStation Store", "Nintendo eShop", "Xbox Store", "itch.io", "Physical"];
 
 /** Platforms and storefronts I own: offered first when adding or editing a game. */
 export function OwnedSettings() {

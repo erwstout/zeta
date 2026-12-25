@@ -1,9 +1,9 @@
-import { type GameStatus, MAX_EARLIER_MINUTES, MAX_NAME_LENGTH } from "@zeta/shared";
+import { type GameStatus, MAX_EARLIER_MINUTES } from "@zeta/shared";
 import { Button, ChipGroup, parseHours, statusOptions, TextInput } from "@zeta/ui";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { BAD_HOURS, Field, FieldError } from "../Field.tsx";
 import { IgnoreInYearSwitch } from "../IgnoreInYearSwitch.tsx";
-import { OwnedList, useOwned } from "../Owned.tsx";
+import { StoreInput } from "../Owned.tsx";
 
 /** Hours typed when adding; a wishlist game has none. Empty is fine. */
 function parseEarlier(text: string, status: GameStatus): { minutes: number | undefined; valid: boolean } {
@@ -53,22 +53,8 @@ export function StatusFields({ details: d }: Details) {
   );
 }
 
-/** Store or format, with my storefronts (Settings) as suggestions. */
 export function StoreField({ details: d }: Details) {
-  const list = useId();
-  const { storefronts } = useOwned();
-  return (
-    <Field label="Store or format (optional)">
-      <TextInput
-        value={d.storefront}
-        onChange={(e) => d.setStorefront(e.target.value)}
-        maxLength={MAX_NAME_LENGTH}
-        placeholder="Steam, Physical…"
-        list={list}
-      />
-      <OwnedList id={list} values={storefronts} />
-    </Field>
-  );
+  return <StoreInput label="Store or format (optional)" value={d.storefront} onChange={d.setStorefront} />;
 }
 
 /** "Already played some?": saved as earlier playtime, not a session. Hidden for the wishlist. */

@@ -1,9 +1,9 @@
-import { type EntryPatch, type LibraryEntry, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
+import { type EntryPatch, type LibraryEntry, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { BAD_YEAR, Field, FieldError } from "./Field.tsx";
 import { IgnoreInYearSwitch } from "./IgnoreInYearSwitch.tsx";
-import { OwnedChips, OwnedList, useOwned } from "./Owned.tsx";
+import { OwnedChips, StoreInput, useOwnedPlatforms } from "./Owned.tsx";
 import { usePatchEntry } from "../lib/games.ts";
 
 /** Edit my details. Title and year only for games added by hand. */
@@ -29,8 +29,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const [finishedOn, setFinishedOn] = useState(entry.finishedOn ?? "");
   const [finishCounts, setFinishCounts] = useState(entry.finishCounts);
   const patch = usePatchEntry(entry.id);
-  const owned = useOwned();
-  const storeList = useId();
+  const owned = useOwnedPlatforms();
   const platformList = platforms
     .split(",")
     .map((p) => p.trim())
@@ -74,17 +73,8 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       <Field label="Platforms (comma separated)">
         <TextInput value={platforms} onChange={(e) => setPlatforms(e.target.value)} placeholder="PC, Switch" />
       </Field>
-      <OwnedChips label="My platforms" values={owned.platforms} selected={platformList} onToggle={togglePlatform} />
-      <Field label="Store or format">
-        <TextInput
-          value={storefront}
-          onChange={(e) => setStorefront(e.target.value)}
-          maxLength={MAX_NAME_LENGTH}
-          placeholder="Steam, Physical…"
-          list={storeList}
-        />
-        <OwnedList id={storeList} values={owned.storefronts} />
-      </Field>
+      <OwnedChips label="My platforms" values={owned} selected={platformList} onToggle={togglePlatform} />
+      <StoreInput label="Store or format" value={storefront} onChange={setStorefront} />
       <div className="grid grid-cols-2 gap-3">
         <Field label="Started">
           <TextInput type="date" value={startedOn} onChange={(e) => setStartedOn(e.target.value)} />
