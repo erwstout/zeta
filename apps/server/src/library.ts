@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql, sum } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, sum } from "drizzle-orm";
 import {
   type ApiErrorBody,
   type ArtKind,
@@ -428,17 +428,28 @@ export async function bulkFinishCounts(db: Db, { include, exclude }: FinishCount
 
 /** Deletes the entry, its game, and any art no other game uses. */
 export async function deleteEntry(db: Db, images: ImageStore, id: number): Promise<void> {
-  const game = await db.transaction(async (tx) => {
-    const entry = await requireEntry(tx, id);
-    const gone = await tx.delete(games).where(eq(games.id, entry.game.id)).returning().get();
-    // A Discover hide of this game would be left pointing at nothing.
+  if (!(await deleteEntries(db, images, [id]))) throw new AppError("Game not found", 404);
+}
+
+/** Deletes many games like deleteEntry, all or none. Returns how many; ones that are already gone are skipped. */
+export async function deleteEntries(db: Db, images: ImageStore, ids: number[]): Promise<number> {
+  const gone = await db.transaction(async (tx) => {
+    const gameIds = tx.select({ id: libraryEntries.gameId }).from(libraryEntries).where(inArray(libraryEntries.id, ids));
+    // The entries, their sessions and places in Up next go with the games.
+    const deleted = await tx.delete(games).where(inArray(games.id, gameIds)).returning().all();
+    // A Discover hide of these games would be left pointing at nothing.
     await tx
       .delete(discoverHidden)
-      .where(eq(discoverHidden.key, entryKey(id)))
+      .where(inArray(discoverHidden.key, ids.map(entryKey)))
       .run();
-    return gone;
+    return deleted;
   });
-  await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
+  await removeUnusedImages(
+    db,
+    images,
+    gone.flatMap((g) => [g.coverPath, g.heroPath, g.customCoverPath, g.customHeroPath]),
+  );
+  return gone.length;
 }
 
 const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;
@@ -511,14 +522,27 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
   return requireEntry(db, id);
 }
 
+const IMAGES_PER_CHECK = 100;
+const artColumns = { cover: games.coverPath, hero: games.heroPath, customCover: games.customCoverPath, customHero: games.customHeroPath };
+
+/** Removes the files of these images that no game shows. */
 async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {
-  for (const name of new Set(names.filter((n): n is string => !!n))) {
-    const used = await db
-      .select({ id: games.id })
+  const all = [...new Set(names.filter((n): n is string => !!n))];
+  // Many at once, so deleting hundreds of games is quick. In parts, so a game added meanwhile with the same art keeps it.
+  for (let i = 0; i < all.length; i += IMAGES_PER_CHECK) {
+    const part = all.slice(i, i + IMAGES_PER_CHECK);
+    const rows = await db
+      .select(artColumns)
       .from(games)
-      .where(sql`${name} in (${games.coverPath}, ${games.heroPath}, ${games.customCoverPath}, ${games.customHeroPath})`)
-      .get();
-    if (!used) await images.remove(name);
+      .where(or(...Object.values(artColumns).map((column) => inArray(column, part))))
+      .all();
+    const used = new Set(rows.flatMap((r) => Object.values(r)));
+    await Promise.all(
+      part
+        .filter((name) => !used.has(name))
+        // What was asked is already saved: a file that stays behind doesn't make it fail.
+        .map((name) => images.remove(name).catch((err: unknown) => log.warn({ name, err }, "Couldn't remove unused art"))),
+    );
   }
 }
 

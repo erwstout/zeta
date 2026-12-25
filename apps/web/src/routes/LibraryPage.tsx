@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { gameStatuses, type LibraryEntry, libraryViews, z } from "@zeta/shared";
 import { BulkBar, Button, LibraryGrid, LibraryToolbar, type StatusFilter, useToast } from "@zeta/ui";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
@@ -10,7 +11,7 @@ import { libraryQuery, settingsQuery } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
-import { byTitle, toSummary, useBulkStatus } from "../lib/games.ts";
+import { byTitle, toSummary, useBulkDelete, useBulkStatus } from "../lib/games.ts";
 import { enumParam, textParam } from "../lib/search.ts";
 import { fold } from "../lib/text.ts";
 
@@ -68,9 +69,13 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const open = useOpenGame();
   const toast = useToast();
   const bulk = useBulkStatus();
+  const del = useBulkDelete();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [statusOpen, setStatusOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  // Fixed when the question opens, so it still names them while it closes after they're gone.
+  const [toDelete, setToDelete] = useState<LibraryEntry[]>(NONE);
   // Typing updates the box right away; the URL follows without piling up history.
   const [query, setQuery] = useState(search.q ?? "");
   useEffect(() => setQuery(search.q ?? ""), [search.q]);
@@ -104,6 +109,14 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
     setSelecting(false);
     setSelected(new Set());
   };
+
+  const askDelete = () => {
+    // An error from an earlier try isn't about this one.
+    if (del.isError) del.reset();
+    setToDelete(shown.filter((e) => selected.has(String(e.id))));
+    setDeleteOpen(true);
+  };
+  const oneToDelete = toDelete.length === 1 ? toDelete[0] : undefined;
 
   const onOpen = useCallback((g: { id: string }) => open(g.id), [open]);
   const onToggleSelect = useCallback(
@@ -181,7 +194,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         </Button>
       )}
 
-      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />}
+      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onDelete={askDelete} onCancel={stopSelecting} />}
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}
@@ -198,6 +211,32 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
             },
           )
         }
+      />
+      <ConfirmSheet
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title={`Delete ${oneToDelete ? oneToDelete.game.title : plural(toDelete.length, "game")}?`}
+        description={
+          oneToDelete
+            ? "Removes it from your library with its notes and play log. This can't be undone."
+            : "Removes them from your library with their notes and play logs. This can't be undone."
+        }
+        action="Delete"
+        cancel={oneToDelete ? undefined : "Keep them"}
+        onConfirm={() =>
+          del.mutate(
+            toDelete.map((e) => e.id),
+            {
+              onSuccess: () => {
+                toast({ text: `Deleted ${oneToDelete ? oneToDelete.game.title : plural(toDelete.length, "game")}` });
+                setDeleteOpen(false);
+                stopSelecting();
+              },
+            },
+          )
+        }
+        pending={del.isPending}
+        error={del.error}
       />
     </div>
   );

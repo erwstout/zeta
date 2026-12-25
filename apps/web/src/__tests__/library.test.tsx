@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RelatedGame } from "@zeta/shared";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-import { renderAt } from "../test/renderAt.tsx";
+import { renderAt, settled } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -83,6 +83,68 @@ describe("library", () => {
     await userEvent.click(within(bar).getByRole("button", { name: "Status" }));
     await userEvent.click(await screen.findByRole("radio", { name: /Paused/ }));
     await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [3], status: "paused" } }));
+  });
+
+  it("deletes several games at once after asking, but not ones a filter hides", async () => {
+    const api = fakeApi({ entries: [hades, celeste, tunic] });
+    renderAt("/library?platform=PC");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    const bar = screen.getByRole("toolbar", { name: "Selected games" });
+    expect(within(bar).getByRole("button", { name: "Delete" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+
+    // Backing out deletes nothing and keeps the selection.
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete 2 games?" })).getByRole("button", { name: "Keep them" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.entries).toHaveLength(3);
+    expect(within(bar).getByText("2 selected")).toBeInTheDocument();
+
+    // A filter hides Celeste: only Tunic goes.
+    await userEvent.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Backlog/ }));
+    await waitFor(() => expect(within(bar).getByText("1 selected")).toBeInTheDocument());
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete" }));
+    const confirm = within(await screen.findByRole("dialog", { name: "Delete Tunic?" })).getByRole("button", { name: "Delete" });
+    // The second tap of a double tap on the bar's button lands here: it doesn't count.
+    await userEvent.click(confirm);
+    expect(api.requests.some((r) => r.method === "POST")).toBe(false);
+    await settled();
+    await userEvent.click(confirm);
+    expect(await screen.findByText("Deleted Tunic")).toBeInTheDocument();
+    expect(api.requests).toContainEqual({ method: "POST", path: "/api/library/delete", body: { ids: [3] } });
+    expect(api.entries.map((e) => e.id)).toEqual([1, 2]);
+    expect(screen.queryByRole("toolbar", { name: "Selected games" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the question open while deleting, and says when it failed", async () => {
+    const api = fakeApi({ entries: [celeste, tunic] });
+    renderAt("/library");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+    await userEvent.click(within(screen.getByRole("toolbar", { name: "Selected games" })).getByRole("button", { name: "Delete" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete 2 games?" });
+    await settled();
+
+    // Answers only when told to.
+    let answer = (_: Response) => {};
+    const answered = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => (String(input).endsWith("/library/delete") ? answered : real(input, init)));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(within(dialog).getByRole("button", { name: "Keep them" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+
+    answer(Response.json({ error: "Disk is full" }, { status: 500 }));
+    expect(await within(dialog).findByText("Disk is full")).toBeInTheDocument();
+    vi.stubGlobal("fetch", real);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Deleted 2 games")).toBeInTheDocument();
+    expect(api.entries).toHaveLength(0);
   });
 
   it("opens a game page", async () => {
@@ -419,6 +481,7 @@ describe("game page", () => {
     const router = renderAt("/library/3");
     await userEvent.click(await screen.findByRole("button", { name: "Delete game" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete Tunic?" });
+    await settled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     expect(api.entries).toHaveLength(0);

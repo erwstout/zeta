@@ -180,6 +180,7 @@ export const Library: StoryObj = {
             count={sel.size}
             onChangeStatus={() => {}}
             onAddToUpNext={() => {}}
+            onDelete={() => {}}
             onCancel={() => {
               setSelecting(false);
               setSel(new Set());
