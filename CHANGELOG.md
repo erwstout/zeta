@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/erwstout/zeta/compare/v0.23.0...v0.24.0) (2026-12-25)
+
+### Features
+
+* **library:** delete several games at once ([#77](https://github.com/erwstout/zeta/issues/77)) ([ec6a507](https://github.com/erwstout/zeta/commit/ec6a507830f19cf2ca78851326a9ec966b063b9e))
+* show IGDB's critic and player ratings on the game page ([#81](https://github.com/erwstout/zeta/issues/81)) ([bd6f066](https://github.com/erwstout/zeta/commit/bd6f066711692ec0dcbdbb2b38c5f8a212bae97e))
+
+### Bug Fixes
+
+* **library:** forget the Discover hides of deleted games right away ([#80](https://github.com/erwstout/zeta/issues/80)) ([a46607f](https://github.com/erwstout/zeta/commit/a46607f7c4dff49306b7cac6758504c2bf1afd9c))
+* **web:** show stores and formats to tap when adding or editing a game ([#79](https://github.com/erwstout/zeta/issues/79)) ([5501459](https://github.com/erwstout/zeta/commit/5501459dfff75e74af39a1de98974b8f4124aa6a))
+
 ## [0.23.0](https://github.com/erwstout/zeta/compare/v0.22.1...v0.23.0) (2026-12-25)
 
 ### Features
