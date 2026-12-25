@@ -134,9 +134,11 @@ function useEntriesDeleted() {
 
 export function useDeleteEntry(id: number) {
   const deleted = useEntriesDeleted();
+  const onError = useLateError("Couldn't delete the game");
   return useMutation({
     mutationFn: () => read(api.library[":id"].$delete({ param: { id: String(id) } })),
     onSuccess: () => deleted([id]),
+    onError,
   });
 }
 
