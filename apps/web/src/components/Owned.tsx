@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MAX_NAME_LENGTH } from "@zeta/shared";
 import { Chip, TextInput } from "@zeta/ui";
 import { settingsQuery } from "../lib/api.ts";
+import { fold } from "../lib/text.ts";
 import { Field } from "./Field.tsx";
 
 /** Common storefronts and formats; anything else can be typed in. */
@@ -34,13 +35,14 @@ export function StoreInput({ label, value, onChange }: { label: string; value: s
   const mine = useQuery(settingsQuery()).data?.storefronts;
   // Nothing until loaded: the common ones would look like my own list was lost.
   const picks = mine?.length === 0 ? STOREFRONTS : (mine ?? []);
-  const current = value.trim();
+  // "steam", typed or imported, is the Steam chip.
+  const picked = picks.find((p) => fold(p) === fold(value.trim()));
   return (
     <>
       <Field label={label}>
         <TextInput value={value} onChange={(e) => onChange(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Steam, Physical…" />
       </Field>
-      <OwnedChips label="Stores and formats" values={picks} selected={[current]} onToggle={(v) => onChange(v === current ? "" : v)} />
+      <OwnedChips label="Stores and formats" values={picks} selected={picked ? [picked] : []} onToggle={(v) => onChange(v === picked ? "" : v)} />
     </>
   );
 }

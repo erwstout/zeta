@@ -1,4 +1,4 @@
-import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, type NewGame, parseYearInput } from "@zeta/shared";
+import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, type NewGame, normalizePlatform, parseYearInput } from "@zeta/shared";
 import { Banner, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { imageAccept } from "../../lib/api.ts";
@@ -24,6 +24,8 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
   const [platform, setPlatform] = useState("");
   const [cover, setCover] = useState<File | null>(null);
   const owned = useOwnedPlatforms();
+  // "Switch" is the Nintendo Switch chip.
+  const picked = normalizePlatform(platform);
   const details = useAddDetails();
   const add = useAddGame();
 
@@ -63,7 +65,7 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
         </Field>
       </div>
       {!yearValid && <FieldError>{BAD_YEAR}</FieldError>}
-      <OwnedChips label="My platforms" values={owned} selected={[platform.trim()]} onToggle={(p) => setPlatform(p === platform.trim() ? "" : p)} />
+      <OwnedChips label="My platforms" values={owned} selected={[picked]} onToggle={(p) => setPlatform(p === picked ? "" : p)} />
       <StoreField details={details} />
       <StatusFields details={details} />
       <EarlierHoursField details={details} />

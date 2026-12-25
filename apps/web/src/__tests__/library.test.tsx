@@ -727,6 +727,13 @@ describe("add game", () => {
     ).toEqual(["GOG", "Humble"]);
     await userEvent.click(within(dialog).getByRole("button", { name: "PlayStation 4" }));
     expect(within(dialog).getByLabelText("Platform")).toHaveValue("PlayStation 4");
+
+    // Other spellings light up the same chip.
+    await userEvent.clear(within(dialog).getByLabelText("Platform"));
+    await userEvent.type(within(dialog).getByLabelText("Platform"), "ps4");
+    expect(within(dialog).getByRole("button", { name: "PlayStation 4" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(within(dialog).getByLabelText("Store or format (optional)"), "gog");
+    expect(within(stores).getByRole("button", { name: "GOG" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 

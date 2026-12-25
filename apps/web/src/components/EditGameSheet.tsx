@@ -1,4 +1,4 @@
-import { type EntryPatch, type LibraryEntry, MAX_TITLE_LENGTH, parseYearInput } from "@zeta/shared";
+import { type EntryPatch, type LibraryEntry, MAX_TITLE_LENGTH, normalizePlatforms, parseYearInput } from "@zeta/shared";
 import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { BAD_YEAR, Field, FieldError } from "./Field.tsx";
@@ -30,10 +30,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
   const [finishCounts, setFinishCounts] = useState(entry.finishCounts);
   const patch = usePatchEntry(entry.id);
   const owned = useOwnedPlatforms();
-  const platformList = platforms
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const platformList = normalizePlatforms(platforms.split(","));
   const togglePlatform = (p: string) => setPlatforms((platformList.includes(p) ? platformList.filter((x) => x !== p) : [...platformList, p]).join(", "));
 
   const { year: releaseYear, valid: yearValid } = parseYearInput(year);
@@ -49,7 +46,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
         e.preventDefault();
         if (!valid) return;
         const body: EntryPatch = {
-          platforms: [...new Set(platformList)],
+          platforms: platformList,
           storefront: storefront.trim() || null,
           startedOn: startedOn || null,
           finishedOn: finishedOn || null,
