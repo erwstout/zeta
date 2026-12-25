@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { ImportItem, ImportJob, ImportJobStatus } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-import { renderAt } from "../test/renderAt.tsx";
+import { renderAt, settled } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -200,6 +200,7 @@ describe("import", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Discard import" }));
     const confirm = await screen.findByRole("dialog", { name: "Discard this import?" });
     expect(sent(state, "DELETE", "/api/imports/7")).toHaveLength(0);
+    await settled();
     await userEvent.click(within(confirm).getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/import"));
     expect(sent(state, "DELETE", "/api/imports/7")).toHaveLength(1);

@@ -4,7 +4,7 @@ import { localIsoDate, type PlaySession } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatDate } from "../lib/format.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-import { renderAt } from "../test/renderAt.tsx";
+import { renderAt, settled } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -269,6 +269,7 @@ describe("play log", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Delete" }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this session?" });
     expect(api.requests.some((r) => r.method === "DELETE")).toBe(false);
+    await settled();
     await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(api.requests).toContainEqual({ method: "DELETE", path: "/api/sessions/2" }));
     await waitFor(() => expect(screen.queryByText(/Fox time/)).not.toBeInTheDocument());

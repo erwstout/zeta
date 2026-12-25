@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql, sum } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, sum } from "drizzle-orm";
 import {
   type ApiErrorBody,
   type ArtKind,
@@ -522,14 +522,27 @@ export async function restoreProviderArt(db: Db, provider: GameProvider, images:
   return requireEntry(db, id);
 }
 
+const IMAGES_PER_CHECK = 100;
+const artColumns = { cover: games.coverPath, hero: games.heroPath, customCover: games.customCoverPath, customHero: games.customHeroPath };
+
+/** Removes the files of these images that no game shows. */
 async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {
-  for (const name of new Set(names.filter((n): n is string => !!n))) {
-    const used = await db
-      .select({ id: games.id })
+  const all = [...new Set(names.filter((n): n is string => !!n))];
+  // Many at once, so deleting hundreds of games is quick. In parts, so a game added meanwhile with the same art keeps it.
+  for (let i = 0; i < all.length; i += IMAGES_PER_CHECK) {
+    const part = all.slice(i, i + IMAGES_PER_CHECK);
+    const rows = await db
+      .select(artColumns)
       .from(games)
-      .where(sql`${name} in (${games.coverPath}, ${games.heroPath}, ${games.customCoverPath}, ${games.customHeroPath})`)
-      .get();
-    if (!used) await images.remove(name);
+      .where(or(...Object.values(artColumns).map((column) => inArray(column, part))))
+      .all();
+    const used = new Set(rows.flatMap((r) => Object.values(r)));
+    await Promise.all(
+      part
+        .filter((name) => !used.has(name))
+        // What was asked is already saved: a file that stays behind doesn't make it fail.
+        .map((name) => images.remove(name).catch((err: unknown) => log.warn({ name, err }, "Couldn't remove unused art"))),
+    );
   }
 }
 

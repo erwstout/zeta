@@ -141,12 +141,17 @@ export function useDeleteEntry(id: number) {
 }
 
 export function useBulkDelete() {
+  const qc = useQueryClient();
   const deleted = useEntriesDeleted();
   const onError = useLateError("Couldn't delete the games");
   return useMutation({
     mutationFn: (ids: number[]) => read(api.library.delete.$post({ json: { ids } })),
     onSuccess: (_, ids) => deleted(ids),
-    onError,
+    onError: (err) => {
+      onError(err);
+      // The answer may have been lost after the games were deleted.
+      void invalidateOwned(qc);
+    },
   });
 }
 

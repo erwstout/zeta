@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addDays, entryKey, type LibraryEntry, localIsoDate } from "@zeta/shared";
 import { discoverHidden, playSessions } from "../src/db/schema.ts";
-import { deleteEntry, normalizeSavedPlatforms, normalizeTitle, setCustomArt } from "../src/library.ts";
+import { deleteEntries, deleteEntry, normalizeSavedPlatforms, normalizeTitle, setCustomArt } from "../src/library.ts";
 import { games, libraryEntries } from "../src/db/schema.ts";
 import { eq } from "drizzle-orm";
 import { ImageStore, sniffImage, writeAtomic } from "../src/images.ts";
@@ -311,6 +311,14 @@ describe("library", () => {
     const res = await t.app.request(`/api/library/${body.id}/cover`, { method: "PUT", headers, body: "--x\r\nnot a form" });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: expect.any(String) });
+  });
+
+  it("still counts as deleted when an art file can't be removed", async () => {
+    const { body } = await add(t.app, { title: "Tunic" });
+    const images = new ImageStore(t.imagesDir);
+    await setCustomArt(t.database.db, images, body.id, "cover", PNG);
+    images.remove = () => Promise.reject(new Error("EACCES"));
+    expect(await deleteEntries(t.database.db, images, [body.id])).toBe(1);
   });
 
   it("keeps no file when the game is deleted during the upload", async () => {
