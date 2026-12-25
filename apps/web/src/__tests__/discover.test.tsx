@@ -75,7 +75,7 @@ describe("discover", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument());
   });
 
-  const partNames = ["From your backlog", "Random pick", "Made for you", "Finish this weekend", "Because you loved…", "Series and studios"];
+  const partNames = ["From your backlog", "Random pick", "Finish this weekend", "Made for you", "Because you loved…", "Series and studios"];
   /** The parts shown, top to bottom. */
   const parts = () =>
     screen
@@ -90,6 +90,24 @@ describe("discover", () => {
     renderAt("/discover");
     await screen.findByRole("region", { name: "Finish this weekend" });
     expect(parts()).toEqual(partNames);
+  });
+
+  it("puts only games I don't have under their own header", async () => {
+    fakeApi({ entries: [short], discover: full });
+    renderAt("/discover");
+    const beyond = await screen.findByRole("region", { name: "Beyond your library" });
+    expect(
+      within(beyond)
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-label")),
+    ).toEqual(["Because you loved…", "Series and studios"]);
+  });
+
+  it("leaves the header out when nothing goes under it", async () => {
+    fakeApi({ entries: [short], discover: { ...full, rows: full.rows.slice(0, 1) } });
+    renderAt("/discover");
+    await screen.findByRole("region", { name: "Finish this weekend" });
+    expect(screen.queryByText("Beyond your library")).not.toBeInTheDocument();
   });
 
   it("keeps the random pick and the weekend when the picks don't load", async () => {

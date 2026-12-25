@@ -45,7 +45,7 @@ export function updatedLabel(iso: string, now = Date.now()): string {
   return `Updated ${plural(d, "day")} ago`;
 }
 
-/** Discover: picks from my own library, worked out on my server. Filters by release date and genre live in the URL. */
+/** Discover: what to play from my library, then games I don't have, worked out on my server. Filters by release date and genre live in the URL. */
 export function DiscoverPage() {
   const filter: DiscoverSearch = useSearch({ from: "/discover" });
   const navigate = useNavigate();
@@ -84,7 +84,7 @@ export function DiscoverPage() {
           }
         />
         <p className="text-small text-muted">
-          Picks from your own library, worked out on your server.
+          What to play next, worked out on your server.
           {state?.refreshing ? " Refreshing…" : state?.refreshedAt && ` ${updatedLabel(state.refreshedAt)}.`}
         </p>
       </div>
@@ -206,6 +206,8 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   };
 
   const needsRatings = state.lookups && state.rated < state.ratedNeeded;
+  const hasNotices = !state.lookups || needsRatings || state.error != null;
+  const hasNewPicks = state.rows.some((r) => r.id !== "backlog");
 
   /** Why there are no new picks, or no newer ones. Sits where those picks start. */
   const notices = (
@@ -284,15 +286,25 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         <>
           {rowsOf("backlog")}
           <RandomPickSection />
-          {notices}
-          {state.refreshing && !state.rows.some((r) => r.id !== "backlog") && (
-            <p role="status" className="rounded-xl bg-surface p-4 text-muted">
-              Finding picks for you…
-            </p>
-          )}
-          {rowsOf("forYou")}
           <WeekendSection />
-          {rowsOf("loved", "series")}
+          {/* Everything above is in my library; nothing below is. */}
+          {(hasNewPicks || hasNotices || state.refreshing) && (
+            <section aria-labelledby="new-games" className="flex flex-col gap-8 border-t border-line pt-8">
+              <div className="flex flex-col gap-1">
+                <h2 id="new-games" className="font-display text-heading font-extrabold">
+                  Beyond your library
+                </h2>
+                <p className="text-small text-muted">Games you don't have yet, but might like.</p>
+              </div>
+              {notices}
+              {state.refreshing && !hasNewPicks && (
+                <p role="status" className="rounded-xl bg-surface p-4 text-muted">
+                  Finding picks for you…
+                </p>
+              )}
+              {rowsOf("forYou", "loved", "series")}
+            </section>
+          )}
         </>
       )}
       {!filtered && state.rows.length === 0 && !state.refreshing && (
