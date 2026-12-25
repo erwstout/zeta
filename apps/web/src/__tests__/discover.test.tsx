@@ -304,6 +304,24 @@ describe("discover filters", () => {
     expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument();
   });
 
+  it("shows matches I own first, and the new games under their own header", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?genre=Adventure");
+    const owned = await screen.findByRole("region", { name: "Already in your backlog" });
+    const beyond = screen.getByRole("region", { name: "Beyond your library" });
+    expect(owned.compareDocumentPosition(beyond) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(beyond).getByRole("article", { name: "Best match: Expedition" })).toBeInTheDocument();
+    expect(within(beyond).queryByText("Tunic")).not.toBeInTheDocument();
+  });
+
+  it("says why there are no new games under the header, below the ones I own", async () => {
+    fakeApi({ entries: [tunic], discover: { ...full, rows: [], lookups: false }, browse: pool.slice(-1) });
+    renderAt("/discover?genre=Adventure");
+    const beyond = await screen.findByRole("region", { name: "Beyond your library" });
+    expect(within(beyond).getByText("New picks need game lookups")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Already in your backlog" })).toBeInTheDocument();
+  });
+
   it("picks a genre from its tab and a year from the year picker", async () => {
     fakeApi({ entries: [tunic], discover: full, browse: pool });
     const router = renderAt("/discover");

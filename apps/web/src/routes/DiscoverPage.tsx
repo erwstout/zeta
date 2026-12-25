@@ -12,6 +12,7 @@ import {
 } from "@zeta/shared";
 import { Banner, IconButton, PickRow, ScreenHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
+import { BeyondLibrary } from "../components/BeyondLibrary.tsx";
 import { DiscoverFilters } from "../components/DiscoverFilters.tsx";
 import { DiscoverResults } from "../components/DiscoverResults.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -210,7 +211,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
   const hasNewPicks = state.rows.some((r) => r.id !== "backlog");
 
   /** Why there are no new picks, or no newer ones. Sits where those picks start. */
-  const notices = (
+  const notices = hasNotices && (
     <>
       {!state.lookups && (
         <Banner title="New picks need game lookups" action={{ label: "Settings", onClick: () => void navigate({ to: "/settings" }) }}>
@@ -265,11 +266,10 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
 
   return (
     <div className="flex flex-col gap-8">
-      {filtered && notices}
-
       {filtered && (
         <DiscoverResults
           results={results}
+          notices={notices}
           filter={filter}
           loading={loadingResults}
           busy={busy}
@@ -287,15 +287,8 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           {rowsOf("backlog")}
           <RandomPickSection />
           <WeekendSection />
-          {/* Everything above is in my library; nothing below is. */}
-          {(hasNewPicks || hasNotices || state.refreshing) && (
-            <section aria-labelledby="new-games" className="flex flex-col gap-8 border-t border-line pt-8">
-              <div className="flex flex-col gap-1">
-                <h2 id="new-games" className="font-display text-heading font-extrabold">
-                  Beyond your library
-                </h2>
-                <p className="text-small text-muted">Games you don't have yet, but might like.</p>
-              </div>
+          {(hasNewPicks || notices || state.refreshing) && (
+            <BeyondLibrary>
               {notices}
               {state.refreshing && !hasNewPicks && (
                 <p role="status" className="rounded-xl bg-surface p-4 text-muted">
@@ -303,7 +296,7 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
                 </p>
               )}
               {rowsOf("forYou", "loved", "series")}
-            </section>
+            </BeyondLibrary>
           )}
         </>
       )}
