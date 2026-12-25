@@ -127,8 +127,9 @@ function useEntriesDeleted() {
       qc.removeQueries({ queryKey: keys.noteDraft(id) });
     }
     void invalidateOwned(qc);
-    // Their sessions went with them.
+    // Their sessions and Discover hides went with them.
     void qc.invalidateQueries({ queryKey: keys.allSessions });
+    void qc.invalidateQueries({ queryKey: keys.discoverHidden });
   };
 }
 

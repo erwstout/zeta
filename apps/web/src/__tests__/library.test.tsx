@@ -2,9 +2,10 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RelatedGame } from "@zeta/shared";
+import { keys } from "../lib/api.ts";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
-import { renderAt, settled } from "../test/renderAt.tsx";
+import { renderApp, renderAt, settled } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -478,13 +479,16 @@ describe("game page", () => {
 
   it("deletes a game after asking", async () => {
     const api = fakeApi({ entries: [{ ...tunic }] });
-    const router = renderAt("/library/3");
+    const { router, queryClient } = renderApp("/library/3");
+    queryClient.setQueryData(keys.discoverHidden, []);
     await userEvent.click(await screen.findByRole("button", { name: "Delete game" }));
     const dialog = await screen.findByRole("dialog", { name: "Delete Tunic?" });
     await settled();
     await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/library"));
     expect(api.entries).toHaveLength(0);
+    // Its Discover hide went with it, so Settings asks for the list again.
+    expect(queryClient.getQueryState(keys.discoverHidden)?.isInvalidated).toBe(true);
   });
 
   for (const kind of ["cover", "hero"] as const) {
