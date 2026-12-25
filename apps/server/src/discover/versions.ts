@@ -70,15 +70,15 @@ export async function otherVersions(provider: GameProvider, ids: number[]): Prom
     ids.map((id) => {
       const mine = versionsOf(id);
       const myDate = firstOut(mine);
-      const hide = new Set(mine);
+      // Up first: all that this game is a version of, or was made from.
+      const hide = new Set([id]);
+      for (const member of hide) for (const from of [versionOf, madeFrom]) for (const original of from.get(member) ?? []) hide.add(original);
+      // Then down from those, and never up again, for the same reason as in versionsOf.
       for (const member of hide) {
-        for (const original of madeFrom.get(member) ?? []) for (const v of versionsOf(original)) hide.add(v);
+        for (const version of versionsIn.get(member) ?? []) hide.add(version);
         // Not of my own game: its remakes are all newer.
         if (mine.has(member)) continue;
-        for (const remake of links.get(member)?.remakes ?? []) {
-          const versions = versionsOf(remake);
-          if (firstOut(versions) < myDate) for (const v of versions) hide.add(v);
-        }
+        for (const remake of links.get(member)?.remakes ?? []) if (firstOut(versionsOf(remake)) < myDate) hide.add(remake);
       }
       hide.delete(id);
       return [id, [...hide]];

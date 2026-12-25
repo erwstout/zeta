@@ -45,6 +45,19 @@ describe("other versions of a game", () => {
     expect(await versionsOf(all, 10)).toEqual([1, 2, 3]);
   });
 
+  it("doesn't take games for one game because they share a collection of remakes", async () => {
+    // 4 is a later remake of 1 alone.
+    const all = [
+      link(1, { releaseDate: 100, remakes: [10, 4] }),
+      link(2, { releaseDate: 110, remakes: [10] }),
+      link(3, { releaseDate: 120, remakes: [10] }),
+      link(10, { releaseDate: 200 }),
+      link(4, { releaseDate: 300 }),
+    ];
+    expect(await versionsOf(all, 4)).toEqual([1, 10]);
+    expect(await versionsOf(all, 10)).toEqual([1, 2, 3]);
+  });
+
   it("hides an older remake and its remaster when I have a newer one, but not the other way around", async () => {
     // 1 the original, 2 the first remake, 3 its remaster (out after the newest remake), 4 the newest remake, 5 one without a date.
     const all = [
