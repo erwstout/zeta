@@ -1,13 +1,17 @@
 import { DISCOVER_BROWSE_MAX, type DiscoverBrowse, type DiscoverPick } from "@zeta/shared";
 import { Button, FeaturedPick, PickGrid, type PickSummary, PickTile, SectionHeader } from "@zeta/ui";
+import type { ReactNode } from "react";
 import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { plural } from "../lib/format.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 import { addPickAction, pickSummary } from "../lib/picks.ts";
+import { BeyondLibrary } from "./BeyondLibrary.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 
 export interface DiscoverResultsProps {
   results: DiscoverBrowse | null;
+  /** Why there are no new games, or no newer ones. False when there is nothing to say. */
+  notices: ReactNode;
   filter: DiscoverSearch;
   loading: boolean;
   busy: ReadonlySet<string>;
@@ -19,8 +23,8 @@ export interface DiscoverResultsProps {
   onFilter: (next: DiscoverSearch) => void;
 }
 
-/** Filtered Discover: the best match big, my matching backlog, then every other match as a grid. */
-export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: DiscoverResultsProps) {
+/** Filtered Discover: my matching backlog, then games I don't have: the best match big, the rest as a grid. */
+export function DiscoverResults({ results, notices, filter, loading, busy, onAdd, onQueue, onOpen, onHide, onShowMore, onFilter }: DiscoverResultsProps) {
   if (!results)
     return (
       <p className="text-muted" role="status">
@@ -39,29 +43,34 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
 
   if (count === 0) {
     return (
-      <EmptyState icon="discover" title="No picks match">
-        <p>
-          Nothing {phrase ? `for ${phrase.toLowerCase()}` : "here"} yet.
-          {!results.lookups || results.rated < results.ratedNeeded ? " New picks need game lookups and a few ratings." : " Try a wider time or another genre."}
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {filter.genre && (
-            <Button size="sm" onClick={() => onFilter({ released: filter.released })}>
-              Any genre
-            </Button>
-          )}
-          {filter.released && (
-            <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>
-              Any time
-            </Button>
-          )}
-          {both && (
-            <Button size="sm" onClick={() => onFilter({})}>
-              Clear all
-            </Button>
-          )}
-        </div>
-      </EmptyState>
+      <>
+        {notices}
+        <EmptyState icon="discover" title="No picks match">
+          <p>
+            Nothing {phrase ? `for ${phrase.toLowerCase()}` : "here"} yet.
+            {!results.lookups || results.rated < results.ratedNeeded
+              ? " New picks need game lookups and a few ratings."
+              : " Try a wider time or another genre."}
+          </p>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {filter.genre && (
+              <Button size="sm" onClick={() => onFilter({ released: filter.released })}>
+                Any genre
+              </Button>
+            )}
+            {filter.released && (
+              <Button size="sm" onClick={() => onFilter({ genre: filter.genre })}>
+                Any time
+              </Button>
+            )}
+            {both && (
+              <Button size="sm" onClick={() => onFilter({})}>
+                Clear all
+              </Button>
+            )}
+          </div>
+        </EmptyState>
+      </>
     );
   }
 
@@ -82,23 +91,6 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
           </button>
         )}
       </div>
-      {best && (
-        <FeaturedPick
-          title={best.title}
-          coverUrl={best.coverUrl}
-          artSeed={igdbArtSeed(best.igdbId)}
-          heroUrl={best.heroUrl}
-          meta={[best.releaseYear ?? (best.comingSoon ? "Coming soon" : null), ...best.genres.slice(0, 3).map(genreLabel)].filter(Boolean).join(" · ")}
-          why={best.why}
-          summary={best.summary}
-          actionLabel={addPickAction(best).label}
-          actionIcon={addPickAction(best).icon}
-          busy={busy.has(best.key)}
-          onAction={() => onAdd(best)}
-          onOpen={() => onOpen(best)}
-          onHide={() => onHide(best)}
-        />
-      )}
       {results.backlog.length > 0 && (
         <section aria-label="Already in your backlog" className="flex flex-col gap-3">
           <SectionHeader title="Already in your backlog" hint="You own these. Queue one up." />
@@ -118,24 +110,46 @@ export function DiscoverResults({ results, filter, loading, busy, onAdd, onQueue
           </ul>
         </section>
       )}
-      {rest.length > 0 && (
-        <PickGrid
-          title={best ? "More matches" : "Matches"}
-          picks={rest.map(pickSummary)}
-          busyIds={busy}
-          actionLabel="Add"
-          actionIcon="plus"
-          onAction={act(onAdd)}
-          onOpen={act(onOpen)}
-          onHide={act(onHide)}
-          footer={
-            results.total > results.picks.length && results.picks.length < DISCOVER_BROWSE_MAX ? (
-              <Button className="self-center" disabled={loading} onClick={onShowMore}>
-                {loading ? "Loading…" : `Show more · ${results.total - results.picks.length} left`}
-              </Button>
-            ) : null
-          }
-        />
+      {(best || notices) && (
+        <BeyondLibrary>
+          {notices}
+          {best && (
+            <FeaturedPick
+              title={best.title}
+              coverUrl={best.coverUrl}
+              artSeed={igdbArtSeed(best.igdbId)}
+              heroUrl={best.heroUrl}
+              meta={[best.releaseYear ?? (best.comingSoon ? "Coming soon" : null), ...best.genres.slice(0, 3).map(genreLabel)].filter(Boolean).join(" · ")}
+              why={best.why}
+              summary={best.summary}
+              actionLabel={addPickAction(best).label}
+              actionIcon={addPickAction(best).icon}
+              busy={busy.has(best.key)}
+              onAction={() => onAdd(best)}
+              onOpen={() => onOpen(best)}
+              onHide={() => onHide(best)}
+            />
+          )}
+          {rest.length > 0 && (
+            <PickGrid
+              title="More matches"
+              picks={rest.map(pickSummary)}
+              busyIds={busy}
+              actionLabel="Add"
+              actionIcon="plus"
+              onAction={act(onAdd)}
+              onOpen={act(onOpen)}
+              onHide={act(onHide)}
+              footer={
+                results.total > results.picks.length && results.picks.length < DISCOVER_BROWSE_MAX ? (
+                  <Button className="self-center" disabled={loading} onClick={onShowMore}>
+                    {loading ? "Loading…" : `Show more · ${results.total - results.picks.length} left`}
+                  </Button>
+                ) : null
+              }
+            />
+          )}
+        </BeyondLibrary>
       )}
     </div>
   );

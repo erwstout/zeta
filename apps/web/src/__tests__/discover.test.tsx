@@ -75,7 +75,7 @@ describe("discover", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument());
   });
 
-  const partNames = ["From your backlog", "Random pick", "Made for you", "Finish this weekend", "Because you loved…", "Series and studios"];
+  const partNames = ["From your backlog", "Random pick", "Finish this weekend", "Made for you", "Because you loved…", "Series and studios"];
   /** The parts shown, top to bottom. */
   const parts = () =>
     screen
@@ -90,6 +90,24 @@ describe("discover", () => {
     renderAt("/discover");
     await screen.findByRole("region", { name: "Finish this weekend" });
     expect(parts()).toEqual(partNames);
+  });
+
+  it("puts only games I don't have under their own header", async () => {
+    fakeApi({ entries: [short], discover: full });
+    renderAt("/discover");
+    const beyond = await screen.findByRole("region", { name: "Beyond your library" });
+    expect(
+      within(beyond)
+        .getAllByRole("region")
+        .map((r) => r.getAttribute("aria-label")),
+    ).toEqual(["Because you loved…", "Series and studios"]);
+  });
+
+  it("leaves the header out when nothing goes under it", async () => {
+    fakeApi({ entries: [short], discover: { ...full, rows: full.rows.slice(0, 1) } });
+    renderAt("/discover");
+    await screen.findByRole("region", { name: "Finish this weekend" });
+    expect(screen.queryByText("Beyond your library")).not.toBeInTheDocument();
   });
 
   it("keeps the random pick and the weekend when the picks don't load", async () => {
@@ -284,6 +302,24 @@ describe("discover filters", () => {
     expect(screen.getByText("3 picks")).toBeInTheDocument();
     // Rows give way to results.
     expect(screen.queryByRole("region", { name: "Because you loved…" })).not.toBeInTheDocument();
+  });
+
+  it("shows matches I own first, and the new games under their own header", async () => {
+    fakeApi({ entries: [tunic], discover: full, browse: pool });
+    renderAt("/discover?genre=Adventure");
+    const owned = await screen.findByRole("region", { name: "Already in your backlog" });
+    const beyond = screen.getByRole("region", { name: "Beyond your library" });
+    expect(owned.compareDocumentPosition(beyond) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(beyond).getByRole("article", { name: "Best match: Expedition" })).toBeInTheDocument();
+    expect(within(beyond).queryByText("Tunic")).not.toBeInTheDocument();
+  });
+
+  it("says why there are no new games under the header, below the ones I own", async () => {
+    fakeApi({ entries: [tunic], discover: { ...full, rows: [], lookups: false }, browse: pool.slice(-1) });
+    renderAt("/discover?genre=Adventure");
+    const beyond = await screen.findByRole("region", { name: "Beyond your library" });
+    expect(within(beyond).getByText("New picks need game lookups")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Already in your backlog" })).toBeInTheDocument();
   });
 
   it("picks a genre from its tab and a year from the year picker", async () => {
