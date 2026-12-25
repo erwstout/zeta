@@ -13,3 +13,6 @@ export function renderApp(path: string) {
 
 /** Same, for tests that only need the router. */
 export const renderAt = (path: string) => renderApp(path).router;
+
+/** A ConfirmSheet ignores taps right after it opens (useSettling): wait that out before confirming. */
+export const settled = () => new Promise((done) => setTimeout(done, 650));

@@ -116,17 +116,43 @@ export function useFinishCounts() {
   });
 }
 
-export function useDeleteEntry(id: number) {
+/** Drops deleted games from the cache. */
+function useEntriesDeleted() {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => read(api.library[":id"].$delete({ param: { id: String(id) } })),
-    onSuccess: () => {
-      qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => e.id !== id));
+  return (ids: number[]) => {
+    const gone = new Set(ids);
+    qc.setQueryData<LibraryEntry[]>(keys.library, (list) => list?.filter((e) => !gone.has(e.id)));
+    for (const id of ids) {
       qc.removeQueries({ queryKey: keys.entry(id) });
       qc.removeQueries({ queryKey: keys.noteDraft(id) });
+    }
+    void invalidateOwned(qc);
+    // Their sessions went with them.
+    void qc.invalidateQueries({ queryKey: keys.allSessions });
+  };
+}
+
+export function useDeleteEntry(id: number) {
+  const deleted = useEntriesDeleted();
+  const onError = useLateError("Couldn't delete the game");
+  return useMutation({
+    mutationFn: () => read(api.library[":id"].$delete({ param: { id: String(id) } })),
+    onSuccess: () => deleted([id]),
+    onError,
+  });
+}
+
+export function useBulkDelete() {
+  const qc = useQueryClient();
+  const deleted = useEntriesDeleted();
+  const onError = useLateError("Couldn't delete the games");
+  return useMutation({
+    mutationFn: (ids: number[]) => read(api.library.delete.$post({ json: { ids } })),
+    onSuccess: (_, ids) => deleted(ids),
+    onError: (err) => {
+      onError(err);
+      // The answer may have been lost after the games were deleted.
       void invalidateOwned(qc);
-      // Its sessions went with it.
-      void qc.invalidateQueries({ queryKey: keys.allSessions });
     },
   });
 }
