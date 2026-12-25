@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.23.0](https://github.com/erwstout/zeta/compare/v0.22.1...v0.23.0) (2026-12-25)
+
+### Features
+
+* **discover:** split my games from games I don't have ([#76](https://github.com/erwstout/zeta/issues/76)) ([78928d4](https://github.com/erwstout/zeta/commit/78928d432d5db5714ab85bc601b6dc4aa8fc0c6e))
+
 ## [0.22.1](https://github.com/erwstout/zeta/compare/v0.22.0...v0.22.1) (2026-12-24)
 
 ### Bug Fixes
