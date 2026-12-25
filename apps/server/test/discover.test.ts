@@ -60,7 +60,14 @@ function fakeProvider(all: ProviderCandidate[]) {
     },
     async libraryGames(ids) {
       const found = await this.discoverMeta!(ids, false);
-      return found.map((c) => ({ ...c, releasedOn: "2024-05-06", studios: c.developers.map((d) => d.name), gameModes: ["Single player"], timeToBeat: null }));
+      return found.map((c) => ({
+        ...c,
+        releasedOn: "2024-05-06",
+        studios: c.developers.map((d) => d.name),
+        gameModes: ["Single player"],
+        ratings: { critics: { score: 93, count: 61 }, players: null },
+        timeToBeat: null,
+      }));
     },
     async popular() {
       calls.push("popular");
@@ -544,7 +551,15 @@ describe("discover", () => {
     await discover.refreshIfStale();
     expect(fake.calls).toEqual(["meta:false:204"]);
     const after = (await db.select().from(games).get())!;
-    expect(after).toMatchObject({ releasedOn: "2024-05-06", releaseYear: 2024, gameModes: ["Single player"], updatedAt: before.updatedAt });
+    expect(after).toMatchObject({
+      releasedOn: "2024-05-06",
+      releaseYear: 2024,
+      gameModes: ["Single player"],
+      criticsScore: 93,
+      criticsCount: 61,
+      playersScore: null,
+      updatedAt: before.updatedAt,
+    });
     await discover.refreshIfStale();
     expect(fake.calls).toHaveLength(1);
   });
@@ -575,7 +590,7 @@ describe("library details without a refresh", () => {
     expect(fake.calls).toEqual(["meta:false:101"]);
   });
 
-  it("fetches games that may not be out yet weekly, others monthly", async () => {
+  it("fetches games that may not be out yet, or just came out, weekly, others monthly", async () => {
     const { db, discover, fake } = await setup();
     const add = async (igdbId: number, days: number, facts: { releasedOn?: string; releaseYear?: number }) => {
       await addGame(db, `Game ${igdbId}`, { igdbId });
@@ -592,8 +607,9 @@ describe("library details without a refresh", () => {
     await add(5, 8, { releaseYear: 2020 });
     await add(6, 31, { releaseYear: 2020 });
     await add(7, 6, { releasedOn: "2027-02-01", releaseYear: 2027 });
+    await add(8, 8, { releasedOn: old(20).slice(0, 10), releaseYear: 2026 });
     await discover.refreshIfStale();
-    expect(fake.calls).toEqual(["meta:false:1,2,3,6"]);
+    expect(fake.calls).toEqual(["meta:false:1,2,3,6,8"]);
   });
 
   it("brings time to beat up to date, and drops it when IGDB has none any more", async () => {

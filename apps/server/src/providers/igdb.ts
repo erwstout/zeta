@@ -1,4 +1,13 @@
-import { hasTimeToBeat, type IgdbCredentials, MAX_IMAGE_BYTES, normalizePlatforms, type TimeToBeat, z } from "@zeta/shared";
+import {
+  type GameRatings,
+  hasTimeToBeat,
+  type IgdbCredentials,
+  MAX_IMAGE_BYTES,
+  normalizePlatforms,
+  type OutsideRating,
+  type TimeToBeat,
+  z,
+} from "@zeta/shared";
 import {
   type GameFacts,
   type GameProvider,
@@ -68,12 +77,19 @@ const idNamed = z.object({ id: z.number(), name: z.string() });
 
 const companies = list(z.object({ developer: opt(z.boolean()), company: opt(idNamed) }));
 
-/** What the About section's facts are read from: see toFacts. */
+/** IGDB's scores go from 0 to 100. */
+const score = z.number().min(0).max(100);
+
+/** What the game page's facts are read from: see toFacts. */
 const rawFacts = {
   first_release_date: opt(unixTime),
   involved_companies: companies,
   game_modes: list(named),
   release_dates: list(z.object({ date: opt(unixTime), date_format: opt(z.object({ format: opt(z.string()) })) })),
+  aggregated_rating: opt(score),
+  aggregated_rating_count: opt(z.number()),
+  rating: opt(score),
+  rating_count: opt(z.number()),
 };
 type RawFacts = z.infer<z.ZodObject<typeof rawFacts>>;
 
@@ -118,8 +134,8 @@ const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) }
 const rawToken = z.object({ access_token: z.string().optional(), expires_in: z.number().optional() });
 type RawToken = z.infer<typeof rawToken>;
 
-/** Fields for the About section's facts that no other list below asks for. */
-const FACT_FIELDS = "game_modes.name,release_dates.date,release_dates.date_format.format";
+/** Fields for the game page's facts that no other list below asks for. */
+const FACT_FIELDS = "game_modes.name,release_dates.date,release_dates.date_format.format,aggregated_rating,aggregated_rating_count,rating,rating_count";
 
 /** Fields for Discover: what a pick card shows, and what scoring needs. */
 const CANDIDATE_FIELDS =
@@ -162,10 +178,21 @@ function releaseDay(g: Pick<RawFacts, "first_release_date" | "release_dates">): 
   return exact ? day : null;
 }
 
+/** Null without a score, or when nobody is counted behind it. */
+const toRating = (score?: number, count?: number): OutsideRating | null =>
+  score != null && count != null && count >= 1 ? { score: Math.round(score), count: Math.floor(count) } : null;
+
+/** IGDB's "aggregated" rating is of outside critics' reviews, its plain one of its own users. */
+const toRatings = (g: RawFacts): GameRatings => ({
+  critics: toRating(g.aggregated_rating, g.aggregated_rating_count),
+  players: toRating(g.rating, g.rating_count),
+});
+
 const toFacts = (g: RawFacts): GameFacts => ({
   releasedOn: releaseDay(g),
   studios: developersOf(g).map((d) => d.name),
   gameModes: (g.game_modes ?? []).map((m) => m.name),
+  ratings: toRatings(g),
 });
 
 function toCandidate(g: RawCandidate): ProviderCandidate {

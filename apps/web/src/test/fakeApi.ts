@@ -66,6 +66,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
       customCover: false,
       customHero: false,
       timeToBeat: null,
+      ratings: { critics: null, players: null },
       ...game,
     },
   };
