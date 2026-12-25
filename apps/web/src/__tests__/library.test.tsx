@@ -85,6 +85,33 @@ describe("library", () => {
     await waitFor(() => expect(api.requests).toContainEqual({ method: "PATCH", path: "/api/library", body: { ids: [3], status: "paused" } }));
   });
 
+  it("deletes several games at once after asking, but not ones a filter hides", async () => {
+    const api = fakeApi({ entries: [hades, celeste, tunic] });
+    renderAt("/library?platform=PC");
+    await userEvent.click(await screen.findByRole("button", { name: "Select games" }));
+    const bar = screen.getByRole("toolbar", { name: "Selected games" });
+    expect(within(bar).getByRole("button", { name: "Delete" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /Celeste/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Tunic/ }));
+
+    // Backing out deletes nothing and keeps the selection.
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete 2 games?" })).getByRole("button", { name: "Keep them" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(api.entries).toHaveLength(3);
+    expect(within(bar).getByText("2 selected")).toBeInTheDocument();
+
+    // A filter hides Celeste: only Tunic goes.
+    await userEvent.click(within(screen.getByRole("group", { name: "Filter by status" })).getByRole("button", { name: /Backlog/ }));
+    await waitFor(() => expect(within(bar).getByText("1 selected")).toBeInTheDocument());
+    await userEvent.click(within(bar).getByRole("button", { name: "Delete" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Delete Tunic?" })).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Deleted Tunic")).toBeInTheDocument();
+    expect(api.requests).toContainEqual({ method: "POST", path: "/api/library/delete", body: { ids: [3] } });
+    expect(api.entries.map((e) => e.id)).toEqual([1, 2]);
+    expect(screen.queryByRole("toolbar", { name: "Selected games" })).not.toBeInTheDocument();
+  });
+
   it("opens a game page", async () => {
     fakeApi({ entries: [hades, celeste] });
     const router = renderAt("/library");

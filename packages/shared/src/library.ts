@@ -238,6 +238,9 @@ export const bulkStatusSchema = z.object({
 
 const entryIds = z.array(entryIdSchema).max(5000);
 
+/** Games to delete from the library together. */
+export const bulkDeleteSchema = z.object({ ids: entryIds.min(1) });
+
 /** Games whose finish should, or shouldn't, count in its year's total. Games in neither list stay as they are. */
 export const finishCountsSchema = z.object({ include: entryIds, exclude: entryIds });
 export type FinishCountsInput = z.infer<typeof finishCountsSchema>;

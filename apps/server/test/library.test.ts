@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addDays, type LibraryEntry, localIsoDate } from "@zeta/shared";
-import { playSessions } from "../src/db/schema.ts";
+import { addDays, entryKey, type LibraryEntry, localIsoDate } from "@zeta/shared";
+import { discoverHidden, playSessions } from "../src/db/schema.ts";
 import { deleteEntry, normalizeSavedPlatforms, normalizeTitle, setCustomArt } from "../src/library.ts";
 import { games, libraryEntries } from "../src/db/schema.ts";
 import { eq } from "drizzle-orm";
@@ -227,6 +227,41 @@ describe("library", () => {
     expect((await t.app.request(`/api/library/${body.id}`, { method: "DELETE" })).status).toBe(204);
     expect(readdirSync(t.imagesDir)).toEqual([]);
     expect((await t.app.request(`/api/library/${body.id}`)).status).toBe(404);
+  });
+
+  it("deletes many games at once with all that is theirs, and skips ones already gone", async () => {
+    const [a, b, c] = [(await add(t.app, { title: "A" })).body, (await add(t.app, { title: "B" })).body, (await add(t.app, { title: "C" })).body];
+    const cover = async (id: number, bytes: Uint8Array<ArrayBuffer>) => {
+      const form = new FormData();
+      form.set("file", new File([bytes], "cover.png", { type: "image/png" }));
+      const res = await t.app.request(`/api/library/${id}/cover`, { method: "PUT", body: form });
+      return ((await res.json()) as LibraryEntry).game.coverUrl!.split("/").pop();
+    };
+    await cover(a.id, Uint8Array.from([...PNG, 1]));
+    // B's cover is C's too, so it stays.
+    await cover(b.id, PNG);
+    const shared = await cover(c.id, PNG);
+    for (const { id } of [a, c]) {
+      await t.app.request(`/api/library/${id}/sessions`, json("POST", { playedOn: localIsoDate(), minutes: 30 }));
+      await t.app.request("/api/up-next", json("POST", { entryId: id }));
+    }
+    const { db } = t.database;
+    await db
+      .insert(discoverHidden)
+      .values([a, c].map((e) => ({ key: entryKey(e.id), title: e.game.title })))
+      .run();
+
+    const remove = (ids: number[]) => t.app.request("/api/library/delete", json("POST", { ids }));
+    expect(await (await remove([a.id, b.id, 999])).json()).toEqual({ deleted: 2 });
+    const list = (await (await t.app.request("/api/library")).json()) as LibraryEntry[];
+    expect(list.map((e) => e.id)).toEqual([c.id]);
+    expect((await db.select().from(games).all()).map((g) => g.title)).toEqual(["C"]);
+    expect((await db.select().from(playSessions).all()).map((s) => s.entryId)).toEqual([c.id]);
+    expect((await db.select().from(discoverHidden).all()).map((h) => h.key)).toEqual([entryKey(c.id)]);
+    expect(readdirSync(t.imagesDir)).toEqual([shared]);
+
+    expect(await (await remove([a.id])).json()).toEqual({ deleted: 0 });
+    expect((await remove([])).status).toBe(400);
   });
 
   for (const kind of ["cover", "hero"] as const) {

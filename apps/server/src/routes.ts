@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import {
   type ApiErrorBody,
   type ArtKind,
+  bulkDeleteSchema,
   bulkStatusSchema,
   finishCountsSchema,
   currentPasswordSchema,
@@ -47,6 +48,7 @@ import {
   addManual,
   bulkFinishCounts,
   bulkStatus,
+  deleteEntries,
   deleteEntry,
   entryIdForIgdb,
   listEntries,
@@ -125,7 +127,7 @@ function idParam(param: string, notFound = "Game not found"): number {
   return id;
 }
 
-/** Library: list, add, edit, bulk status, delete, cover upload. */
+/** Library: list, add, edit, bulk status, delete, cover upload. Deleting many is a POST: proxies may drop the body of a DELETE. */
 export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
   const imageLimit = uploadLimit(MAX_IMAGE_BYTES, IMAGE_TOO_LARGE);
   type ArtContext = Context<BlankEnv, `/:id/${ArtKind}`>;
@@ -148,6 +150,7 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
       const { ids, status } = c.req.valid("json");
       return c.json({ updated: await bulkStatus(db, ids, status) });
     })
+    .post("/delete", jsonBody(bulkDeleteSchema), async (c) => c.json({ deleted: await deleteEntries(db, images, c.req.valid("json").ids) }))
     .patch("/finishes", jsonBody(finishCountsSchema), async (c) => c.json({ updated: await bulkFinishCounts(db, c.req.valid("json")) }))
     .get("/:id", async (c) => c.json(await requireEntry(db, idParam(c.req.param("id")))))
     .patch("/:id", jsonBody(entryPatchSchema), async (c) => c.json(await patchEntry(db, idParam(c.req.param("id")), c.req.valid("json"))))

@@ -428,17 +428,28 @@ export async function bulkFinishCounts(db: Db, { include, exclude }: FinishCount
 
 /** Deletes the entry, its game, and any art no other game uses. */
 export async function deleteEntry(db: Db, images: ImageStore, id: number): Promise<void> {
-  const game = await db.transaction(async (tx) => {
-    const entry = await requireEntry(tx, id);
-    const gone = await tx.delete(games).where(eq(games.id, entry.game.id)).returning().get();
-    // A Discover hide of this game would be left pointing at nothing.
+  if (!(await deleteEntries(db, images, [id]))) throw new AppError("Game not found", 404);
+}
+
+/** Deletes many games like deleteEntry, all or none. Returns how many; ones that are already gone are skipped. */
+export async function deleteEntries(db: Db, images: ImageStore, ids: number[]): Promise<number> {
+  const gone = await db.transaction(async (tx) => {
+    const gameIds = tx.select({ id: libraryEntries.gameId }).from(libraryEntries).where(inArray(libraryEntries.id, ids));
+    // The entries, their sessions and places in Up next go with the games.
+    const deleted = await tx.delete(games).where(inArray(games.id, gameIds)).returning().all();
+    // A Discover hide of these games would be left pointing at nothing.
     await tx
       .delete(discoverHidden)
-      .where(eq(discoverHidden.key, entryKey(id)))
+      .where(inArray(discoverHidden.key, ids.map(entryKey)))
       .run();
-    return gone;
+    return deleted;
   });
-  await removeUnusedImages(db, images, [game?.coverPath, game?.heroPath, game?.customCoverPath, game?.customHeroPath]);
+  await removeUnusedImages(
+    db,
+    images,
+    gone.flatMap((g) => [g.coverPath, g.heroPath, g.customCoverPath, g.customHeroPath]),
+  );
+  return gone.length;
 }
 
 const customColumn = { cover: "customCoverPath", hero: "customHeroPath" } as const;

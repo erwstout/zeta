@@ -437,6 +437,12 @@ export function fakeApi({
       }
       return Response.json({ updated: ids.length });
     }
+    if (p === "/api/library/delete" && method === "POST") {
+      const { ids } = body as { ids: number[] };
+      const before = state.entries.length;
+      state.entries = state.entries.filter((e) => !ids.includes(e.id));
+      return Response.json({ deleted: before - state.entries.length });
+    }
     if (p === "/api/library/finishes" && method === "PATCH") {
       const { include, exclude } = body as FinishCountsInput;
       for (const e of state.entries) {

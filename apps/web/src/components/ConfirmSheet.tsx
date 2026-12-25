@@ -8,6 +8,8 @@ export interface ConfirmSheetProps {
   description: string;
   /** The button that does it, e.g. "Delete". */
   action: string;
+  /** The button that backs out. */
+  cancel?: string;
   onConfirm: () => void;
   pending: boolean;
   /** Why it didn't work. */
@@ -15,7 +17,7 @@ export interface ConfirmSheetProps {
 }
 
 /** Asks before something that can't be undone. */
-export function ConfirmSheet({ open, onOpenChange, title, description, action, onConfirm, pending, error }: ConfirmSheetProps) {
+export function ConfirmSheet({ open, onOpenChange, title, description, action, cancel = "Keep it", onConfirm, pending, error }: ConfirmSheetProps) {
   return (
     <Sheet
       open={open}
@@ -25,7 +27,7 @@ export function ConfirmSheet({ open, onOpenChange, title, description, action, o
       footer={
         <div className="flex gap-2">
           <Button className="flex-1" onClick={() => onOpenChange(false)}>
-            Keep it
+            {cancel}
           </Button>
           <Button variant="primary" className="flex-1" disabled={pending} onClick={onConfirm}>
             {action}
