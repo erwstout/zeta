@@ -62,8 +62,8 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
           <TextInput value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Switch" />
         </Field>
       </div>
-      <OwnedChips label="My platforms" values={owned} selected={[platform.trim()]} onToggle={(p) => setPlatform(p === platform.trim() ? "" : p)} />
       {!yearValid && <FieldError>{BAD_YEAR}</FieldError>}
+      <OwnedChips label="My platforms" values={owned} selected={[platform.trim()]} onToggle={(p) => setPlatform(p === platform.trim() ? "" : p)} />
       <StoreField details={details} />
       <StatusFields details={details} />
       <EarlierHoursField details={details} />

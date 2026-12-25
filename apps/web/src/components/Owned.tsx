@@ -18,8 +18,8 @@ export function OwnedChips({ label, values, selected, onToggle }: { label: strin
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-2">
       {values.map((v) => (
-        <Chip key={v} selected={selected.includes(v)} onClick={() => onToggle(v)}>
-          {v}
+        <Chip key={v} selected={selected.includes(v)} onClick={() => onToggle(v)} className="max-w-full">
+          <span className="truncate">{v}</span>
         </Chip>
       ))}
     </div>
@@ -31,10 +31,9 @@ export function OwnedChips({ label, values, selected, onToggle }: { label: strin
  * Chips, not a datalist: Android may show a datalist only as keyboard suggestions, or not at all.
  */
 export function StoreInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const settings = useQuery(settingsQuery());
-  const mine = settings.data?.storefronts ?? [];
-  // Nothing while loading, so the common ones don't flash before mine.
-  const picks = mine.length || settings.isPending ? mine : STOREFRONTS;
+  const mine = useQuery(settingsQuery()).data?.storefronts;
+  // Nothing until loaded: the common ones would look like my own list was lost.
+  const picks = mine?.length === 0 ? STOREFRONTS : (mine ?? []);
   const current = value.trim();
   return (
     <>
