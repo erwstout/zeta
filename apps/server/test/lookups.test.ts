@@ -33,6 +33,10 @@ const HADES = {
     { date: 1600300800, date_format: { id: 0, format: "YYYYMMMMDD" } },
     { date: 1640908800, date_format: { id: 2, format: "YYYY" } },
   ],
+  aggregated_rating: 92.6,
+  aggregated_rating_count: 61,
+  rating: 88.2,
+  rating_count: 1734,
 };
 
 const ADDONS = [
@@ -89,6 +93,22 @@ describe("release day", () => {
     expect(await igdb.game(1)).toMatchObject({ releaseYear: 2027, releasedOn: expected });
     expect((await igdb.libraryGames([1]))[0]).toMatchObject({ releaseYear: 2027, releasedOn: expected });
   });
+});
+
+it.each([
+  ["no ratings", {}, null],
+  ["a score nobody is counted behind", { aggregated_rating: 80, aggregated_rating_count: 0 }, null],
+  ["a score without a count", { aggregated_rating: 80 }, null],
+  ["a score off the scale", { aggregated_rating: 800, aggregated_rating_count: 3 }, null],
+  ["a score of 0", { aggregated_rating: 0, aggregated_rating_count: 1 }, { score: 0, count: 1 }],
+])("reads critics' ratings: %s", async (_name, ratings, critics) => {
+  const fetch = (async (input: string | URL | Request) =>
+    Response.json(
+      String(input).startsWith("https://id.twitch.tv/") ? { access_token: "tok", expires_in: 5000 } : [{ id: 1, name: "Game", ...ratings }],
+    )) as typeof globalThis.fetch;
+  const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+  expect(await igdb.game(1)).toMatchObject({ ratings: { critics, players: null } });
+  expect((await igdb.libraryGames([1]))[0]).toMatchObject({ ratings: { critics, players: null } });
 });
 
 it("leaves out a date that can't be one, and keeps the game and the others", async () => {
@@ -244,6 +264,7 @@ describe("lookups", () => {
         genres: ["Roguelike", "Action"],
         summary: "Defy the god of the dead.",
         timeToBeat: { rushed: 1200, normal: 1500, complete: 3600 },
+        ratings: { critics: { score: 93, count: 61 }, players: { score: 88, count: 1734 } },
       },
     });
     expect(entry.game.coverUrl).toMatch(/^\/api\/images\//);

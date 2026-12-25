@@ -43,6 +43,20 @@ export interface TimeToBeat {
 /** True when the game database gave at least one time to beat. */
 export const hasTimeToBeat = (t: TimeToBeat | null | undefined) => !!t && (t.rushed != null || t.normal != null || t.complete != null);
 
+/** An average score, 0 to 100, and how many scores it is made of (at least 1). */
+export interface OutsideRating {
+  score: number;
+  count: number;
+}
+
+/** What others think of a game, from the game database. Not my own rating. */
+export interface GameRatings {
+  /** Reviews by critics. */
+  critics: OutsideRating | null;
+  /** Ratings by the game database's users. */
+  players: OutsideRating | null;
+}
+
 /** A game in my library, as the API returns it. */
 export interface LibraryEntry {
   id: number;
@@ -97,6 +111,7 @@ export interface LibraryEntry {
     customCover: boolean;
     customHero: boolean;
     timeToBeat: TimeToBeat | null;
+    ratings: GameRatings;
   };
 }
 
