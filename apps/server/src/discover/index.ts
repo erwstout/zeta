@@ -55,8 +55,8 @@ export type ProviderSource = () => Promise<GameProvider | null>;
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
  * demand), then stored.
  *
- * What IGDB sees: ids of games in my library and of the games they are
- * versions of, the similar games and series
+ * What IGDB sees: ids of games in my library and of their other versions
+ * (originals, remasters, remakes), the similar games and series
  * of every game I played (sorted, unranked), and two fixed lists that are the
  * same for everyone (popular games; recent and upcoming games). My ratings,
  * favorites, taste profile, top genres and favorite studios never go out:

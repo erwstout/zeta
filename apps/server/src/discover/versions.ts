@@ -33,23 +33,34 @@ export async function otherVersions(provider: GameProvider, ids: number[]): Prom
     return null;
   }
 
-  /** Links between versions of the same game, both ways. */
-  const same = new Map<number, Set<number>>();
+  /** What each version is a version of, and the versions each game lists. */
+  const versionOf = new Map<number, Set<number>>();
+  const versionsIn = new Map<number, Set<number>>();
   /** What each remake was made from. */
   const madeFrom = new Map<number, Set<number>>();
   const add = (to: Map<number, Set<number>>, from: number, id: number) => to.set(from, (to.get(from) ?? new Set()).add(id));
   for (const row of links.values()) {
-    for (const id of [...row.sameGame, ...(row.editionOf != null ? [row.editionOf] : [])]) {
-      add(same, row.id, id);
-      add(same, id, row.id);
+    for (const id of row.sameGame) {
+      add(versionOf, id, row.id);
+      add(versionsIn, row.id, id);
+    }
+    if (row.editionOf != null) {
+      add(versionOf, row.id, row.editionOf);
+      add(versionsIn, row.editionOf, row.id);
     }
     for (const id of row.remakes) add(madeFrom, id, row.id);
   }
 
-  /** Every version of the same game as this one, itself included. A set grows while it is walked and never repeats, so loops end. */
+  /**
+   * Every version of the same game as this one, itself included. First up, to
+   * what it is a version of, then down from all of those, and never up again:
+   * a collection listed by three games mustn't make them one game.
+   * A set grows while it is walked and never repeats, so loops end.
+   */
   const versionsOf = (id: number) => {
     const out = new Set([id]);
-    for (const member of out) for (const other of same.get(member) ?? []) out.add(other);
+    for (const member of out) for (const original of versionOf.get(member) ?? []) out.add(original);
+    for (const member of out) for (const version of versionsIn.get(member) ?? []) out.add(version);
     return out;
   };
   /** When a game first came out, in any version. Unknown counts as newest. */

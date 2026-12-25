@@ -19,8 +19,8 @@ export function DiscoverSettings() {
   return (
     <Section title="Discover">
       <p className="text-small text-muted">
-        Picks are chosen and scored on your server. IGDB only sees the games in your library, their original versions, the similar games and series of every
-        game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
+        Picks are chosen and scored on your server. IGDB only sees the games in your library, their other versions, the similar games and series of every game
+        you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
       </p>
       <Rows>
         <SettingRow
@@ -40,7 +40,7 @@ export function DiscoverSettings() {
         />
         <SettingRow
           title="Hide other versions of my games"
-          hint="Originals, remasters, ports and expanded versions of games in your library, in Discover and Related games. Remakes still show."
+          hint="Originals, remasters, ports and expanded versions of games in your library, in Discover and Related games. Newer remakes still show."
           trailing={({ labelId, hintId }) => (
             <Switch
               aria-labelledby={labelId}

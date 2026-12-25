@@ -107,7 +107,8 @@ export class RelatedGames {
 
     const unrated = inSeries.unrated.filter(ok);
     // Few have rated a game that isn't out: the next one (dated, else announced) keeps a place among the well-known ones.
-    const next = [...(inSeries.next ? [inSeries.next] : []), ...unrated.filter((c) => c.releaseDate == null && !isReleased(c, nowSec))].filter(ok).slice(0, 1);
+    const coming = unrated.filter((c) => !isReleased(c, nowSec)).sort((a, b) => (a.releaseDate ?? Number.MAX_VALUE) - (b.releaseDate ?? Number.MAX_VALUE));
+    const next = [...(inSeries.next && ok(inSeries.next) ? [inSeries.next] : []), ...coming].slice(0, 1);
     const rated = inSeries.rated.filter((c) => ok(c) && c.id !== next[0]?.id);
     const series = [...rated.slice(0, MAX_SERIES - next.length), ...next, ...unrated.filter((c) => c.id !== next[0]?.id)].slice(0, MAX_SERIES);
     const others = found.similar.filter((c) => ok(c) && !c.series.some((s) => found.series.has(s.id)));

@@ -126,6 +126,21 @@ describe("related games", () => {
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(104, 7), 190]);
   });
 
+  it("gives the next game's place to a later one when the next is a hidden version", async () => {
+    const { related } = await setup({
+      base: series,
+      ratedInSeries: range(100, 12).map((id) => rated(id)),
+      next: [{ id: 190, name: "Remaster", first_release_date: FUTURE }],
+      unrated: [
+        { id: 192, name: "Announced" },
+        { id: 191, name: "Sequel", first_release_date: FUTURE + 1 },
+        { id: 190, name: "Remaster", first_release_date: FUTURE },
+      ],
+      versions: [{ id: 5, remasters: [190] }],
+    });
+    expect((await related()).map((g) => g.igdbId)).toEqual([...range(100, 7), 191]);
+  });
+
   it("asks for versions only while they are hidden, and at once when that is turned on", async () => {
     const { app, bodies, related } = await setup({
       base: { similar_games: [60, 61] },

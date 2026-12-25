@@ -39,7 +39,7 @@ export interface AppSettings {
   storefronts: string[];
   /** Discover's series row shows games that aren't out yet. Default on. */
   discoverUnreleased: boolean;
-  /** Discover and Related games leave out other versions of games in my library (not remakes). Default on. */
+  /** Discover and Related games leave out other versions of games in my library (not newer remakes). Default on. */
   hideVersions: boolean;
   /** The server's time zone, e.g. "America/New_York": decides the day for start and finish dates and Steam play, and when nightly backups run. */
   timeZone: string;
