@@ -228,6 +228,16 @@ describe("migrations", () => {
     database.close();
   });
 
+  it("has saved games' details fetched again for their ratings", async () => {
+    dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
+    const database = openDatabase(join(dir, "zeta.db"));
+    await runMigrations(database, migrationsUpTo(dir, "0013_about_facts"));
+    database.sqlite.exec("INSERT INTO games (title, discover_meta_at) VALUES ('Hades', '2026-12-24T00:00:00.000Z')");
+    await runMigrations(database, migrationsDir);
+    expect(await database.db.select().from(games).get()).toMatchObject({ criticsScore: null, playersCount: null, discoverMetaAt: null });
+    database.close();
+  });
+
   it("backs up the old database before upgrading it, and only then", async () => {
     dir = mkdtempSync(join(tmpdir(), "zeta-mig-"));
     const file = join(dir, "zeta.db");

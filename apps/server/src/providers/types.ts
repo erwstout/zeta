@@ -1,4 +1,4 @@
-import type { TimeToBeat } from "@zeta/shared";
+import type { GameRatings, TimeToBeat } from "@zeta/shared";
 import { AppError, networkErrorMessage } from "../errors.ts";
 import type { GameMeta } from "../discover/types.ts";
 
@@ -12,13 +12,14 @@ export interface ProviderSearchHit {
   coverImageId: string | null;
 }
 
-/** Facts for the game page's About section. */
+/** Facts the game page shows: the About section's, and what others think of the game. */
 export interface GameFacts {
   /** The first release's day, YYYY-MM-DD. Null unless the database knows the exact day. */
   releasedOn: string | null;
   /** Developers' names. */
   studios: string[];
   gameModes: string[];
+  ratings: GameRatings;
 }
 
 /** Full details for adding a game. */

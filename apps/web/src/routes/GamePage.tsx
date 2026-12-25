@@ -13,6 +13,7 @@ import { Notes } from "../components/game/Notes.tsx";
 import { PlayLog } from "../components/game/PlayLog.tsx";
 import { UpNextButton } from "../components/game/UpNextButton.tsx";
 import { QueryView } from "../components/QueryView.tsx";
+import { Ratings } from "../components/Ratings.tsx";
 import { RelatedGames } from "../components/RelatedGames.tsx";
 import { Section } from "../components/Section.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
@@ -23,7 +24,7 @@ import { formatDate } from "../lib/format.ts";
 import { playedOnSteam, toSummary, usePatchEntry } from "../lib/games.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 
-/** One game: hero, status, my details, time to beat, notes, play log, about, related games. */
+/** One game: hero, status, my details, ratings, time to beat, notes, play log, about, related games. */
 export function GamePage({ id }: { id: number }) {
   const entry = useQuery(entryQuery(id));
   // Gone for good (deleted here or on another device), even if an old copy is still cached.
@@ -101,6 +102,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
           />
         </Section>
 
+        <Ratings ratings={entry.game.ratings} />
         <TimeToBeat entry={entry} />
         <Notes entry={entry} />
         <PlayLog entry={entry} onEarlier={() => setSheet("earlier")} />

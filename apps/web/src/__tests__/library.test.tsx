@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RelatedGame } from "@zeta/shared";
+import type { GameRatings, RelatedGame } from "@zeta/shared";
 import { keys } from "../lib/api.ts";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
@@ -788,5 +788,39 @@ describe("about", () => {
     const section = await about();
     expect(section.getByText("Release date").nextSibling).toHaveTextContent(/^2020$/);
     expect(section.queryByText(/Studio|Game modes/)).not.toBeInTheDocument();
+  });
+});
+
+describe("ratings", () => {
+  const show = (ratings: GameRatings) => {
+    fakeApi({ entries: [{ ...hades, game: { ...hades.game, ratings } }] });
+    renderAt("/library/1");
+  };
+
+  it("shows critics and players, each with how many rated it", async () => {
+    show({ critics: { score: 93, count: 61 }, players: { score: 88, count: 1734 } });
+    const section = within(await screen.findByRole("region", { name: "Ratings" }));
+    expect(section.getByText("Critics").nextSibling).toHaveTextContent("93 out of 100, 61 reviews");
+    expect(section.getByText("Players").nextSibling).toHaveTextContent("88 out of 100, 1,734 ratings");
+  });
+
+  it("says so when only one side has rated it", async () => {
+    show({ critics: null, players: { score: 70, count: 1 } });
+    const section = within(await screen.findByRole("region", { name: "Ratings" }));
+    expect(section.getByText("Critics").nextSibling).toHaveTextContent("No reviews yet");
+    expect(section.getByText("1 rating")).toBeInTheDocument();
+  });
+
+  it("greys a score made of fewer than 5", async () => {
+    show({ critics: { score: 91, count: 4 }, players: { score: 72, count: 5 } });
+    const section = within(await screen.findByRole("region", { name: "Ratings" }));
+    expect(section.getByText("91")).toHaveClass("text-muted");
+    expect(section.getByText("72")).not.toHaveClass("text-muted");
+  });
+
+  it("is left out when nobody has", async () => {
+    show({ critics: null, players: null });
+    await screen.findByRole("region", { name: "Time to beat" });
+    expect(screen.queryByRole("region", { name: "Ratings" })).not.toBeInTheDocument();
   });
 });

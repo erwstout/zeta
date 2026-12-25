@@ -49,7 +49,12 @@ export const games = sqliteTable(
     ttbRushed: integer("ttb_rushed"),
     ttbNormal: integer("ttb_normal"),
     ttbComplete: integer("ttb_complete"),
-    /** IGDB details Discover uses (themes, studios, series, similar games, other versions). A cache: fetched again after 30 days. */
+    /** Average scores from the game database, 0 to 100, and how many scores each is made of. Both null when nobody rated it. */
+    criticsScore: integer("critics_score"),
+    criticsCount: integer("critics_count"),
+    playersScore: integer("players_score"),
+    playersCount: integer("players_count"),
+    /** IGDB details Discover uses (themes, studios, series, similar games, other versions). A cache: updateLibraryMeta fetches it again. */
     discoverMeta: text("discover_meta", { mode: "json" }).$type<LibraryMeta>(),
     discoverMetaAt: text("discover_meta_at"),
     createdAt: createdAt(),
