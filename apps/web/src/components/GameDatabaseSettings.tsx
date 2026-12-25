@@ -28,7 +28,7 @@ export function GameDatabaseSettings() {
       <Rows>
         <SettingRow
           title="Game lookups"
-          hint="Search IGDB for games, art and time to beat. ZETA also checks IGDB in the background for details of the games in your library, like release dates and time to beat. Off = fully offline: add games by hand."
+          hint="Search IGDB for games, art, ratings and time to beat. ZETA also checks IGDB in the background for details of the games in your library, like release dates, ratings and time to beat. Off = fully offline: add games by hand."
           trailing={({ labelId, hintId }) => (
             <Switch
               aria-labelledby={labelId}

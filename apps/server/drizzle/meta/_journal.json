@@ -99,6 +99,13 @@
       "when": 1798084318420,
       "tag": "0013_about_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798187840996,
+      "tag": "0014_ratings",
+      "breakpoints": true
     }
   ]
 }

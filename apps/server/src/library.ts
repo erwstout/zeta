@@ -19,6 +19,7 @@ import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { discoverHidden, games, libraryEntries, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
+import { factColumns, ratingsOf } from "./db/facts.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { playDays } from "./playDays.ts";
@@ -107,6 +108,7 @@ function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: co
       customCover: game.customCoverPath != null,
       customHero: game.customHeroPath != null,
       timeToBeat: hasTimeToBeat(ttb) ? ttb : null,
+      ratings: ratingsOf(game),
     },
   };
 }
@@ -297,9 +299,7 @@ export async function addFromProvider(db: Db, provider: GameProvider, images: Im
       sourceId: String(details.id),
       title: details.title,
       releaseYear: details.releaseYear,
-      releasedOn: details.releasedOn,
-      studios: details.studios,
-      gameModes: details.gameModes,
+      ...factColumns(details),
       genres: details.genres,
       summary: details.summary,
       coverPath,
