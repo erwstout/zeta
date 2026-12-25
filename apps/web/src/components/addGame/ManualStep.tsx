@@ -1,10 +1,10 @@
-import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, type NewGame, parseYearInput } from "@zeta/shared";
+import { MAX_NAME_LENGTH, MAX_TITLE_LENGTH, type NewGame, normalizePlatform, parseYearInput } from "@zeta/shared";
 import { Banner, TextInput } from "@zeta/ui";
-import { useId, useState } from "react";
+import { useState } from "react";
 import { imageAccept } from "../../lib/api.ts";
 import { BAD_YEAR, Field, FieldError } from "../Field.tsx";
 import { FileInput } from "../FileInput.tsx";
-import { OwnedList, useOwned } from "../Owned.tsx";
+import { OwnedChips, useOwnedPlatforms } from "../Owned.tsx";
 import { AddButtons, EarlierHoursField, StatusFields, StoreField, useAddDetails } from "./details.tsx";
 import { AddError, useAddGame } from "./useAddGame.tsx";
 
@@ -23,8 +23,9 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
   const [year, setYear] = useState("");
   const [platform, setPlatform] = useState("");
   const [cover, setCover] = useState<File | null>(null);
-  const owned = useOwned().platforms;
-  const platformList = useId();
+  const owned = useOwnedPlatforms();
+  // "Switch" is the Nintendo Switch chip.
+  const picked = normalizePlatform(platform);
   const details = useAddDetails();
   const add = useAddGame();
 
@@ -60,11 +61,11 @@ export function ManualStep({ startTitle = "", onBack, note, onDone }: ManualStep
           <TextInput inputMode="numeric" value={year} onChange={(e) => setYear(e.target.value)} aria-invalid={!yearValid} placeholder="2024" />
         </Field>
         <Field label="Platform">
-          <TextInput value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Switch" list={platformList} />
-          <OwnedList id={platformList} values={owned} />
+          <TextInput value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={MAX_NAME_LENGTH} placeholder="Switch" />
         </Field>
       </div>
       {!yearValid && <FieldError>{BAD_YEAR}</FieldError>}
+      <OwnedChips label="My platforms" values={owned} selected={[picked]} onToggle={(p) => setPlatform(p === picked ? "" : p)} />
       <StoreField details={details} />
       <StatusFields details={details} />
       <EarlierHoursField details={details} />

@@ -692,6 +692,53 @@ describe("add game", () => {
       ),
     );
   });
+
+  const settings = {
+    theme: null,
+    libraryView: "grid",
+    platforms: ["PlayStation 4"],
+    storefronts: ["GOG", "Humble"],
+    discoverUnreleased: true,
+    timeZone: "UTC",
+  } as const;
+
+  it("offers the common stores to tap before I pick mine", async () => {
+    const api = fakeApi();
+    renderAt("/library");
+    const dialog = await openAdd();
+    await userEvent.type(within(dialog).getByLabelText("Title"), "Tunic");
+    const stores = await within(dialog).findByRole("group", { name: "Stores and formats" });
+    await userEvent.click(within(stores).getByRole("button", { name: "Physical" }));
+    expect(within(dialog).getByLabelText("Store or format (optional)")).toHaveValue("Physical");
+    // A second tap clears it; another store replaces it.
+    await userEvent.click(within(stores).getByRole("button", { name: "Physical" }));
+    expect(within(dialog).getByLabelText("Store or format (optional)")).toHaveValue("");
+    await userEvent.click(within(stores).getByRole("button", { name: "Physical" }));
+    await userEvent.click(within(stores).getByRole("button", { name: "Steam" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to library" }));
+    await waitFor(() => expect(api.requests.find((r) => r.method === "POST" && r.path === "/api/library")?.body).toMatchObject({ storefront: "Steam" }));
+  });
+
+  it("offers only my stores and platforms once picked in Settings", async () => {
+    fakeApi({ settings: { ...settings, platforms: [...settings.platforms], storefronts: [...settings.storefronts] } });
+    renderAt("/library");
+    const dialog = await openAdd();
+    const stores = await within(dialog).findByRole("group", { name: "Stores and formats" });
+    expect(
+      within(stores)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["GOG", "Humble"]);
+    await userEvent.click(within(dialog).getByRole("button", { name: "PlayStation 4" }));
+    expect(within(dialog).getByLabelText("Platform")).toHaveValue("PlayStation 4");
+
+    // Other spellings light up the same chip.
+    await userEvent.clear(within(dialog).getByLabelText("Platform"));
+    await userEvent.type(within(dialog).getByLabelText("Platform"), "ps4");
+    expect(within(dialog).getByRole("button", { name: "PlayStation 4" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.type(within(dialog).getByLabelText("Store or format (optional)"), "gog");
+    expect(within(stores).getByRole("button", { name: "GOG" })).toHaveAttribute("aria-pressed", "true");
+  });
 });
 
 describe("library filters", () => {
