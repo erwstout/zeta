@@ -1,6 +1,8 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type DiscoverBrowse, type DiscoverPick, type DiscoverState, errorMessage, type GameStatus, type HidePick, type LibraryEntry } from "@zeta/shared";
+import { useRouter } from "@tanstack/react-router";
 import { useToast } from "@zeta/ui";
+import { useAppActions } from "./actions.tsx";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, ApiError, invalidateOwned, keys, read } from "./api.ts";
 import { useOpenGame } from "./nav.ts";
@@ -105,10 +107,11 @@ function useAddPick() {
 }
 
 /**
- * Adding picks from cards and sheets: says what happened, and knows which
- * picks are busy. `onOwned` gets the key of a pick that is now in the library (to close its sheet).
+ * Adding picks from cards and their own pages: says what happened, and knows which
+ * picks are busy. The game's own page turns into its library page by itself (see UnownedGamePage).
  */
-export function useAddPicks(onOwned: (key: string) => void) {
+export function useAddPicks() {
+  const router = useRouter();
   const qc = useQueryClient();
   const openEntry = useOpenGame();
   const toast = useToast();
@@ -118,22 +121,26 @@ export function useAddPicks(onOwned: (key: string) => void) {
   const add = async (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = addPickAction(pick).status, force = false) => {
     if (pick.igdbId == null) return;
     const { key } = pick;
+    // On the game's own page, no link: its library page opens by itself, maybe before the answer is read. Unless I left meanwhile.
+    const path = () => router.history.location.pathname;
+    const itsPage = `/games/${pick.igdbId}`;
+    const wasThere = path() === itsPage;
+    const link = (entryId: number) =>
+      wasThere && [itsPage, `/library/${entryId}`].includes(path()) ? {} : { action: { label: "Open", onClick: () => openEntry(entryId) } };
     setPickBusy(key, true);
     try {
       // Not mutate() callbacks: those only run for the latest add, and several can run at once.
       const entry = await addPick.mutateAsync({ igdbId: pick.igdbId, key, status, force });
-      onOwned(key);
       toast({
         text: `Added ${entry.game.title} ${status === "completed" ? "as completed" : `to your ${status}`}`,
-        action: { label: "Open", onClick: () => openEntry(entry.id) },
+        ...link(entry.id),
       });
     } catch (err) {
       const dup = err instanceof ApiError && err.status === 409 ? err.body.duplicate : undefined;
       if (dup && err instanceof ApiError && err.body.exact) {
         // Added elsewhere (another tab or device): catch up.
         void invalidateOwned(qc);
-        onOwned(key);
-        toast({ text: err.message, action: { label: "Open", onClick: () => openEntry(dup.id) } });
+        toast({ text: err.message, ...link(dup.id) });
       } else {
         // Remakes often share a title with a game I own: let me add them anyway.
         toast({ text: errorMessage(err), ...(dup && { action: { label: "Add anyway", onClick: () => void add(pick, status, true) } }) });
@@ -143,4 +150,31 @@ export function useAddPicks(onOwned: (key: string) => void) {
     }
   };
   return { add, busy, setPickBusy };
+}
+
+/** Hides a pick, says so, and offers what fits the reason. True when it is hidden. */
+export function useHidePicks(add: ReturnType<typeof useAddPicks>["add"]) {
+  const toast = useToast();
+  const actions = useAppActions();
+  const hide = useHidePick();
+  const unhide = useUnhidePick();
+  return async (pick: DiscoverPick, choice: Omit<HidePick, "key">): Promise<boolean> => {
+    // Not mutate() callbacks: the page may be gone before the answer, or before Undo is tapped.
+    const undo = () => unhide.mutateAsync(pick.key).catch((err: unknown) => toast({ text: errorMessage(err) }));
+    const next = () => {
+      const { entryId } = pick;
+      if (choice.reason !== "played") return { label: "Undo", onClick: () => void undo() };
+      // Logging it (marked finished) sets it completed with a date.
+      if (entryId != null) return { label: "Log it", onClick: () => actions.logSession({ entryId }) };
+      return { label: "Add as completed", onClick: () => void add(pick, "completed") };
+    };
+    try {
+      await hide.mutateAsync({ key: pick.key, ...choice });
+      toast({ text: `Hid ${pick.title}`, action: next() });
+      return true;
+    } catch (err) {
+      toast({ text: errorMessage(err) });
+      return false;
+    }
+  };
 }

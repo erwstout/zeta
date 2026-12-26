@@ -14,6 +14,7 @@ import {
   entryPatchSchema,
   fileImportSourceSchema,
   type GameAddon,
+  type GameDetails,
   type GameSearchResult,
   hidePickSchema,
   igdbSettingsSchema,
@@ -62,13 +63,14 @@ import type { Lookups } from "./lookups.ts";
 import type { Steam } from "./steam.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
-import { type GameProvider, type ImageSize, ProviderError } from "./providers/types.ts";
+import { type GameProvider, type ImageSize, ProviderError, type ProviderGame } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
 import { rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { applyTimeZone } from "./timeZone.ts";
+import { isReleased } from "./discover/score.ts";
 import { RelatedGames } from "./related.ts";
 import { Screenshots } from "./screenshots.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
@@ -242,6 +244,14 @@ export function lookupRoutes({ database: { db }, lookups, discover, art }: Route
         }));
         return c.json(results);
       })
+      // The page of a game that isn't in the library. Nothing is saved.
+      .get("/game/:igdbId", async (c) => {
+        const igdbId = idParam(c.req.param("igdbId"));
+        const provider = await lookups.requireProvider();
+        const game = await provider.game(igdbId);
+        if (!game) return c.json({ error: "Game not found" }, 404);
+        return c.json(gameDetails(game));
+      })
       .get("/addons/:igdbId", async (c) => {
         const igdbId = idParam(c.req.param("igdbId"));
         const provider = await lookups.requireProvider();
@@ -278,6 +288,18 @@ export function lookupRoutes({ database: { db }, lookups, discover, art }: Route
       // Wide art, for Discover's "Best match" hero. Kept on disk.
       .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", keptArt(art, "hero")))
   );
+}
+
+function gameDetails({ id, releaseDate, coverImageId, heroImageId, ...game }: ProviderGame): GameDetails {
+  const { critics, players } = game.ratings;
+  const ratingCount = (critics?.count ?? 0) + (players?.count ?? 0);
+  return {
+    ...game,
+    igdbId: id,
+    comingSoon: !isReleased({ releaseDate, ratingCount }, Date.now() / 1000),
+    coverUrl: providerImageUrl("cover", coverImageId),
+    heroUrl: providerImageUrl("hero", heroImageId),
+  };
 }
 
 /** Gets an image from where it is kept, else from IGDB. */

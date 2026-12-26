@@ -351,6 +351,7 @@ export class IgdbProvider implements GameProvider {
       id: g.id,
       title: g.name,
       releaseYear: year(g.first_release_date),
+      releaseDate: g.first_release_date ?? null,
       ...toFacts(g),
       genres: (g.genres ?? []).map((x) => x.name),
       summary: g.summary ?? null,

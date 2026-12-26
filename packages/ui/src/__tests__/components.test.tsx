@@ -232,6 +232,13 @@ describe("organisms", () => {
     expect(sheet.style.borderTopLeftRadius).toContain("--hero-p");
   });
 
+  it("GameHero shows a label in place of the status", () => {
+    const { status: _, ...game } = games[0]!;
+    render(<GameHero game={game} label="Not in your library" />);
+    expect(screen.getByText("Not in your library")).toBeInTheDocument();
+    expect(screen.queryByText("Playing")).not.toBeInTheDocument();
+  });
+
   it("GameHero collapse pins the hero and keeps one title heading", () => {
     const { container } = render(<GameHero game={games[0]!} overlap collapse />);
     expect(container.querySelector("section")).toHaveClass("sticky", "top-0");

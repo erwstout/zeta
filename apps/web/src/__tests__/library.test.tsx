@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GameRatings, RelatedGame } from "@zeta/shared";
 import { keys } from "../lib/api.ts";
 import { filterLibrary, validateLibrarySearch } from "../routes/LibraryPage.tsx";
-import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+import { fakeApi, makeDetails, makeEntry } from "../test/fakeApi.ts";
 import { renderApp, renderAt, settled } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -318,16 +318,22 @@ describe("game page", () => {
       );
     });
 
-    it("adds a same-title remake from its sheet", async () => {
-      fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 600, title: "Hades", summary: "The remake." })] });
-      renderAt("/library/1");
+    it("adds a same-title remake from its page", async () => {
+      fakeApi({
+        entries: [hades],
+        lookups: on,
+        related: [game({ igdbId: 600, title: "Hades" })],
+        igdbGames: [makeDetails(600, { title: "Hades", summary: "The remake." })],
+      });
+      const router = renderAt("/library/1");
       const section = within(await row());
       const remake = section.getByRole("article", { name: "Hades" });
       await userEvent.click(within(remake).getAllByRole("button")[0]!);
       expect(await screen.findByText("The remake.")).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Add to backlog" }));
       await userEvent.click(await screen.findByText("Add anyway"));
-      await waitFor(() => expect(screen.queryByText("The remake.")).not.toBeInTheDocument());
+      await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/library\/\d+$/));
+      expect(await screen.findByRole("button", { name: "Log session" })).toBeInTheDocument();
     });
 
     it("keeps the row when reloading the library fails", async () => {
@@ -348,9 +354,14 @@ describe("game page", () => {
       expect(within(await row()).getByRole("button", { name: "In library" })).toBeInTheDocument();
     });
 
-    it("links a game that was added in another tab", async () => {
-      const api = fakeApi({ entries: [hades], lookups: on, related: [game({ igdbId: 601, title: "Bastion" })] });
-      renderAt("/library/1");
+    it("opens my page of a game that was added in another tab", async () => {
+      const api = fakeApi({
+        entries: [hades],
+        lookups: on,
+        related: [game({ igdbId: 601, title: "Bastion" })],
+        igdbGames: [makeDetails(601, { title: "Bastion" })],
+      });
+      const router = renderAt("/library/1");
       await userEvent.click(within(within(await row()).getByRole("article", { name: "Bastion" })).getAllByRole("button")[0]!);
       const add = await screen.findByRole("button", { name: "Add to backlog" });
       const bastion = makeEntry({ id: 61, game: { title: "Bastion", source: "igdb", sourceId: "601" } });
@@ -362,7 +373,7 @@ describe("game page", () => {
           : real(input, init),
       );
       await userEvent.click(add);
-      expect(await within(await row()).findByRole("button", { name: "In library" })).toBeInTheDocument();
+      await waitFor(() => expect(router.state.location.pathname).toBe("/library/61"));
       expect(screen.queryByText("Add anyway")).not.toBeInTheDocument();
       await waitFor(() => expect(screen.queryByRole("button", { name: "Add to backlog" })).not.toBeInTheDocument());
     });
