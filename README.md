@@ -135,7 +135,13 @@ After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @zeta/server d
 
 Releases are automatic. [semantic-release](https://semantic-release.org) reads the commit messages on `main` and picks the version: `fix:`, `perf:` and `revert:` → patch, `feat:` → minor, anything else (`docs:`, `chore:`, `refactor:`, `test:`, `ci:`) → no release. While ZETA is 0.x a breaking change (`feat!:` or a `BREAKING CHANGE:` footer) is also a minor; to ship 1.0, remove the `releaseRules` line in `.releaserc.json` and merge a breaking change.
 
-On each push to `main` that calls for a release, the Release workflow runs CI, builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, publishes a GitHub release with the notes, and puts that version on the Render demo. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
+On each push to `main` that calls for a release, the Release workflow runs CI, then [waits for the owner's approval](#approving-a-release). Once approved, it builds the image for amd64 and arm64 and smoke-tests both. Then it tags the image (`0.1.0`, `0.1`, `latest`), updates `CHANGELOG.md` and the version the Home Assistant app and the Render demo use, creates the `v0.1.0` git tag, publishes a GitHub release with the notes, and puts that version on the Render demo. If it fails halfway, use **Re-run failed jobs**. The version shows in `GET /api/health`.
+
+#### Approving a release
+
+The run stops before anything is published and GitHub notifies the owner: open the run, **Review deployments** → `release` → **Approve and deploy**, or **Reject** to release nothing. The commits stay on `main`, so the next release includes them. A later merge waits behind an unanswered run: reject the older run, then approve the newer one, which releases both. Release candidates need no approval.
+
+This needs one setup in Settings → Environments: an environment named `release` with **Required reviewers** ticked and the owner as the only reviewer. Leave **Prevent self-review** off, or the owner can't approve releases they started. The workflow fails if the reviewer is missing.
 
 #### Trying a release first
 
