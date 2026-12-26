@@ -362,7 +362,7 @@ describe("settings", () => {
       within(storage)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Game art1.3 GB", "Discover art60 MB", "Backups2 MB", "Database0.4 MB"]);
+    ).toEqual(["Game art1.3 GB", "Discover art60 MB", "Backups2 MB", "Database400 kB"]);
     state.storage = { ...state.storage, total: 1_500_000_000 };
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(storage).toHaveTextContent("1.5 GB"));
@@ -383,7 +383,8 @@ describe("settings", () => {
   });
 
   it("writes sizes the way people read them", () => {
-    expect([0, 2_000, 9_440_000, 312_400_000, 999_600_000, 12_300_000_000].map(formatBytes)).toEqual(["0 MB", "0.1 MB", "9.4 MB", "312 MB", "1 GB", "12 GB"]);
+    const sizes = [0, 2, 177_000, 9_440_000, 312_400_000, 999_600_000, 12_300_000_000];
+    expect(sizes.map(formatBytes)).toEqual(["0 kB", "1 kB", "177 kB", "9.4 MB", "312 MB", "1 GB", "12 GB"]);
   });
 
   it("says there is no telemetry", async () => {
