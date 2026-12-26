@@ -619,6 +619,51 @@ describe("file import", () => {
     expect(asked).toBe(2);
   });
 
+  it("adds a game listed twice only once when lookups are turned off while importing", async () => {
+    let off = false;
+    const { app } = await setup({
+      // Hades is added from IGDB first; lookups go off at the next game.
+      onGame: async (id) => {
+        if (id !== 1 && !off) {
+          off = true;
+          await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
+        }
+      },
+    });
+    const { id } = (await (
+      await uploadCsv(app, "Title,Platform\nHades,PC\nCeleste,PC\nHades,Switch\nCeleste,Switch\nCeleste: Farewell,PS5\n")
+    ).json()) as ImportJobSummary;
+    const { items } = await settled(app, id);
+    // The last row has another title, but I say it's the same IGDB game.
+    const target = items[1]?.target;
+    expect(target?.type).toBe("igdb");
+    await app.request(`/api/imports/${id}`, json("PATCH", { changes: [{ index: 4, target }] }));
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    const done = await settled(app, id);
+    expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "added", "merged", "merged", "merged"]);
+    expect(done.items[1]?.result).toMatchObject({ note: expect.stringMatching(/it was added by hand/) });
+    // Merged, not added by hand.
+    for (const i of [3, 4]) expect(done.items[i]?.result).not.toHaveProperty("note");
+    expect((await library(app)).map((e) => [e.game.title, e.game.source]).sort()).toEqual([
+      ["Celeste", "manual"],
+      ["Hades", "igdb"],
+    ]);
+  });
+
+  it("keeps two IGDB games with one title apart when lookups are turned off while importing", async () => {
+    const { app } = await setup({ onGame: async () => void (await app.request("/api/lookups/enabled", json("PUT", { enabled: false }))) });
+    const { id } = (await (await uploadCsv(app, "Title,Rating,Notes\nCeleste,5,first\nCeleste,2,second\n")).json()) as ImportJobSummary;
+    await settled(app, id);
+    const changes = [1, 2].map((igdbId, index) => ({ index, target: { type: "igdb", igdbId } }));
+    await app.request(`/api/imports/${id}`, json("PATCH", { changes }));
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    expect((await settled(app, id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added"]);
+    expect((await library(app)).map((e) => [e.game.title, e.rating, e.notes]).sort()).toEqual([
+      ["Celeste", 10, "first"],
+      ["Celeste", 4, "second"],
+    ]);
+  });
+
   it("adds same-title games from different years apart, and titles with no letters or numbers too", async () => {
     const { app } = await setup({ igdb: false });
     const csv = "Title,Year,Rating\nResident Evil 4,2005,5\nResident Evil 4,2023,4\nResident Evil 4,2005,5\n!!!,,3\n???,,2\n";
