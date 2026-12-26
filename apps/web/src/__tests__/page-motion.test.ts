@@ -48,6 +48,17 @@ describe("page motion", () => {
     expect(named().map((el) => el.id)).toEqual(["a1"]);
   });
 
+  it("does the same for a game that isn't in the library", () => {
+    const { go, rendered } = setup();
+    document.body.innerHTML = list;
+    document.getElementById("a")!.click();
+    go(["/discover", 0], ["/games/1", 1]);
+    expect(named().map((el) => el.id)).toEqual(["a1"]);
+    document.body.innerHTML = page;
+    rendered();
+    expect(named().map((el) => el.id)).toEqual(["hero"]);
+  });
+
   it("leaves the cover out on the way back once it has scrolled away", () => {
     const { go } = setup();
     document.body.innerHTML = page.replace("<section>", "<section data-collapsed>");

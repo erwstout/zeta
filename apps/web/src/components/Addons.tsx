@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { GameAddon, LibraryEntry } from "@zeta/shared";
+import type { GameAddon } from "@zeta/shared";
 import { Button, GameRow, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { addonsQuery, api, invalidateOwned, lookupsQuery, read } from "../lib/api.ts";
-import { igdbArtSeed, igdbIdOf } from "../lib/games.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 import { Rows, Section } from "./Section.tsx";
 
 const kindLabel = { expansion: "Expansion", dlc: "DLC" } as const;
@@ -14,8 +14,7 @@ const SHOWN = 5;
  * Expansions and DLC of an IGDB game. Search leaves them out to keep results
  * clean; they live here, tied to the base game, and can be added from here.
  */
-export function Addons({ entry }: { entry: LibraryEntry }) {
-  const igdbId = igdbIdOf(entry);
+export function Addons({ igdbId }: { igdbId: number | null }) {
   const lookups = useQuery(lookupsQuery());
   const addons = useQuery({ ...addonsQuery(igdbId ?? 0), enabled: !!igdbId && !!lookups.data?.available });
   const [all, setAll] = useState(false);
