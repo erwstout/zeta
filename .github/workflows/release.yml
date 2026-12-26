@@ -2,9 +2,10 @@ name: Release
 
 # semantic-release picks the version from Conventional Commits on main
 # (fix → patch, feat → minor; while 0.x a breaking change is also minor).
-# Order: ask for the next version (dry run) → CI → build the image and push it
-# without a tag → smoke-test it on amd64 and arm64 → then, in one step, tag the
-# image, commit CHANGELOG.md, tag main and create the GitHub release.
+# Order: ask for the next version (dry run) → CI → wait for the owner's approval →
+# build the image and push it without a tag → smoke-test it on amd64 and arm64 →
+# then, in one step, tag the image, commit CHANGELOG.md, tag main and create the
+# GitHub release.
 # Pushes with no fix/feat/perf/revert commits release nothing.
 # After a failure, "Re-run failed jobs" picks up where it stopped.
 on:
@@ -32,12 +33,17 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write # the dry run checks it may push the tag; first run seeds v0.0.0
+      actions: read # the release environment's rules
     outputs:
       version: ${{ steps.next.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # semantic-release reads all tags and commits
+      - name: Check that releases wait for approval
+        run: .github/scripts/check-release-approval.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Seed v0.0.0 so the first release is 0.x, not 1.0.0
         run: |
           if [ -z "$(git tag --list 'v[0-9]*')" ]; then
@@ -61,6 +67,9 @@ jobs:
   publish:
     name: Build image
     needs: [version, ci]
+    # Waits here for the owner's approval. Every later job needs this one, so
+    # nothing leaves GitHub before that.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
