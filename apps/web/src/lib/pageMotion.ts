@@ -11,8 +11,8 @@ const COVER = "game-cover";
 
 const isGamePage = (path: string | undefined) => !!path && /^\/library\/\d+$/.test(path);
 
-/** The big cover on a game's page. None once it has scrolled away under the bar. */
-const heroCover = () => document.querySelector<HTMLElement>("section:not([data-collapsed]) > * [data-hero-cover] [data-cover]");
+/** The big cover on a game's page. */
+const heroCover = () => document.querySelector<HTMLElement>("[data-hero-cover] [data-cover]");
 
 const onScreen = (el: Element) => {
   const r = el.getBoundingClientRect();
@@ -68,7 +68,9 @@ export function createPageMotion() {
       }
     } else if (isGamePage(fromLocation.pathname)) {
       const cover = heroCover();
-      if (cover?.dataset.cover) {
+      // Not once it has scrolled away under the bar. Only asked on the way out: a page that just opened still
+      // has the list's scroll position for a frame, and looks collapsed.
+      if (cover?.dataset.cover && !cover.closest("[data-collapsed]")) {
         flight = { key: cover.dataset.cover, to: "list" };
         name(cover);
       }

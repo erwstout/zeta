@@ -36,14 +36,23 @@ describe("page motion", () => {
     document.getElementById("b")!.click();
     expect(go(["/library", 0], ["/library/7", 1])).toEqual([]);
     expect(named().map((el) => el.id)).toEqual(["b1"]);
-    document.body.innerHTML = page;
+    // Looks collapsed until its first frame: it opened at the list's scroll position.
+    document.body.innerHTML = page.replace("<section>", "<section data-collapsed>");
     rendered();
     expect(named().map((el) => el.id)).toEqual(["hero"]);
 
+    document.body.innerHTML = page;
     expect(go(["/library/7", 1], ["/library", 0])).toEqual([]);
     document.body.innerHTML = list;
     rendered();
     expect(named().map((el) => el.id)).toEqual(["a1"]);
+  });
+
+  it("leaves the cover out on the way back once it has scrolled away", () => {
+    const { go } = setup();
+    document.body.innerHTML = page.replace("<section>", "<section data-collapsed>");
+    expect(go(["/library/7", 1], ["/library", 0])).toEqual([]);
+    expect(named()).toEqual([]);
   });
 
   it("only fades when the page is for another game than the cover", () => {

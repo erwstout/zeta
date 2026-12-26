@@ -107,6 +107,10 @@ describe("FinishMoment", () => {
   it("closes on a tap anywhere", async () => {
     const onOpenChange = vi.fn();
     render(<FinishMoment game={sampleGames[0]!} open onOpenChange={onOpenChange} stats={[{ label: "Played", value: 5, from: 0 }]} />);
+    // The second tap of a double tap on "Log session".
+    await userEvent.click(screen.getByText("Played"));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    await act(() => new Promise((done) => setTimeout(done, 650)));
     await userEvent.click(screen.getByText("Played"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

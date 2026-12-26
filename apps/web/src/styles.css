@@ -17,15 +17,18 @@ body {
   }
 }
 
-/* Moving between pages (lib/pageMotion.ts): a quick cross-fade, while a game's cover flies to its place. */
+/*
+ * Moving between pages (lib/pageMotion.ts): a quick cross-fade, while a game's cover flies to its place.
+ * Keep it short: the page takes no taps until it's over.
+ */
 ::view-transition-old(root) {
-  animation-duration: 160ms;
+  animation-duration: 120ms;
 }
 ::view-transition-new(root) {
-  animation-duration: 240ms;
+  animation-duration: 200ms;
 }
 ::view-transition-group(game-cover) {
-  animation-duration: 380ms;
+  animation-duration: 280ms;
   animation-timing-function: cubic-bezier(0.3, 0.85, 0.25, 1);
 }
 /* A square thumb grows into a tall cover: fill the box on the way, don't stretch. */

@@ -74,6 +74,7 @@ describe("home", () => {
       }),
     );
     const moment = await screen.findByRole("dialog", { name: "Hades Finished" });
+    await settled();
     await userEvent.click(within(moment).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(moment).not.toBeInTheDocument());
   });
@@ -87,6 +88,16 @@ describe("home", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "Log session" }));
     expect(await screen.findByText("Marked Braid completed")).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Braid Finished" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't celebrate again when an old finish is edited during a replay", async () => {
+    fakeApi({ entries: [hades], sessions: [session({ id: 7, finished: true, note: "Frist clear" })] });
+    renderAt("/library/1");
+    await userEvent.click(await screen.findByRole("button", { name: /^Edit session on/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit session" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Session updated")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Hades Finished" })).not.toBeInTheDocument();
   });
 
   it("celebrates a game set to Completed on its page", async () => {

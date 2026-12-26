@@ -11,12 +11,24 @@ const centered = "(min-width: 48rem)";
 
 interface Drag {
   id: number;
+  /** Where the finger would be with the sheet all the way up. */
   from: number;
+  /** How far down the sheet was when grabbed, if it was still moving. */
+  start: number;
   y: number;
   /** The last move, and the speed so far in px per ms. */
   lastY: number;
   lastAt: number;
   speed: number;
+}
+
+/** Stops whatever is moving the sheet, and says how far down it was. */
+function grab(sheet: HTMLElement): number {
+  const moving = sheet.getAnimations?.() ?? [];
+  if (!moving.length) return 0;
+  const y = new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
+  for (const animation of moving) animation.cancel();
+  return Math.max(0, y);
 }
 
 /**
@@ -44,7 +56,8 @@ export function useSheetDrag(onClose: () => void) {
   const settle = (header: HTMLElement) => {
     const p = parts(header);
     if (!p) return;
-    p.sheet.style.transition = "transform 320ms cubic-bezier(0.3, 1.3, 0.5, 1)";
+    // No overshoot: the page would show under the sheet's bottom edge.
+    p.sheet.style.transition = "transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1)";
     if (p.overlay) p.overlay.style.transition = "opacity 200ms";
     place(header, 0);
   };
@@ -56,7 +69,7 @@ export function useSheetDrag(onClose: () => void) {
     const header = e.currentTarget;
     const height = parts(header)?.sheet.offsetHeight ?? 0;
     const flicked = d.speed > FLICK && e.timeStamp - d.lastAt < RESTED;
-    if (!canClose || d.y <= 0 || !(flicked || d.y > height * FAR)) return settle(header);
+    if (!canClose || d.y <= 0 || !(flicked || (d.y > height * FAR && d.y > d.start))) return settle(header);
     onClose();
     // Whoever owns the sheet can refuse, e.g. while a delete is running.
     requestAnimationFrame(() => {
@@ -70,10 +83,13 @@ export function useSheetDrag(onClose: () => void) {
       if (e.target instanceof Element && e.target.closest("button")) return;
       const p = parts(e.currentTarget);
       if (!p || p.sheet.dataset.state === "closed") return;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      // Grabbed on its way up: take it from where it is.
+      const start = grab(p.sheet);
       p.sheet.style.transition = "";
       if (p.overlay) p.overlay.style.transition = "";
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      drag.current = { id: e.pointerId, from: e.clientY, y: 0, lastY: e.clientY, lastAt: e.timeStamp, speed: 0 };
+      place(e.currentTarget, start);
+      drag.current = { id: e.pointerId, from: e.clientY - start, start, y: start, lastY: e.clientY, lastAt: e.timeStamp, speed: 0 };
     },
     onPointerMove: (e: PointerEvent<HTMLElement>) => {
       const d = drag.current;

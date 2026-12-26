@@ -78,7 +78,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
     if (!gameId || !validDate) return;
     const body = { playedOn, minutes: minutes > 0 ? minutes : null, note: note.trim() || null, finished };
     // Finishing it again, or fixing the log, is no news.
-    const news = finished && game?.status !== "completed";
+    const news = finished && !session?.finished && game?.status !== "completed";
     const done = () => {
       onOpenChange(false);
       if (news) celebrate(gameId);

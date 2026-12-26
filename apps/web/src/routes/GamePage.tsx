@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
-import type { LibraryEntry } from "@zeta/shared";
+import type { GameStatus, LibraryEntry } from "@zeta/shared";
 import { Banner, Button, CountUp, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, StarRating, useToast } from "@zeta/ui";
 import { Fragment, useState } from "react";
 import { Addons } from "../components/Addons.tsx";
@@ -31,7 +31,11 @@ export function GamePage({ id }: { id: number }) {
   const entry = useQuery({
     ...entryQuery(id),
     initialData: () => qc.getQueryData(libraryQuery().queryKey)?.find((e) => e.id === id),
-    initialDataUpdatedAt: () => qc.getQueryState(keys.library)?.dataUpdatedAt,
+    initialDataUpdatedAt: () => {
+      const list = qc.getQueryState(keys.library);
+      // The list is known to be out of date: load the entry right away.
+      return list?.isInvalidated ? 0 : list?.dataUpdatedAt;
+    },
   });
   // Gone for good (deleted here or on another device), even if an old copy is still cached.
   const gone = isNotFound(entry.error);
@@ -63,6 +67,15 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const actions = useAppActions();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | "earlier" | null>(null);
   const game = toSummary(entry);
+  // Not a mutate() callback: a star tapped before the answer would drop it.
+  const setStatus = async (status: GameStatus) => {
+    try {
+      await patch.mutateAsync({ status });
+    } catch {
+      return; // Shown above the details.
+    }
+    if (status === "completed" && entry.status !== "completed") actions.celebrate(entry.id);
+  };
   const back = () => (canGoBack ? router.history.back() : void navigate({ to: "/library" }));
 
   return (
@@ -132,9 +145,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         open={sheet === "status"}
         onOpenChange={(o) => setSheet(o ? "status" : null)}
         value={entry.status}
-        onPick={(status) =>
-          patch.mutate({ status }, { onSuccess: () => status === "completed" && entry.status !== "completed" && actions.celebrate(entry.id) })
-        }
+        onPick={(status) => void setStatus(status)}
       />
       <EarlierPlaytimeSheet entry={entry} open={sheet === "earlier"} onOpenChange={(o) => setSheet(o ? "earlier" : null)} />
       <EditGameSheet entry={entry} open={sheet === "edit"} onOpenChange={(o) => setSheet(o ? "edit" : null)} />
