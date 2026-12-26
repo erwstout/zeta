@@ -3,7 +3,7 @@
 # this file on install. It only adds a start script to the published image.
 name: ZETA
 # The published ZETA image to install. The Release workflow keeps it current.
-version: "0.23.0"
+version: "0.24.0"
 slug: zeta
 description: A privacy-focused, self-hosted video game backlog tracker.
 url: https://github.com/erwstout/zeta
