@@ -48,7 +48,7 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 | --- | --- |
 | Tokens | `defaultTheme`, `ThemeProvider`, `useTheme`, `applyTheme`, `parseTheme`, `resolveTheme` |
 | Atoms | Wordmark · Button · IconButton · Chip · StatusPill · Switch · Checkbox · Radio · Label · TextInput · Textarea · Select · Star · ProgressBar · PageDots · Icon · Art · NumberBadge |
-| Molecules | GameCover · GameRow · StatBlock · StarRating · DurationStepper · ChipGroup · SearchField · Banner · Toast · SettingRow · OptionCard · StatusOption · MetaGrid · SectionHeader · ScreenHeader |
+| Molecules | GameCover · GameRow · StatBlock · StarRating · DurationStepper · ChipGroup · SearchField · Banner · Toast · SettingRow · OptionCard · StatusOption · MoreText · MetaGrid · SectionHeader · ScreenHeader |
 | Organisms | NowPlayingHero · GameHero · UpNextStrip · QueueCard · AppNav · LibraryToolbar · LibraryGrid · BulkBar · Sheet · SetupStep · ImportReview |
 
 The task sheets (LogSession, AddGame, Status, Finish, BacklogPicker) are app flows: they go inside `<Sheet>` in the app, built from these parts.
