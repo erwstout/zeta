@@ -32,15 +32,21 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const close = () => setOpen(false);
 
   const available = lookups.data?.available ?? false;
-  // No search when lookups are off or have no key: straight to adding by hand.
-  const current: Step = step.kind === "search" && lookups.isSuccess && !available ? { kind: "manual" } : step;
-  const note = lookups.data?.configured ? "Game lookups are off, so search is unavailable." : "Add an IGDB key in Settings to search for games.";
+  // No search, and no adding what it found, unless lookups are known to be on: straight to adding by hand.
+  // From the data: a failed recheck keeps the last answer, but not isSuccess.
+  // Set, not just shown: when lookups come on later, the form and what I typed stay, with a way back to search.
+  if (open && !lookups.isPending && !available && step.kind !== "manual") setStep({ kind: "manual" });
+  const note = !lookups.data
+    ? "Couldn't check whether game lookups are on, so search is unavailable."
+    : lookups.data.configured
+      ? "Game lookups are off, so search is unavailable."
+      : "Add an IGDB key in Settings to search for games.";
 
   return (
-    <Sheet open={open} onOpenChange={setOpen} title={current.kind === "manual" && !lookups.isPending ? "Add game by hand" : "Add game"}>
+    <Sheet open={open} onOpenChange={setOpen} title={step.kind === "manual" && !lookups.isPending ? "Add game by hand" : "Add game"}>
       {lookups.isPending ? (
         <Loading />
-      ) : current.kind === "search" ? (
+      ) : step.kind === "search" ? (
         <SearchStep
           q={q}
           onQueryChange={setQ}
@@ -48,15 +54,10 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
           onManual={() => setStep({ kind: "manual" })}
           onClose={close}
         />
-      ) : current.kind === "confirm" ? (
-        <ConfirmStep hit={current.hit} onBack={() => setStep(start)} onDone={close} />
+      ) : step.kind === "confirm" ? (
+        <ConfirmStep hit={step.hit} onBack={() => setStep(start)} onDone={close} />
       ) : (
-        <ManualStep
-          startTitle={q.trim()}
-          onBack={available ? () => setStep(start) : undefined}
-          note={lookups.data && !available ? note : undefined}
-          onDone={close}
-        />
+        <ManualStep startTitle={q.trim()} onBack={available ? () => setStep(start) : undefined} note={!available ? note : undefined} onDone={close} />
       )}
     </Sheet>
   );

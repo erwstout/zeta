@@ -140,12 +140,13 @@ describe("failed saves", () => {
 });
 
 describe("keeping cached lists in step", () => {
-  it("reloads filtered Discover results when lookups change", async () => {
+  it("forgets filtered Discover results when lookups go off", async () => {
     fakeApi({ lookups: { enabled: true, configured: true, available: true } });
     const { queryClient } = renderApp("/settings");
     queryClient.setQueryData(["discover", "browse", "x"], {});
     await userEvent.click(await screen.findByRole("switch", { name: "Game lookups" }));
-    await waitFor(() => expect(queryClient.getQueryState(["discover", "browse", "x"])?.isInvalidated).toBe(true));
+    // Dropped, not just reloaded: what came from IGDB must not show once more.
+    await waitFor(() => expect(queryClient.getQueryState(["discover", "browse", "x"])).toBeUndefined());
   });
 
   it("moves the queue up when a game leaves it from its page", async () => {

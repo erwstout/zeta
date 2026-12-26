@@ -7,18 +7,37 @@ import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, lookupsQuery, read } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { pathId } from "../lib/nav.ts";
+import { useLookupsAvailable } from "../lib/lookups.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { igdbArtSeed } from "../lib/games.ts";
-import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
+import { chosenCandidate, parseTargetValue, plan, rowDetails, shownReason, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 import { Rows, Section } from "../components/Section.tsx";
 
-const groups: { state: MatchState; title: string; hint: string }[] = [
+interface Group {
+  state: MatchState;
+  title: string;
+  hint: string;
+  /** Instead of `hint`, while lookups are off. */
+  offHint?: string;
+}
+
+const groups: Group[] = [
   { state: "review", title: "Needs a look", hint: "Not sure about these. Pick the right game, or skip." },
-  { state: "notFound", title: "Not found", hint: "No match on IGDB. They'll be added by hand with the imported title." },
-  { state: "auto", title: "Matched", hint: "Same game in your library (merged) or one clear IGDB match (added)." },
+  {
+    state: "notFound",
+    title: "Not found",
+    hint: "No match on IGDB. They'll be added by hand with the imported title.",
+    offHint: "They'll be added by hand with the imported title.",
+  },
+  {
+    state: "auto",
+    title: "Matched",
+    hint: "Same game in your library (merged) or one clear IGDB match (added).",
+    offHint: "Same game in your library (merged), or one clear match.",
+  },
 ];
 
 function ImportNotFound() {
@@ -47,6 +66,9 @@ export function ImportJobPage({ id }: { id: number }) {
   const status = summary.data?.status;
   const settled = !!status && !importBusy(status);
   const job = useQuery({ ...importJobQuery(id), enabled: settled });
+  // The review depends on it, so it waits for the answer.
+  const reviewing = status === "review";
+  const lookups = useQuery({ ...lookupsQuery(), enabled: reviewing });
   usePageTitle("Import");
   // A step finished while this page watched: reload the items and the list (ImportWatcher reloads the library from that).
   // Not on opening the page: everything was just loaded, and past imports changed nothing.
@@ -76,9 +98,9 @@ export function ImportJobPage({ id }: { id: number }) {
 
   if (isNotFound(summary.error) || isNotFound(job.error)) return <ImportNotFound />;
   // A poll that fails now and then keeps the progress on screen; the next one catches up.
-  const failed = summary.isLoadingError ? summary : settled && job.isLoadingError ? job : null;
+  const failed = summary.isLoadingError ? summary : settled && job.isLoadingError ? job : reviewing && lookups.isLoadingError ? lookups : null;
   if (failed) return <LoadFailed title="Couldn't load this import" error={failed.error} onRetry={() => void failed.refetch()} />;
-  if (!summary.data || (settled && !job.data)) return <Loading />;
+  if (!summary.data || (settled && !job.data) || (reviewing && !lookups.data)) return <Loading />;
   // Status from the poll; items from the full job once it has settled.
   const j = summary.data;
   const items = settled && job.data ? { ...job.data, ...j } : null;
@@ -175,6 +197,9 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
     onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
   });
   const p = plan(job.items);
+  const lookups = useLookupsAvailable();
+  // Matched before lookups went off: these can't be added now.
+  const stuck = lookups ? [] : job.items.filter((it) => it.target.type === "igdb");
   const stopSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -220,7 +245,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
           status, notes, rating and play log.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" icon="check" disabled={applying || choose.isPending || p.add + p.merge === 0} onClick={onApply}>
+          <Button variant="primary" icon="check" disabled={applying || choose.isPending || stuck.length > 0 || p.add + p.merge === 0} onClick={onApply}>
             {applying ? "Starting…" : "Import"}
           </Button>
           {selecting ? (
@@ -231,6 +256,14 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             </Button>
           )}
         </div>
+        {stuck.length > 0 && (
+          <Banner
+            title={`${plural(stuck.length, "game")} matched on IGDB can't be added`}
+            action={{ label: "Add by hand", onClick: () => choose.mutate(stuck.map(({ index }) => ({ index, target: { type: "manual" } }))) }}
+          >
+            Game lookups are off or have no IGDB key. Turn them on in Settings, or add these with just the imported title.
+          </Banner>
+        )}
         {choose.isError && <Banner tone="warn">{choose.error.message}</Banner>}
       </div>
       {groups.map((g) => {
@@ -244,10 +277,18 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                 selecting ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) } : undefined
               }
             />
-            <p className="text-small text-muted">{g.hint}</p>
+            <p className="text-small text-muted">{(!lookups && g.offHint) || g.hint}</p>
             <Rows as="ul">
               {items.slice(0, shown[g.state] ?? PAGE).map((it) => (
-                <ItemRow key={it.index} item={it} selecting={selecting} selected={selected.has(it.index)} onToggle={toggle} onChange={onChange} />
+                <ItemRow
+                  key={it.index}
+                  item={it}
+                  lookups={lookups}
+                  selecting={selecting}
+                  selected={selected.has(it.index)}
+                  onToggle={toggle}
+                  onChange={onChange}
+                />
               ))}
             </Rows>
             {items.length > (shown[g.state] ?? PAGE) && (
@@ -273,19 +314,24 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
 /** Memoized: a Steam import can list hundreds of rows. */
 const ItemRow = memo(function ItemRow({
   item,
+  lookups,
   selecting,
   selected,
   onToggle,
   onChange,
 }: {
   item: ImportItem;
+  /** Lookups are on. Off, nothing from IGDB is shown or offered. */
+  lookups: boolean;
   selecting: boolean;
   selected: boolean;
   onToggle: (index: number) => void;
   onChange: (change: ImportChange) => void;
 }) {
-  const chosen = chosenCandidate(item);
+  const candidate = chosenCandidate(item);
+  const chosen = lookups || candidate?.type === "entry" ? candidate : undefined;
   const details = rowDetails(item);
+  const reason = shownReason(item, lookups);
   const adding = item.target.type === "igdb" || item.target.type === "manual";
   return (
     <li className={item.target.type === "skip" ? "flex flex-wrap items-center gap-3 py-3 opacity-60" : "flex flex-wrap items-center gap-3 py-3"}>
@@ -294,7 +340,7 @@ const ItemRow = memo(function ItemRow({
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{item.row.title}</div>
         {details && <div className="truncate text-small text-muted">{details}</div>}
-        {item.reason && <div className="text-small text-status-paused">{item.reason}</div>}
+        {reason && <div className="text-small text-status-paused">{reason}</div>}
       </div>
       {/* On a phone the pickers get their own line, so the title keeps its room. */}
       <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -303,7 +349,7 @@ const ItemRow = memo(function ItemRow({
           aria-label={`What to do with ${item.row.title}`}
           value={targetValue(item.target)}
           onValueChange={(value) => onChange({ index: item.index, target: parseTargetValue(value) })}
-          options={targetOptions(item)}
+          options={targetOptions(item, lookups)}
           className="max-w-full sm:max-w-80"
         />
         {adding && (
