@@ -42,7 +42,7 @@ export interface SettingsMap {
   storefronts: string[];
   /** Discover shows games that aren't out yet. Missing = on. */
   discoverUnreleased: { enabled: boolean };
-  /** Discover and Related games leave out other versions of games in my library. Missing = on. */
+  /** Discover and Related games leave out other versions of games in my library. Missing = off. */
   hideVersions: { enabled: boolean };
   /** Picked in setup or Settings. Missing = the TZ variable's, or UTC. */
   timeZone: string;
@@ -76,7 +76,7 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
 
 /** Whether suggestions leave out other versions of games in my library. */
 export async function hidesVersions(db: Conn): Promise<boolean> {
-  return (await getSetting(db, "hideVersions"))?.enabled ?? true;
+  return (await getSetting(db, "hideVersions"))?.enabled ?? false;
 }
 
 /** Display and "what I own" settings, with defaults filled in. */

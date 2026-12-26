@@ -19,8 +19,8 @@ export function DiscoverSettings() {
   return (
     <Section title="Discover">
       <p className="text-small text-muted">
-        Picks are chosen and scored on your server. IGDB only sees the games in your library, their other versions, the similar games and series of every game
-        you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
+        Picks are chosen and scored on your server. IGDB only sees the games in your library, their other versions if you hide those, the similar games and
+        series of every game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
       </p>
       <Rows>
         <SettingRow
@@ -45,7 +45,7 @@ export function DiscoverSettings() {
             <Switch
               aria-labelledby={labelId}
               aria-describedby={hintId}
-              checked={settings.data?.hideVersions ?? true}
+              checked={settings.data?.hideVersions ?? false}
               disabled={!settings.data || save.isPending}
               onCheckedChange={(hideVersions) =>
                 save.mutate(

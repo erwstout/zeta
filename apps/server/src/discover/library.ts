@@ -6,6 +6,7 @@ import { factColumns } from "../db/facts.ts";
 import { games, libraryEntries, upNext } from "../db/schema.ts";
 import { igdbIdOf, minutesByEntry, normalizeTitle, playedMinutes } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
+import { hidesVersions } from "../settings.ts";
 import { DAY } from "../time.ts";
 import type { LibraryGame } from "./score.ts";
 import type { LibraryMeta } from "./types.ts";
@@ -89,13 +90,15 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
       .innerJoin(libraryEntries, eq(libraryEntries.gameId, games.id))
       .where(and(eq(games.source, "igdb"), which))
       .all();
-  const [stale, unversioned] = [await mine(staleDetails), await mine(noVersions)];
+  // IGDB is asked about versions only while they are hidden.
+  const wantVersions = await hidesVersions(db);
+  const [stale, unversioned] = [await mine(staleDetails), wantVersions ? await mine(noVersions) : []];
   const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
   const oldVersions = new Map(stale.map((g) => [g.id, g.meta?.versions]));
   const found = byIgdb.size ? await provider.libraryGames([...byIgdb.keys()]) : [];
   const needVersions = new Map(unversioned.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
   if (!byIgdb.size && !needVersions.size) return;
-  const versions = await otherVersions(provider, [...new Set([...needVersions.keys(), ...found.map((c) => c.id)])]);
+  const versions = wantVersions ? await otherVersions(provider, [...new Set([...needVersions.keys(), ...found.map((c) => c.id)])]) : null;
   const at = now.toISOString();
   await db.transaction(async (tx) => {
     for (const c of found) {
@@ -107,7 +110,7 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
         developers: c.developers,
         series: c.series,
         similar: c.similar,
-        // Kept when they can't be looked up now.
+        // Kept when they aren't looked up now.
         versions: versions?.get(c.id) ?? oldVersions.get(id),
       };
       await tx

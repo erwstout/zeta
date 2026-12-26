@@ -55,8 +55,8 @@ export type ProviderSource = () => Promise<GameProvider | null>;
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
  * demand), then stored.
  *
- * What IGDB sees: ids of games in my library and of their other versions
- * (originals, remasters, remakes), the similar games and series
+ * What IGDB sees: ids of games in my library and, while those are hidden, of
+ * their other versions (originals, remasters, remakes), the similar games and series
  * of every game I played (sorted, unranked), and two fixed lists that are the
  * same for everyone (popular games; recent and upcoming games). My ratings,
  * favorites, taste profile, top genres and favorite studios never go out:
@@ -393,11 +393,11 @@ export class Discover {
   }
 
   /**
-   * Hiding other versions was turned on or off. On counts at once. Off needs a
-   * refresh: the stored picks were made without those games.
+   * Hiding other versions was turned on or off. On, the versions are still to
+   * be looked up. Off, the stored picks were made without those games.
    */
-  async hideVersionsChanged(on: boolean): Promise<void> {
-    if (!on && (await this.lookupsAvailable())) this.refreshInBackground();
+  async hideVersionsChanged(): Promise<void> {
+    if (await this.lookupsAvailable()) this.refreshInBackground();
   }
 
   /** The title of a pick's game, or undefined when it's gone. */

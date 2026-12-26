@@ -257,9 +257,10 @@ describe("discover", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Show unreleased games in Discover" }));
     await waitFor(() => expect(api.settings.discoverUnreleased).toBe(false));
     const versions = screen.getByRole("switch", { name: "Hide other versions of my games" });
+    expect(versions).not.toBeChecked();
     await waitFor(() => expect(versions).toBeEnabled());
     await userEvent.click(versions);
-    await waitFor(() => expect(api.settings.hideVersions).toBe(false));
+    await waitFor(() => expect(api.settings.hideVersions).toBe(true));
     await userEvent.click(screen.getByRole("button", { name: "Restore" }));
     expect(await screen.findByText("Nothing hidden.")).toBeInTheDocument();
   });

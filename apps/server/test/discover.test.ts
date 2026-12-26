@@ -458,12 +458,33 @@ describe("discover", () => {
     expect(titles(await discover.state(), "series")).not.toContain("Hades III");
   });
 
+  it("doesn't hide other versions or ask IGDB about them until that is turned on", async () => {
+    const { db, discover, fake } = await setup();
+    let asked = 0;
+    fake.provider.versionLinks = async () => {
+      asked++;
+      return [{ id: 211, releaseDate: null, sameGame: [101], remakes: [], editionOf: null }];
+    };
+    await ratedLibrary(db);
+    await discover.refresh();
+    expect(titles(await discover.state(), "series")).toContain("God of War");
+    expect(asked).toBe(0);
+
+    await setSetting(db, "hideVersions", { enabled: true });
+    await discover.hideVersionsChanged();
+    // Joins the refresh that started.
+    await discover.refresh();
+    expect(asked).toBeGreaterThan(0);
+    expect(titles(await discover.state(), "series")).not.toContain("God of War");
+  });
+
   it("hides other versions of my games, and brings them back when that is turned off", async () => {
     const { db, discover, fake } = await setup();
     // 211 is the original of Hades (101): Hades is its remaster, 205 its port, 206 its remake.
     fake.provider.versionLinks = async (ids) =>
       ids.some((id) => id === 101 || id === 211) ? [{ id: 211, releaseDate: null, sameGame: [101, 205], remakes: [206], editionOf: null }] : [];
     await ratedLibrary(db);
+    await setSetting(db, "hideVersions", { enabled: true });
     await discover.refresh();
     const series = titles(await discover.state(), "series");
     expect(series).toContain("Hades III");
@@ -472,17 +493,18 @@ describe("discover", () => {
     expect((await discover.browse({})).picks.map((p) => p.title)).not.toContain("God of War");
 
     await setSetting(db, "hideVersions", { enabled: false });
-    await discover.hideVersionsChanged(false);
+    await discover.hideVersionsChanged();
     await discover.refresh();
     expect(titles(await discover.state(), "series")).toEqual(expect.arrayContaining(["God of War", "Hades II"]));
 
-    // Back on: no refresh needed.
+    // Back on: the versions are known already.
     await setSetting(db, "hideVersions", { enabled: true });
     expect(titles(await discover.state(), "series")).not.toContain("God of War");
   });
 
   it("still refreshes when versions can't be looked up, and asks again next time", async () => {
     const { db, discover, fake } = await setup();
+    await setSetting(db, "hideVersions", { enabled: true });
     const works = fake.provider.versionLinks;
     fake.provider.versionLinks = async () => {
       throw new ProviderError("IGDB refused");
@@ -500,6 +522,7 @@ describe("discover", () => {
 
   it("keeps the versions it knows when details are renewed and the versions can't be looked up", async () => {
     const { db, discover, fake } = await setup();
+    await setSetting(db, "hideVersions", { enabled: true });
     await addGame(db, "Hades", { igdbId: 101 });
     await db
       .update(games)
@@ -517,6 +540,7 @@ describe("discover", () => {
 
   it("stops asking about versions of a game IGDB no longer knows", async () => {
     const { db, discover, fake } = await setup();
+    await setSetting(db, "hideVersions", { enabled: true });
     await addGame(db, "Gone", { igdbId: 999 });
     await db.update(games).set({ discoverMeta: meta(), discoverMetaAt: NOW.toISOString() }).run();
     let asked = 0;

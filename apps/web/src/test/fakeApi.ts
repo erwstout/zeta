@@ -94,7 +94,7 @@ export function fakeApi({
     platforms: [],
     storefronts: [],
     discoverUnreleased: true,
-    hideVersions: true,
+    hideVersions: false,
     timeZone: localTimeZone(),
   } as AppSettings,
   /** The password the fake accepts once login is on. */

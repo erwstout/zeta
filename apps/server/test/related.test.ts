@@ -21,6 +21,7 @@ async function setup({
   unrated = [] as Raw[],
   similar = [] as Raw[],
   versions = [] as Record<string, unknown>[],
+  hideVersions = false,
 } = {}) {
   const bodies: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -36,6 +37,7 @@ async function setup({
   });
   const t = await testApp({ fetch: fetch as unknown as typeof globalThis.fetch });
   await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "secret" }));
+  if (hideVersions) await t.app.request("/api/settings", json("PATCH", { hideVersions }));
   const related = async () => (await (await t.app.request("/api/lookups/related/5")).json()) as RelatedGame[];
   return { ...t, bodies, related };
 }
@@ -95,6 +97,7 @@ describe("related games", () => {
     const { app, database, related } = await setup({
       base: { similar_games: [60, 61, 62] },
       similar: [rated(60), rated(61), rated(62)],
+      hideVersions: true,
       versions: [{ id: 60, remasters: [5, 61], remakes: [62] }],
     });
     const ids = async () => (await related()).map((g) => g.igdbId);
@@ -109,7 +112,7 @@ describe("related games", () => {
   });
 
   it("leaves out versions of other games in the library", async () => {
-    const { database, related } = await setup({ base: { similar_games: [60, 61] }, similar: [rated(60), rated(61)] });
+    const { database, related } = await setup({ hideVersions: true, base: { similar_games: [60, 61] }, similar: [rated(60), rated(61)] });
     const meta = { genres: [], themes: [], developers: [], series: [], similar: [], versions: [60] };
     const game = await database.db.insert(games).values({ source: "igdb", sourceId: "900", title: "Remaster", discoverMeta: meta }).returning().get();
     await database.db.insert(libraryEntries).values({ gameId: game.id, status: "backlog" }).run();
@@ -121,6 +124,7 @@ describe("related games", () => {
       base: series,
       ratedInSeries: range(100, 20).map((id) => rated(id)),
       next: [{ ...rated(190, 3), first_release_date: FUTURE }],
+      hideVersions: true,
       versions: [{ id: 100, remasters: [5, 101, 102, 103] }],
     });
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(104, 7), 190]);
@@ -136,6 +140,7 @@ describe("related games", () => {
         { id: 191, name: "Sequel", first_release_date: FUTURE + 1 },
         { id: 190, name: "Remaster", first_release_date: FUTURE },
       ],
+      hideVersions: true,
       versions: [{ id: 5, remasters: [190] }],
     });
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(100, 7), 191]);
@@ -147,7 +152,6 @@ describe("related games", () => {
       similar: [rated(60), rated(61)],
       versions: [{ id: 60, remasters: [5] }],
     });
-    await app.request("/api/settings", json("PATCH", { hideVersions: false }));
     expect((await related()).map((g) => g.igdbId)).toEqual([60, 61]);
     expect(bodies.some((b) => b.includes("version_parent; where"))).toBe(false);
     await app.request("/api/settings", json("PATCH", { hideVersions: true }));

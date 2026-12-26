@@ -683,7 +683,7 @@ describe("add game", () => {
         platforms: ["PlayStation 4"],
         storefronts: [],
         discoverUnreleased: true,
-        hideVersions: true,
+        hideVersions: false,
         timeZone: "UTC",
       },
       searchResults: [{ igdbId: 7, title: "Outer Wilds", releaseYear: 2019, platforms: ["PC", "PlayStation 4"], coverUrl: null, inLibrary: null }],
@@ -707,7 +707,7 @@ describe("add game", () => {
     platforms: ["PlayStation 4"],
     storefronts: ["GOG", "Humble"],
     discoverUnreleased: true,
-    hideVersions: true,
+    hideVersions: false,
     timeZone: "UTC",
   } as const;
 

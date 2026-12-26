@@ -366,7 +366,7 @@ export function settingsRoutes({ database: { db }, backups, discover }: RouteDep
         applyTimeZone(saved.timeZone);
         backups.reschedule();
       }
-      if (patch.hideVersions !== undefined) await discover.hideVersionsChanged(patch.hideVersions);
+      if (patch.hideVersions !== undefined) await discover.hideVersionsChanged();
       return c.json(saved);
     });
 }

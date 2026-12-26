@@ -25,7 +25,7 @@ describe("settings", () => {
       platforms: [],
       storefronts: [],
       discoverUnreleased: true,
-      hideVersions: true,
+      hideVersions: false,
       timeZone: localTimeZone(),
     });
 
@@ -41,7 +41,7 @@ describe("settings", () => {
       platforms: ["PlayStation 5", "PC"],
       storefronts: ["Steam", "Physical"],
       discoverUnreleased: true,
-      hideVersions: true,
+      hideVersions: false,
       timeZone: localTimeZone(),
     });
 
