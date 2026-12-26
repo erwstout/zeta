@@ -35,15 +35,18 @@ export function UnownedGamePage({ igdbId }: { igdbId: number }) {
   const query = useQuery({ ...gameQuery(igdbId), enabled: available });
   const details = available ? query.data : undefined;
   const card = available ? pick : undefined;
-  const gone = isNotFound(query.error);
-  usePageTitle(gone ? "Game not found" : (details?.title ?? card?.title));
+  const gone = available && isNotFound(query.error);
+  const off = lookups.data?.available === false;
+  usePageTitle(off ? "Game lookups are off" : gone ? "Game not found" : (details?.title ?? card?.title));
 
   const owned = library.data?.find((e) => igdbIdOf(e) === igdbId);
   if (owned) return <Navigate to="/library/$entryId" params={{ entryId: String(owned.id) }} replace />;
+  // Without the library, it can't say whether the game is mine.
+  if (library.isLoadingError) return <LoadFailed title="Couldn't load your library" error={library.error} onRetry={() => void library.refetch()} />;
   if (lookups.isLoadingError) return <LoadFailed title="Couldn't load this game" error={lookups.error} onRetry={() => void lookups.refetch()} />;
   // Not before the library is here: it may be one of my games.
   if (lookups.isPending || library.isPending) return <Loading />;
-  if (!available) {
+  if (off) {
     return (
       <EmptyState icon="discover" title="Game lookups are off">
         <p>Games that aren't in your library come from IGDB. Turn on game lookups to see them.</p>
@@ -92,6 +95,7 @@ interface GameProps {
 }
 
 function Game({ pick, suggested, igdbId, children }: GameProps) {
+  const { history } = useRouter();
   const back = useGoBack("/discover");
   const { add, busy } = useAddPicks();
   const hide = useHidePicks(add);
@@ -131,7 +135,9 @@ function Game({ pick, suggested, igdbId, children }: GameProps) {
         open={hiding}
         onOpenChange={setHiding}
         onHide={async (choice) => {
-          if (await hide(pick, choice)) back();
+          const here = history.location.state.__TSR_key;
+          // I may have left while it was saving.
+          if ((await hide(pick, choice)) && history.location.state.__TSR_key === here) back();
         }}
       />
     </div>

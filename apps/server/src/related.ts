@@ -65,7 +65,7 @@ export class RelatedGames {
     return this.row(provider, igdbId, found);
   }
 
-  /** Other versions of my games, and of this one, unless I have them too or turned hiding off. */
+  /** Other versions of my games (this one too, if it is mine), unless I have them too or turned hiding off. */
   private async hiddenVersions(provider: GameProvider, igdbId: number, found: Found): Promise<Set<number>> {
     if (!(await hidesVersions(this.db))) return new Set();
     const rows = await this.db
@@ -75,9 +75,11 @@ export class RelatedGames {
       .where(eq(games.source, "igdb"))
       .all();
     const mine = rows.map((g) => ({ igdbId: igdbIdOf(g), meta: g.meta }));
-    // A game added a moment ago has none stored yet. A failed lookup is tried again on the next visit.
-    if (!mine.some((g) => g.igdbId === igdbId && g.meta?.versions)) found.versions ??= (await otherVersions(provider, [igdbId]))?.get(igdbId) ?? null;
     const hide = versionsNotOwned(mine);
+    const game = mine.find((g) => g.igdbId === igdbId);
+    if (!game) return hide;
+    // A game added a moment ago has none stored yet. A failed lookup is tried again on the next visit.
+    if (!game.meta?.versions) found.versions ??= (await otherVersions(provider, [igdbId]))?.get(igdbId) ?? null;
     const owned = new Set(mine.map((g) => g.igdbId));
     for (const id of found.versions ?? []) if (!owned.has(id)) hide.add(id);
     return hide;

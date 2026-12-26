@@ -121,9 +121,12 @@ export function useAddPicks() {
   const add = async (pick: DiscoverPick, status: "backlog" | "wishlist" | "completed" = addPickAction(pick).status, force = false) => {
     if (pick.igdbId == null) return;
     const { key } = pick;
-    // On the game's own page, no link: its library page opens by itself. Asked now, as it may be open before the answer is read.
-    const onItsPage = router.state.location.pathname === `/games/${pick.igdbId}`;
-    const link = (entryId: number) => (onItsPage ? {} : { action: { label: "Open", onClick: () => openEntry(entryId) } });
+    // On the game's own page, no link: its library page opens by itself, maybe before the answer is read. Unless I left meanwhile.
+    const path = () => router.history.location.pathname;
+    const itsPage = `/games/${pick.igdbId}`;
+    const wasThere = path() === itsPage;
+    const link = (entryId: number) =>
+      wasThere && [itsPage, `/library/${entryId}`].includes(path()) ? {} : { action: { label: "Open", onClick: () => openEntry(entryId) } };
     setPickBusy(key, true);
     try {
       // Not mutate() callbacks: those only run for the latest add, and several can run at once.

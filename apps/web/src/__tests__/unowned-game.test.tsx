@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RelatedGame } from "@zeta/shared";
+import type { DiscoverState, RelatedGame } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { keys } from "../lib/api.ts";
 import { fakeApi, makeDetails, makeEntry } from "../test/fakeApi.ts";
@@ -99,7 +99,105 @@ describe("a game that isn't in the library", () => {
     queryClient.setQueryData(keys.game(26226), celeste);
     expect(await screen.findByText("Game lookups are off")).toBeInTheDocument();
     expect(screen.queryByText("Celeste")).not.toBeInTheDocument();
+    expect(document.title).toBe("Game lookups are off · ZETA");
     expect(api.requests.some((r) => r.path.startsWith("/api/lookups/"))).toBe(false);
+  });
+
+  /** Holds requests that match until `release`, or answers them with `answer`. */
+  const intercept = (match: (method: string, path: string) => boolean, answer?: () => Response) => {
+    const real = globalThis.fetch;
+    const waiting: (() => void)[] = [];
+    const seen = { count: 0, release: () => waiting.splice(0).forEach((go) => void go()) };
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(input instanceof Request ? input.url : input, "http://zeta.test").pathname;
+      if (!match(init?.method ?? "GET", path)) return real(input, init);
+      seen.count++;
+      if (answer) {
+        await new Promise((r) => setTimeout(r, 10));
+        return answer();
+      }
+      await new Promise<void>((r) => waiting.push(r));
+      return real(input, init);
+    });
+    return seen;
+  };
+
+  it("doesn't guess, or keep asking, when the library can't be loaded", async () => {
+    fakeApi({ lookups, igdbGames: [celeste], related: [towerfall] });
+    const library = intercept(
+      (_, path) => path === "/api/library",
+      () => Response.json({ error: "Database is stuck" }, { status: 500 }),
+    );
+    renderAt("/games/26226");
+    expect(await screen.findByText("Couldn't load your library")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(library.count).toBe(1);
+    expect(screen.queryByRole("button", { name: "Add to backlog" })).not.toBeInTheDocument();
+  });
+
+  const discover: DiscoverState = {
+    rows: [
+      {
+        id: "loved",
+        title: "Because you loved…",
+        picks: [
+          {
+            key: "igdb:26226",
+            igdbId: 26226,
+            entryId: null,
+            title: "Celeste",
+            releaseYear: 2018,
+            coverUrl: null,
+            heroUrl: null,
+            genres: [],
+            summary: null,
+            why: "Loved by players",
+            comingSoon: false,
+          },
+        ],
+      },
+    ],
+    refreshedAt: null,
+    refreshing: false,
+    error: null,
+    lookups: true,
+    rated: 7,
+    ratedNeeded: 5,
+  };
+  const openFromDiscover = async () => {
+    const router = renderAt("/library");
+    await router.navigate({ to: "/discover" });
+    const row = within(await screen.findByRole("region", { name: "Because you loved…" }));
+    await userEvent.click(row.getByRole("button", { name: /^Celeste/ }));
+    await screen.findByText("Help Madeline climb.");
+    return router;
+  };
+
+  it("goes back once when I leave while a hide is saving", async () => {
+    fakeApi({ lookups, igdbGames: [celeste], discover });
+    const router = await openFromDiscover();
+    const saving = intercept((method, path) => method === "POST" && path === "/api/discover/hidden");
+    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Hide Celeste?" })).getByRole("button", { name: "Hide" }));
+    await waitFor(() => expect(saving.count).toBe(1));
+    await userEvent.click(await screen.findByRole("button", { name: "Back" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+    saving.release();
+    expect(await screen.findByText("Hid Celeste")).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.pathname).toBe("/discover");
+  });
+
+  it("links the game when I leave while it is being added", async () => {
+    fakeApi({ lookups, igdbGames: [celeste], discover });
+    const router = await openFromDiscover();
+    const saving = intercept((method, path) => method === "POST" && path === "/api/library");
+    await userEvent.click(screen.getByRole("button", { name: "Add to backlog" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
+    saving.release();
+    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/library\/\d+$/));
   });
 
   it("says so when IGDB doesn't have it, and lets me try again when it can't be reached", async () => {

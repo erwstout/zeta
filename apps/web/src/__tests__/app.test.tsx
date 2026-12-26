@@ -88,6 +88,7 @@ describe("destinationFor", () => {
     expect(destinationFor("/")).toBe("home");
     expect(destinationFor("/library")).toBe("library");
     expect(destinationFor("/library/42")).toBe("library");
+    expect(destinationFor("/games/42")).toBe("discover");
     expect(destinationFor("/libraryx")).toBeNull();
     expect(destinationFor("/nope")).toBeNull();
   });
