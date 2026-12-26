@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.26.0](https://github.com/erwstout/zeta/compare/v0.25.0...v0.26.0) (2026-12-26)
+
+### Features
+
+* add motion across the app ([#83](https://github.com/erwstout/zeta/issues/83)) ([8d9603d](https://github.com/erwstout/zeta/commit/8d9603dc32b820f6b5203278aa4171388625c342))
+
 ## [0.25.0](https://github.com/erwstout/zeta/compare/v0.24.0...v0.25.0) (2026-12-26)
 
 ### Features
