@@ -75,6 +75,7 @@ import { RelatedGames } from "./related.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { playtimeStats } from "./stats.ts";
+import { storageUse } from "./storage.ts";
 import { addToUpNext, removeFromUpNext, reorderUpNext, upNextIds } from "./up-next.ts";
 import { jsonBody, queryParams } from "./validate.ts";
 import { log } from "./log.ts";
@@ -394,8 +395,8 @@ export function settingsRoutes({ database: { db }, backups, discover }: RouteDep
     });
 }
 
-/** Full JSON export (a download) and nightly SQLite backups. */
-export function dataRoutes({ database: { db }, backups }: RouteDeps) {
+/** Full JSON export (a download), nightly SQLite backups, and the disk space it all takes. */
+export function dataRoutes({ database: { db }, images, art, backups }: RouteDeps) {
   return new Hono()
     .get("/export", async (c) => {
       const data = await exportAll(db);
@@ -409,6 +410,15 @@ export function dataRoutes({ database: { db }, backups }: RouteDeps) {
         throw new AppError(`Couldn't write the backup: ${errorMessage(err)}`, 500);
       });
       return c.json(backups.status());
+    })
+    .get("/storage", async (c) => {
+      const paths = { dbFile: backups.dbFile, imagesDir: images.dir, imageCacheDir: art.dir, backupsDir: backups.dir };
+      const use = await storageUse(paths).catch((err: unknown) => {
+        log.error({ err }, "Couldn't measure storage");
+        // Names the folder: most likely it belongs to another user, which its owner can fix.
+        throw new AppError(`Couldn't read ZETA's files: ${errorMessage(err)}`, 500);
+      });
+      return c.json(use);
     });
 }
 

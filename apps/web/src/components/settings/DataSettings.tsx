@@ -15,7 +15,10 @@ export function DataSettings() {
   const backups = useQuery(backupsQuery());
   const run = useMutation({
     mutationFn: () => read(api.data.backups.$post()),
-    onSuccess: (s) => qc.setQueryData(keys.backups, s),
+    onSuccess: (s) => {
+      qc.setQueryData(keys.backups, s);
+      void qc.invalidateQueries({ queryKey: keys.storage });
+    },
   });
   const b = backups.data;
   const last = b?.backups[0];

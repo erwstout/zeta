@@ -17,3 +17,10 @@ export function formatDate(iso: string | null | undefined) {
 
 /** "1 game", "1,204 games". `many` is for words that don't just take an s. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** A file size: "0 kB", "177 kB", "9.4 MB", "1.2 GB". In thousands, like phones and most file managers count. */
+export function formatBytes(bytes: number) {
+  const kb = Math.ceil(bytes / 1000);
+  const [n, unit] = kb < 1000 ? [kb, "kilobyte"] : kb < 999_500 ? [kb / 1000, "megabyte"] : [kb / 1e6, "gigabyte"];
+  return n.toLocaleString(undefined, { style: "unit", unit, maximumFractionDigits: unit !== "kilobyte" && n < 10 ? 1 : 0 });
+}
