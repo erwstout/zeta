@@ -44,6 +44,7 @@ export * from "./components/molecules/GameCover";
 export * from "./components/molecules/GameRow";
 export * from "./components/molecules/GenreTile";
 export * from "./components/molecules/MetaGrid";
+export * from "./components/molecules/MoreText";
 export * from "./components/molecules/OptionCard";
 export * from "./components/molecules/PasswordStrengthMeter";
 export * from "./components/molecules/PickCard";
