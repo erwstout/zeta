@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   DISCOVER_BROWSE_MAX,
@@ -8,7 +8,6 @@ import {
   type DiscoverRow,
   type DiscoverState,
   errorMessage,
-  type HidePick,
 } from "@zeta/shared";
 import { Banner, IconButton, PickRow, ScreenHeader, useToast } from "@zeta/ui";
 import { useState } from "react";
@@ -18,16 +17,14 @@ import { DiscoverResults } from "../components/DiscoverResults.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { LoadFailed, QueryView } from "../components/QueryView.tsx";
-import { PickSheet } from "../components/PickSheet.tsx";
 import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { WeekendSection } from "../components/WeekendSection.tsx";
-import { useAppActions } from "../lib/actions.tsx";
-import { keys } from "../lib/api.ts";
+import { keys, lookupsQuery } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
-import { useOpenGame } from "../lib/nav.ts";
+import { useOpenPick } from "../lib/nav.ts";
 import { pickSummary, usePickSheet } from "../lib/picks.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
-import { discoverBrowseQuery, discoverQuery, useAddPicks, useHidePick, useRefreshDiscover, useUnhidePick } from "../lib/discover.ts";
+import { discoverBrowseQuery, discoverQuery, useAddPicks, useHidePicks, useRefreshDiscover } from "../lib/discover.ts";
 import type { DiscoverSearch } from "../lib/discoverFilter.ts";
 import { useAddToUpNext, useRemoveFromUpNext } from "../lib/upNext.ts";
 
@@ -59,6 +56,8 @@ export function DiscoverPage() {
   const browse = useQuery(discoverBrowseQuery(filter, limit));
   // The tabs keep every genre in the same order whatever the filters, so they never move under a thumb.
   const everything = useQuery(discoverBrowseQuery({}, DISCOVER_BROWSE_PAGE));
+  // For the page of a new game: it shows nothing until it knows that lookups are on.
+  usePrefetchQuery(lookupsQuery());
   const refresh = useRefreshDiscover();
   const toast = useToast();
   usePageTitle("Discover");
@@ -144,17 +143,14 @@ interface DiscoverProps {
 
 function Discover({ state, filter, filtered, results, loadingResults, onShowMore, onFilter }: DiscoverProps) {
   const navigate = useNavigate();
-  const openGame = useOpenGame();
-  const actions = useAppActions();
   const toast = useToast();
   const qc = useQueryClient();
-  const hide = useHidePick();
-  const unhide = useUnhidePick();
   const queue = useAddToUpNext();
   const unqueue = useRemoveFromUpNext();
   const hiding = usePickSheet();
-  const viewing = usePickSheet();
-  const { add, busy, setPickBusy } = useAddPicks(viewing.closeFor);
+  const { add, busy, setPickBusy } = useAddPicks();
+  const hide = useHidePicks(add);
+  const open = useOpenPick({ suggested: true });
   // An Undo that fails says so too.
   const onError = (err: Error) => toast({ text: err.message });
 
@@ -182,28 +178,6 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
     } finally {
       setPickBusy(pick.key, false);
     }
-  };
-
-  const doHide = async (pick: DiscoverPick, choice: Omit<HidePick, "key">) => {
-    try {
-      await hide.mutateAsync({ key: pick.key, ...choice });
-      if (choice.reason === "played" && pick.entryId != null) {
-        const entryId = pick.entryId;
-        // Logging it (marked finished) sets it completed with a date.
-        toast({ text: `Hid ${pick.title}`, action: { label: "Log it", onClick: () => actions.logSession({ entryId }) } });
-      } else if (choice.reason === "played") {
-        toast({ text: `Hid ${pick.title}`, action: { label: "Add as completed", onClick: () => void add(pick, "completed") } });
-      } else {
-        toast({ text: `Hid ${pick.title}`, action: { label: "Undo", onClick: () => unhide.mutate(pick.key, { onError }) } });
-      }
-    } catch (err) {
-      toast({ text: errorMessage(err) });
-    }
-  };
-
-  const open = (pick: DiscoverPick) => {
-    if (pick.entryId != null) openGame(pick.entryId);
-    else viewing.show(pick);
   };
 
   const needsRatings = state.lookups && state.rated < state.ratedNeeded;
@@ -311,16 +285,8 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
         open={hiding.open}
         onOpenChange={hiding.onOpenChange}
         onHide={(choice) => {
-          if (hiding.pick) void doHide(hiding.pick, choice);
+          if (hiding.pick) void hide(hiding.pick, choice);
         }}
-      />
-      <PickSheet
-        pick={viewing.pick}
-        open={viewing.open}
-        onOpenChange={viewing.onOpenChange}
-        adding={viewing.pick ? busy.has(viewing.pick.key) : false}
-        onAdd={(p) => void add(p)}
-        onHide={hiding.show}
       />
     </div>
   );

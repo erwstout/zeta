@@ -182,7 +182,10 @@ const collapseStyle = {
 } satisfies Record<string, CSSProperties>;
 
 export interface GameHeroProps {
-  game: GameSummary;
+  /** Without a status for a game that isn't in the library. */
+  game: Omit<GameSummary, "status"> & Partial<Pick<GameSummary, "status">>;
+  /** Small line over the title, in place of the status. */
+  label?: string;
   onBack?: () => void;
   actions?: ReactNode;
   /** Leave room at the bottom for a HeroSheet that slides up over the hero. */
@@ -198,7 +201,7 @@ export interface GameHeroProps {
 }
 
 /** Game page variant: cover + title + genres over the art instead of stats. */
-export function GameHero({ game, onBack, actions, overlap, collapse = false, className }: GameHeroProps) {
+export function GameHero({ game, label, onBack, actions, overlap, collapse = false, className }: GameHeroProps) {
   const hero = useRef<HTMLElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const collapsing = collapse && !!overlap;
@@ -248,8 +251,9 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
             <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={92} priority className="shadow-float" />
           </div>
           <div className="min-w-0 flex-1">
-            <StatusPill status={game.status} onArt className="mb-2" />
-            <h1 className="font-display text-display-l font-extrabold uppercase">{game.title}</h1>
+            {game.status && <StatusPill status={game.status} onArt className="mb-2" />}
+            {label && <div className="mb-1 text-label font-bold uppercase text-on-art/80">{label}</div>}
+            <h1 className="font-display text-display-l font-extrabold uppercase break-words">{game.title}</h1>
             {game.genres?.length ? <div className="mt-1 text-small text-on-art/80">{game.genres.join(" · ")}</div> : null}
           </div>
         </div>

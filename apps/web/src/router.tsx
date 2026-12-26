@@ -12,6 +12,7 @@ import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
 import { validateStatsSearch } from "./lib/stats.ts";
+import { UnownedGamePage } from "./routes/UnownedGamePage.tsx";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 
 const rootRoute = createRootRoute({
@@ -37,6 +38,15 @@ const gameRoute = createRoute({
     const id = pathId(gameRoute.useParams().entryId);
     // Key: a fresh page (and form state) per game.
     return id === null ? <NotFoundPage /> : <GamePage key={id} id={id} />;
+  },
+});
+
+const unownedGameRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/games/$igdbId",
+  component: function UnownedGame() {
+    const igdbId = pathId(unownedGameRoute.useParams().igdbId);
+    return igdbId === null ? <NotFoundPage /> : <UnownedGamePage key={igdbId} igdbId={igdbId} />;
   },
 });
 
@@ -103,6 +113,7 @@ const routeTree = rootRoute.addChildren([
   homeRoute,
   libraryRoute,
   gameRoute,
+  unownedGameRoute,
   upNextRoute,
   discoverRoute,
   logRoute,

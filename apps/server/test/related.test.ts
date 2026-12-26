@@ -22,6 +22,8 @@ async function setup({
   similar = [] as Raw[],
   versions = [] as Record<string, unknown>[],
   hideVersions = false,
+  /** The game itself is in my library. */
+  own = false,
 } = {}) {
   const bodies: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -38,6 +40,10 @@ async function setup({
   const t = await testApp({ fetch: fetch as unknown as typeof globalThis.fetch });
   await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "secret" }));
   if (hideVersions) await t.app.request("/api/settings", json("PATCH", { hideVersions }));
+  if (own) {
+    const game = await t.database.db.insert(games).values({ source: "igdb", sourceId: "5", title: "The game" }).returning().get();
+    await t.database.db.insert(libraryEntries).values({ gameId: game.id, status: "backlog" }).run();
+  }
   const related = async () => (await (await t.app.request("/api/lookups/related/5")).json()) as RelatedGame[];
   return { ...t, bodies, related };
 }
@@ -98,6 +104,7 @@ describe("related games", () => {
       base: { similar_games: [60, 61, 62] },
       similar: [rated(60), rated(61), rated(62)],
       hideVersions: true,
+      own: true,
       versions: [{ id: 60, remasters: [5, 61], remakes: [62] }],
     });
     const ids = async () => (await related()).map((g) => g.igdbId);
@@ -109,6 +116,17 @@ describe("related games", () => {
 
     await app.request("/api/settings", json("PATCH", { hideVersions: false }));
     expect(await ids()).toEqual([60, 61, 62]);
+  });
+
+  it("keeps other versions of a game that isn't in the library, and doesn't ask for them", async () => {
+    const { bodies, related } = await setup({
+      base: { similar_games: [60] },
+      similar: [rated(60)],
+      hideVersions: true,
+      versions: [{ id: 5, remasters: [60] }],
+    });
+    expect((await related()).map((g) => g.igdbId)).toEqual([60]);
+    expect(bodies.some((b) => b.includes("version_parent; where"))).toBe(false);
   });
 
   it("leaves out versions of other games in the library", async () => {
@@ -125,6 +143,7 @@ describe("related games", () => {
       ratedInSeries: range(100, 20).map((id) => rated(id)),
       next: [{ ...rated(190, 3), first_release_date: FUTURE }],
       hideVersions: true,
+      own: true,
       versions: [{ id: 100, remasters: [5, 101, 102, 103] }],
     });
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(104, 7), 190]);
@@ -141,6 +160,7 @@ describe("related games", () => {
         { id: 190, name: "Remaster", first_release_date: FUTURE },
       ],
       hideVersions: true,
+      own: true,
       versions: [{ id: 5, remasters: [190] }],
     });
     expect((await related()).map((g) => g.igdbId)).toEqual([...range(100, 7), 191]);
@@ -150,6 +170,7 @@ describe("related games", () => {
     const { app, bodies, related } = await setup({
       base: { similar_games: [60, 61] },
       similar: [rated(60), rated(61)],
+      own: true,
       versions: [{ id: 60, remasters: [5] }],
     });
     expect((await related()).map((g) => g.igdbId)).toEqual([60, 61]);

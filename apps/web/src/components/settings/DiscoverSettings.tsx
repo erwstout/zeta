@@ -27,7 +27,8 @@ export function DiscoverSettings() {
     <Section title="Discover">
       <p className="text-small text-muted">
         Picks are chosen and scored on your server. IGDB only sees the games in your library, their other versions if you hide those, the similar games and
-        series of every game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
+        series of every game you played, and lists that are the same for everyone. It also sees which new games you open. Your ratings, favorites and taste
+        never leave.
       </p>
       <Rows>
         <SettingRow
