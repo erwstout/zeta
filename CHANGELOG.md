@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.0](https://github.com/erwstout/zeta/compare/v0.24.0...v0.25.0) (2026-12-26)
+
+### Features
+
+* **discover:** option to hide other versions of games in the library ([#82](https://github.com/erwstout/zeta/issues/82)) ([c4c83c9](https://github.com/erwstout/zeta/commit/c4c83c9f895bf7ac65ee3a532de750dfd7a18f6c))
+
 ## [0.24.0](https://github.com/erwstout/zeta/compare/v0.23.0...v0.24.0) (2026-12-25)
 
 ### Features
