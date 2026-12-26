@@ -9,7 +9,7 @@ import { reducedMotion } from "@zeta/ui";
 /** The `view-transition-name` that ties the two covers together. Only one element may have it at a time. */
 const COVER = "game-cover";
 
-const isGamePage = (path: string | undefined) => !!path && /^\/library\/\d+$/.test(path);
+const isGamePage = (path: string | undefined) => !!path && /^\/(library|games)\/\d+$/.test(path);
 
 /** The big cover on a game's page. */
 const heroCover = () => document.querySelector<HTMLElement>("[data-hero-cover] [data-cover]");

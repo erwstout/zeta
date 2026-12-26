@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { GameAddon, LibraryEntry } from "@zeta/shared";
+import type { GameAddon } from "@zeta/shared";
 import { Button, GameRow, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { addonsQuery, api, invalidateOwned, read } from "../lib/api.ts";
-import { igdbArtSeed, igdbIdOf } from "../lib/games.ts";
+import { igdbArtSeed } from "../lib/games.ts";
 import { useLookupsAvailable } from "../lib/lookups.ts";
 import { Rows, Section } from "./Section.tsx";
 
@@ -16,8 +16,7 @@ const SHOWN = 5;
  * clean; they live here, tied to the base game, and can be added from here.
  * Only while game lookups are on.
  */
-export function Addons({ entry }: { entry: LibraryEntry }) {
-  const igdbId = igdbIdOf(entry);
+export function Addons({ igdbId }: { igdbId: number | null }) {
   const available = useLookupsAvailable() && !!igdbId;
   const addons = useQuery({ ...addonsQuery(igdbId ?? 0), enabled: available });
   const [all, setAll] = useState(false);

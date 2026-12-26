@@ -23,14 +23,12 @@ export function pickSummary(p: DiscoverPick): PickSummary {
   };
 }
 
-/** The game a sheet is about. It outlives `open`, so the sheet keeps its contents until it is gone. */
+/** The pick a sheet is about. It outlives `open`, so the sheet keeps its contents until it is gone. */
 export function usePickSheet() {
   const [state, setState] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });
   return {
     ...state,
     show: (pick: DiscoverPick) => setState({ pick, open: true }),
     onOpenChange: (open: boolean) => setState((s) => ({ ...s, open })),
-    /** Closes the sheet if it is still about this pick: it may have moved on to another. */
-    closeFor: (key: string) => setState((s) => (s.pick?.key === key ? { ...s, open: false } : s)),
   };
 }

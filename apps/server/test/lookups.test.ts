@@ -227,6 +227,42 @@ describe("lookups", () => {
     expect(fake.calls.at(-1)?.url).toBe("https://images.igdb.com/igdb/image/upload/t_cover_small/co2i0p.jpg");
   });
 
+  it("gives a game's details without saving it", async () => {
+    const { app, imagesDir } = await setup();
+    const res = await app.request("/api/lookups/game/113112");
+    expect(await res.json()).toEqual({
+      igdbId: 113112,
+      title: "Hades",
+      releaseYear: 2020,
+      releasedOn: "2020-09-17",
+      comingSoon: false,
+      studios: ["Supergiant Games"],
+      gameModes: ["Single player"],
+      genres: ["Roguelike", "Action"],
+      platforms: ["PC", "Nintendo Switch"],
+      summary: "Defy the god of the dead.",
+      coverUrl: "/api/lookups/cover/co2i0p",
+      heroUrl: "/api/lookups/hero/ar9xy",
+      timeToBeat: { rushed: 1200, normal: 1500, complete: 3600 },
+      ratings: { critics: { score: 93, count: 61 }, players: { score: 88, count: 1734 } },
+    });
+    expect(await (await app.request("/api/library")).json()).toEqual([]);
+    expect(readdirSync(imagesDir)).toEqual([]);
+    expect((await app.request("/api/lookups/game/abc")).status).toBe(404);
+  });
+
+  it("knows a game that isn't out, and one IGDB doesn't have", async () => {
+    let rows: object[] = [{ id: 1, name: "Soon", first_release_date: 4_000_000_000 }];
+    const fetch = (async (input: string | URL | Request) =>
+      Response.json(
+        String(input).startsWith("https://id.twitch.tv/") ? { access_token: "tok", expires_in: 5000 } : String(input).endsWith("/games") ? rows : [],
+      )) as typeof globalThis.fetch;
+    const { app } = await setup({ fetch, calls: [] });
+    expect(await (await app.request("/api/lookups/game/1")).json()).toMatchObject({ title: "Soon", comingSoon: true, timeToBeat: null });
+    rows = [];
+    expect((await app.request("/api/lookups/game/2")).status).toBe(404);
+  });
+
   it("lists a game's expansions and DLC, expansions first, without soundtracks or cosmetics", async () => {
     const { app, fake } = await setup();
     const res = await app.request("/api/lookups/addons/113112");
@@ -243,6 +279,7 @@ describe("lookups", () => {
     const res = await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
     expect(await res.json()).toEqual({ configured: true, enabled: false, available: false });
     expect((await app.request("/api/lookups/search?q=hades")).status).toBe(409);
+    expect((await app.request("/api/lookups/game/113112")).status).toBe(409);
   });
 
   it("adds an IGDB game with art and time to beat stored locally", async () => {

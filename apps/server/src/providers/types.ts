@@ -27,6 +27,8 @@ export interface ProviderGame extends GameFacts {
   id: number;
   title: string;
   releaseYear: number | null;
+  /** Unix seconds. Null = no date yet. */
+  releaseDate: number | null;
   genres: string[];
   summary: string | null;
   platforms: string[];
