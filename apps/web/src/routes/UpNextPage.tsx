@@ -69,6 +69,9 @@ export function UpNextPage() {
   );
 }
 
+/** `idle`: cards also slide when the arrows, Start or Remove move them, not only while one is dragged. */
+const transition = { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", idle: true };
+
 const shrank = (before: number, after: number) => after < before;
 
 function Queue({ entries }: { entries: LibraryEntry[] }) {
@@ -87,6 +90,8 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
   // When a game leaves, the ones below move up, and their buttons land under my thumb.
   const settling = useSettling(ids.length, shrank);
   const leaving = remove.isPending || start.isPending;
+  /** Fades while the server takes it off. Back in full if that fails. */
+  const leavingId = remove.isPending ? remove.variables : start.isPending ? start.variables : undefined;
   /** For screen readers: where the game went. */
   const [moved, setMoved] = useState("");
 
@@ -151,6 +156,7 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
             onMove={(dir) => move(index, dir === "up" ? index - 1 : index + 1)}
             onOpen={() => open(entry.id)}
             busy={leaving}
+            leaving={entry.id === leavingId}
             onStart={() => void startGame(entry)}
             onRemove={() => void removeGame(entry)}
           />
@@ -168,6 +174,7 @@ function SortableCard({
   index,
   total,
   busy,
+  leaving,
   onMove,
   onOpen,
   onStart,
@@ -177,16 +184,17 @@ function SortableCard({
   index: number;
   total: number;
   busy: boolean;
+  leaving: boolean;
   onMove: (dir: "up" | "down") => void;
   onOpen: () => void;
   onStart: () => void;
   onRemove: () => void;
 }) {
-  const { ref, handleRef, isDragSource } = useSortable({ id: entry.id, index });
+  const { ref, handleRef, isDragSource } = useSortable({ id: entry.id, index, transition });
   const game = toSummary(entry);
   const meta = [timeToBeatLabel(entry), entry.platforms.join(", ")].filter(Boolean).join(" · ");
   return (
-    <li ref={ref}>
+    <li ref={ref} className={leaving ? "opacity-0 transition-opacity duration-200" : "transition-opacity duration-200"}>
       <QueueCard
         game={game}
         position={index + 1}

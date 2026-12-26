@@ -2,6 +2,7 @@ import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { AppNav } from "@zeta/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AddGameSheet } from "./components/AddGameSheet.tsx";
+import { FinishedGame } from "./components/FinishedGame.tsx";
 import { ImportWatcher } from "./components/ImportWatcher.tsx";
 import { LogSessionSheet } from "./components/LogSessionSheet.tsx";
 import { type AppActions, AppActionsContext, type LogTarget } from "./lib/actions.tsx";
@@ -14,6 +15,7 @@ export function AppShell() {
   // The target outlives `open` so the sheet keeps its contents while it animates closed.
   const [logOpen, setLogOpen] = useState(false);
   const [logTarget, setLogTarget] = useState<LogTarget>({});
+  const [finished, setFinished] = useState<{ entryId?: number; open: boolean }>({ open: false });
   const actions = useMemo<AppActions>(
     () => ({
       addGame: () => setAdding(true),
@@ -21,6 +23,7 @@ export function AppShell() {
         setLogTarget(t);
         setLogOpen(true);
       },
+      celebrate: (entryId) => setFinished({ entryId, open: true }),
     }),
     [],
   );
@@ -64,6 +67,7 @@ export function AppShell() {
         <ImportWatcher />
         <AddGameSheet open={adding} onOpenChange={setAdding} />
         <LogSessionSheet open={logOpen} onOpenChange={setLogOpen} entryId={logTarget.entryId} session={logTarget.session} />
+        <FinishedGame entryId={finished.entryId} open={finished.open} onOpenChange={(open) => setFinished((f) => ({ ...f, open }))} />
       </div>
     </AppActionsContext>
   );

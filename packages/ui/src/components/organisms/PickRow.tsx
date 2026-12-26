@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useListMotion } from "../../lib/useListMotion";
 import { cn } from "../../lib/utils";
 import { SectionHeader } from "../molecules/MetaGrid";
 import { PickCard, type PickCardProps, type PickSummary } from "../molecules/PickCard";
@@ -21,6 +22,7 @@ export interface PickRowProps extends Omit<PickCardProps, "pick" | "busy" | "wid
 
 /** A row of picks (Discover, related games): a header and a side-scrolling list of pick cards. */
 export function PickRow({ title, hint, controls, picks, listKey, empty, busyIds, className, ...card }: PickRowProps) {
+  const list = useListMotion<HTMLUListElement>();
   return (
     <section aria-label={title} className={cn("flex flex-col gap-3", className)}>
       <SectionHeader title={title} hint={hint} />
@@ -28,7 +30,7 @@ export function PickRow({ title, hint, controls, picks, listKey, empty, busyIds,
       {picks.length === 0 && empty ? (
         <p className="rounded-xl bg-surface p-4 text-muted">{empty}</p>
       ) : (
-        <ul key={listKey} className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
+        <ul key={listKey} ref={list} className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1 md:mx-0 md:px-0">
           {picks.map((p) => (
             <li key={p.id} className="shrink-0">
               <PickCard pick={p} busy={busyIds?.has(p.id)} {...card} />

@@ -428,7 +428,7 @@ describe("game page", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.requests).toContainEqual({ method: "PUT", path: "/api/library/9/earlier", body: { minutes: 108 * 60 } }));
     expect(await screen.findByText("108h earlier + 3h logged")).toBeInTheDocument();
-    expect(screen.getByText("111h")).toBeInTheDocument();
+    expect(await screen.findByText("111h")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit earlier playtime" })).toHaveTextContent(/Before ZETA/);
     expect(api.sessions).toHaveLength(1);
 

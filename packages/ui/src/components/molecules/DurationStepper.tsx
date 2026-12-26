@@ -20,7 +20,9 @@ export function DurationStepper({ minutes, onChange, step = 15, presets = [30, 6
       <div className="flex items-center justify-between gap-3 rounded-xl bg-surface p-2">
         <IconButton icon="minus" label={`Less time (${step} min)`} onClick={() => onChange(Math.max(0, minutes - step))} disabled={minutes <= 0} />
         <output aria-live="polite" className="font-display text-display-l font-extrabold tabular-nums">
-          {formatMinutes(minutes)}
+          <span key={minutes} className="block animate-tick">
+            {formatMinutes(minutes)}
+          </span>
         </output>
         <IconButton icon="plus" label={`More time (${step} min)`} onClick={() => onChange(minutes + step)} />
       </div>

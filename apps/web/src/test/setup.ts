@@ -15,3 +15,9 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView ??= () => {};
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.releasePointerCapture ??= () => {};
+
+// Nor the Web Animations API, which dnd-kit uses to slide cards: every animation is over at once.
+const done = { finished: Promise.resolve(), addEventListener() {}, cancel() {}, finish() {}, pause() {}, playState: "finished" };
+Element.prototype.animate ??= () => done as unknown as Animation;
+Element.prototype.getAnimations ??= () => [];
+Document.prototype.getAnimations ??= () => [];

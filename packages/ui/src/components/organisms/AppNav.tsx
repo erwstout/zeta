@@ -72,9 +72,10 @@ export function AppNav({ active, onNavigate, renderLink, onAdd, layout = "auto",
             onClick={onAdd}
             className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-[calc(--spacing(5)+env(safe-area-inset-right))] z-40"
           />
+          {/* Named, so a cover flying between pages goes under the bar, not over it. */}
           <nav
             aria-label="Main"
-            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur [view-transition-name:app-nav]"
           >
             <ul className="mx-auto flex max-w-lg">
               {navItems.map((it) => (

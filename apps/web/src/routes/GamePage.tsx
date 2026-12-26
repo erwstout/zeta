@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import type { LibraryEntry } from "@zeta/shared";
-import { Banner, Button, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, StarRating, useToast } from "@zeta/ui";
+import { Banner, Button, CountUp, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, StarRating, useToast } from "@zeta/ui";
 import { Fragment, useState } from "react";
 import { Addons } from "../components/Addons.tsx";
 import { EarlierPlaytimeSheet } from "../components/EarlierPlaytimeSheet.tsx";
@@ -19,14 +19,20 @@ import { Section } from "../components/Section.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
-import { entryQuery, isNotFound } from "../lib/api.ts";
+import { entryQuery, isNotFound, keys, libraryQuery } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
 import { playedOnSteam, toSummary, usePatchEntry } from "../lib/games.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 
 /** One game: hero, status, my details, ratings, time to beat, notes, play log, about, related games. */
 export function GamePage({ id }: { id: number }) {
-  const entry = useQuery(entryQuery(id));
+  const qc = useQueryClient();
+  // The library list has the same entry: start from it, so the page is there at once (and its cover can fly in).
+  const entry = useQuery({
+    ...entryQuery(id),
+    initialData: () => qc.getQueryData(libraryQuery().queryKey)?.find((e) => e.id === id),
+    initialDataUpdatedAt: () => qc.getQueryState(keys.library)?.dataUpdatedAt,
+  });
   // Gone for good (deleted here or on another device), even if an old copy is still cached.
   const gone = isNotFound(entry.error);
   usePageTitle(gone ? "Game not found" : (entry.data?.game.title ?? (entry.error ? "Couldn't load this game" : undefined)));
@@ -70,7 +76,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-[calc(var(--radius-2xl)*(1-var(--hero-p,0)))]"
       />
 
-      <HeroSheet className="-mx-5 flex flex-col gap-8 px-5 md:mx-0 md:px-0">
+      <HeroSheet className="-mx-5 *:animate-rise flex flex-col gap-8 px-5 md:mx-0 md:px-0">
         <section className="flex flex-wrap items-center gap-3">
           <Button variant="primary" icon="play" onClick={() => actions.logSession({ entryId: entry.id })}>
             Log session
@@ -126,7 +132,9 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         open={sheet === "status"}
         onOpenChange={(o) => setSheet(o ? "status" : null)}
         value={entry.status}
-        onPick={(status) => patch.mutate({ status })}
+        onPick={(status) =>
+          patch.mutate({ status }, { onSuccess: () => status === "completed" && entry.status !== "completed" && actions.celebrate(entry.id) })
+        }
       />
       <EarlierPlaytimeSheet entry={entry} open={sheet === "earlier"} onOpenChange={(o) => setSheet(o ? "earlier" : null)} />
       <EditGameSheet entry={entry} open={sheet === "edit"} onOpenChange={(o) => setSheet(o ? "edit" : null)} />
@@ -147,11 +155,12 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
 function Played({ entry }: { entry: LibraryEntry }) {
   if (!entry.minutesPlayed) return "—";
   const steam = playedOnSteam(entry);
-  if (!entry.earlier && !steam) return formatMinutes(entry.minutesPlayed);
+  const total = <CountUp value={entry.minutesPlayed} format={formatMinutes} />;
+  if (!entry.earlier && !steam) return total;
   const logged = entry.minutesLogged;
   return (
     <>
-      {formatMinutes(entry.minutesPlayed)}
+      {total}
       <span className="block truncate text-small font-normal text-muted">
         {steam || !entry.earlier ? "From Steam" : `${formatMinutes(entry.earlier.minutes)} earlier${logged > 0 ? ` + ${formatMinutes(logged)} logged` : ""}`}
       </span>
