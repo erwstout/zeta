@@ -11,6 +11,7 @@ import { HoursInput } from "../components/molecules/HoursInput";
 import { GameCover } from "../components/molecules/GameCover";
 import { GameRow } from "../components/molecules/GameRow";
 import { MetaGrid, ScreenHeader, SectionHeader } from "../components/molecules/MetaGrid";
+import { MoreText } from "../components/molecules/MoreText";
 import { OptionCard, StatusOption } from "../components/molecules/OptionCard";
 import { PasswordStrengthMeter } from "../components/molecules/PasswordStrengthMeter";
 import { RankRow } from "../components/molecules/RankRow";
@@ -134,6 +135,13 @@ export const All: StoryObj = {
               <StatusOption key={s} status={s} selected={status === s} onSelect={() => setStatus(s)} />
             ))}
           </div>
+        </Card>
+        <Card title="MoreText">
+          <MoreText>
+            {
+              "You wake on a beach with no name and one oar. The tide is out, and it has been out for a year. Walk the sea floor, find the towns it left behind, and learn who pulled the plug. Trade with salt merchants, light the old lamps, and choose what to give back when the water finally turns. Every lamp you light changes the way home."
+            }
+          </MoreText>
         </Card>
         <Card title="MetaGrid · Headers">
           <ScreenHeader eyebrow="Your games" title="Library" onBack={() => {}} actions={<Button size="sm">Edit</Button>} />

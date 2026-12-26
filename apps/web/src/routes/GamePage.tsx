@@ -24,6 +24,7 @@ import { useAppActions } from "../lib/actions.tsx";
 import { entryQuery, isNotFound, keys, libraryQuery } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
 import { playedOnSteam, toSummary, usePatchEntry } from "../lib/games.ts";
+import { useLookupsAvailable } from "../lib/lookups.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 
 /** One game: hero, status, my details, ratings, time to beat, notes, play log, about, related games. */
@@ -67,6 +68,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const rate = usePatchEntry(entry.id);
   const rating = (rate.isPending ? rate.variables.rating : entry.rating) ?? 0;
   const actions = useAppActions();
+  const lookups = useLookupsAvailable();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | "earlier" | null>(null);
   const game = toSummary(entry);
   const mock = useMock();
@@ -141,7 +143,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         <Section title="Manage">
           <ArtButtons entry={entry} kind="cover" />
           <ArtButtons entry={entry} kind="hero" />
-          {entry.game.source === "igdb" && <RestoreArtButton entry={entry} />}
+          {lookups && entry.game.source === "igdb" && <RestoreArtButton entry={entry} />}
           <div>
             <Button icon="trash" onClick={() => setSheet("delete")}>
               Delete game

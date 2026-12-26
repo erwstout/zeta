@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import type { LookupStatus } from "@zeta/shared";
 import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { useState } from "react";
 import { api, lookupsQuery, read } from "../lib/api.ts";
@@ -7,6 +8,11 @@ import { IgdbKeyForm } from "./IgdbKeyForm.tsx";
 import { useReturnFocus } from "../lib/useReturnFocus.ts";
 import { PartFailed } from "./QueryView.tsx";
 import { Rows, Section } from "./Section.tsx";
+
+const keyHint = ({ configured, enabled }: LookupStatus) => {
+  if (!enabled) return configured ? "Saved, but not used while game lookups are off." : "Not set. Turn on game lookups to add one.";
+  return configured ? "Saved. Searches run on this server, never in your browser." : "Not set. Create a free Twitch app to get one.";
+};
 
 /** IGDB key (a free Twitch app) and the lookups switch. */
 export function GameDatabaseSettings() {
@@ -17,11 +23,15 @@ export function GameDatabaseSettings() {
   const remove = useMutation({ mutationFn: () => read(api.lookups.igdb.$delete()), onSuccess: done });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
-    onSuccess: done,
+    onSuccess: (status) => {
+      setEditing(false);
+      done(status);
+    },
   });
 
   const s = status.data;
-  const showForm = editing || (s && !s.configured);
+  // Saving a key checks it with Twitch, so not while lookups are off.
+  const showForm = s?.enabled && (editing || !s.configured);
 
   return (
     <Section title="Game database">
@@ -41,13 +51,15 @@ export function GameDatabaseSettings() {
         />
         <SettingRow
           title="IGDB key"
-          hint={!s ? undefined : s.configured ? "Saved. Searches run on this server, never in your browser." : "Not set. Create a free Twitch app to get one."}
+          hint={!s ? undefined : keyHint(s)}
           trailing={
-            s?.configured && !editing ? (
+            s?.configured && !showForm ? (
               <div className="flex gap-2">
-                <Button ref={change} size="sm" onClick={() => setEditing(true)}>
-                  Change
-                </Button>
+                {s.enabled && (
+                  <Button ref={change} size="sm" onClick={() => setEditing(true)}>
+                    Change
+                  </Button>
+                )}
                 <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>
                   Remove
                 </Button>

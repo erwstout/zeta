@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { type DiscoverPick, igdbKey, type LibraryEntry, type RelatedGame } from "@zeta/shared";
 import { PickRow, type PickSummary } from "@zeta/ui";
-import { libraryQuery, lookupsQuery, relatedQuery } from "../lib/api.ts";
+import { libraryQuery, relatedQuery } from "../lib/api.ts";
 import { useAddPicks } from "../lib/discover.ts";
 import { igdbIdOf } from "../lib/games.ts";
+import { useLookupsAvailable } from "../lib/lookups.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { pickSummary, usePickSheet } from "../lib/picks.ts";
 import { PickSheet } from "./PickSheet.tsx";
@@ -13,8 +14,7 @@ const relationLabel = { series: "Same series", similar: "Similar game" } as cons
 /** Games in the same series, and similar ones. Only for IGDB games, while game lookups are on. */
 export function RelatedGames({ entry }: { entry: LibraryEntry }) {
   const igdbId = igdbIdOf(entry);
-  const lookups = useQuery(lookupsQuery());
-  const available = !!igdbId && !!lookups.data?.available;
+  const available = useLookupsAvailable() && !!igdbId;
   const related = useQuery({ ...relatedQuery(igdbId ?? 0), enabled: available });
   const library = useQuery({ ...libraryQuery(), enabled: available });
 

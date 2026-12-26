@@ -3,8 +3,9 @@ import { Link } from "@tanstack/react-router";
 import type { GameAddon, LibraryEntry } from "@zeta/shared";
 import { Button, GameRow, useToast } from "@zeta/ui";
 import { useState } from "react";
-import { addonsQuery, api, invalidateOwned, lookupsQuery, read } from "../lib/api.ts";
+import { addonsQuery, api, invalidateOwned, read } from "../lib/api.ts";
 import { igdbArtSeed, igdbIdOf } from "../lib/games.ts";
+import { useLookupsAvailable } from "../lib/lookups.ts";
 import { Rows, Section } from "./Section.tsx";
 
 const kindLabel = { expansion: "Expansion", dlc: "DLC" } as const;
@@ -13,14 +14,15 @@ const SHOWN = 5;
 /**
  * Expansions and DLC of an IGDB game. Search leaves them out to keep results
  * clean; they live here, tied to the base game, and can be added from here.
+ * Only while game lookups are on.
  */
 export function Addons({ entry }: { entry: LibraryEntry }) {
   const igdbId = igdbIdOf(entry);
-  const lookups = useQuery(lookupsQuery());
-  const addons = useQuery({ ...addonsQuery(igdbId ?? 0), enabled: !!igdbId && !!lookups.data?.available });
+  const available = useLookupsAvailable() && !!igdbId;
+  const addons = useQuery({ ...addonsQuery(igdbId ?? 0), enabled: available });
   const [all, setAll] = useState(false);
 
-  if (!igdbId || !addons.data?.length) return null;
+  if (!available || !addons.data?.length) return null;
   const list = all ? addons.data : addons.data.slice(0, SHOWN);
   return (
     <Section title="Expansions and DLC">

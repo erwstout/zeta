@@ -36,6 +36,8 @@ function fakeServices({
   gate = Promise.resolve(),
   /** Called for each IGDB search. Return a status to fail it. */
   onSearch = (_title: string): number | undefined | Promise<number | undefined> => undefined,
+  /** Called for each IGDB game asked for by id. */
+  onGame = (_id: number): void | Promise<void> => undefined,
 } = {}) {
   const calls: string[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -65,6 +67,8 @@ function fakeServices({
         return Response.json(Object.values(IGDB).filter((g) => g.name.toLowerCase().includes(q)));
       }
       const id = Number(body.match(/where id = (\d+)/)?.[1]);
+      await onGame(id);
+      init?.signal?.throwIfAborted();
       return Response.json(IGDB[id] ? [IGDB[id]] : []);
     }
     if (url === "https://api.igdb.com/v4/game_time_to_beats") return Response.json([]);
@@ -581,10 +585,38 @@ describe("file import", () => {
       expect(job.items.map((i) => i.reason)).toEqual([null, "Game lookups are off", "Game lookups are off", "Game lookups are off"]);
       expect(asked).toBe(2);
       const before = services.calls.length;
+      // Hades was matched on IGDB before that, so nothing is imported yet and the matches are kept.
+      expect((await app.request(`/api/imports/${job.id}/apply`, { method: "POST" })).status).toBe(409);
+      expect((await settled(app, job.id)).status).toBe("review");
+      await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "manual" } }] }));
       await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
-      expect((await settled(app, job.id)).items.map((i) => i.result?.outcome)).toEqual(["failed", "added", "added", "added"]);
+      expect((await settled(app, job.id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added", "added", "added"]);
       expect(services.calls).toHaveLength(before);
     }
+  });
+
+  it("adds the rest by hand, with their details, when lookups are turned off while importing", async () => {
+    let asked = 0;
+    const { app } = await setup({
+      onGame: async () => {
+        if (++asked === 2) await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
+      },
+    });
+    const csv = "Title,Rating,Notes\nHades,5,one\nCeleste,4,two\nOuter Wilds,3,three\n";
+    const { id } = (await (await uploadCsv(app, csv)).json()) as ImportJobSummary;
+    const { items } = await settled(app, id);
+    expect(items.map((i) => i.target.type)).toEqual(["igdb", "igdb", "igdb"]);
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    const done = await settled(app, id);
+    expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "added", "added"]);
+    expect(done.items[2]?.result).toMatchObject({ note: expect.stringMatching(/^Game lookups were turned off, so it was added by hand/) });
+    expect(done.items[0]?.result).not.toHaveProperty("note");
+    expect((await library(app)).map((e) => [e.game.title, e.game.source, e.rating, e.notes]).sort()).toEqual([
+      ["Celeste", "manual", 8, "two"],
+      ["Hades", "igdb", 10, "one"],
+      ["Outer Wilds", "manual", 6, "three"],
+    ]);
+    expect(asked).toBe(2);
   });
 
   it("adds same-title games from different years apart, and titles with no letters or numbers too", async () => {

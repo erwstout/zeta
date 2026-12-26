@@ -133,8 +133,28 @@ describe("Steam settings", () => {
 });
 
 describe("import", () => {
+  it("offers nothing from IGDB with lookups off, and adds those games by hand", async () => {
+    const [mine, doom, mystery] = items as [ImportItem, ImportItem, ImportItem];
+    const withCover = { ...doom, candidates: doom.candidates.map((c) => ({ ...c, coverUrl: "/api/lookups/thumb/co1" })) };
+    const state = fakeApi({ importItems: [mine, withCover, mystery] });
+    renderAt("/import");
+    await userEvent.upload(await screen.findByLabelText("Import file"), new File(["Game\nHades\n"], "mine.csv", { type: "text/csv" }));
+    await userEvent.click(screen.getByRole("button", { name: "Upload and match" }));
+
+    expect(await screen.findByText("1 game matched on IGDB can't be added", undefined, slow)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    expect(document.querySelector('img[src^="/api/lookups/"]')).toBeNull();
+    expect(screen.getByRole("combobox", { name: "What to do with Doom" })).toHaveTextContent("Needs game lookups");
+    expect(screen.queryByText("Several IGDB games have this title")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not found on IGDB")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add by hand" }));
+    expect(sent(state, "PATCH", "/api/imports/500")).toEqual([{ changes: [{ index: 1, target: { type: "manual" } }] }]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import" })).toBeEnabled());
+  });
+
   it("uploads a CSV, reviews the matches and imports", async () => {
-    const state = fakeApi({ importItems: items });
+    const state = fakeApi({ importItems: items, lookups: { configured: true, enabled: true, available: true } });
     const router = renderAt("/settings");
     await userEvent.click(await screen.findByRole("link", { name: "Import games" }));
     expect(await screen.findByRole("heading", { name: "Import", level: 1 })).toBeInTheDocument();
