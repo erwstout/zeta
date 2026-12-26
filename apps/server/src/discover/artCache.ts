@@ -6,7 +6,7 @@ import { log } from "../log.ts";
 import type { GameProvider, ImageSize } from "../providers/types.ts";
 
 /** Sizes kept on disk: Discover's covers and heroes. */
-type CachedSize = Exclude<ImageSize, "thumb">;
+export type CachedSize = Extract<ImageSize, "cover" | "hero">;
 
 export interface ArtRef {
   size: CachedSize;

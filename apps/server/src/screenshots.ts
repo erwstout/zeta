@@ -29,8 +29,8 @@ export class Screenshots {
   private readonly dir: string;
   private readonly maxBytes: number;
   private readonly now: () => number;
-  /** The clean-up that is running: pictures kept meanwhile wait for the next one. */
-  private trimming: Promise<void> | null = null;
+  /** A clean-up is running: pictures kept meanwhile wait for the next one. */
+  private trimming = false;
 
   constructor(dir: string, { maxBytes = MAX_BYTES, now = Date.now }: { maxBytes?: number; now?: () => number } = {}) {
     this.dir = dir;
@@ -69,17 +69,21 @@ export class Screenshots {
     return bytes;
   }
 
-  /** A full disk must not cost me the picture that is already here. */
+  /** A full disk must not cost me the picture that is already here, nor must it wait for the clean-up. */
   private async keep(file: string, bytes: Uint8Array): Promise<void> {
     try {
       await writeAtomic(this.dir, file, bytes);
-      this.trimming ??= this.trim().finally(() => {
-        this.trimming = null;
-      });
-      await this.trimming;
     } catch (err) {
       log.warn(`Couldn't keep a screenshot: ${errorMessage(err)}`);
+      return;
     }
+    if (this.trimming) return;
+    this.trimming = true;
+    void this.trim()
+      .catch((err: unknown) => log.warn(`Couldn't clean up old screenshots: ${errorMessage(err)}`))
+      .finally(() => {
+        this.trimming = false;
+      });
   }
 
   private async trim(): Promise<void> {

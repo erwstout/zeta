@@ -38,7 +38,7 @@ import {
   upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
-import type { ArtCache } from "./discover/artCache.ts";
+import type { ArtCache, CachedSize } from "./discover/artCache.ts";
 import type { Auth } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
@@ -307,7 +307,7 @@ type ImageLoader = (provider: GameProvider, imageId: string) => Promise<Uint8Arr
 
 /** Discover's kept art. A miss is fetched but not kept: the cache holds only what Discover's warm picks. */
 const keptArt =
-  (art: ArtCache, size: "cover" | "hero"): ImageLoader =>
+  (art: ArtCache, size: CachedSize): ImageLoader =>
   async (provider, imageId) =>
     (await art.read(size, imageId)) ?? provider.image(imageId, size);
 

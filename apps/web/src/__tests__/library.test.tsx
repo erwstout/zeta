@@ -238,7 +238,9 @@ describe("game page", () => {
         renderAt(`/library/${entry.id}`);
         expect(await screen.findByText("Manage")).toBeInTheDocument();
         await waitFor(() => expect(api.requests.some((r) => r.path === (asked ? "/api/lookups/screenshots/500" : "/api/lookups"))).toBe(true));
-        await waitFor(() => expect(screen.queryByText("Screenshots")).not.toBeInTheDocument());
+        // Not the row, nor the space held for it.
+        await waitFor(() => expect(screen.queryByTestId("screenshots-loading")).not.toBeInTheDocument());
+        expect(screen.queryByText("Screenshots")).not.toBeInTheDocument();
         expect(api.requests.some((r) => r.path.includes("/screenshots/"))).toBe(asked);
         cleanup();
       }

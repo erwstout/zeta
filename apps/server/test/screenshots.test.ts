@@ -68,6 +68,7 @@ describe("screenshots", () => {
       await shots.get(provider, "screenshot", id);
       if (i < 2) utimesSync(join(dir, `screenshot-${id}.img`), 1000 + i, 1000 + i);
     }
-    expect(readdirSync(dir).sort()).toEqual(["cover-co1.img", "screenshot-b.img", "screenshot-c.img"]);
+    // The clean-up doesn't hold up the picture.
+    await vi.waitFor(() => expect(readdirSync(dir).sort()).toEqual(["cover-co1.img", "screenshot-b.img", "screenshot-c.img"]));
   });
 });

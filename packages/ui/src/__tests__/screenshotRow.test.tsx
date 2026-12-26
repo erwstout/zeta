@@ -33,6 +33,18 @@ describe("ScreenshotRow", () => {
     expect(within(viewer).getByText("3 of 3")).toBeInTheDocument();
   });
 
+  it("leaves the browser's Back shortcut alone", async () => {
+    const viewer = await open(2);
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    expect(within(viewer).getByText("2 of 3")).toBeInTheDocument();
+  });
+
+  it("says so when a picture doesn't load", async () => {
+    const viewer = await open(1);
+    fireEvent.error(within(viewer).getByRole("img", { name: "Screenshot 1 of 3" }));
+    expect(within(viewer).getByText("Couldn't load this screenshot")).toBeInTheDocument();
+  });
+
   it("closes with the focus on the picture I was looking at", async () => {
     await open(1);
     await userEvent.keyboard("{ArrowRight}{Escape}");

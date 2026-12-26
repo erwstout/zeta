@@ -3,6 +3,7 @@ import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, 
 import { reducedMotion } from "../../lib/reducedMotion";
 import { cn } from "../../lib/utils";
 import { useThemeStyle } from "../../theme/ThemeProvider";
+import { Icon } from "../atoms/Icon";
 import { IconButton } from "../atoms/IconButton";
 import { SectionHeader } from "../molecules/MetaGrid";
 
@@ -29,11 +30,24 @@ const cardWidth = "w-[84%] max-w-[440px]";
 /** Holds the row's place while it loads, so what's below doesn't jump. */
 export function ScreenshotRowPlaceholder() {
   return (
-    <div aria-hidden className="flex flex-col gap-3">
+    <div aria-hidden data-testid="screenshots-loading" className="flex flex-col gap-3">
       <SectionHeader title={"\u00a0"} />
       <div className={cn("mb-1 aspect-video rounded-xl bg-surface", cardWidth)} />
     </div>
   );
+}
+
+/** A picture that fills its box, or a plain tile when it doesn't load. The button around it has the name. */
+function Thumb({ src }: { src: string }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return (
+      <span className="grid size-full place-items-center bg-raised text-muted">
+        <Icon name="offline" />
+      </span>
+    );
+  }
+  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />;
 }
 
 /** A game's screenshots: a row to swipe, and a tap opens them full screen. */
@@ -69,7 +83,7 @@ export function ScreenshotRow({ shots, title, className }: ScreenshotRowProps) {
               }}
               className="block aspect-video w-full overflow-hidden rounded-xl bg-raised"
             >
-              <img src={shot.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+              <Thumb src={shot.url} />
             </button>
           </li>
         ))}
@@ -95,6 +109,8 @@ function Viewer({ open, title, onClose, onClosed, ...pager }: ViewerProps) {
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
+        {/* Covered by the viewer, but it keeps the page behind from scrolling. */}
+        <Dialog.Overlay className="fixed inset-0 z-50" />
         <Dialog.Content
           style={themeStyle}
           aria-describedby={undefined}
@@ -120,17 +136,22 @@ function Viewer({ open, title, onClose, onClosed, ...pager }: ViewerProps) {
 function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | "onAt" | "onClose">) {
   const track = useRef<HTMLDivElement>(null);
   const previews = useRef<HTMLDivElement>(null);
-  /** `at`, for handlers that outlive a render. */
+  /** `at`, for handlers that outlive a render. A press moves it at once, so quick presses add up. */
   const current = useRef(at);
   current.current = at;
   const count = shots.length;
+  /** Scrolling to `at` after a press: the pictures passed on the way don't count. */
+  const gliding = useRef(false);
+  const zoomed = usePageZoom(track);
   const pull = usePullDown(track, onClose);
 
   const go = (i: number) => {
     if (i < 0 || i >= count) return;
-    track.current?.scrollTo?.({ left: i * track.current.clientWidth, behavior: glide() });
-    // Without layout (or with nothing to scroll) no scroll event says so.
-    if (!track.current?.clientWidth) onAt(i);
+    const el = track.current;
+    gliding.current = !!el && Math.abs(el.scrollLeft - i * el.clientWidth) > 1;
+    current.current = i;
+    onAt(i);
+    el?.scrollTo?.({ left: i * el.clientWidth, behavior: glide() });
   };
 
   // Opens on the picture I tapped, and stays on the same one when the phone turns.
@@ -148,8 +169,17 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
   const onScroll = () => {
     const el = track.current;
     if (!el?.clientWidth) return;
+    if (gliding.current) {
+      if (Math.abs(el.scrollLeft - current.current * el.clientWidth) <= 1) gliding.current = false;
+      return;
+    }
     const i = Math.min(count - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)));
     if (i !== current.current) onAt(i);
+  };
+
+  /** A finger or the wheel took over, or the scroll stopped short: where it is now counts again. */
+  const takeOver = () => {
+    gliding.current = false;
   };
 
   useEffect(() => {
@@ -163,6 +193,8 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
   // Anywhere in the viewer: opened, the focus is on the viewer itself, not on a button.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Alt or Cmd and an arrow is the browser's Back.
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.key === "ArrowRight") go(current.current + 1);
       else if (e.key === "ArrowLeft") go(current.current - 1);
       else return;
@@ -181,7 +213,7 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
         alt=""
         className="absolute inset-0 -z-10 size-full scale-125 animate-fade-in object-cover opacity-45 blur-3xl motion-reduce:animate-none"
       />
-      <div className="flex items-center justify-between px-5 pt-[max(20px,env(safe-area-inset-top))] squat:absolute squat:inset-x-0 squat:top-0 squat:z-10">
+      <div className="flex items-center justify-between pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] pt-[max(20px,env(safe-area-inset-top))] squat:absolute squat:inset-x-0 squat:top-0 squat:z-10">
         <span aria-live="polite" className="rounded-full bg-shade/45 px-3 py-1.5 text-small font-semibold tabular-nums">
           {at + 1} of {count}
         </span>
@@ -191,8 +223,18 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
         <div
           ref={track}
           onScroll={onScroll}
+          onScrollEnd={() => {
+            takeOver();
+            onScroll();
+          }}
+          onWheel={takeOver}
+          onTouchStart={takeOver}
           {...pull}
-          className="flex size-full touch-pan-x snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none]"
+          className={cn(
+            "flex size-full snap-x snap-mandatory overscroll-x-contain [scrollbar-width:none]",
+            // Zoomed in, a finger moves around the picture instead.
+            zoomed ? "touch-auto overflow-hidden" : "touch-pan-x touch-pinch-zoom overflow-x-auto overflow-y-hidden",
+          )}
         >
           {shots.map((shot, i) => (
             <div key={shot.url} className="flex size-full shrink-0 snap-center snap-always items-center justify-center md:px-20 squat:px-0">
@@ -223,7 +265,7 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
       {count > 1 && (
         <div
           ref={previews}
-          className="relative flex justify-center-safe gap-2 overflow-x-auto px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-3 [scrollbar-width:none] squat:hidden"
+          className="relative flex justify-center-safe gap-2 overflow-x-auto pb-[max(20px,env(safe-area-inset-bottom))] pl-[max(20px,env(safe-area-inset-left))] pr-[max(20px,env(safe-area-inset-right))] pt-3 [scrollbar-width:none] squat:hidden"
         >
           {shots.map((shot, i) => (
             <button
@@ -237,7 +279,7 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
                 i === at ? "outline-2 outline-offset-2 outline-accent" : "opacity-55 hover:opacity-80",
               )}
             >
-              <img src={shot.url} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+              <Thumb src={shot.url} />
             </button>
           ))}
         </div>
@@ -249,6 +291,7 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
 /** Shows the row's picture at once, and the largest one when it has loaded. Only for the picture in view and its neighbors. */
 function Picture({ shot, name, near }: { shot: ScreenshotImage; name: string; near: boolean }) {
   const [full, setFull] = useState(false);
+  const [broken, setBroken] = useState(false);
   useEffect(() => {
     if (!near || full) return;
     const img = new Image();
@@ -258,8 +301,17 @@ function Picture({ shot, name, near }: { shot: ScreenshotImage; name: string; ne
       img.onload = null;
     };
   }, [near, full, shot.fullUrl]);
+  if (broken && !full) {
+    return (
+      <p className="flex flex-col items-center gap-2 text-on-art/80">
+        <Icon name="offline" size={28} />
+        Couldn't load this screenshot
+      </p>
+    );
+  }
   return (
     <img
+      onError={() => setBroken(true)}
       src={full ? shot.fullUrl : shot.url}
       alt={name}
       draggable={false}
@@ -267,6 +319,29 @@ function Picture({ shot, name, near }: { shot: ScreenshotImage; name: string; ne
       className="max-h-full w-full object-contain squat:h-full"
     />
   );
+}
+
+/** Zoomed in with a pinch. */
+const isZoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
+
+/** Whether the page is zoomed in. Meanwhile one finger may move it around: the lock on the page's scroll would stop that. */
+function usePageZoom(box: RefObject<HTMLElement | null>) {
+  const [zoomed, setZoomed] = useState(isZoomed);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const el = box.current;
+    const update = () => setZoomed(isZoomed());
+    const letMove = (e: TouchEvent) => {
+      if (isZoomed()) e.stopPropagation();
+    };
+    viewport?.addEventListener("resize", update);
+    el?.addEventListener("touchmove", letMove, { passive: true });
+    return () => {
+      viewport?.removeEventListener("resize", update);
+      el?.removeEventListener("touchmove", letMove);
+    };
+  }, [box]);
+  return zoomed;
 }
 
 /** Let go past this many px and the viewer closes. */
@@ -291,7 +366,7 @@ function usePullDown(box: RefObject<HTMLElement | null>, onClose: () => void) {
   };
   return {
     onPointerDown: (e: PointerEvent) => {
-      if (e.pointerType === "mouse") return;
+      if (e.pointerType === "mouse" || isZoomed()) return;
       // A second finger is a pinch, not a pull.
       if (!e.isPrimary) {
         from.current = null;
