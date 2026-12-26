@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { canonicalTimeZone, localTimeZone } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatBytes } from "../lib/format.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
 
@@ -350,6 +351,40 @@ describe("settings", () => {
     expect(await screen.findByText(/No backup yet/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     expect(await screen.findByText(/Last backup/)).toBeInTheDocument();
+  });
+
+  it("shows the space ZETA takes, and measures it again after a backup", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const storage = await screen.findByTestId("storage");
+    await waitFor(() => expect(storage).toHaveTextContent("1.3 GB"));
+    expect(
+      within(storage)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Game art1.3 GB", "Image cache60 MB", "Backups2 MB", "Database400 kB"]);
+    state.storage = { ...state.storage, total: 1_500_000_000 };
+    await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    await waitFor(() => expect(storage).toHaveTextContent("1.5 GB"));
+  });
+
+  it("says why the space couldn't be measured, and tries again", async () => {
+    const state = fakeApi();
+    state.storageError = "Couldn't read ZETA's files: EACCES: permission denied, scandir '/data/backups'";
+    renderAt("/settings");
+    const banner = (await screen.findByText("Couldn't measure storage", undefined, { timeout: 4000 })).closest<HTMLElement>("[role]")!;
+    expect(banner).toHaveTextContent(state.storageError);
+    expect(screen.getByTestId("server-status")).toHaveTextContent("Running");
+    expect(screen.getByText("1.2.3")).toBeInTheDocument();
+    state.storageError = null;
+    await userEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByTestId("storage")).toHaveTextContent("1.3 GB"));
+    expect(screen.queryByText("Couldn't measure storage")).not.toBeInTheDocument();
+  });
+
+  it("writes sizes the way people read them", () => {
+    const sizes = [0, 2, 177_000, 9_440_000, 312_400_000, 999_600_000, 12_300_000_000];
+    expect(sizes.map(formatBytes)).toEqual(["0 kB", "1 kB", "177 kB", "9.4 MB", "312 MB", "1 GB", "12 GB"]);
   });
 
   it("says there is no telemetry", async () => {
