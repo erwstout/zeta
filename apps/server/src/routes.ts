@@ -203,7 +203,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
-export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
+export function lookupRoutes({ database: { db }, lookups, discover, art }: RouteDeps) {
   const related = new RelatedGames(db);
   return (
     new Hono()
@@ -214,10 +214,13 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       })
       .delete("/igdb", async (c) => {
         await lookups.clearCredentials();
+        discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .put("/enabled", jsonBody(switchSchema), async (c) => {
-        await lookups.setEnabled(c.req.valid("json").enabled);
+        const { enabled } = c.req.valid("json");
+        await lookups.setEnabled(enabled);
+        if (!enabled) discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .get("/search", async (c) => {

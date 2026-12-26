@@ -393,6 +393,12 @@ export class Discover {
     if (needsRefresh && (await this.lookupsAvailable())) this.refreshInBackground();
   }
 
+  /** Lookups were turned off, or the key deleted: an old failure says nothing about when they are on again. */
+  lookupsWentOff(): void {
+    this.lastError = null;
+    this.lastFailedAt = null;
+  }
+
   /**
    * Hiding other versions was turned on or off. On, the versions are still to
    * be looked up. Off, the stored picks were made without those games.

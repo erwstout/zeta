@@ -564,7 +564,7 @@ describe("discover", () => {
   });
 
   it("keeps old picks and reports the error when a refresh fails", async () => {
-    const { db, discover, fake } = await setup();
+    const { db, discover, fake, setLookups } = await setup();
     await ratedLibrary(db);
     await discover.refresh();
     fake.provider.inSeries = async () => {
@@ -575,6 +575,13 @@ describe("discover", () => {
     const state = await discover.state();
     expect(state.error).toBe("IGDB is down");
     expect(titles(state, "series")).toContain("Hades II");
+
+    setLookups(false);
+    expect((await discover.state()).error).toBeNull();
+    // Nor does it come back with lookups.
+    discover.lookupsWentOff();
+    setLookups(true);
+    expect((await discover.state()).error).toBeNull();
   });
 
   it("shows a game IGDB lists twice only once, in every row", async () => {

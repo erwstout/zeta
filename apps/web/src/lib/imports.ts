@@ -50,6 +50,12 @@ export function targetOptions(item: ImportItem, lookups: boolean): { value: stri
 /** The candidate the item points at now, for its cover. */
 export const chosenCandidate = (item: ImportItem) => item.candidates.find((c) => targetValue(candidateTarget(c)) === targetValue(item.target));
 
+/**
+ * Why an item needs a look. Reasons that tell what IGDB answered are left out while lookups are off.
+ * By their text, so it also works for imports saved before: each of those names IGDB, and the ones about my library never do.
+ */
+export const shownReason = ({ reason }: ImportItem, lookups: boolean) => (lookups || !reason?.includes("IGDB") ? reason : null);
+
 /** "PC · Completed · 25h on Steam · ★4.5" */
 export function rowDetails(item: ImportItem): string {
   const r = item.row;

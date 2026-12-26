@@ -32,9 +32,14 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const close = () => setOpen(false);
 
   const available = lookups.data?.available ?? false;
-  // No search, and no adding what it found, when lookups are off or have no key: straight to adding by hand.
-  const current: Step = lookups.isSuccess && !available ? { kind: "manual" } : step;
-  const note = lookups.data?.configured ? "Game lookups are off, so search is unavailable." : "Add an IGDB key in Settings to search for games.";
+  // No search, and no adding what it found, unless lookups are known to be on: straight to adding by hand.
+  // From the data: a failed recheck keeps the last answer, but not isSuccess.
+  const current: Step = !available ? { kind: "manual" } : step;
+  const note = !lookups.data
+    ? "Couldn't check whether game lookups are on, so search is unavailable."
+    : lookups.data.configured
+      ? "Game lookups are off, so search is unavailable."
+      : "Add an IGDB key in Settings to search for games.";
 
   return (
     <Sheet open={open} onOpenChange={setOpen} title={current.kind === "manual" && !lookups.isPending ? "Add game by hand" : "Add game"}>
@@ -51,12 +56,7 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
       ) : current.kind === "confirm" ? (
         <ConfirmStep hit={current.hit} onBack={() => setStep(start)} onDone={close} />
       ) : (
-        <ManualStep
-          startTitle={q.trim()}
-          onBack={available ? () => setStep(start) : undefined}
-          note={lookups.data && !available ? note : undefined}
-          onDone={close}
-        />
+        <ManualStep startTitle={q.trim()} onBack={available ? () => setStep(start) : undefined} note={!available ? note : undefined} onDone={close} />
       )}
     </Sheet>
   );

@@ -649,6 +649,36 @@ describe("add game", () => {
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
   });
 
+  it("goes to adding by hand when lookups go off, also from a picked result and when a recheck fails", async () => {
+    const api = fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds")] });
+    const { queryClient } = renderApp("/library");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Add game" }))[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Add game" });
+    await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Outer Wilds/ }));
+
+    // Turned off on another device.
+    api.lookups = { configured: true, enabled: false, available: false };
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    expect(await screen.findByText("Game lookups are off, so search is unavailable.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("outer");
+
+    api.down = true;
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    expect(queryClient.getQueryState(keys.lookups)?.status).toBe("error");
+    expect(screen.getByLabelText("Title")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  it("shows the IGDB key form only while lookups are on", async () => {
+    fakeApi({ lookups: { configured: false, enabled: false, available: false } });
+    renderAt("/settings");
+    expect(await screen.findByText("Not set. Turn on game lookups to add one.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Client ID/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Game lookups" }));
+    expect(await screen.findByLabelText(/Client ID/i)).toBeInTheDocument();
+  });
+
   it("keeps the search when I go back from a result, and as the title to add by hand", async () => {
     fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds")] });
     renderAt("/library");

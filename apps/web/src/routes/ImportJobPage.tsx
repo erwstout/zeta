@@ -7,13 +7,13 @@ import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, lookupsQuery, read } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { pathId } from "../lib/nav.ts";
-import { useLookupsAvailable, useLookupsOff } from "../lib/lookups.ts";
+import { useLookupsAvailable } from "../lib/lookups.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { igdbArtSeed } from "../lib/games.ts";
-import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
+import { chosenCandidate, parseTargetValue, plan, rowDetails, shownReason, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 import { Rows, Section } from "../components/Section.tsx";
 
 interface Group {
@@ -36,7 +36,7 @@ const groups: Group[] = [
     state: "auto",
     title: "Matched",
     hint: "Same game in your library (merged) or one clear IGDB match (added).",
-    offHint: "Same game in your library (merged).",
+    offHint: "Same game in your library (merged), or one clear match.",
   },
 ];
 
@@ -66,6 +66,9 @@ export function ImportJobPage({ id }: { id: number }) {
   const status = summary.data?.status;
   const settled = !!status && !importBusy(status);
   const job = useQuery({ ...importJobQuery(id), enabled: settled });
+  // The review depends on it, so it waits for the answer.
+  const reviewing = status === "review";
+  const lookups = useQuery({ ...lookupsQuery(), enabled: reviewing });
   usePageTitle("Import");
   // A step finished while this page watched: reload the items and the list (ImportWatcher reloads the library from that).
   // Not on opening the page: everything was just loaded, and past imports changed nothing.
@@ -95,9 +98,9 @@ export function ImportJobPage({ id }: { id: number }) {
 
   if (isNotFound(summary.error) || isNotFound(job.error)) return <ImportNotFound />;
   // A poll that fails now and then keeps the progress on screen; the next one catches up.
-  const failed = summary.isLoadingError ? summary : settled && job.isLoadingError ? job : null;
+  const failed = summary.isLoadingError ? summary : settled && job.isLoadingError ? job : reviewing && lookups.isLoadingError ? lookups : null;
   if (failed) return <LoadFailed title="Couldn't load this import" error={failed.error} onRetry={() => void failed.refetch()} />;
-  if (!summary.data || (settled && !job.data)) return <Loading />;
+  if (!summary.data || (settled && !job.data) || (reviewing && !lookups.data)) return <Loading />;
   // Status from the poll; items from the full job once it has settled.
   const j = summary.data;
   const items = settled && job.data ? { ...job.data, ...j } : null;
@@ -195,9 +198,8 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
   });
   const p = plan(job.items);
   const lookups = useLookupsAvailable();
-  const lookupsOff = useLookupsOff();
   // Matched before lookups went off: these can't be added now.
-  const stuck = lookupsOff ? job.items.filter((it) => it.target.type === "igdb") : [];
+  const stuck = lookups ? [] : job.items.filter((it) => it.target.type === "igdb");
   const stopSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -275,7 +277,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                 selecting ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) } : undefined
               }
             />
-            <p className="text-small text-muted">{(lookupsOff && g.offHint) || g.hint}</p>
+            <p className="text-small text-muted">{(!lookups && g.offHint) || g.hint}</p>
             <Rows as="ul">
               {items.slice(0, shown[g.state] ?? PAGE).map((it) => (
                 <ItemRow
@@ -329,6 +331,7 @@ const ItemRow = memo(function ItemRow({
   const candidate = chosenCandidate(item);
   const chosen = lookups || candidate?.type === "entry" ? candidate : undefined;
   const details = rowDetails(item);
+  const reason = shownReason(item, lookups);
   const adding = item.target.type === "igdb" || item.target.type === "manual";
   return (
     <li className={item.target.type === "skip" ? "flex flex-wrap items-center gap-3 py-3 opacity-60" : "flex flex-wrap items-center gap-3 py-3"}>
@@ -337,7 +340,7 @@ const ItemRow = memo(function ItemRow({
       <div className="min-w-0 flex-1">
         <div className="truncate font-semibold">{item.row.title}</div>
         {details && <div className="truncate text-small text-muted">{details}</div>}
-        {item.reason && <div className="text-small text-status-paused">{item.reason}</div>}
+        {reason && <div className="text-small text-status-paused">{reason}</div>}
       </div>
       {/* On a phone the pickers get their own line, so the title keeps its room. */}
       <div className="flex w-full flex-wrap gap-2 sm:w-auto">

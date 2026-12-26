@@ -145,6 +145,8 @@ describe("import", () => {
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
     expect(document.querySelector('img[src^="/api/lookups/"]')).toBeNull();
     expect(screen.getByRole("combobox", { name: "What to do with Doom" })).toHaveTextContent("Needs game lookups");
+    expect(screen.queryByText("Several IGDB games have this title")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not found on IGDB")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Add by hand" }));
     expect(sent(state, "PATCH", "/api/imports/500")).toEqual([{ changes: [{ index: 1, target: { type: "manual" } }] }]);
