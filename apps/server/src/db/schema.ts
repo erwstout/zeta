@@ -11,7 +11,7 @@ import {
   type MatchState,
   type PickKey,
 } from "@zeta/shared";
-import type { GameMeta } from "../discover/types.ts";
+import type { LibraryMeta } from "../discover/types.ts";
 import type { SettingValue } from "../settings.ts";
 
 const createdAt = () => text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`);
@@ -54,8 +54,8 @@ export const games = sqliteTable(
     criticsCount: integer("critics_count"),
     playersScore: integer("players_score"),
     playersCount: integer("players_count"),
-    /** IGDB details Discover uses (themes, studios, series, similar games). A cache: updateLibraryMeta fetches it again. */
-    discoverMeta: text("discover_meta", { mode: "json" }).$type<GameMeta>(),
+    /** IGDB details Discover uses (themes, studios, series, similar games, other versions). A cache: updateLibraryMeta fetches it again. */
+    discoverMeta: text("discover_meta", { mode: "json" }).$type<LibraryMeta>(),
     discoverMetaAt: text("discover_meta_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

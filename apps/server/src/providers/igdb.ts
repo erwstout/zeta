@@ -21,6 +21,7 @@ import {
   ProviderError,
   reaching,
   type SeriesHighlights,
+  type VersionLinks,
 } from "./types.ts";
 import { log } from "../log.ts";
 
@@ -129,6 +130,16 @@ const rawLibraryGame = rawCandidate.extend(rawFacts);
 const rawTimeToBeat = z.object({ game_id: opt(z.number()), hastily: opt(z.number()), normally: opt(z.number()), completely: opt(z.number()) }).catch({});
 type RawTimeToBeat = z.infer<typeof rawTimeToBeat>;
 
+const rawVersions = z.object({
+  id: z.number(),
+  first_release_date: opt(unixTime),
+  remasters: list(z.number()),
+  remakes: list(z.number()),
+  ports: list(z.number()),
+  expanded_games: list(z.number()),
+  version_parent: opt(z.number()),
+});
+
 const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
 
 const rawToken = z.object({ access_token: z.string().optional(), expires_in: z.number().optional() });
@@ -151,6 +162,10 @@ const MAIN_ONLY = `game_type = (${MAIN_GAME_TYPES.join(",")}) & version_parent =
 const ID_BATCH = 500;
 /** Pages of the popular list (500 games each). */
 const POPULAR_PAGES = 3;
+/** Where an original game lists its other versions. */
+const VERSION_LISTS = ["remasters", "remakes", "ports", "expanded_games"] as const;
+/** Games per version query. Each can bring a few originals along, and an answer holds 500. */
+const VERSIONS_BATCH = 100;
 /** Series per query: big series have dozens of games, and an answer holds 500. */
 const SERIES_BATCH = 20;
 /** Most unrated games asked for in one series, newest first. */
@@ -388,6 +403,31 @@ export class IgdbProvider implements GameProvider {
       const allRead = times.length < ID_BATCH && times.every((t) => t.game_id != null);
       const timeOf = (id: number) => (timesOf.has(id) || allRead ? toTimeToBeat(timesOf.get(id)) : undefined);
       out.push(...rows.map((g) => ({ ...toCandidate(g), ...toFacts(g), timeToBeat: timeOf(g.id) })));
+    }
+    return out;
+  }
+
+  async versionLinks(ids: number[]): Promise<VersionLinks[]> {
+    const all = safeIds(ids);
+    const out: VersionLinks[] = [];
+    for (let i = 0; i < all.length; i += VERSIONS_BATCH) {
+      const batch = `(${all.slice(i, i + VERSIONS_BATCH).join(",")})`;
+      // The links only go from the original to its versions, so originals are found by what they list.
+      const where = ["id", ...VERSION_LISTS].map((field) => `${field} = ${batch}`).join(" | ");
+      const rows = await this.query(
+        "games",
+        rawVersions,
+        `fields first_release_date,${VERSION_LISTS.join(",")},version_parent; where ${where}; limit ${ID_BATCH};`,
+      );
+      out.push(
+        ...rows.map((g) => ({
+          id: g.id,
+          releaseDate: g.first_release_date ?? null,
+          sameGame: [...(g.remasters ?? []), ...(g.ports ?? []), ...(g.expanded_games ?? [])],
+          remakes: g.remakes ?? [],
+          editionOf: g.version_parent ?? null,
+        })),
+      );
     }
     return out;
   }

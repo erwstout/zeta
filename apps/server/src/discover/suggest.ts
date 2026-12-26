@@ -33,12 +33,18 @@ export interface Suggestions {
  */
 export async function suggest(
   provider: GameProvider,
-  { library, hidden, profile, nowSec }: { library: LibraryRow[]; hidden: ReadonlySet<PickKey>; profile: Profile; nowSec: number },
+  {
+    library,
+    hidden,
+    hideVersions,
+    profile,
+    nowSec,
+  }: { library: LibraryRow[]; hidden: ReadonlySet<PickKey>; hideVersions: boolean; profile: Profile; nowSec: number },
 ): Promise<Suggestions> {
   const picks: Suggestions["picks"] = [];
   /** Best reason kept per game. */
   const pool = new Map<number, Scored>();
-  const canSuggest = suggestable(library, hidden);
+  const canSuggest = suggestable(library, hidden, hideVersions);
   const taken = new Set<number>();
   const ok = (c: ProviderCandidate) => !taken.has(c.id) && canSuggest({ igdbId: c.id, title: c.title, releaseYear: c.releaseYear });
   const okReleased = (c: ProviderCandidate) => ok(c) && isReleased(c, nowSec);

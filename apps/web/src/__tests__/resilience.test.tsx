@@ -214,6 +214,7 @@ describe("theme", () => {
         platforms: [],
         storefronts: [],
         discoverUnreleased: true,
+        hideVersions: false,
         timeZone: "UTC",
       },
     });

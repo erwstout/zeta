@@ -18,7 +18,7 @@ import { AppError, errorMessage } from "../errors.ts";
 import { providerImageUrl } from "../images.ts";
 import { log } from "../log.ts";
 import { type GameProvider, LookupsOffError } from "../providers/types.ts";
-import { deleteSetting, getSetting, setSetting } from "../settings.ts";
+import { deleteSetting, getSetting, hidesVersions, setSetting } from "../settings.ts";
 import { DAY, HOUR, MINUTE } from "../time.ts";
 import type { ArtCache, ArtRef } from "./artCache.ts";
 import { BacklogRow, backlogByTaste } from "./backlog.ts";
@@ -55,7 +55,8 @@ export type ProviderSource = () => Promise<GameProvider | null>;
  * suggest new games from IGDB and are worked out on a refresh (daily, and on
  * demand), then stored.
  *
- * What IGDB sees: ids of games in my library, the similar games and series
+ * What IGDB sees: ids of games in my library and, while those are hidden, of
+ * their other versions (originals, remasters, remakes), the similar games and series
  * of every game I played (sorted, unranked), and two fixed lists that are the
  * same for everyone (popular games; recent and upcoming games). My ratings,
  * favorites, taste profile, top genres and favorite studios never go out:
@@ -202,7 +203,7 @@ export class Discover {
   private async doWarmArt(): Promise<void> {
     const provider = await this.provider();
     if (!provider || !this.art) return;
-    const [pool, picks, library, hiddenRows] = await Promise.all([
+    const [pool, picks, library, hiddenRows, hideVersions] = await Promise.all([
       this.db
         .select({
           igdbId: discoverPool.igdbId,
@@ -218,9 +219,10 @@ export class Discover {
       this.db.select({ cover: discoverPicks.coverImageId }).from(discoverPicks).all(),
       loadLibrary(this.db),
       this.db.select({ key: discoverHidden.key }).from(discoverHidden).all(),
+      hidesVersions(this.db),
     ]);
     // Heroes go to games browse can still lead with: not owned, not hidden.
-    const shown = pool.filter(suggestable(library, new Set(hiddenRows.map((h) => h.key))));
+    const shown = pool.filter(suggestable(library, new Set(hiddenRows.map((h) => h.key)), hideVersions));
     const wanted: ArtRef[] = [];
     for (const p of [...pool, ...picks]) if (p.cover) wanted.push({ size: "cover", imageId: p.cover });
     const heroes = new Set<string>();
@@ -246,10 +248,11 @@ export class Discover {
 
   /** What the Discover screen and browse both start from: my library, hides, taste and settings. */
   private async context() {
-    const [library, hiddenRows, unreleased, refreshed, lookups] = await Promise.all([
+    const [library, hiddenRows, unreleased, hideVersions, refreshed, lookups] = await Promise.all([
       loadLibrary(this.db),
       this.db.select().from(discoverHidden).all(),
       getSetting(this.db, "discoverUnreleased"),
+      hidesVersions(this.db),
       getSetting(this.db, "discoverRefreshedAt"),
       this.lookupsAvailable(),
     ]);
@@ -257,12 +260,12 @@ export class Discover {
     const genreHides = countGenreHides(hiddenRows);
     const profile = buildProfile(library, genreHides);
     const rated = library.filter((g) => g.rating != null).length;
-    return { library, hidden, profile, genreHides, rated, showUnreleased: unreleased?.enabled ?? true, refreshed, lookups };
+    return { library, hidden, profile, genreHides, rated, showUnreleased: unreleased?.enabled ?? true, hideVersions, refreshed, lookups };
   }
 
   /** The Discover screen. Starts the first refresh when there are no picks yet. */
   async state(): Promise<DiscoverState> {
-    const { library, hidden, profile, genreHides, rated, showUnreleased, refreshed, lookups } = await this.context();
+    const { library, hidden, profile, genreHides, rated, showUnreleased, hideVersions, refreshed, lookups } = await this.context();
 
     const rows: DiscoverRow[] = [];
     let coversMissing = false;
@@ -272,7 +275,7 @@ export class Discover {
 
     const canSuggest = lookups && rated >= DISCOVER_MIN_RATED;
     if (canSuggest) {
-      const canSuggestGame = suggestable(library, hidden);
+      const canSuggestGame = suggestable(library, hidden, hideVersions);
       const nowSec = this.now().getTime() / 1000;
       const stored = await this.db.select().from(discoverPicks).orderBy(asc(discoverPicks.row), asc(discoverPicks.position)).all();
       for (const id of ["forYou", "loved", "series"] as const) {
@@ -314,12 +317,12 @@ export class Discover {
    */
   async browse(query: DiscoverBrowseQuery): Promise<DiscoverBrowse> {
     const q = discoverBrowseSchema.parse(query);
-    const { library, hidden, profile, rated, showUnreleased, refreshed, lookups } = await this.context();
+    const { library, hidden, profile, rated, showUnreleased, hideVersions, refreshed, lookups } = await this.context();
     const now = this.now();
 
     const items: BrowseItem[] = [];
     if (lookups && rated >= DISCOVER_MIN_RATED) {
-      const canSuggest = suggestable(library, hidden);
+      const canSuggest = suggestable(library, hidden, hideVersions);
       const stored = await this.db.select().from(discoverPool).orderBy(desc(discoverPool.score), asc(discoverPool.igdbId)).all();
       for (const p of stored) {
         if (!canSuggest(p)) continue;
@@ -389,6 +392,14 @@ export class Discover {
     if (needsRefresh && (await this.lookupsAvailable())) this.refreshInBackground();
   }
 
+  /**
+   * Hiding other versions was turned on or off. On, the versions are still to
+   * be looked up. Off, the stored picks were made without those games.
+   */
+  async hideVersionsChanged(): Promise<void> {
+    if (await this.lookupsAvailable()) this.refreshInBackground();
+  }
+
   /** The title of a pick's game, or undefined when it's gone. */
   private async pickTitle(key: PickKey): Promise<string | undefined> {
     const { kind, id } = parsePickKey(key);
@@ -427,10 +438,10 @@ export class Discover {
     await this.updatingDetails;
     await updateLibraryMeta(this.db, provider, this.now());
 
-    const { library, hidden, profile, rated } = await this.context();
+    const { library, hidden, hideVersions, profile, rated } = await this.context();
     const nowSec = this.now().getTime() / 1000;
     if (rated >= DISCOVER_MIN_RATED) {
-      await this.store(await suggest(provider, { library, hidden, profile, nowSec }), this.now().toISOString());
+      await this.store(await suggest(provider, { library, hidden, hideVersions, profile, nowSec }), this.now().toISOString());
     } else {
       // Not a refresh that counts: the first real one comes as soon as enough games are rated, not a day later.
       await this.store({ picks: [], pool: [] }, null);
