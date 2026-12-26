@@ -18,7 +18,6 @@ import {
   Gamepad2,
   GripVertical,
   House,
-  Images,
   Info,
   LayoutGrid,
   Library,
@@ -87,7 +86,6 @@ export const icons = {
   calendar: CalendarDays,
   tag: Tag,
   dice: Dices,
-  screenshots: Images,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

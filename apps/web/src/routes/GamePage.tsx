@@ -16,8 +16,6 @@ import { QueryView } from "../components/QueryView.tsx";
 import { Ratings } from "../components/Ratings.tsx";
 import { RelatedGames } from "../components/RelatedGames.tsx";
 import { Section } from "../components/Section.tsx";
-import { ScreenshotButton, ScreenshotRow } from "../components/game/Screenshots.tsx";
-import { useMock } from "../../mock/variant.ts";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
@@ -71,7 +69,6 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const lookups = useLookupsAvailable();
   const [sheet, setSheet] = useState<"status" | "edit" | "delete" | "earlier" | null>(null);
   const game = toSummary(entry);
-  const mock = useMock();
   // Not a mutate() callback: a star tapped before the answer would drop it.
   const setStatus = async (status: GameStatus) => {
     try {
@@ -88,12 +85,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
       <GameHero
         game={game}
         onBack={back}
-        actions={
-          <>
-            {mock.design === "button" && <ScreenshotButton shots={mock.shots} title={entry.game.title} />}
-            <IconButton variant="overlay" icon="edit" label="Edit details" onClick={() => setSheet("edit")} />
-          </>
-        }
+        actions={<IconButton variant="overlay" icon="edit" label="Edit details" onClick={() => setSheet("edit")} />}
         overlap
         collapse
         className="-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-[calc(var(--radius-2xl)*(1-var(--hero-p,0)))]"
@@ -135,7 +127,6 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         <TimeToBeat entry={entry} />
         <Notes entry={entry} />
         <PlayLog entry={entry} onEarlier={() => setSheet("earlier")} />
-        {mock.design === "row" && <ScreenshotRow shots={mock.shots} title={entry.game.title} />}
         <About entry={entry} />
         <RelatedGames entry={entry} />
         <Addons entry={entry} />
