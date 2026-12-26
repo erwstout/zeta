@@ -619,6 +619,34 @@ describe("file import", () => {
     expect(asked).toBe(2);
   });
 
+  it("adds a game listed twice only once when lookups are turned off while importing", async () => {
+    let off = false;
+    const { app } = await setup({
+      // Hades is added from IGDB first; lookups go off at the next game.
+      onGame: async (id) => {
+        if (id !== 1 && !off) {
+          off = true;
+          await app.request("/api/lookups/enabled", json("PUT", { enabled: false }));
+        }
+      },
+    });
+    const { id } = (await (
+      await uploadCsv(app, "Title,Platform\nHades,PC\nCeleste,PC\nHades,Switch\nCeleste,Switch\nCeleste: Farewell,PS5\n")
+    ).json()) as ImportJobSummary;
+    const { items } = await settled(app, id);
+    // The last row has another title, but I say it's the same IGDB game.
+    const target = items[1]?.target;
+    expect(target?.type).toBe("igdb");
+    await app.request(`/api/imports/${id}`, json("PATCH", { changes: [{ index: 4, target }] }));
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    const done = await settled(app, id);
+    expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "added", "merged", "merged", "merged"]);
+    expect((await library(app)).map((e) => [e.game.title, e.game.source]).sort()).toEqual([
+      ["Celeste", "manual"],
+      ["Hades", "igdb"],
+    ]);
+  });
+
   it("adds same-title games from different years apart, and titles with no letters or numbers too", async () => {
     const { app } = await setup({ igdb: false });
     const csv = "Title,Year,Rating\nResident Evil 4,2005,5\nResident Evil 4,2023,4\nResident Evil 4,2005,5\n!!!,,3\n???,,2\n";

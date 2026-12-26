@@ -33,6 +33,9 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
   // Games added by hand in this run, by title: a second row (another platform) merges into the first, unless the
   // years say it's another game (a remake). A title with no letters or numbers has no key, and matches nothing.
   const manualAdded = new Map<string, { entryId: number; releaseYear?: number }[]>();
+  // IGDB games added by hand in this run because lookups went off, by IGDB id: rows matched to the same game can have
+  // different titles.
+  const instead = new Map<number, number>();
   // One transaction per game: a merge that fails halfway leaves the game as it was.
   const fillAdded = (entryId: number, row: ImportRow) =>
     db
@@ -75,8 +78,14 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         } catch (err) {
           if (err instanceof LookupsOffError) {
             // Turned off since the import started: keep what was imported about it.
-            const byHand = await addByHand(row);
-            result = { ...byHand, note: [LOOKUPS_WENT_OFF, byHand.note].filter(Boolean).join(". ") };
+            const before = instead.get(target.igdbId);
+            if (before) {
+              result = { outcome: "merged", entryId: before, ...(await merge(before, row)) };
+            } else {
+              const byHand = await addByHand(row);
+              instead.set(target.igdbId, byHand.entryId);
+              result = byHand.outcome === "added" ? { ...byHand, note: [LOOKUPS_WENT_OFF, byHand.note].filter(Boolean).join(". ") } : byHand;
+            }
           } else {
             // Already in the library (an earlier row of this import, or added meanwhile): merge.
             if (!(err instanceof DuplicateError && err.exact)) throw err;
