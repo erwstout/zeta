@@ -18,7 +18,7 @@
     "@tanstack/react-router": "^1.171.0",
     "@zeta/shared": "workspace:*",
     "@zeta/ui": "workspace:*",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
