@@ -38,7 +38,13 @@ const STEAM_SOURCE = 1;
 /** Most apps in one external_games query. An app can have several rows, and an answer holds 500. */
 const STEAM_BATCH = 200;
 
-const imageSizes: Record<ImageSize, string> = { thumb: "t_cover_small", cover: "t_cover_big", hero: "t_1080p" };
+const imageSizes: Record<ImageSize, string> = {
+  thumb: "t_cover_small",
+  cover: "t_cover_big",
+  hero: "t_1080p",
+  screenshot: "t_720p",
+  "screenshot-full": "t_1080p",
+};
 
 /**
  * IGDB game types that are games in their own right: main game, standalone
@@ -139,6 +145,9 @@ const rawVersions = z.object({
   expanded_games: list(z.number()),
   version_parent: opt(z.number()),
 });
+
+/** Unlike rawGame it needs no name: this query only asks for the pictures. */
+const rawScreenshots = z.object({ screenshots: list(image) });
 
 const rawExternalGame = z.object({ game: opt(z.number()), uid: opt(z.string()) });
 
@@ -350,6 +359,11 @@ export class IgdbProvider implements GameProvider {
       heroImageId: g.artworks?.[0]?.image_id ?? g.screenshots?.[0]?.image_id ?? null,
       timeToBeat: toTimeToBeat(t),
     };
+  }
+
+  async screenshots(id: number): Promise<string[]> {
+    const [g] = await this.query("games", rawScreenshots, `fields screenshots.image_id; where id = ${id}; limit 1;`);
+    return [...new Set((g?.screenshots ?? []).map((s) => s.image_id).filter((imageId) => IMAGE_ID.test(imageId)))];
   }
 
   async steamGames(appIds: number[]): Promise<Map<number, number>> {

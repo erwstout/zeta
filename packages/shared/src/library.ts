@@ -295,6 +295,14 @@ export interface RelatedGame {
   coverUrl: string | null;
 }
 
+/** One of a game's screenshots, through this server. */
+export interface Screenshot {
+  /** For the row on the game page. */
+  url: string;
+  /** The largest size, for the full-screen viewer. */
+  fullUrl: string;
+}
+
 /** IGDB credentials (a Twitch app). The secret is write-only. */
 export const igdbSettingsSchema = z.object({
   clientId: z.string().trim().min(1).max(100),

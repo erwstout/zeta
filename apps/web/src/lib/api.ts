@@ -121,6 +121,7 @@ export const keys = {
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
   relatedAll: ["lookups", "related"] as const,
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
+  screenshots: (igdbId: number) => ["lookups", "screenshots", igdbId] as const,
   steam: ["steam"] as const,
   imports: ["imports"] as const,
   importJob: (id: number) => ["imports", id] as const,
@@ -240,6 +241,13 @@ export const relatedQuery = (igdbId: number) =>
   queryOptions({
     queryKey: keys.related(igdbId),
     queryFn: () => read(api.lookups.related[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
+    staleTime: 60 * 60_000,
+  });
+
+export const screenshotsQuery = (igdbId: number) =>
+  queryOptions({
+    queryKey: keys.screenshots(igdbId),
+    queryFn: () => read(api.lookups.screenshots[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
     staleTime: 60 * 60_000,
   });
 

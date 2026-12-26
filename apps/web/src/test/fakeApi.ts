@@ -19,6 +19,7 @@ import type {
   PlaytimeStats,
   RelatedGame,
   ReleaseInfo,
+  Screenshot,
   SteamStatus,
   UpdateStatus,
 } from "@zeta/shared";
@@ -84,6 +85,7 @@ export function fakeApi({
   searchResults = [] as GameSearchResult[],
   addons = [] as GameAddon[],
   related = [] as RelatedGame[],
+  screenshots = [] as Screenshot[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
   /** Logged-in devices, while login is on. */
@@ -404,6 +406,7 @@ export function fakeApi({
     }
     if (p === "/api/lookups/search") return Response.json(searchResults);
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
+    if (p.startsWith("/api/lookups/screenshots/")) return Response.json(screenshots);
     if (p.startsWith("/api/lookups/related/")) return Response.json(related);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {
