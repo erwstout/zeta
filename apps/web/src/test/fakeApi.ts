@@ -20,6 +20,7 @@ import type {
   PlaytimeStats,
   RelatedGame,
   ReleaseInfo,
+  Screenshot,
   SteamStatus,
   StorageUse,
   UpdateStatus,
@@ -105,6 +106,7 @@ export function fakeApi({
   searchResults = [] as GameSearchResult[],
   addons = [] as GameAddon[],
   related = [] as RelatedGame[],
+  screenshots = [] as Screenshot[],
   /** Games IGDB knows, for the pages of games that aren't in the library. */
   igdbGames = [] as GameDetails[],
   sessions = [] as PlaySession[],
@@ -435,6 +437,7 @@ export function fakeApi({
       return game ? Response.json(game) : Response.json({ error: "Game not found" }, { status: 404 });
     }
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
+    if (p.startsWith("/api/lookups/screenshots/")) return Response.json(screenshots);
     if (p.startsWith("/api/lookups/related/")) return Response.json(related);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
     if (p === "/api/library" && method === "POST") {

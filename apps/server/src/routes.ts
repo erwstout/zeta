@@ -38,7 +38,7 @@ import {
   upNextOrderSchema,
 } from "@zeta/shared";
 import type { Discover } from "./discover/index.ts";
-import type { ArtCache } from "./discover/artCache.ts";
+import type { ArtCache, CachedSize } from "./discover/artCache.ts";
 import type { Auth } from "./auth.ts";
 import type { Backups } from "./backups.ts";
 import type { Database } from "./db/client.ts";
@@ -63,7 +63,7 @@ import type { Lookups } from "./lookups.ts";
 import type { Steam } from "./steam.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
-import { type ImageSize, ProviderError, type ProviderGame } from "./providers/types.ts";
+import { type GameProvider, type ImageSize, ProviderError, type ProviderGame } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
 import { rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
@@ -72,6 +72,7 @@ import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { applyTimeZone } from "./timeZone.ts";
 import { isReleased } from "./discover/score.ts";
 import { RelatedGames } from "./related.ts";
+import { Screenshots } from "./screenshots.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
 import { playtimeStats } from "./stats.ts";
@@ -208,6 +209,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 /** Game database: status, key, on/off, search and search thumbnails. */
 export function lookupRoutes({ database: { db }, lookups, discover, art }: RouteDeps) {
   const related = new RelatedGames(db);
+  const screenshots = new Screenshots(art.dir);
   return (
     new Hono()
       .get("/", async (c) => c.json(await lookups.status()))
@@ -274,11 +276,18 @@ export function lookupRoutes({ database: { db }, lookups, discover, art }: Route
         const provider = await lookups.requireProvider();
         return c.json(await related.get(provider, igdbId));
       })
+      .get("/screenshots/:igdbId", async (c) => {
+        const igdbId = idParam(c.req.param("igdbId"));
+        const provider = await lookups.requireProvider();
+        return c.json(await screenshots.list(provider, igdbId));
+      })
+      .get("/screenshot/:imageId", (c) => proxiedImage(c, lookups, "screenshot", (p, id) => screenshots.get(p, "screenshot", id)))
+      .get("/screenshot-full/:imageId", (c) => proxiedImage(c, lookups, "screenshot-full", (p, id) => screenshots.get(p, "screenshot-full", id)))
       .get("/thumb/:imageId", (c) => proxiedImage(c, lookups, "thumb"))
       // Bigger covers, for pick cards. Discover's are kept on disk.
-      .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", art))
+      .get("/cover/:imageId", (c) => proxiedImage(c, lookups, "cover", keptArt(art, "cover")))
       // Wide art, for Discover's "Best match" hero. Kept on disk.
-      .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", art))
+      .get("/hero/:imageId", (c) => proxiedImage(c, lookups, "hero", keptArt(art, "hero")))
   );
 }
 
@@ -294,14 +303,21 @@ function gameDetails({ id, releaseDate, coverImageId, heroImageId, ...game }: Pr
   };
 }
 
+/** Gets an image from where it is kept, else from IGDB. */
+type ImageLoader = (provider: GameProvider, imageId: string) => Promise<Uint8Array<ArrayBuffer>>;
+
+/** Discover's kept art. A miss is fetched but not kept: the cache holds only what Discover's warm picks. */
+const keptArt =
+  (art: ArtCache, size: CachedSize): ImageLoader =>
+  async (provider, imageId) =>
+    (await art.read(size, imageId)) ?? provider.image(imageId, size);
+
 /** An IGDB image, fetched by the server so the browser never talks to IGDB. While lookups are off there are none, not even cached ones. */
-async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, art?: ArtCache) {
+async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, load?: ImageLoader) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
   const provider = await lookups.requireProvider();
-  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
-  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
-  const bytes = cached ?? (await provider.image(imageId, size));
+  const bytes = await (load ? load(provider, imageId) : provider.image(imageId, size));
   return c.body(bytes, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 

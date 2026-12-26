@@ -38,6 +38,7 @@ describe("a game that isn't in the library", () => {
       lookups,
       igdbGames: [celeste],
       related: [towerfall],
+      screenshots: [{ url: "/api/lookups/screenshot/a", fullUrl: "/api/lookups/screenshot-full/a" }],
       addons: [{ igdbId: 5, title: "Farewell", kind: "dlc", releaseYear: 2019, coverUrl: null, inLibrary: null }],
     });
     renderAt("/games/26226");
@@ -47,6 +48,7 @@ describe("a game that isn't in the library", () => {
     expect(within(screen.getByRole("region", { name: "Time to beat" })).getByText("12h")).toBeInTheDocument();
     const about = within(screen.getByRole("region", { name: "About" }));
     for (const text of ["Help Madeline climb.", "Maddy Makes Games", "PC, Switch"]) expect(about.getByText(text)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Screenshots" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Related games" })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Expansions and DLC" })).toBeInTheDocument();
     // Only for my own games, and for Discover's picks.
