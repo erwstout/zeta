@@ -20,12 +20,17 @@ const whenMissing =
 
 const fileSize = (file: string) => stat(file).then((s) => (s.isFile() ? s.size : 0), whenMissing(0));
 
-const sum = (sizes: number[]) => sizes.reduce((a, b) => a + b, 0);
+/** One at a time: asking for every size at once would hold up Node's few file threads, and with them the art on screen. */
+async function totalSize(files: string[]): Promise<number> {
+  let total = 0;
+  for (const file of files) total += await fileSize(file);
+  return total;
+}
 
 /** The files right in `dir`: none of ZETA's folders have folders in them. */
 async function folderSize(dir: string): Promise<number> {
   const names = await readdir(dir).catch(whenMissing<string[]>([]));
-  return sum(await Promise.all(names.map((name) => fileSize(join(dir, name)))));
+  return totalSize(names.map((name) => join(dir, name)));
 }
 
 /**
@@ -33,12 +38,9 @@ async function folderSize(dir: string): Promise<number> {
  * other things too. Read from disk each time, so it's right after any change.
  */
 export async function storageUse({ dbFile, imagesDir, discoverArtDir, backupsDir }: StoragePaths): Promise<StorageUse> {
-  const dbFiles = dbFile ? [dbFile, `${dbFile}-wal`, `${dbFile}-shm`] : [];
-  const [gameArt, discoverArt, backups, database] = await Promise.all([
-    folderSize(imagesDir),
-    folderSize(discoverArtDir),
-    folderSize(backupsDir),
-    Promise.all(dbFiles.map(fileSize)).then(sum),
-  ]);
+  const gameArt = await folderSize(imagesDir);
+  const discoverArt = await folderSize(discoverArtDir);
+  const backups = await folderSize(backupsDir);
+  const database = await totalSize(dbFile ? [dbFile, `${dbFile}-wal`, `${dbFile}-shm`] : []);
   return { total: gameArt + discoverArt + backups + database, gameArt, discoverArt, backups, database };
 }

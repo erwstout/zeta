@@ -45,11 +45,15 @@ describe("storage", () => {
     database.close();
   });
 
-  it("fails instead of guessing when a folder can't be read", async () => {
+  it("names the folder instead of guessing when a folder can't be read", async () => {
     const { dir, app, database } = await dataDir();
     // A file where the folder should be.
     writeFileSync(join(dir, "backups"), "");
-    expect((await app.request("/api/data/storage")).status).toBe(500);
+    const res = await app.request("/api/data/storage");
+    expect(res.status).toBe(500);
+    const { error } = (await res.json()) as { error: string };
+    expect(error).toMatch(/^Couldn't read ZETA's files: ENOTDIR/);
+    expect(error).toContain(join(dir, "backups"));
     database.close();
   });
 });

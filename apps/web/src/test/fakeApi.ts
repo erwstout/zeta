@@ -124,6 +124,8 @@ export function fakeApi({
     password,
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
     storage: { total: 1_312_400_000, gameArt: 1_250_000_000, discoverArt: 60_000_000, backups: 2_000_000, database: 400_000 } as StorageUse,
+    /** Set to make measuring fail, with this message. */
+    storageError: null as string | null,
     steam: structuredClone(steam),
     jobs: jobs.map((j) => structuredClone(j)),
     discover: structuredClone(discover),
@@ -260,7 +262,7 @@ export function fakeApi({
       state.backups.backups.unshift({ name: "zeta-2026-12-19.db", bytes: 4096, createdAt: "2026-12-19T03:00:00.000Z" });
     }
     if (p === "/api/data/backups") return Response.json(state.backups);
-    if (p === "/api/data/storage") return Response.json(state.storage);
+    if (p === "/api/data/storage") return state.storageError ? Response.json({ error: state.storageError }, { status: 500 }) : Response.json(state.storage);
     if (p === "/api/updates/check") {
       const latest = state.release;
       Object.assign(state.updates, { latest, available: !!latest && latest.version !== state.updates.current, checkedAt: "2026-12-20T09:00:00.000Z" });

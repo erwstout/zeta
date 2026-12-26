@@ -388,9 +388,15 @@ export function dataRoutes({ database: { db }, images, art, backups }: RouteDeps
       });
       return c.json(backups.status());
     })
-    .get("/storage", async (c) =>
-      c.json(await storageUse({ dbFile: backups.dbFile, imagesDir: images.dir, discoverArtDir: art.dir, backupsDir: backups.dir })),
-    );
+    .get("/storage", async (c) => {
+      const paths = { dbFile: backups.dbFile, imagesDir: images.dir, discoverArtDir: art.dir, backupsDir: backups.dir };
+      const use = await storageUse(paths).catch((err: unknown) => {
+        log.error({ err }, "Couldn't measure storage");
+        // Names the folder: most likely it belongs to another user, which its owner can fix.
+        throw new AppError(`Couldn't read ZETA's files: ${errorMessage(err)}`, 500);
+      });
+      return c.json(use);
+    });
 }
 
 /** Update checks (GitHub releases) and updating through Watchtower. */

@@ -368,6 +368,20 @@ describe("settings", () => {
     await waitFor(() => expect(storage).toHaveTextContent("1.5 GB"));
   });
 
+  it("says why the space couldn't be measured, and tries again", async () => {
+    const state = fakeApi();
+    state.storageError = "Couldn't read ZETA's files: EACCES: permission denied, scandir '/data/backups'";
+    renderAt("/settings");
+    const banner = (await screen.findByText("Couldn't measure storage", undefined, { timeout: 4000 })).closest<HTMLElement>("[role]")!;
+    expect(banner).toHaveTextContent(state.storageError);
+    expect(screen.getByTestId("server-status")).toHaveTextContent("Running");
+    expect(screen.getByText("1.2.3")).toBeInTheDocument();
+    state.storageError = null;
+    await userEvent.click(within(banner).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByTestId("storage")).toHaveTextContent("1.3 GB"));
+    expect(screen.queryByText("Couldn't measure storage")).not.toBeInTheDocument();
+  });
+
   it("writes sizes the way people read them", () => {
     expect([0, 2_000, 9_440_000, 312_400_000, 999_600_000, 12_300_000_000].map(formatBytes)).toEqual(["0 MB", "0.1 MB", "9.4 MB", "312 MB", "1 GB", "12 GB"]);
   });
