@@ -17,6 +17,7 @@ import type { ImageStore } from "../images.ts";
 import { AppError, errorMessage } from "../errors.ts";
 import type { Lookups } from "../lookups.ts";
 import { NO_GAMES_HELP } from "../providers/steam.ts";
+import { LookupsOffError } from "../providers/types.ts";
 import type { Steam } from "../steam.ts";
 import { applyItems } from "./apply.ts";
 import { LibraryIndex, matchRows } from "./match.ts";
@@ -258,6 +259,8 @@ export class Imports {
         if (!row) throw new AppError("Import not found", 404);
         if (row.status !== "review") throw new AppError("This import isn't waiting for review", 409);
         const { results, ...rest } = row;
+        // Those games would all fail, and their matches would be gone: stay in review instead.
+        if (!provider && results.some((r) => r.target.type === "igdb")) throw new LookupsOffError();
         const set = { status: "applying" as const, progressDone: 0, progressTotal: results.length };
         await tx.update(importJobs).set(set).where(eq(importJobs.id, id)).run();
         return { job: toSummary({ ...rest, ...set }), items: results };

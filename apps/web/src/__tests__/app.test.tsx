@@ -48,7 +48,8 @@ describe("app shell", () => {
     renderAt("/library");
     await screen.findByRole("heading", { name: "Library", level: 1 });
     await userEvent.click(screen.getAllByRole("button", { name: "Add game" })[0]!);
-    expect(await screen.findByRole("dialog", { name: "Add game" })).toBeInTheDocument();
+    // No server in this test: whether lookups are on can't be checked, so there is no search.
+    expect(await screen.findByRole("dialog", { name: "Add game by hand" })).toBeInTheDocument();
   });
 
   it("shows server status and version from the typed API client", async () => {

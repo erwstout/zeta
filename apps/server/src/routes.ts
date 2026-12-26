@@ -203,7 +203,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
-export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
+export function lookupRoutes({ database: { db }, lookups, discover, art }: RouteDeps) {
   const related = new RelatedGames(db);
   return (
     new Hono()
@@ -214,10 +214,13 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       })
       .delete("/igdb", async (c) => {
         await lookups.clearCredentials();
+        discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .put("/enabled", jsonBody(switchSchema), async (c) => {
-        await lookups.setEnabled(c.req.valid("json").enabled);
+        const { enabled } = c.req.valid("json");
+        await lookups.setEnabled(enabled);
+        if (!enabled) discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .get("/search", async (c) => {
@@ -268,16 +271,14 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
   );
 }
 
-/** An IGDB image, fetched by the server so the browser never talks to IGDB. */
+/** An IGDB image, fetched by the server so the browser never talks to IGDB. While lookups are off there are none, not even cached ones. */
 async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, art?: ArtCache) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-  let bytes = art && size !== "thumb" ? await art.read(size, imageId) : null;
-  if (!bytes) {
-    const provider = await lookups.requireProvider();
-    // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
-    bytes = await provider.image(imageId, size);
-  }
+  const provider = await lookups.requireProvider();
+  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
+  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
+  const bytes = cached ?? (await provider.image(imageId, size));
   return c.body(bytes, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 
