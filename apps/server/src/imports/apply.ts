@@ -30,12 +30,8 @@ const LOOKUPS_WENT_OFF = "Game lookups were turned off, so it was added by hand 
 export async function applyItems(db: Db, items: ImportItem[], options: ApplyOptions): Promise<ImportItem[]> {
   const { source, provider, images, onProgress } = options;
   const out: ImportItem[] = [];
-  // Games added by hand in this run, by title: a second row (another platform) merges into the first, unless the
-  // years say it's another game (a remake). A title with no letters or numbers has no key, and matches nothing.
-  const manualAdded = new Map<string, { entryId: number; releaseYear?: number }[]>();
-  // IGDB games added by hand in this run because lookups went off, by IGDB id: rows matched to the same game can have
-  // different titles.
-  const instead = new Map<number, number>();
+  // Games added by hand in this run. A second row for one (another platform) merges into it: see `sameByHand`.
+  const byHand: ByHand[] = [];
   // One transaction per game: a merge that fails halfway leaves the game as it was.
   const fillAdded = (entryId: number, row: ImportRow) =>
     db
@@ -43,20 +39,20 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       .catch((err: unknown) => ({ note: `Added, but its details from the import weren't saved: ${errorMessage(err)}` }));
   const merge = (entryId: number, row: ImportRow) => db.transaction((tx) => mergeInto(tx, entryId, row, source));
 
-  const addByHand = async (row: ImportRow): Promise<Extract<ImportResult, { entryId: number }>> => {
-    const key = normalizeTitle(row.title);
-    const sameTitle = key ? (manualAdded.get(key) ?? []) : [];
-    const existing = sameTitle.find((g) => yearFits(row, g));
+  /** `igdbId`: the IGDB game it was matched to, when lookups went off before it could be added from there. */
+  const addByHand = async (row: ImportRow, igdbId?: number): Promise<Extract<ImportResult, { entryId: number }>> => {
+    const existing = sameByHand(byHand, row, igdbId);
     if (existing) {
       const merged = await merge(existing.entryId, row);
       existing.releaseYear ??= row.releaseYear;
+      existing.igdbId ??= igdbId;
       return { outcome: "merged", entryId: existing.entryId, ...merged };
     }
     const added = await db.transaction(async (tx) => {
       const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
       return { entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
     });
-    manualAdded.set(key, [...sameTitle, { entryId: added.entryId, releaseYear: row.releaseYear }]);
+    byHand.push({ entryId: added.entryId, key: normalizeTitle(row.title), releaseYear: row.releaseYear, igdbId });
     return { outcome: "added", ...added };
   };
 
@@ -78,14 +74,8 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         } catch (err) {
           if (err instanceof LookupsOffError) {
             // Turned off since the import started: keep what was imported about it.
-            const before = instead.get(target.igdbId);
-            if (before) {
-              result = { outcome: "merged", entryId: before, ...(await merge(before, row)) };
-            } else {
-              const byHand = await addByHand(row);
-              instead.set(target.igdbId, byHand.entryId);
-              result = byHand.outcome === "added" ? { ...byHand, note: [LOOKUPS_WENT_OFF, byHand.note].filter(Boolean).join(". ") } : byHand;
-            }
+            const added = await addByHand(row, target.igdbId);
+            result = added.outcome === "added" ? { ...added, note: [LOOKUPS_WENT_OFF, added.note].filter(Boolean).join(". ") } : added;
           } else {
             // Already in the library (an earlier row of this import, or added meanwhile): merge.
             if (!(err instanceof DuplicateError && err.exact)) throw err;
@@ -100,6 +90,26 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
     await onProgress?.(i + 1);
   }
   return out;
+}
+
+/** A game added by hand in this run. */
+interface ByHand {
+  entryId: number;
+  /** Its normalized title. Empty when that has no letters or numbers: then it matches nothing. */
+  key: string;
+  releaseYear?: number;
+  igdbId?: number;
+}
+
+/**
+ * The game added by hand that a row is another copy of. The same IGDB game is, whatever its title, and two
+ * different ones never are. When either isn't known, the title decides, unless the years say it's another game (a remake).
+ */
+function sameByHand(added: ByHand[], row: ImportRow, igdbId?: number): ByHand | undefined {
+  const byId = igdbId != null ? added.find((g) => g.igdbId === igdbId) : undefined;
+  if (byId) return byId;
+  const key = normalizeTitle(row.title);
+  return key ? added.find((g) => g.key === key && yearFits(row, g) && (igdbId == null || g.igdbId == null)) : undefined;
 }
 
 const addInput = (row: ImportRow, source: ImportSource) => ({

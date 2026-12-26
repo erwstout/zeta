@@ -641,9 +641,26 @@ describe("file import", () => {
     await app.request(`/api/imports/${id}/apply`, { method: "POST" });
     const done = await settled(app, id);
     expect(done.items.map((i) => i.result?.outcome)).toEqual(["added", "added", "merged", "merged", "merged"]);
+    expect(done.items[1]?.result).toMatchObject({ note: expect.stringMatching(/it was added by hand/) });
+    // Merged, not added by hand.
+    for (const i of [3, 4]) expect(done.items[i]?.result).not.toHaveProperty("note");
     expect((await library(app)).map((e) => [e.game.title, e.game.source]).sort()).toEqual([
       ["Celeste", "manual"],
       ["Hades", "igdb"],
+    ]);
+  });
+
+  it("keeps two IGDB games with one title apart when lookups are turned off while importing", async () => {
+    const { app } = await setup({ onGame: async () => void (await app.request("/api/lookups/enabled", json("PUT", { enabled: false }))) });
+    const { id } = (await (await uploadCsv(app, "Title,Rating,Notes\nCeleste,5,first\nCeleste,2,second\n")).json()) as ImportJobSummary;
+    await settled(app, id);
+    const changes = [1, 2].map((igdbId, index) => ({ index, target: { type: "igdb", igdbId } }));
+    await app.request(`/api/imports/${id}`, json("PATCH", { changes }));
+    await app.request(`/api/imports/${id}/apply`, { method: "POST" });
+    expect((await settled(app, id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added"]);
+    expect((await library(app)).map((e) => [e.game.title, e.rating, e.notes]).sort()).toEqual([
+      ["Celeste", 10, "first"],
+      ["Celeste", 4, "second"],
     ]);
   });
 
