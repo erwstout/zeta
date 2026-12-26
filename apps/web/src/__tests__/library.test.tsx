@@ -190,6 +190,30 @@ describe("game page", () => {
     );
   });
 
+  it("asks IGDB for nothing with lookups off, and drops what it had, but keeps what is saved", async () => {
+    const api = fakeApi({
+      entries: [hades],
+      lookups: { configured: true, enabled: true, available: true },
+      addons: [{ igdbId: 901, title: "Hades: Big Expansion", kind: "expansion", releaseYear: 2023, coverUrl: null, inLibrary: null }],
+    });
+    const { router } = renderApp("/library/1");
+    expect(await screen.findByText("Expansions and DLC")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore IGDB art" })).toBeInTheDocument();
+
+    await router.navigate({ to: "/settings" });
+    await userEvent.click(await screen.findByRole("switch", { name: "Game lookups" }));
+    expect(await screen.findByText("Saved, but not used while game lookups are off.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+    const before = api.requests.length;
+
+    await router.navigate({ to: "/library/$entryId", params: { entryId: "1" } });
+    expect(await screen.findByText("Defy the god of the dead.")).toBeInTheDocument();
+    expect(screen.getByText("25h")).toBeInTheDocument();
+    expect(screen.queryByText("Expansions and DLC")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore IGDB art" })).not.toBeInTheDocument();
+    expect(api.requests.slice(before).filter((r) => r.path.startsWith("/api/lookups/"))).toEqual([]);
+  });
+
   describe("related games", () => {
     const on = { configured: true, enabled: true, available: true };
     const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({
@@ -539,6 +563,7 @@ describe("game page", () => {
 
   it("restores IGDB art for IGDB games only", async () => {
     fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
       entries: [
         makeEntry({ id: 7, game: { title: "Hades", source: "igdb", sourceId: "113112", coverUrl: "/api/images/old.png" } }),
         makeEntry({ id: 8, game: { title: "Mine" } }),
@@ -633,6 +658,45 @@ describe("add game", () => {
       expect(api.requests).toContainEqual({ method: "POST", path: "/api/library", body: { source: "igdb", igdbId: 7, status: "playing", force: false } }),
     );
     expect(api.requests.some((r) => r.path === "/api/lookups/search")).toBe(true);
+  });
+
+  it("goes to adding by hand when lookups go off, also from a picked result and when a recheck fails", async () => {
+    const api = fakeApi({ lookups: { configured: true, enabled: true, available: true }, searchResults: [hit(7, "Outer Wilds")] });
+    const { queryClient } = renderApp("/library");
+    await userEvent.click((await screen.findAllByRole("button", { name: "Add game" }))[0]!);
+    const dialog = await screen.findByRole("dialog", { name: "Add game" });
+    await userEvent.type(await within(dialog).findByRole("searchbox"), "outer");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Outer Wilds/ }));
+
+    // Turned off on another device.
+    api.lookups = { configured: true, enabled: false, available: false };
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    expect(await screen.findByText("Game lookups are off, so search is unavailable.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("outer");
+
+    api.down = true;
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    expect(queryClient.getQueryState(keys.lookups)?.status).toBe("error");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+    // On again: what I typed stays, and search is a step back.
+    await userEvent.type(screen.getByLabelText("Title"), " wilds");
+    api.down = false;
+    api.lookups = { configured: true, enabled: true, available: true };
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    const back = await screen.findByRole("button", { name: /Back(?!log)/ });
+    expect(screen.getByLabelText("Title")).toHaveValue("outer wilds");
+    await userEvent.click(back);
+    expect(await screen.findByRole("searchbox")).toHaveValue("outer");
+  });
+
+  it("shows the IGDB key form only while lookups are on", async () => {
+    fakeApi({ lookups: { configured: false, enabled: false, available: false } });
+    renderAt("/settings");
+    expect(await screen.findByText("Not set. Turn on game lookups to add one.")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Client ID/i)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Game lookups" }));
+    expect(await screen.findByLabelText(/Client ID/i)).toBeInTheDocument();
   });
 
   it("keeps the search when I go back from a result, and as the title to add by hand", async () => {

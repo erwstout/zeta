@@ -2,6 +2,7 @@ import { hasTimeToBeat, type LibraryEntry, MAX_SESSION_MINUTES, type TimeToBeat 
 import { Button, formatMinutes, hoursText, parseHours, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { usePatchEntry } from "../lib/games.ts";
+import { useLookupsOff } from "../lib/lookups.ts";
 import { useReturnFocus } from "../lib/useReturnFocus.ts";
 import { BAD_HOURS, Field, FieldError } from "./Field.tsx";
 import { Section } from "./Section.tsx";
@@ -48,6 +49,8 @@ export function IgdbTimeToBeat({ times }: { times: Times | null }) {
 
 function CustomEstimate({ entry }: { entry: LibraryEntry }) {
   const patch = usePatchEntry(entry.id);
+  // While lookups are off, ZETA can't say what IGDB has.
+  const off = useLookupsOff();
   const [editing, setEditing] = useState(false);
   const [hours, setHours] = useState("");
   const button = useReturnFocus(editing);
@@ -68,10 +71,12 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
           {entry.customTtbMinutes ? (
             <>
               <div className="font-display text-heading font-extrabold">{formatMinutes(entry.customTtbMinutes)}</div>
-              <div className="text-small text-muted">Your estimate. IGDB has none for this game.</div>
+              <div className="text-small text-muted">{off ? "Your estimate." : "Your estimate. IGDB has none for this game."}</div>
             </>
           ) : (
-            <div className="text-muted">IGDB has no time to beat for this game. Add your own estimate.</div>
+            <div className="text-muted">
+              {off ? "No time to beat for this game. Add your own estimate." : "IGDB has no time to beat for this game. Add your own estimate."}
+            </div>
           )}
         </div>
         <Button ref={button} size="sm" icon={entry.customTtbMinutes ? "edit" : "plus"} onClick={edit}>

@@ -299,10 +299,11 @@ export class Discover {
 
     return {
       rows,
-      refreshedAt: refreshed?.at ?? null,
+      // With lookups off, there are no picks these say anything about.
+      refreshedAt: (lookups && refreshed?.at) || null,
       // Still at it while covers download, so the page keeps asking until they show.
-      refreshing: this.running !== null || (coversMissing && this.warming !== null),
-      error: this.lastError,
+      refreshing: lookups && (this.running !== null || (coversMissing && this.warming !== null)),
+      error: lookups ? this.lastError : null,
       lookups,
       rated,
       ratedNeeded: DISCOVER_MIN_RATED,
@@ -350,8 +351,8 @@ export class Discover {
 
     return {
       ...browseItems(items, { released: q.released ?? null, genre: q.genre ?? null, limit: q.limit, showUnreleased, now }),
-      refreshedAt: refreshed?.at ?? null,
-      refreshing: this.running !== null,
+      refreshedAt: (lookups && refreshed?.at) || null,
+      refreshing: lookups && this.running !== null,
       lookups,
       rated,
       ratedNeeded: DISCOVER_MIN_RATED,
@@ -390,6 +391,12 @@ export class Discover {
     const { kind, id } = parsePickKey(key);
     const needsRefresh = row.reason === "genre" || (kind === "igdb" && (await this.storedTitle(id)) === undefined);
     if (needsRefresh && (await this.lookupsAvailable())) this.refreshInBackground();
+  }
+
+  /** Lookups were turned off, or the key deleted: an old failure says nothing about when they are on again. */
+  lookupsWentOff(): void {
+    this.lastError = null;
+    this.lastFailedAt = null;
   }
 
   /**

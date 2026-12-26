@@ -253,8 +253,23 @@ describe("discover", () => {
     await waitFor(() => expect(screen.queryByText(/to unlock new picks/)).not.toBeInTheDocument());
   });
 
+  it("leaves hidden new games out of Settings while lookups are off", async () => {
+    const hiddenAt = "2026-12-19T09:00:00.000Z";
+    fakeApi({
+      hidden: [
+        { key: "igdb:9", title: "Doom", reason: null, genre: null, hiddenAt },
+        { key: "entry:3", title: "Tunic", reason: null, genre: null, hiddenAt },
+      ],
+    });
+    renderAt("/settings");
+    expect(await screen.findByText("Tunic")).toBeInTheDocument();
+    expect(screen.queryByText("Doom")).not.toBeInTheDocument();
+    expect(screen.getByText("1 hidden new game will show here when game lookups are on.")).toBeInTheDocument();
+  });
+
   it("lists hidden picks in Settings, restores them, and saves the unreleased switch", async () => {
     const api = fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
       hidden: [{ key: "igdb:9", title: "Doom", reason: "genre", genre: "Shooter", hiddenAt: "2026-12-19T09:00:00.000Z" }],
     });
     renderAt("/settings");

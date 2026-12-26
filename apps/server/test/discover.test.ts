@@ -564,7 +564,7 @@ describe("discover", () => {
   });
 
   it("keeps old picks and reports the error when a refresh fails", async () => {
-    const { db, discover, fake } = await setup();
+    const { db, discover, fake, setLookups } = await setup();
     await ratedLibrary(db);
     await discover.refresh();
     fake.provider.inSeries = async () => {
@@ -575,6 +575,13 @@ describe("discover", () => {
     const state = await discover.state();
     expect(state.error).toBe("IGDB is down");
     expect(titles(state, "series")).toContain("Hades II");
+
+    setLookups(false);
+    expect((await discover.state()).error).toBeNull();
+    // Nor does it come back with lookups.
+    discover.lookupsWentOff();
+    setLookups(true);
+    expect((await discover.state()).error).toBeNull();
   });
 
   it("shows a game IGDB lists twice only once, in every row", async () => {
@@ -1201,6 +1208,18 @@ describe("discover filters", () => {
     expect((await discover.browse({})).picks.map((p) => p.key)).not.toContain(poolOnly.key);
   });
 
+  it("shows nothing from IGDB with lookups off, though its picks are still stored", async () => {
+    const { discover, fake, setLookups } = await refreshed();
+    expect((await discover.state()).refreshedAt).not.toBeNull();
+    setLookups(false);
+    const before = fake.calls.length;
+    const state = await discover.state();
+    expect(state.rows.filter((r) => r.id !== "backlog")).toEqual([]);
+    expect(state).toMatchObject({ refreshedAt: null, refreshing: false, error: null });
+    expect(await discover.browse({})).toMatchObject({ picks: [], refreshedAt: null, refreshing: false });
+    expect(fake.calls).toHaveLength(before);
+  });
+
   it("sends no filter to IGDB: browsing makes no calls", async () => {
     const { discover, fake } = await refreshed();
     const before = fake.calls.length;
@@ -1352,14 +1371,23 @@ describe("discover art cache", () => {
     expect(readdirSync(dir)).toEqual([".new.tmp"]);
   });
 
-  it("serves cached art even with lookups off", async () => {
-    const { app, imagesDir } = await testApp();
+  it("serves cached art without asking IGDB, and none with lookups off", async () => {
+    const asked: string[] = [];
+    const fetch = (async (input: string | URL | Request) => {
+      asked.push(String(input));
+      return Response.json({ access_token: "tok", expires_in: 5000 });
+    }) as typeof globalThis.fetch;
+    const { app, database, imagesDir } = await testApp({ fetch });
+    await setSetting(database.db, "igdb", { clientId: "id", clientSecret: "secret" });
     const dir = join(imagesDir, "..", "igdb-cache");
     await import("node:fs/promises").then((fs) => fs.writeFile(join(dir, "cover-abc.img"), JPEG));
     const res = await app.request("/api/lookups/cover/abc");
     expect(res.status).toBe(200);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
+    await setSetting(database.db, "lookups", { enabled: false });
+    expect((await app.request("/api/lookups/cover/abc")).status).toBe(409);
     expect((await app.request("/api/lookups/hero/abc")).status).toBe(409);
+    expect(asked).toEqual([]);
   });
 });
 
