@@ -7,6 +7,7 @@ import type {
   DiscoverState,
   FinishCountsInput,
   GameAddon,
+  GameDetails,
   GameMonth,
   HiddenPick,
   GameSearchResult,
@@ -73,6 +74,25 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
   };
 }
 
+/** What IGDB knows about a game, with sensible defaults. */
+export const makeDetails = (igdbId: number, over: Partial<GameDetails> = {}): GameDetails => ({
+  igdbId,
+  title: `Game ${igdbId}`,
+  releaseYear: 2024,
+  releasedOn: null,
+  comingSoon: false,
+  studios: [],
+  gameModes: [],
+  genres: [],
+  platforms: [],
+  summary: null,
+  coverUrl: null,
+  heroUrl: null,
+  timeToBeat: null,
+  ratings: { critics: null, players: null },
+  ...over,
+});
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
@@ -85,6 +105,8 @@ export function fakeApi({
   searchResults = [] as GameSearchResult[],
   addons = [] as GameAddon[],
   related = [] as RelatedGame[],
+  /** Games IGDB knows, for the pages of games that aren't in the library. */
+  igdbGames = [] as GameDetails[],
   sessions = [] as PlaySession[],
   auth = { enabled: false, authenticated: true, onboarded: true } as AuthStatus,
   /** Logged-in devices, while login is on. */
@@ -408,6 +430,10 @@ export function fakeApi({
       return new Response(null, { status: 204 });
     }
     if (p === "/api/lookups/search") return Response.json(searchResults);
+    if (p.startsWith("/api/lookups/game/")) {
+      const game = igdbGames.find((g) => p.endsWith(`/${g.igdbId}`));
+      return game ? Response.json(game) : Response.json({ error: "Game not found" }, { status: 404 });
+    }
     if (p.startsWith("/api/lookups/addons/")) return Response.json(addons);
     if (p.startsWith("/api/lookups/related/")) return Response.json(related);
     if (p === "/api/library" && method === "GET") return Response.json(state.entries);
@@ -424,7 +450,7 @@ export function fakeApi({
         finishCounts?: boolean;
       };
       const picks = [...state.discover.rows.flatMap((r) => r.picks), ...state.browse];
-      const title = b.title ?? [...searchResults, ...addons, ...related, ...picks].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
+      const title = b.title ?? [...searchResults, ...addons, ...related, ...picks, ...igdbGames].find((r) => r.igdbId === b.igdbId)?.title ?? "?";
       const dup = state.entries.find((e) => norm(e.game.title) === norm(title));
       if (dup && !b.force) return Response.json({ error: `“${dup.game.title}” is already in your library`, duplicate: dup, exact: false }, { status: 409 });
       const entry = makeEntry({

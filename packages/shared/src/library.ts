@@ -281,7 +281,27 @@ export interface GameAddon {
   inLibrary: number | null;
 }
 
-/** A game related to one in my library, for the row on its page. The web app works out which ones I own. */
+/** A game that isn't in my library, for its page: what the game database knows about it. */
+export interface GameDetails {
+  igdbId: number;
+  title: string;
+  releaseYear: number | null;
+  /** YYYY-MM-DD, or null when only the year is known. */
+  releasedOn: string | null;
+  /** Not out yet. */
+  comingSoon: boolean;
+  studios: string[];
+  gameModes: string[];
+  genres: string[];
+  platforms: string[];
+  summary: string | null;
+  coverUrl: string | null;
+  heroUrl: string | null;
+  timeToBeat: TimeToBeat | null;
+  ratings: GameRatings;
+}
+
+/** A game related to another one, for the row on its page. The web app works out which ones I own. */
 export interface RelatedGame {
   igdbId: number;
   title: string;

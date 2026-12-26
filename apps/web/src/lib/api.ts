@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, type Query, type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
   type ApiErrorBody,
@@ -120,6 +120,8 @@ export const keys = {
   /** Every add-ons list. They say which ones are in the library too. */
   allAddons: ["lookups", "addons"] as const,
   addons: (igdbId: number) => ["lookups", "addons", igdbId] as const,
+  /** A game that isn't in the library. */
+  game: (igdbId: number) => ["lookups", "game", igdbId] as const,
   relatedAll: ["lookups", "related"] as const,
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
   steam: ["steam"] as const,
@@ -138,13 +140,15 @@ export const keys = {
   noteDraft: (entryId: number) => ["noteDraft", entryId] as const,
 };
 
+/** Discover's rows and filtered results, without the hidden picks. */
+export const discoverPicksOnly = { queryKey: keys.discover, predicate: (q: Query) => q.queryKey[1] !== keys.discoverHidden[1] };
+
 /**
  * Discover is worked out from my library (ratings, statuses, Up next, what I
  * own), so any library change makes its rows stale. Hidden picks don't depend
  * on the library and stay cached.
  */
-export const invalidateDiscover = (qc: QueryClient) =>
-  qc.invalidateQueries({ queryKey: keys.discover, predicate: (q) => q.queryKey[1] !== keys.discoverHidden[1] });
+export const invalidateDiscover = (qc: QueryClient) => qc.invalidateQueries(discoverPicksOnly);
 
 /** The library changed on the server: reload it and what's worked out from it. */
 export const invalidateLibrary = (qc: QueryClient) => Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);
@@ -229,6 +233,14 @@ export const searchQuery = (q: string) =>
     queryFn: ({ signal }) => read(api.lookups.search.$get({ query: { q } }, { init: { signal } })),
     enabled: q.trim().length >= 2,
     staleTime: 5 * 60_000,
+  });
+
+/** What IGDB knows about a game, for the page of one that isn't in the library. */
+export const gameQuery = (igdbId: number) =>
+  queryOptions({
+    queryKey: keys.game(igdbId),
+    queryFn: () => read(api.lookups.game[":igdbId"].$get({ param: { igdbId: String(igdbId) } })),
+    staleTime: 60 * 60_000,
   });
 
 export const addonsQuery = (igdbId: number) =>

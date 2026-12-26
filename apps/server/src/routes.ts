@@ -14,6 +14,7 @@ import {
   entryPatchSchema,
   fileImportSourceSchema,
   type GameAddon,
+  type GameDetails,
   type GameSearchResult,
   hidePickSchema,
   igdbSettingsSchema,
@@ -62,13 +63,14 @@ import type { Lookups } from "./lookups.ts";
 import type { Steam } from "./steam.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
-import { type ImageSize, ProviderError } from "./providers/types.ts";
+import { type ImageSize, ProviderError, type ProviderGame } from "./providers/types.ts";
 import { exportAll } from "./export.ts";
 import { rowsFromCsv } from "./imports/csv.ts";
 import { rowsFromPlayniteJson } from "./imports/playnite.ts";
 import type { Imports } from "./imports/index.ts";
 import { getAppSettings, patchAppSettings } from "./settings.ts";
 import { applyTimeZone } from "./timeZone.ts";
+import { isReleased } from "./discover/score.ts";
 import { RelatedGames } from "./related.ts";
 import { clearEarlier, setEarlier } from "./earlier.ts";
 import { createSession, deleteSession, listSessions, patchSession } from "./sessions.ts";
@@ -204,7 +206,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
-export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
+export function lookupRoutes({ database: { db }, lookups, discover, art }: RouteDeps) {
   const related = new RelatedGames(db);
   return (
     new Hono()
@@ -215,10 +217,13 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
       })
       .delete("/igdb", async (c) => {
         await lookups.clearCredentials();
+        discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .put("/enabled", jsonBody(switchSchema), async (c) => {
-        await lookups.setEnabled(c.req.valid("json").enabled);
+        const { enabled } = c.req.valid("json");
+        await lookups.setEnabled(enabled);
+        if (!enabled) discover.lookupsWentOff();
         return c.json(await lookups.status());
       })
       .get("/search", async (c) => {
@@ -237,6 +242,14 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
           inLibrary: inLibrary.get(h.id) ?? null,
         }));
         return c.json(results);
+      })
+      // The page of a game that isn't in the library. Nothing is saved.
+      .get("/game/:igdbId", async (c) => {
+        const igdbId = idParam(c.req.param("igdbId"));
+        const provider = await lookups.requireProvider();
+        const game = await provider.game(igdbId);
+        if (!game) return c.json({ error: "Game not found" }, 404);
+        return c.json(gameDetails(game));
       })
       .get("/addons/:igdbId", async (c) => {
         const igdbId = idParam(c.req.param("igdbId"));
@@ -269,16 +282,26 @@ export function lookupRoutes({ database: { db }, lookups, art }: RouteDeps) {
   );
 }
 
-/** An IGDB image, fetched by the server so the browser never talks to IGDB. */
+function gameDetails({ id, releaseDate, coverImageId, heroImageId, ...game }: ProviderGame): GameDetails {
+  const { critics, players } = game.ratings;
+  const ratingCount = (critics?.count ?? 0) + (players?.count ?? 0);
+  return {
+    ...game,
+    igdbId: id,
+    comingSoon: !isReleased({ releaseDate, ratingCount }, Date.now() / 1000),
+    coverUrl: providerImageUrl("cover", coverImageId),
+    heroUrl: providerImageUrl("hero", heroImageId),
+  };
+}
+
+/** An IGDB image, fetched by the server so the browser never talks to IGDB. While lookups are off there are none, not even cached ones. */
 async function proxiedImage(c: Context, lookups: Lookups, size: ImageSize, art?: ArtCache) {
   const imageId = c.req.param("imageId") ?? "";
   if (!IMAGE_ID.test(imageId)) return c.json({ error: "Not found" }, 404);
-  let bytes = art && size !== "thumb" ? await art.read(size, imageId) : null;
-  if (!bytes) {
-    const provider = await lookups.requireProvider();
-    // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
-    bytes = await provider.image(imageId, size);
-  }
+  const provider = await lookups.requireProvider();
+  const cached = art && size !== "thumb" ? await art.read(size, imageId) : null;
+  // A miss is fetched but not kept: the cache holds only what Discover's warm picks.
+  const bytes = cached ?? (await provider.image(imageId, size));
   return c.body(bytes, 200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" });
 }
 

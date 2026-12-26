@@ -10,11 +10,13 @@ import { yearFits } from "./match.ts";
 
 export interface ApplyOptions {
   source: ImportSource;
-  /** Null when lookups are off: IGDB targets fail with a clear message. */
+  /** Null when lookups are off: IGDB targets are then added by hand. */
   provider: GameProvider | null;
   images: ImageStore;
   onProgress?: (done: number) => Promise<void> | void;
 }
+
+const LOOKUPS_WENT_OFF = "Game lookups were turned off, so it was added by hand with its imported details";
 
 /**
  * Applies the chosen targets, one game at a time. A failed game is recorded
@@ -38,6 +40,23 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       .catch((err: unknown) => ({ note: `Added, but its details from the import weren't saved: ${errorMessage(err)}` }));
   const merge = (entryId: number, row: ImportRow) => db.transaction((tx) => mergeInto(tx, entryId, row, source));
 
+  const addByHand = async (row: ImportRow): Promise<Extract<ImportResult, { entryId: number }>> => {
+    const key = normalizeTitle(row.title);
+    const sameTitle = key ? (manualAdded.get(key) ?? []) : [];
+    const existing = sameTitle.find((g) => yearFits(row, g));
+    if (existing) {
+      const merged = await merge(existing.entryId, row);
+      existing.releaseYear ??= row.releaseYear;
+      return { outcome: "merged", entryId: existing.entryId, ...merged };
+    }
+    const added = await db.transaction(async (tx) => {
+      const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
+      return { entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
+    });
+    manualAdded.set(key, [...sameTitle, { entryId: added.entryId, releaseYear: row.releaseYear }]);
+    return { outcome: "added", ...added };
+  };
+
   for (const [i, item] of items.entries()) {
     const { row, target } = item;
     let result: ImportResult;
@@ -47,29 +66,22 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
       } else if (target.type === "entry") {
         result = { outcome: "merged", entryId: target.entryId, ...(await merge(target.entryId, row)) };
       } else if (target.type === "manual") {
-        const key = normalizeTitle(row.title);
-        const sameTitle = key ? (manualAdded.get(key) ?? []) : [];
-        const existing = sameTitle.find((g) => yearFits(row, g));
-        if (existing) {
-          result = { outcome: "merged", entryId: existing.entryId, ...(await merge(existing.entryId, row)) };
-          existing.releaseYear ??= row.releaseYear;
-        } else {
-          const added = await db.transaction(async (tx) => {
-            const entry = await addManual(db, { ...addInput(row, source), title: row.title, releaseYear: row.releaseYear, force: true });
-            return { entryId: entry.id, ...(await fillNew(tx, entry.id, row, source)) };
-          });
-          result = { outcome: "added", ...added };
-          manualAdded.set(key, [...sameTitle, { entryId: added.entryId, releaseYear: row.releaseYear }]);
-        }
+        result = await addByHand(row);
       } else {
-        if (!provider) throw new LookupsOffError();
         try {
+          if (!provider) throw new LookupsOffError();
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
           result = { outcome: "added", entryId: entry.id, ...(await fillAdded(entry.id, row)) };
         } catch (err) {
-          // Already in the library (an earlier row of this import, or added meanwhile): merge.
-          if (!(err instanceof DuplicateError && err.exact)) throw err;
-          result = { outcome: "merged", entryId: err.existing.id, ...(await merge(err.existing.id, row)) };
+          if (err instanceof LookupsOffError) {
+            // Turned off since the import started: keep what was imported about it.
+            const byHand = await addByHand(row);
+            result = { ...byHand, note: [LOOKUPS_WENT_OFF, byHand.note].filter(Boolean).join(". ") };
+          } else {
+            // Already in the library (an earlier row of this import, or added meanwhile): merge.
+            if (!(err instanceof DuplicateError && err.exact)) throw err;
+            result = { outcome: "merged", entryId: err.existing.id, ...(await merge(err.existing.id, row)) };
+          }
         }
       }
     } catch (err) {

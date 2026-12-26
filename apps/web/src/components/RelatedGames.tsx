@@ -1,20 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { type DiscoverPick, igdbKey, type LibraryEntry, type RelatedGame } from "@zeta/shared";
 import { PickRow, type PickSummary } from "@zeta/ui";
-import { libraryQuery, lookupsQuery, relatedQuery } from "../lib/api.ts";
+import { libraryQuery, relatedQuery } from "../lib/api.ts";
 import { useAddPicks } from "../lib/discover.ts";
 import { igdbIdOf } from "../lib/games.ts";
-import { useOpenGame } from "../lib/nav.ts";
-import { pickSummary, usePickSheet } from "../lib/picks.ts";
-import { PickSheet } from "./PickSheet.tsx";
+import { useLookupsAvailable } from "../lib/lookups.ts";
+import { useOpenPick } from "../lib/nav.ts";
+import { pickSummary } from "../lib/picks.ts";
 
 const relationLabel = { series: "Same series", similar: "Similar game" } as const;
 
-/** Games in the same series, and similar ones. Only for IGDB games, while game lookups are on. */
-export function RelatedGames({ entry }: { entry: LibraryEntry }) {
-  const igdbId = igdbIdOf(entry);
-  const lookups = useQuery(lookupsQuery());
-  const available = !!igdbId && !!lookups.data?.available;
+/** Games in the same series, and similar ones. Only for IGDB games (`igdbId` is null for others), while game lookups are on. */
+export function RelatedGames({ igdbId }: { igdbId: number | null }) {
+  const available = useLookupsAvailable() && !!igdbId;
   const related = useQuery({ ...relatedQuery(igdbId ?? 0), enabled: available });
   const library = useQuery({ ...libraryQuery(), enabled: available });
 
@@ -27,38 +25,26 @@ export function RelatedGames({ entry }: { entry: LibraryEntry }) {
 }
 
 function Row({ games, library }: { games: RelatedGame[]; library: LibraryEntry[] }) {
-  const openGame = useOpenGame();
-  const viewing = usePickSheet();
-  const { add, busy } = useAddPicks(viewing.closeFor);
+  const open = useOpenPick();
+  const { add, busy } = useAddPicks();
 
   const owned = new Map(library.map((e) => [igdbIdOf(e), e.id] as const));
   const picks = games.map((g) => toPick(g, owned.get(g.igdbId) ?? null));
   const byKey = new Map<string, DiscoverPick>(picks.map((p) => [p.key, p]));
-  const act = (otherwise: (p: DiscoverPick) => void) => (s: PickSummary) => {
+  const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
     const p = byKey.get(s.id);
-    if (!p) return;
-    if (p.entryId != null) openGame(p.entryId);
-    else otherwise(p);
+    if (p) fn(p);
   };
 
   return (
-    <>
-      <PickRow
-        title="Related games"
-        picks={picks.map(toSummary)}
-        busyIds={busy}
-        actionLabel="Add"
-        onAction={act((p) => void add(p))}
-        onOpen={act(viewing.show)}
-      />
-      <PickSheet
-        pick={viewing.pick}
-        open={viewing.open}
-        onOpenChange={viewing.onOpenChange}
-        adding={viewing.pick ? busy.has(viewing.pick.key) : false}
-        onAdd={(p) => void add(p)}
-      />
-    </>
+    <PickRow
+      title="Related games"
+      picks={picks.map(toSummary)}
+      busyIds={busy}
+      actionLabel="Add"
+      onAction={act((p) => (p.entryId == null ? void add(p) : open(p)))}
+      onOpen={act(open)}
+    />
   );
 }
 

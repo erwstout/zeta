@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { DiscoverPick, DiscoverState } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { updatedLabel } from "../routes/DiscoverPage.tsx";
-import { fakeApi, makeEntry } from "../test/fakeApi.ts";
+import { fakeApi, makeDetails, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -165,19 +165,24 @@ describe("discover", () => {
   });
 
   it("opens a new game's details and hides it with a genre reason", async () => {
-    const api = fakeApi({ entries: [tunic], discover: full });
-    renderAt("/discover");
+    const lookups = { configured: true, enabled: true, available: true };
+    const deadCells = makeDetails(201, { title: "Dead Cells", summary: "Roguelite metroidvania.", genres: ["Roguelike", "Platform"] });
+    const api = fakeApi({ entries: [tunic], discover: full, lookups, igdbGames: [deadCells] });
+    const router = renderAt("/discover");
     const loved = await screen.findByRole("region", { name: "Because you loved…" });
     await userEvent.click(within(loved).getByRole("button", { name: /^Dead Cells/ }));
-    const sheet = await screen.findByRole("dialog", { name: "Dead Cells" });
-    expect(within(sheet).getByText("Roguelite metroidvania.")).toBeInTheDocument();
-    await userEvent.click(within(sheet).getByRole("button", { name: "Hide" }));
+    expect(await screen.findByText("Roguelite metroidvania.")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/games/201");
+    expect(screen.getByText("Because you rated Hades 5 stars")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Hide" }));
 
     const hide = await screen.findByRole("dialog", { name: "Hide Dead Cells?" });
     await userEvent.click(within(hide).getByRole("radio", { name: /Not into Roguelike/ }));
     await userEvent.click(within(hide).getByRole("button", { name: "Hide" }));
     expect(await screen.findByText("Hid Dead Cells")).toBeInTheDocument();
     expect(api.requests).toContainEqual({ method: "POST", path: "/api/discover/hidden", body: { key: "igdb:201", reason: "genre", genre: "Roguelike" } });
+    // Back where I was.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/discover"));
 
     await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(api.hidden).toEqual([]));
@@ -248,8 +253,23 @@ describe("discover", () => {
     await waitFor(() => expect(screen.queryByText(/to unlock new picks/)).not.toBeInTheDocument());
   });
 
+  it("leaves hidden new games out of Settings while lookups are off", async () => {
+    const hiddenAt = "2026-12-19T09:00:00.000Z";
+    fakeApi({
+      hidden: [
+        { key: "igdb:9", title: "Doom", reason: null, genre: null, hiddenAt },
+        { key: "entry:3", title: "Tunic", reason: null, genre: null, hiddenAt },
+      ],
+    });
+    renderAt("/settings");
+    expect(await screen.findByText("Tunic")).toBeInTheDocument();
+    expect(screen.queryByText("Doom")).not.toBeInTheDocument();
+    expect(screen.getByText("1 hidden new game will show here when game lookups are on.")).toBeInTheDocument();
+  });
+
   it("lists hidden picks in Settings, restores them, and saves the unreleased switch", async () => {
     const api = fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
       hidden: [{ key: "igdb:9", title: "Doom", reason: "genre", genre: "Shooter", hiddenAt: "2026-12-19T09:00:00.000Z" }],
     });
     renderAt("/settings");

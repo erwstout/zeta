@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { HiddenPick } from "@zeta/shared";
+import { type HiddenPick, parsePickKey } from "@zeta/shared";
 import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { keys } from "../../lib/api.ts";
+import { plural } from "../../lib/format.ts";
+import { useLookupsAvailable, useLookupsOff } from "../../lib/lookups.ts";
 import { Loading, PartFailed } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
 import { Rows, Section } from "../Section.tsx";
@@ -16,11 +18,17 @@ export function DiscoverSettings() {
   const hidden = useQuery(hiddenPicksQuery());
   const unhide = useUnhidePick();
   const qc = useQueryClient();
+  const lookups = useLookupsAvailable();
+  const lookupsOff = useLookupsOff();
+  // Picks of games I don't have come from IGDB: not shown while lookups are off.
+  const shown = hidden.data?.filter((h) => lookups || parsePickKey(h.key).kind === "entry") ?? [];
+  const leftOut = (hidden.data?.length ?? 0) - shown.length;
   return (
     <Section title="Discover">
       <p className="text-small text-muted">
         Picks are chosen and scored on your server. IGDB only sees the games in your library, their other versions if you hide those, the similar games and
-        series of every game you played, and lists that are the same for everyone. Your ratings, favorites and taste never leave.
+        series of every game you played, and lists that are the same for everyone. It also sees which new games you open. Your ratings, favorites and taste
+        never leave.
       </p>
       <Rows>
         <SettingRow
@@ -67,11 +75,11 @@ export function DiscoverSettings() {
             <PartFailed title="Couldn't load hidden picks" query={hidden} />
           ) : hidden.isPending ? (
             <Loading />
-          ) : hidden.data.length === 0 ? (
-            <p className="text-small text-muted">Nothing hidden.</p>
+          ) : shown.length === 0 ? (
+            !leftOut && <p className="text-small text-muted">Nothing hidden.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
-              {hidden.data.map((h) => (
+              {shown.map((h) => (
                 <li key={h.key} className="flex items-center gap-3 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{h.title}</div>
@@ -84,6 +92,7 @@ export function DiscoverSettings() {
               ))}
             </ul>
           )}
+          {lookupsOff && leftOut > 0 && <p className="text-small text-muted">{plural(leftOut, "hidden new game")} will show here when game lookups are on.</p>}
         </div>
       </Rows>
       <PartFailed title="Couldn't load the Discover settings" query={settings} />

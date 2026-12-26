@@ -9,6 +9,7 @@ import { Page } from "../components/Page.tsx";
 import { api, importsQuery, keys, read, steamQuery, uploadImport } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
 import { jobStatusLabels, sourceLabels } from "../lib/imports.ts";
+import { useLookupsOff } from "../lib/lookups.ts";
 import { useLateError } from "../lib/useLateError.ts";
 import { PartFailed } from "../components/QueryView.tsx";
 import { Rows, Section } from "../components/Section.tsx";
@@ -29,6 +30,7 @@ export function ImportPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const steam = useQuery(steamQuery());
+  const lookupsOff = useLookupsOff();
   const jobs = useQuery(importsQuery());
   const [source, setSource] = useState<FileImportSource>("backloggd");
   const [file, setFile] = useState<File | null>(null);
@@ -48,8 +50,8 @@ export function ImportPage() {
   return (
     <Page title="Import">
       <p className="text-muted">
-        ZETA matches each game to your library and IGDB, then shows you the matches. Nothing is added until you say so, and games you already have are merged,
-        never duplicated.
+        ZETA matches each game to your library{!lookupsOff && " and IGDB"}, then shows you the matches. Nothing is added until you say so, and games you already
+        have are merged, never duplicated.
       </p>
 
       <Section title="Steam">
