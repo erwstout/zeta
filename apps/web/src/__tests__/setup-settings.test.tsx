@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { canonicalTimeZone, localTimeZone } from "@zeta/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatBytes } from "../lib/format.ts";
 import { fakeApi, makeEntry } from "../test/fakeApi.ts";
 import { renderAt } from "../test/renderAt.tsx";
 
@@ -350,6 +351,25 @@ describe("settings", () => {
     expect(await screen.findByText(/No backup yet/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     expect(await screen.findByText(/Last backup/)).toBeInTheDocument();
+  });
+
+  it("shows the space ZETA takes, and measures it again after a backup", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const storage = await screen.findByTestId("storage");
+    await waitFor(() => expect(storage).toHaveTextContent("1.3 GB"));
+    expect(
+      within(storage)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["Game art1.3 GB", "Discover art60 MB", "Backups2 MB", "Database0.4 MB"]);
+    state.storage = { ...state.storage, total: 1_500_000_000 };
+    await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
+    await waitFor(() => expect(storage).toHaveTextContent("1.5 GB"));
+  });
+
+  it("writes sizes the way people read them", () => {
+    expect([0, 2_000, 9_440_000, 312_400_000, 999_600_000, 12_300_000_000].map(formatBytes)).toEqual(["0 MB", "0.1 MB", "9.4 MB", "312 MB", "1 GB", "12 GB"]);
   });
 
   it("says there is no telemetry", async () => {

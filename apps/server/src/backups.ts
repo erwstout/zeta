@@ -30,8 +30,8 @@ export class Backups {
   private running: Promise<BackupInfo> | null = null;
 
   /** The live database file, or null when there is none (in-memory tests). */
-  private readonly dbFile: string | null;
-  private readonly dir: string;
+  readonly dbFile: string | null;
+  readonly dir: string;
   readonly keep: number;
 
   constructor(dbFile: string | null, dir: string, keep = 7) {

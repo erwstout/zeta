@@ -104,6 +104,7 @@ export const keys = {
   devices: ["devices"] as const,
   settings: ["settings"] as const,
   backups: ["backups"] as const,
+  storage: ["storage"] as const,
   updates: ["updates"] as const,
   library: ["library"] as const,
   entry: (id: number) => ["library", id] as const,
@@ -179,6 +180,9 @@ export const settingsQuery = () => queryOptions({ queryKey: keys.settings, query
 export const updatesQuery = () => queryOptions({ queryKey: keys.updates, queryFn: () => read(api.updates.$get()) });
 
 export const backupsQuery = () => queryOptions({ queryKey: keys.backups, queryFn: () => read(api.data.backups.$get()) });
+
+/** Disk space ZETA's data takes. Always asked again: nearly any change moves it. */
+export const storageQuery = () => queryOptions({ queryKey: keys.storage, queryFn: () => read(api.data.storage.$get()), staleTime: 0 });
 
 /** Where the full JSON export downloads from. */
 export const EXPORT_URL = `${API_BASE}/data/export`;
