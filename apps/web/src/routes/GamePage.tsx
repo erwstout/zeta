@@ -17,6 +17,7 @@ import { QueryView } from "../components/QueryView.tsx";
 import { Ratings } from "../components/Ratings.tsx";
 import { RelatedGames } from "../components/RelatedGames.tsx";
 import { Section } from "../components/Section.tsx";
+import { Screenshots } from "../components/Screenshots.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
 import { TimeToBeat } from "../components/TimeToBeat.tsx";
 import { useAppActions } from "../lib/actions.tsx";
@@ -31,7 +32,7 @@ import { usePageTitle } from "../lib/usePageTitle.ts";
 export const heroOnPage = "-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-[calc(var(--radius-2xl)*(1-var(--hero-p,0)))]";
 export const heroSheetOnPage = "-mx-5 *:animate-rise flex flex-col gap-8 px-5 md:mx-0 md:px-0";
 
-/** One game: hero, status, my details, ratings, time to beat, notes, play log, about, related games. */
+/** One game: hero, status, my details, ratings, time to beat, notes, play log, screenshots, about, related games. */
 export function GamePage({ id }: { id: number }) {
   const qc = useQueryClient();
   // The library list has the same entry: start from it, so the page is there at once (and its cover can fly in).
@@ -131,6 +132,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
         <TimeToBeat entry={entry} />
         <Notes entry={entry} />
         <PlayLog entry={entry} onEarlier={() => setSheet("earlier")} />
+        <Screenshots igdbId={igdbIdOf(entry)} title={entry.game.title} />
         <About game={entry.game} fromIgdb={entry.game.source === "igdb"} />
         <RelatedGames igdbId={igdbIdOf(entry)} />
         <Addons igdbId={igdbIdOf(entry)} />

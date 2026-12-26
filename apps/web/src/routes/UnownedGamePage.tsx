@@ -10,6 +10,7 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { LoadFailed, Loading, PartFailed } from "../components/QueryView.tsx";
 import { Ratings } from "../components/Ratings.tsx";
 import { RelatedGames } from "../components/RelatedGames.tsx";
+import { Screenshots } from "../components/Screenshots.tsx";
 import { IgdbTimeToBeat } from "../components/TimeToBeat.tsx";
 import { gameQuery, isNotFound, libraryQuery, lookupsQuery } from "../lib/api.ts";
 import { useAddPicks, useHidePicks } from "../lib/discover.ts";
@@ -72,6 +73,7 @@ export function UnownedGamePage({ igdbId }: { igdbId: number }) {
         <>
           <Ratings ratings={details.ratings} />
           <IgdbTimeToBeat times={details.timeToBeat} />
+          <Screenshots igdbId={igdbId} title={details.title} />
           <About game={details} platforms={details.platforms} fromIgdb />
           <RelatedGames igdbId={igdbId} />
           <Addons igdbId={igdbId} />

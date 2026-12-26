@@ -84,7 +84,7 @@ export interface SeriesHighlights {
   unrated: ProviderCandidate[];
 }
 
-export type ImageSize = "thumb" | "cover" | "hero";
+export type ImageSize = "thumb" | "cover" | "hero" | "screenshot" | "screenshot-full";
 
 /**
  * A game database. IGDB is the only one now; RAWG or SteamGridDB (extra art)
@@ -95,6 +95,8 @@ export interface GameProvider {
   search(query: string): Promise<ProviderSearchHit[]>;
   /** Null when the id is unknown. */
   game(id: number): Promise<ProviderGame | null>;
+  /** Image ids of the game's screenshots, in the database's order. */
+  screenshots(id: number): Promise<string[]>;
   /** Expansions and DLC whose parent is this game. */
   addons(id: number): Promise<ProviderAddon[]>;
   /** IGDB game ids for Steam app ids. Apps IGDB doesn't know are left out. */

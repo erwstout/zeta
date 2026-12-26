@@ -214,6 +214,39 @@ describe("game page", () => {
     expect(api.requests.slice(before).filter((r) => r.path.startsWith("/api/lookups/"))).toEqual([]);
   });
 
+  describe("screenshots", () => {
+    const hades = makeEntry({ id: 1, game: { title: "Hades", source: "igdb", sourceId: "500" } });
+    const celeste = makeEntry({ id: 2, game: { title: "Celeste" } });
+    const on = { configured: true, enabled: true, available: true };
+    const screenshots = ["a", "b"].map((id) => ({ url: `/api/lookups/screenshot/${id}`, fullUrl: `/api/lookups/screenshot-full/${id}` }));
+
+    it("shows a row that opens full screen", async () => {
+      fakeApi({ entries: [hades], lookups: on, screenshots });
+      renderAt("/library/1");
+      await userEvent.click(await screen.findByRole("button", { name: "Screenshot 2 of 2" }));
+      expect(within(await screen.findByRole("dialog", { name: "Hades screenshots" })).getByText("2 of 2")).toBeInTheDocument();
+    });
+
+    it("stays away when IGDB has none, while lookups are off, and for games added by hand", async () => {
+      const off = { configured: true, enabled: false, available: false };
+      for (const [entry, lookups, shots, asked] of [
+        [hades, on, [], true],
+        [hades, off, screenshots, false],
+        [celeste, on, screenshots, false],
+      ] as const) {
+        const api = fakeApi({ entries: [entry], lookups, screenshots: [...shots] });
+        renderAt(`/library/${entry.id}`);
+        expect(await screen.findByText("Manage")).toBeInTheDocument();
+        await waitFor(() => expect(api.requests.some((r) => r.path === (asked ? "/api/lookups/screenshots/500" : "/api/lookups"))).toBe(true));
+        // Not the row, nor the space held for it.
+        await waitFor(() => expect(screen.queryByTestId("screenshots-loading")).not.toBeInTheDocument());
+        expect(screen.queryByText("Screenshots")).not.toBeInTheDocument();
+        expect(api.requests.some((r) => r.path.includes("/screenshots/"))).toBe(asked);
+        cleanup();
+      }
+    });
+  });
+
   describe("related games", () => {
     const on = { configured: true, enabled: true, available: true };
     const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({

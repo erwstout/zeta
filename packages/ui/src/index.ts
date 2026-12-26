@@ -70,6 +70,7 @@ export * from "./components/organisms/PickRow";
 export * from "./components/organisms/QueueCard";
 export * from "./components/organisms/RandomPick";
 export * from "./components/organisms/SetupStep";
+export * from "./components/organisms/ScreenshotRow";
 export * from "./components/organisms/Sheet";
 export * from "./components/organisms/StatHero";
 export * from "./components/organisms/UpNextStrip";

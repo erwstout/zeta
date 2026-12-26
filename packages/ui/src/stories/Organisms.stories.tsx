@@ -13,6 +13,7 @@ import { HeroSheet } from "../components/organisms/HeroSheet";
 import { GameHero, NowPlayingHero } from "../components/organisms/NowPlayingHero";
 import { QueueCard } from "../components/organisms/QueueCard";
 import { SetupStep } from "../components/organisms/SetupStep";
+import { ScreenshotRow } from "../components/organisms/ScreenshotRow";
 import { Sheet } from "../components/organisms/Sheet";
 import { StatHero } from "../components/organisms/StatHero";
 import { UpNextStrip } from "../components/organisms/UpNextStrip";
@@ -430,4 +431,12 @@ export const StatHeadline: StoryObj = {
       <StatHero label="Played in 2025" value="3 sessions" meta="2 days · 1 game" />
     </div>
   ),
+};
+
+/** Drawn, so the story needs no files. */
+const shot = (hue: number) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="hsl(${hue} 60% 45%)"/><circle cx="12" cy="2.5" r="1.2" fill="hsl(${hue} 80% 80%)"/><path d="M0 9 5 4l4 3 3-2 4 4z" fill="hsl(${hue} 60% 22%)"/></svg>`)}`;
+
+export const Screenshots: StoryObj = {
+  render: () => <ScreenshotRow title="Hades" shots={[200, 280, 20, 120, 330].map((hue) => ({ url: shot(hue), fullUrl: shot(hue) }))} />,
 };
