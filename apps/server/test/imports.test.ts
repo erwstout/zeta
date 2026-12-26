@@ -581,8 +581,12 @@ describe("file import", () => {
       expect(job.items.map((i) => i.reason)).toEqual([null, "Game lookups are off", "Game lookups are off", "Game lookups are off"]);
       expect(asked).toBe(2);
       const before = services.calls.length;
+      // Hades was matched on IGDB before that, so nothing is imported yet and the matches are kept.
+      expect((await app.request(`/api/imports/${job.id}/apply`, { method: "POST" })).status).toBe(409);
+      expect((await settled(app, job.id)).status).toBe("review");
+      await app.request(`/api/imports/${job.id}`, json("PATCH", { changes: [{ index: 0, target: { type: "manual" } }] }));
       await app.request(`/api/imports/${job.id}/apply`, { method: "POST" });
-      expect((await settled(app, job.id)).items.map((i) => i.result?.outcome)).toEqual(["failed", "added", "added", "added"]);
+      expect((await settled(app, job.id)).items.map((i) => i.result?.outcome)).toEqual(["added", "added", "added", "added"]);
       expect(services.calls).toHaveLength(before);
     }
   });

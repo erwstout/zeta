@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, type Query, type QueryClient, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
   type ApiErrorBody,
@@ -137,13 +137,15 @@ export const keys = {
   noteDraft: (entryId: number) => ["noteDraft", entryId] as const,
 };
 
+/** Discover's rows and filtered results, without the hidden picks. */
+export const discoverPicksOnly = { queryKey: keys.discover, predicate: (q: Query) => q.queryKey[1] !== keys.discoverHidden[1] };
+
 /**
  * Discover is worked out from my library (ratings, statuses, Up next, what I
  * own), so any library change makes its rows stale. Hidden picks don't depend
  * on the library and stay cached.
  */
-export const invalidateDiscover = (qc: QueryClient) =>
-  qc.invalidateQueries({ queryKey: keys.discover, predicate: (q) => q.queryKey[1] !== keys.discoverHidden[1] });
+export const invalidateDiscover = (qc: QueryClient) => qc.invalidateQueries(discoverPicksOnly);
 
 /** The library changed on the server: reload it and what's worked out from it. */
 export const invalidateLibrary = (qc: QueryClient) => Promise.all([qc.invalidateQueries({ queryKey: keys.library }), invalidateDiscover(qc)]);

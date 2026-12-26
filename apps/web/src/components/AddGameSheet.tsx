@@ -32,8 +32,8 @@ export function AddGameSheet({ open, onOpenChange }: { open: boolean; onOpenChan
   const close = () => setOpen(false);
 
   const available = lookups.data?.available ?? false;
-  // No search when lookups are off or have no key: straight to adding by hand.
-  const current: Step = step.kind === "search" && lookups.isSuccess && !available ? { kind: "manual" } : step;
+  // No search, and no adding what it found, when lookups are off or have no key: straight to adding by hand.
+  const current: Step = lookups.isSuccess && !available ? { kind: "manual" } : step;
   const note = lookups.data?.configured ? "Game lookups are off, so search is unavailable." : "Add an IGDB key in Settings to search for games.";
 
   return (

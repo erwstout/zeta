@@ -10,15 +10,34 @@ import { StatusSheet } from "../components/StatusSheet.tsx";
 import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, read } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { pathId } from "../lib/nav.ts";
+import { useLookupsAvailable, useLookupsOff } from "../lib/lookups.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 import { Rows, Section } from "../components/Section.tsx";
 
-const groups: { state: MatchState; title: string; hint: string }[] = [
+interface Group {
+  state: MatchState;
+  title: string;
+  hint: string;
+  /** Instead of `hint`, while lookups are off. */
+  offHint?: string;
+}
+
+const groups: Group[] = [
   { state: "review", title: "Needs a look", hint: "Not sure about these. Pick the right game, or skip." },
-  { state: "notFound", title: "Not found", hint: "No match on IGDB. They'll be added by hand with the imported title." },
-  { state: "auto", title: "Matched", hint: "Same game in your library (merged) or one clear IGDB match (added)." },
+  {
+    state: "notFound",
+    title: "Not found",
+    hint: "No match on IGDB. They'll be added by hand with the imported title.",
+    offHint: "They'll be added by hand with the imported title.",
+  },
+  {
+    state: "auto",
+    title: "Matched",
+    hint: "Same game in your library (merged) or one clear IGDB match (added).",
+    offHint: "Same game in your library (merged).",
+  },
 ];
 
 function ImportNotFound() {
@@ -175,6 +194,10 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
     onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
   });
   const p = plan(job.items);
+  const lookups = useLookupsAvailable();
+  const lookupsOff = useLookupsOff();
+  // Matched before lookups went off: these can't be added now.
+  const stuck = lookupsOff ? job.items.filter((it) => it.target.type === "igdb") : [];
   const stopSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -220,7 +243,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
           status, notes, rating and play log.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" icon="check" disabled={applying || choose.isPending || p.add + p.merge === 0} onClick={onApply}>
+          <Button variant="primary" icon="check" disabled={applying || choose.isPending || stuck.length > 0 || p.add + p.merge === 0} onClick={onApply}>
             {applying ? "Starting…" : "Import"}
           </Button>
           {selecting ? (
@@ -231,6 +254,14 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             </Button>
           )}
         </div>
+        {stuck.length > 0 && (
+          <Banner
+            title={`${plural(stuck.length, "game")} matched on IGDB can't be added`}
+            action={{ label: "Add by hand", onClick: () => choose.mutate(stuck.map(({ index }) => ({ index, target: { type: "manual" } }))) }}
+          >
+            Game lookups are off or have no IGDB key. Turn them on in Settings, or add these with just the imported title.
+          </Banner>
+        )}
         {choose.isError && <Banner tone="warn">{choose.error.message}</Banner>}
       </div>
       {groups.map((g) => {
@@ -244,10 +275,18 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                 selecting ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) } : undefined
               }
             />
-            <p className="text-small text-muted">{g.hint}</p>
+            <p className="text-small text-muted">{(lookupsOff && g.offHint) || g.hint}</p>
             <Rows as="ul">
               {items.slice(0, shown[g.state] ?? PAGE).map((it) => (
-                <ItemRow key={it.index} item={it} selecting={selecting} selected={selected.has(it.index)} onToggle={toggle} onChange={onChange} />
+                <ItemRow
+                  key={it.index}
+                  item={it}
+                  lookups={lookups}
+                  selecting={selecting}
+                  selected={selected.has(it.index)}
+                  onToggle={toggle}
+                  onChange={onChange}
+                />
               ))}
             </Rows>
             {items.length > (shown[g.state] ?? PAGE) && (
@@ -273,18 +312,22 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
 /** Memoized: a Steam import can list hundreds of rows. */
 const ItemRow = memo(function ItemRow({
   item,
+  lookups,
   selecting,
   selected,
   onToggle,
   onChange,
 }: {
   item: ImportItem;
+  /** Lookups are on. Off, nothing from IGDB is shown or offered. */
+  lookups: boolean;
   selecting: boolean;
   selected: boolean;
   onToggle: (index: number) => void;
   onChange: (change: ImportChange) => void;
 }) {
-  const chosen = chosenCandidate(item);
+  const candidate = chosenCandidate(item);
+  const chosen = lookups || candidate?.type === "entry" ? candidate : undefined;
   const details = rowDetails(item);
   const adding = item.target.type === "igdb" || item.target.type === "manual";
   return (
@@ -303,7 +346,7 @@ const ItemRow = memo(function ItemRow({
           aria-label={`What to do with ${item.row.title}`}
           value={targetValue(item.target)}
           onValueChange={(value) => onChange({ index: item.index, target: parseTargetValue(value) })}
-          options={targetOptions(item)}
+          options={targetOptions(item, lookups)}
           className="max-w-full sm:max-w-80"
         />
         {adding && (

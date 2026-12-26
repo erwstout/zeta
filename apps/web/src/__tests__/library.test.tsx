@@ -190,6 +190,30 @@ describe("game page", () => {
     );
   });
 
+  it("asks IGDB for nothing with lookups off, and drops what it had, but keeps what is saved", async () => {
+    const api = fakeApi({
+      entries: [hades],
+      lookups: { configured: true, enabled: true, available: true },
+      addons: [{ igdbId: 901, title: "Hades: Big Expansion", kind: "expansion", releaseYear: 2023, coverUrl: null, inLibrary: null }],
+    });
+    const { router } = renderApp("/library/1");
+    expect(await screen.findByText("Expansions and DLC")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Restore IGDB art" })).toBeInTheDocument();
+
+    await router.navigate({ to: "/settings" });
+    await userEvent.click(await screen.findByRole("switch", { name: "Game lookups" }));
+    expect(await screen.findByText("Saved, but not used while game lookups are off.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+    const before = api.requests.length;
+
+    await router.navigate({ to: "/library/$entryId", params: { entryId: "1" } });
+    expect(await screen.findByText("Defy the god of the dead.")).toBeInTheDocument();
+    expect(screen.getByText("25h")).toBeInTheDocument();
+    expect(screen.queryByText("Expansions and DLC")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore IGDB art" })).not.toBeInTheDocument();
+    expect(api.requests.slice(before).filter((r) => r.path.startsWith("/api/lookups/"))).toEqual([]);
+  });
+
   describe("related games", () => {
     const on = { configured: true, enabled: true, available: true };
     const game = (over: Partial<RelatedGame> & Pick<RelatedGame, "igdbId" | "title">): RelatedGame => ({
@@ -528,6 +552,7 @@ describe("game page", () => {
 
   it("restores IGDB art for IGDB games only", async () => {
     fakeApi({
+      lookups: { configured: true, enabled: true, available: true },
       entries: [
         makeEntry({ id: 7, game: { title: "Hades", source: "igdb", sourceId: "113112", coverUrl: "/api/images/old.png" } }),
         makeEntry({ id: 8, game: { title: "Mine" } }),
