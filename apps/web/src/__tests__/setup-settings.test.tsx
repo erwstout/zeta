@@ -362,7 +362,7 @@ describe("settings", () => {
       within(storage)
         .getAllByRole("listitem")
         .map((li) => li.textContent),
-    ).toEqual(["Game art1.3 GB", "Discover art60 MB", "Backups2 MB", "Database400 kB"]);
+    ).toEqual(["Game art1.3 GB", "Image cache60 MB", "Backups2 MB", "Database400 kB"]);
     state.storage = { ...state.storage, total: 1_500_000_000 };
     await userEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(storage).toHaveTextContent("1.5 GB"));

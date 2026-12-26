@@ -7,7 +7,7 @@ import { Section } from "../Section.tsx";
 
 const storageParts: { key: Exclude<keyof StorageUse, "total">; label: string }[] = [
   { key: "gameArt", label: "Game art" },
-  { key: "discoverArt", label: "Discover art" },
+  { key: "imageCache", label: "Image cache" },
   { key: "backups", label: "Backups" },
   { key: "database", label: "Database" },
 ];

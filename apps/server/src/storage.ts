@@ -6,7 +6,7 @@ export interface StoragePaths {
   /** Null when the database is not a file (tests). */
   dbFile: string | null;
   imagesDir: string;
-  discoverArtDir: string;
+  imageCacheDir: string;
   backupsDir: string;
 }
 
@@ -37,10 +37,10 @@ async function folderSize(dir: string): Promise<number> {
  * Measures ZETA's own files, not the whole data folder: a bind mount can hold
  * other things too. Read from disk each time, so it's right after any change.
  */
-export async function storageUse({ dbFile, imagesDir, discoverArtDir, backupsDir }: StoragePaths): Promise<StorageUse> {
+export async function storageUse({ dbFile, imagesDir, imageCacheDir, backupsDir }: StoragePaths): Promise<StorageUse> {
   const gameArt = await folderSize(imagesDir);
-  const discoverArt = await folderSize(discoverArtDir);
+  const imageCache = await folderSize(imageCacheDir);
   const backups = await folderSize(backupsDir);
   const database = await totalSize(dbFile ? [dbFile, `${dbFile}-wal`, `${dbFile}-shm`] : []);
-  return { total: gameArt + discoverArt + backups + database, gameArt, discoverArt, backups, database };
+  return { total: gameArt + imageCache + backups + database, gameArt, imageCache, backups, database };
 }

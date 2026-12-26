@@ -123,7 +123,7 @@ export function fakeApi({
     settings: structuredClone(settings),
     password,
     backups: { available: true, backups: [], keep: 7 } as BackupStatus,
-    storage: { total: 1_312_400_000, gameArt: 1_250_000_000, discoverArt: 60_000_000, backups: 2_000_000, database: 400_000 } as StorageUse,
+    storage: { total: 1_312_400_000, gameArt: 1_250_000_000, imageCache: 60_000_000, backups: 2_000_000, database: 400_000 } as StorageUse,
     /** Set to make measuring fail, with this message. */
     storageError: null as string | null,
     steam: structuredClone(steam),

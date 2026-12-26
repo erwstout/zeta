@@ -389,7 +389,7 @@ export function dataRoutes({ database: { db }, images, art, backups }: RouteDeps
       return c.json(backups.status());
     })
     .get("/storage", async (c) => {
-      const paths = { dbFile: backups.dbFile, imagesDir: images.dir, discoverArtDir: art.dir, backupsDir: backups.dir };
+      const paths = { dbFile: backups.dbFile, imagesDir: images.dir, imageCacheDir: art.dir, backupsDir: backups.dir };
       const use = await storageUse(paths).catch((err: unknown) => {
         log.error({ err }, "Couldn't measure storage");
         // Names the folder: most likely it belongs to another user, which its owner can fix.

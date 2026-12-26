@@ -33,7 +33,7 @@ describe("storage", () => {
     write("backups/zeta-2026-12-19.db", 1000);
     write("backups/zeta-before-0.13.0-db9.db", 900);
     write("someone-elses.iso", 999_999);
-    expect(await storage()).toEqual({ total: 38_800, gameArt: 35_000, discoverArt: 700, backups: 1900, database: 1200 });
+    expect(await storage()).toEqual({ total: 38_800, gameArt: 35_000, imageCache: 700, backups: 1900, database: 1200 });
     rmSync(join(dir, "images/a.jpg"));
     expect(await storage()).toMatchObject({ total: 8800, gameArt: 5000 });
     database.close();
@@ -41,7 +41,7 @@ describe("storage", () => {
 
   it("counts what isn't there yet as nothing", async () => {
     const { database, storage } = await dataDir();
-    expect(await storage()).toEqual({ total: 0, gameArt: 0, discoverArt: 0, backups: 0, database: 0 });
+    expect(await storage()).toEqual({ total: 0, gameArt: 0, imageCache: 0, backups: 0, database: 0 });
     database.close();
   });
 

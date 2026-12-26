@@ -4,8 +4,8 @@ export interface StorageUse {
   total: number;
   /** Covers and heroes of the games in the library. */
   gameArt: number;
-  /** IGDB art kept for Discover. Pruned after each refresh. */
-  discoverArt: number;
+  /** IGDB images kept to show again (for Discover, for example), not part of the library. ZETA clears it out itself. */
+  imageCache: number;
   /** Nightly and before-upgrade copies of the database. */
   backups: number;
   /** The database, with SQLite's files next to it. */
