@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
-import { Button, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
+import { Button, CountUp, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { PartFailed, QueryView } from "../components/QueryView.tsx";
 import { Section } from "../components/Section.tsx";
@@ -109,8 +109,8 @@ function QuickStats({ entries, playing }: { entries: LibraryEntry[]; playing: nu
     <section aria-label="Quick stats" className="flex flex-col gap-3">
       <SectionHeader title="At a glance" />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatBlock tone="accent" value={weekMinutes === undefined ? "—" : formatMinutes(weekMinutes)} label="Played this week" />
-        <StatBlock value={finishedThisYear} label={`Finished in ${year}`} />
+        <StatBlock tone="accent" value={weekMinutes === undefined ? "—" : <CountUp value={weekMinutes} format={formatMinutes} />} label="Played this week" />
+        <StatBlock value={<CountUp value={finishedThisYear} />} label={`Finished in ${year}`} />
         <StatBlock value={playing} label="Playing" />
         <StatBlock value={backlog} label="In backlog" />
       </div>

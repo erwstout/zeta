@@ -12,6 +12,8 @@ export interface AppActions {
   addGame: () => void;
   /** Log a session (for a game, or pick one), or edit a logged one. */
   logSession: (target?: LogTarget) => void;
+  /** A game was just finished: the full-screen moment for it. */
+  celebrate: (entryId: number) => void;
 }
 
 export const AppActionsContext = createContext<AppActions | null>(null);

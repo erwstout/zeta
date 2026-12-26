@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
 /** Long enough to outlast the second tap of a double tap. */
-const SETTLE_MS = 600;
+export const SETTLE_MS = 600;
 
 /**
  * True for a moment after `value` changes. For a button that turns into another

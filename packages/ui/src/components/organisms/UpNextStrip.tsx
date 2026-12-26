@@ -1,3 +1,4 @@
+import { useListMotion } from "../../lib/useListMotion";
 import { useSettling } from "../../lib/useSettling";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
@@ -18,6 +19,7 @@ export interface UpNextStripProps {
 
 /** Home's peek at the queue: first five covers, with Start on the first. */
 export function UpNextStrip({ games, onStart, starting, onOpen, onSeeAll, className }: UpNextStripProps) {
+  const list = useListMotion<HTMLOListElement>();
   const shown = games.slice(0, 5);
   const first = shown[0];
   // Once a game starts, this button is for the next one.
@@ -29,7 +31,7 @@ export function UpNextStrip({ games, onStart, starting, onOpen, onSeeAll, classN
         <p className="rounded-xl bg-surface p-4 text-small text-muted">Your queue is empty. Add games from your backlog.</p>
       ) : (
         <>
-          <ol className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
+          <ol ref={list} className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
             {shown.map((g, i) => (
               <li key={g.id} className="shrink-0">
                 <GameCover game={{ ...g, queuePosition: i + 1 }} badge="queue" width={104} onPress={onOpen} />

@@ -1,12 +1,14 @@
 import { type CSSProperties, type ReactNode, useRef, useState } from "react";
 import { formatMinutes } from "../../lib/format";
 import { useHeroCollapse } from "../../lib/useHeroCollapse";
+import { useSwipeTrack } from "../../lib/useSwipeTrack";
 import { cn } from "../../lib/utils";
 import type { GameSummary } from "../../types/game";
 import { Art } from "../atoms/Art";
 import { Button } from "../atoms/Button";
+import { CountUp } from "../atoms/CountUp";
 import { IconButton } from "../atoms/IconButton";
-import { ProgressBar } from "../atoms/ProgressBar";
+import { PageDots, ProgressBar } from "../atoms/ProgressBar";
 import { StatusPill } from "../atoms/StatusPill";
 import { Wordmark } from "../atoms/Wordmark";
 
@@ -31,7 +33,19 @@ export interface NowPlayingHeroProps {
   className?: string;
 }
 
-/** The heart of Home. Big art, big title, one big action. */
+/** While a slide moves: the art drifts slower than the page, and the text fades ahead of it. See useSwipeTrack. */
+const slideStyle = {
+  art: { transform: "translateX(calc(var(--slide-p, 0) * 40%))" },
+  text: {
+    transform: "translateX(calc(var(--slide-p, 0) * -12%))",
+    opacity: "calc(1 - max(var(--slide-p, 0), -1 * var(--slide-p, 0)) * 1.6)",
+  },
+} satisfies Record<string, CSSProperties>;
+
+/** More games than this and the dots would crowd the top bar: words instead. */
+const MAX_DOTS = 6;
+
+/** The heart of Home. Big art, big title, one big action. Swipe, or use the arrows, to see the other games. */
 export function NowPlayingHero({
   games,
   index: controlled,
@@ -48,41 +62,78 @@ export function NowPlayingHero({
   const [own, setOwn] = useState(0);
   const count = games.length;
   const index = Math.min(controlled ?? own, Math.max(0, count - 1));
-  const go = (i: number) => {
-    const next = (i + count) % count;
+  const track = useRef<HTMLDivElement>(null);
+  const onIndex = (next: number) => {
     setOwn(next);
     onIndexChange?.(next);
   };
+  const glide = useSwipeTrack(track, index, count, onIndex);
+  const go = (i: number) => {
+    const next = (i + count) % count;
+    onIndex(next);
+    glide(next);
+  };
   const game = games[index];
+  const counter = `${index + 1} of ${count} playing`;
 
   return (
     <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-raised", className)}>
-      {game && (
-        <Art src={game.heroUrl ?? game.coverUrl} title={game.title} seed={game.artSeed} shape="hero" priority className="absolute inset-0 -z-10 size-full" />
-      )}
-      <div className="scrim-hero absolute inset-0 -z-10" />
-      <div className="flex items-center justify-between gap-3 px-5 pt-5">
+      {!game && <div className="scrim-hero absolute inset-0 -z-10" />}
+      <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5 pt-5">
         <Wordmark className="text-on-art" />
         <div className="flex items-center gap-2">
-          {count > 1 && (
-            <span className="text-small font-semibold text-on-art/80">
-              {index + 1} of {count} playing
-            </span>
-          )}
+          {count > 1 &&
+            (count > MAX_DOTS ? (
+              <span className="text-small font-semibold text-on-art/80">{counter}</span>
+            ) : (
+              <>
+                <span className="sr-only">{counter}</span>
+                <span aria-hidden>
+                  <PageDots count={count} active={index} />
+                </span>
+              </>
+            ))}
           {topRight}
         </div>
       </div>
 
       {game ? (
-        <div className={cn("mt-auto flex flex-col gap-3 px-5 pb-6 text-on-art", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
-          <div className="text-label font-bold uppercase text-on-art/80">Now playing</div>
-          <button type="button" onClick={() => onOpen?.(game)} disabled={!onOpen} className="text-left">
-            <h2 className="font-display text-display-xl font-extrabold uppercase">{game.title}</h2>
-          </button>
-          <div className="text-small text-on-art/80">{metaFor?.(game) ?? [game.platform, game.ownership].filter(Boolean).join(" · ")}</div>
-          {game.minutesPlayed !== undefined && <div className="font-semibold">{formatMinutes(game.minutesPlayed)} played</div>}
-          {progressFor?.(game) !== undefined && <ProgressBar value={progressFor(game)!} label="Progress" className="bg-on-art/20" />}
-          <div className="mt-2 flex items-center gap-2">
+        <>
+          <div ref={track} className="flex flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain text-on-art">
+            {games.map((g, i) => (
+              <div
+                key={g.id}
+                // Off screen: not there for the keyboard or a screen reader. A swipe still works, it lands on the track.
+                inert={i !== index}
+                aria-hidden={i !== index || undefined}
+                className="relative isolate flex w-full shrink-0 snap-start snap-always flex-col justify-end overflow-hidden"
+              >
+                {/* The neighbors load too, so a swipe doesn't uncover an empty slide. */}
+                <div className="absolute inset-0 -z-10" style={slideStyle.art}>
+                  <Art src={g.heroUrl ?? g.coverUrl} title={g.title} seed={g.artSeed} shape="hero" priority={Math.abs(i - index) <= 1} className="size-full" />
+                </div>
+                <div className="scrim-hero absolute inset-0 -z-10" />
+                {/* The bottom padding is room for the buttons, which stay put. */}
+                <div
+                  className={cn("flex flex-col gap-3 px-5 pb-23 pt-20", overlap && "pb-[calc(--spacing(23)+var(--spacing-sheet-overlap))]")}
+                  style={slideStyle.text}
+                >
+                  <div className="text-label font-bold uppercase text-on-art/80">Now playing</div>
+                  <button type="button" onClick={() => onOpen?.(g)} disabled={!onOpen} className="text-left">
+                    <h2 className="font-display text-display-xl font-extrabold uppercase">{g.title}</h2>
+                  </button>
+                  <div className="text-small text-on-art/80">{metaFor?.(g) ?? [g.platform, g.ownership].filter(Boolean).join(" · ")}</div>
+                  {g.minutesPlayed !== undefined && (
+                    <div className="font-semibold">
+                      <CountUp value={g.minutesPlayed} format={formatMinutes} /> played
+                    </div>
+                  )}
+                  {progressFor?.(g) !== undefined && <ProgressBar value={progressFor(g)!} label="Progress" className="bg-on-art/20" />}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className={cn("absolute inset-x-5 bottom-6 flex items-center gap-2", overlap && "bottom-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
             <Button variant="primary" icon="play" className="flex-1" onClick={() => onLog(game)}>
               Log session
             </Button>
@@ -93,9 +144,9 @@ export function NowPlayingHero({
               </>
             )}
           </div>
-        </div>
+        </>
       ) : (
-        <div className={cn("mt-auto flex flex-col items-start gap-3 px-5 pb-6", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
+        <div className={cn("mt-auto flex flex-col items-start gap-3 px-5 pb-6 pt-20", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
           <StatusPill status="playing">Nothing playing</StatusPill>
           <h2 className="font-display text-display-l font-extrabold">Pick your next game</h2>
           <p className="text-muted">Start something from your Up next queue.</p>
@@ -192,7 +243,10 @@ export function GameHero({ game, onBack, actions, overlap, collapse = false, cla
           className={cn("flex items-end gap-4 px-5 pb-5", overlap && "pb-[calc(--spacing(5)+var(--spacing-sheet-overlap))]")}
           style={collapsing ? collapseStyle.title : undefined}
         >
-          <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={92} className="shadow-float" />
+          {/* The cover that the page before hands over (see the web app's pageMotion). */}
+          <div data-hero-cover className="shrink-0">
+            <Art src={game.coverUrl} title={game.title} seed={game.artSeed} shape="cover" width={92} priority className="shadow-float" />
+          </div>
           <div className="min-w-0 flex-1">
             <StatusPill status={game.status} onArt className="mb-2" />
             <h1 className="font-display text-display-l font-extrabold uppercase">{game.title}</h1>

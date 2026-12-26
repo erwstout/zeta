@@ -1,5 +1,6 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, keys, retryOnce } from "./lib/api.ts";
+import { createPageMotion } from "./lib/pageMotion.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
 import { UnreachableError } from "./lib/reach.ts";
@@ -150,13 +151,18 @@ export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
 }
 
 export function createAppRouter({ history }: { history?: RouterHistory } = {}) {
-  return createRouter({
+  const motion = createPageMotion();
+  const router = createRouter({
     routeTree,
     history,
     defaultErrorComponent: ErrorPage,
     defaultPreload: "intent",
     scrollRestoration: true,
+    defaultViewTransition: motion.viewTransition,
   });
+  // After the router's own listener, which puts the scroll position back.
+  motion.follow(router);
+  return router;
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>;

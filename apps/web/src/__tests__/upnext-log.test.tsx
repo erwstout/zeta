@@ -73,7 +73,39 @@ describe("home", () => {
         body: { playedOn: localIsoDate(), minutes: 75, note: "Final boss", finished: true },
       }),
     );
-    expect(await screen.findByText("Marked Hades completed")).toBeInTheDocument();
+    const moment = await screen.findByRole("dialog", { name: "Hades Finished" });
+    await settled();
+    await userEvent.click(within(moment).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(moment).not.toBeInTheDocument());
+  });
+
+  it("just says so when the game was already finished", async () => {
+    fakeApi({ entries: [makeEntry({ id: 8, status: "completed", game: { title: "Braid" } })] });
+    renderAt("/library/8");
+    await userEvent.click(await screen.findByRole("button", { name: "Log session" }));
+    const sheet = await screen.findByRole("dialog", { name: "Log session" });
+    await userEvent.click(within(sheet).getByRole("checkbox"));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Log session" }));
+    expect(await screen.findByText("Marked Braid completed")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Braid Finished" })).not.toBeInTheDocument();
+  });
+
+  it("doesn't celebrate again when an old finish is edited during a replay", async () => {
+    fakeApi({ entries: [hades], sessions: [session({ id: 7, finished: true, note: "Frist clear" })] });
+    renderAt("/library/1");
+    await userEvent.click(await screen.findByRole("button", { name: /^Edit session on/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit session" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Session updated")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Hades Finished" })).not.toBeInTheDocument();
+  });
+
+  it("celebrates a game set to Completed on its page", async () => {
+    fakeApi({ entries: [hades] });
+    renderAt("/library/1");
+    await userEvent.click(await screen.findByRole("button", { name: "Change status" }));
+    await userEvent.click(await screen.findByRole("radio", { name: /Completed/ }));
+    expect(await screen.findByRole("dialog", { name: "Hades Finished" })).toBeInTheDocument();
   });
 
   it("starts the next game from the Up next strip", async () => {

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_DAY_MINUTES, MAX_SESSION_NOTE_LENGTH, type PlaySession } from "@zeta/shared";
 import { Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
+import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
 import { byTitle, countedSteamMinutes, toSummary } from "../lib/games.ts";
@@ -48,6 +49,7 @@ export function LogSessionSheet(props: LogSessionSheetProps) {
 function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps) {
   const library = useQuery(libraryQuery());
   const toast = useToast();
+  const { celebrate } = useAppActions();
   const log = useLogSession();
   const patch = usePatchSession();
   const del = useDeleteSession();
@@ -75,9 +77,12 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
   const save = () => {
     if (!gameId || !validDate) return;
     const body = { playedOn, minutes: minutes > 0 ? minutes : null, note: note.trim() || null, finished };
+    // Finishing it again, or fixing the log, is no news.
+    const news = finished && !session?.finished && game?.status !== "completed";
     const done = () => {
       onOpenChange(false);
-      if (session) toast({ text: "Session updated" });
+      if (news) celebrate(gameId);
+      else if (session) toast({ text: "Session updated" });
       else if (finished) toast({ text: `Marked ${title} completed` });
       else toast({ text: body.minutes ? `Logged ${formatMinutes(body.minutes)} of ${title}` : `Logged a session of ${title}` });
     };

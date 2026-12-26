@@ -1,6 +1,7 @@
 import { cva } from "class-variance-authority";
-import { type CSSProperties, useState } from "react";
+import { type CSSProperties, type SyntheticEvent, useState } from "react";
 import { placeholderArt } from "../../lib/placeholderArt";
+import { reducedMotion } from "../../lib/reducedMotion";
 import { cn } from "../../lib/utils";
 
 const art = cva("relative block shrink-0 overflow-hidden bg-raised", {
@@ -33,11 +34,22 @@ export interface ArtProps {
   style?: CSSProperties;
 }
 
+/** Art that shows this soon came from the browser's cache: no fade. */
+const QUICK_MS = 120;
+
+/** Says two covers are of the same game (`data-cover`), to move one page's cover to the next page's. */
+const coverKey = (title: string, seed?: string) => seed ?? title;
+
 /** Game art in every shape it appears. Decorative: the title is always in the text or button name next to it, so screen readers skip the art. */
 export function Art({ src, title, seed, shape = "cover", width, showTitle, priority, className, style }: ArtProps) {
   const [broken, setBroken] = useState<string | null>(null);
+  const [mountedAt] = useState(() => performance.now());
+  /** Art that took a moment fades in. Never hidden before it loads, so nothing can leave it invisible. */
+  const fadeIn = (e: SyntheticEvent<HTMLImageElement>) => {
+    if (performance.now() - mountedAt > QUICK_MS && !reducedMotion()) e.currentTarget.animate?.([{ opacity: 0 }, { opacity: 1 }], 240);
+  };
   return (
-    <span aria-hidden className={cn(art({ shape }), className)} style={{ width, ...style }}>
+    <span aria-hidden data-cover={shape === "hero" ? undefined : coverKey(title, seed)} className={cn(art({ shape }), className)} style={{ width, ...style }}>
       {src && src !== broken ? (
         <img
           src={src}
@@ -45,6 +57,7 @@ export function Art({ src, title, seed, shape = "cover", width, showTitle, prior
           loading={priority ? "eager" : "lazy"}
           fetchPriority={priority ? "high" : undefined}
           decoding="async"
+          onLoad={fadeIn}
           onError={() => setBroken(src)}
           className="absolute inset-0 size-full object-cover"
         />

@@ -8,6 +8,7 @@ import { AppNav, type NavDestination } from "../components/organisms/AppNav";
 import { ImportReview, type ImportItem } from "../components/organisms/ImportReview";
 import { BulkBar, LibraryGrid } from "../components/organisms/LibraryGrid";
 import { LibraryToolbar, type LibraryView, type StatusFilter } from "../components/organisms/LibraryToolbar";
+import { FinishMoment } from "../components/organisms/FinishMoment";
 import { HeroSheet } from "../components/organisms/HeroSheet";
 import { GameHero, NowPlayingHero } from "../components/organisms/NowPlayingHero";
 import { QueueCard } from "../components/organisms/QueueCard";
@@ -19,6 +20,7 @@ import { ChipGroup } from "../components/molecules/ChipGroup";
 import { PickRow } from "../components/organisms/PickRow";
 import { FeaturedPick } from "../components/organisms/FeaturedPick";
 import { RandomPick } from "../components/organisms/RandomPick";
+import { formatMinutes } from "../lib/format";
 import { landedReel, restingReel, spinReel } from "../lib/reel";
 import { PickGrid } from "../components/organisms/PickGrid";
 import { Icon } from "../components/atoms/Icon";
@@ -63,6 +65,26 @@ export const Home: StoryObj = {
           </div>
         </Sheet>
       </div>
+    );
+  },
+};
+
+export const FinishedAGame: StoryObj = {
+  render: function Render() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <Button onClick={() => setOpen(true)}>Finish it</Button>
+        <FinishMoment
+          game={sampleGames[0]!}
+          open={open}
+          onOpenChange={setOpen}
+          stats={[
+            { label: "Played", value: 1430, from: 0, format: formatMinutes },
+            { label: "Finished in 2026", value: 8, from: 7 },
+          ]}
+        />
+      </>
     );
   },
 };

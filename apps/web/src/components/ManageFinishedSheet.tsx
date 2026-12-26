@@ -17,6 +17,7 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
   const { data = NONE } = useQuery(libraryQuery());
   const toast = useToast();
   const save = useFinishCounts();
+  const [open, setOpen] = useState(true);
   /** What I ticked or unticked: entry id → left out. */
   const [picks, setPicks] = useState<ReadonlyMap<number, boolean>>(new Map());
 
@@ -36,7 +37,7 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
       {
         onSuccess: () => {
           toast({ text: `${plural(games.length - out, "game counts", "games count")} in ${year}` });
-          onClose();
+          setOpen(false);
         },
       },
     );
@@ -44,8 +45,9 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
 
   return (
     <Sheet
-      open
-      onOpenChange={(open) => !open && onClose()}
+      open={open}
+      onOpenChange={setOpen}
+      onClosed={onClose}
       title={`Exclude from ${year}`}
       description={`Ticked games stay completed, but don't count as finished in ${year}.`}
       footer={
