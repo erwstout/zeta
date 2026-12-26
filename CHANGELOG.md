@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.27.0](https://github.com/erwstout/zeta/compare/v0.26.0...v0.27.0) (2026-12-26)
+
+### Features
+
+* **discover:** open a full page for games that aren't in the library ([#90](https://github.com/erwstout/zeta/issues/90)) ([5114992](https://github.com/erwstout/zeta/commit/5114992460c288304622e65a44786930657d445d))
+* **settings:** show how much storage ZETA takes ([#89](https://github.com/erwstout/zeta/issues/89)) ([22e9a9a](https://github.com/erwstout/zeta/commit/22e9a9ae20538cd5bf9cdddbc5acd8fe781e3911))
+* **web:** show a game's screenshots on its page ([#91](https://github.com/erwstout/zeta/issues/91)) ([57be3df](https://github.com/erwstout/zeta/commit/57be3df4490edce685b9393ccc6602f23468f918))
+
+### Bug Fixes
+
+* **discover:** keep the cover's shape in the game sheet ([#85](https://github.com/erwstout/zeta/issues/85)) ([c6fcf68](https://github.com/erwstout/zeta/commit/c6fcf68602bcc218d6f297359c2a4b742345bd9a))
+* use and show nothing from IGDB while game lookups are off ([#88](https://github.com/erwstout/zeta/issues/88)) ([c17d71e](https://github.com/erwstout/zeta/commit/c17d71eb286843cf355cb0bc57bc2203833c4216))
+
 ## [0.26.0](https://github.com/erwstout/zeta/compare/v0.25.0...v0.26.0) (2026-12-26)
 
 ### Features
