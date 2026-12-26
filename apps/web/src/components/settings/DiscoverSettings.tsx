@@ -4,7 +4,7 @@ import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { keys } from "../../lib/api.ts";
 import { plural } from "../../lib/format.ts";
-import { useLookupsAvailable } from "../../lib/lookups.ts";
+import { useLookupsAvailable, useLookupsOff } from "../../lib/lookups.ts";
 import { Loading, PartFailed } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
 import { Rows, Section } from "../Section.tsx";
@@ -19,6 +19,7 @@ export function DiscoverSettings() {
   const unhide = useUnhidePick();
   const qc = useQueryClient();
   const lookups = useLookupsAvailable();
+  const lookupsOff = useLookupsOff();
   // Picks of games I don't have come from IGDB: not shown while lookups are off.
   const shown = hidden.data?.filter((h) => lookups || parsePickKey(h.key).kind === "entry") ?? [];
   const leftOut = (hidden.data?.length ?? 0) - shown.length;
@@ -73,8 +74,8 @@ export function DiscoverSettings() {
             <PartFailed title="Couldn't load hidden picks" query={hidden} />
           ) : hidden.isPending ? (
             <Loading />
-          ) : shown.length === 0 && !leftOut ? (
-            <p className="text-small text-muted">Nothing hidden.</p>
+          ) : shown.length === 0 ? (
+            !leftOut && <p className="text-small text-muted">Nothing hidden.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
               {shown.map((h) => (
@@ -90,7 +91,7 @@ export function DiscoverSettings() {
               ))}
             </ul>
           )}
-          {leftOut > 0 && <p className="text-small text-muted">{plural(leftOut, "hidden new game")} will show here when game lookups are on.</p>}
+          {lookupsOff && leftOut > 0 && <p className="text-small text-muted">{plural(leftOut, "hidden new game")} will show here when game lookups are on.</p>}
         </div>
       </Rows>
       <PartFailed title="Couldn't load the Discover settings" query={settings} />

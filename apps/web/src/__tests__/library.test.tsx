@@ -666,8 +666,17 @@ describe("add game", () => {
     api.down = true;
     await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
     expect(queryClient.getQueryState(keys.lookups)?.status).toBe("error");
-    expect(screen.getByLabelText("Title")).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+
+    // On again: what I typed stays, and search is a step back.
+    await userEvent.type(screen.getByLabelText("Title"), " wilds");
+    api.down = false;
+    api.lookups = { configured: true, enabled: true, available: true };
+    await queryClient.invalidateQueries({ queryKey: keys.lookups, exact: true });
+    const back = await screen.findByRole("button", { name: /Back(?!log)/ });
+    expect(screen.getByLabelText("Title")).toHaveValue("outer wilds");
+    await userEvent.click(back);
+    expect(await screen.findByRole("searchbox")).toHaveValue("outer");
   });
 
   it("shows the IGDB key form only while lookups are on", async () => {
