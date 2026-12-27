@@ -101,6 +101,7 @@ const app = createApp({
   trustedProxies: config.trustedProxies,
   clientIpHeader: config.clientIpHeader,
   allowedHosts: config.allowedHosts,
+  lockLogin: config.lockLogin,
   homeAssistant: config.homeAssistant,
 });
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

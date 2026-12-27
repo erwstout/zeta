@@ -52,7 +52,7 @@ function Gate({ router }: { router: AppRouter }) {
   if (s?.onboarded === false) {
     return (
       <Suspense fallback={<Starting />}>
-        <Onboarding loginEnabled={s.enabled} onDone={(to) => void router.navigate({ to })} />
+        <Onboarding loginEnabled={s.enabled} loginLocked={s.locked} onDone={(to) => void router.navigate({ to })} />
       </Suspense>
     );
   }

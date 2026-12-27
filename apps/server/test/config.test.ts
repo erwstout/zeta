@@ -18,6 +18,12 @@ describe("config", () => {
     expect(c).toMatchObject({ trustProxy: true, allowedHosts: ["zeta.example.com", "games.example"], resetLogin: true });
   });
 
+  it("locks the login only when asked", () => {
+    expect(loadConfig({}, "/app/dist").lockLogin).toBe(false);
+    expect(loadConfig({ ZETA_LOCK_LOGIN: "0" }, "/app/dist").lockLogin).toBe(false);
+    expect(loadConfig({ ZETA_LOCK_LOGIN: "1" }, "/app/dist").lockLogin).toBe(true);
+  });
+
   it("reads and checks the trusted proxy list", () => {
     expect(loadConfig({}, "/app/dist").trustedProxies).toEqual([]);
     expect(loadConfig({ ZETA_TRUSTED_PROXIES: " 172.18.0.0/16, 10.0.0.2 ,fd00::/8" }, "/app/dist").trustedProxies).toEqual([

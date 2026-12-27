@@ -363,8 +363,7 @@ export function authRoutes({ auth }: RouteDeps) {
     .get("/", async (c) => c.json(await auth.status(c)))
     .post("/login", jsonBody(currentPasswordSchema), async (c) => {
       await auth.login(c, c.req.valid("json").password);
-      // Not auth.status(): this request doesn't carry the new cookie yet.
-      return c.json({ enabled: await auth.enabled(), authenticated: true, onboarded: await auth.onboarded() });
+      return c.json(await auth.statusLoggedIn());
     })
     .post("/logout", async (c) => {
       await auth.logout(c);
@@ -382,7 +381,7 @@ export function authRoutes({ auth }: RouteDeps) {
     .put("/password", jsonBody(setPasswordSchema), async (c) => {
       const { password, currentPassword } = c.req.valid("json");
       await auth.setPassword(c, password, currentPassword);
-      return c.json({ enabled: true, authenticated: true, onboarded: await auth.onboarded() });
+      return c.json(await auth.statusLoggedIn());
     })
     .delete("/password", jsonBody(currentPasswordSchema), async (c) => {
       await auth.disable(c, c.req.valid("json").password);
