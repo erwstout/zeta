@@ -103,17 +103,17 @@ export async function createSession(db: Db, entryId: number, input: NewSession):
 /**
  * Adds play that Steam counted on a day: to that day's Steam session, or as a
  * new one. A day holds at most 24 hours, so after a long time without a sync
- * the rest is only in Steam's total. Doesn't touch the entry (see applyToEntry).
+ * the rest is only in Steam's total. `playedAt` is when Steam says that play was. Doesn't touch the entry (see applyToEntry).
  */
-export async function addSteamPlay(tx: Conn, entryId: number, playedOn: string, minutes: number): Promise<void> {
+export async function addSteamPlay(tx: Conn, entryId: number, playedOn: string, minutes: number, playedAt: Date): Promise<void> {
   const day = await tx
     .select({ id: playSessions.id, minutes: playSessions.minutes })
     .from(playSessions)
     .where(and(eq(playSessions.entryId, entryId), eq(playSessions.playedOn, playedOn), eq(playSessions.fromSteam, true)))
     .get();
   const total = Math.min((day?.minutes ?? 0) + minutes, MAX_DAY_MINUTES);
-  if (day) await tx.update(playSessions).set({ minutes: total }).where(eq(playSessions.id, day.id)).run();
-  else await tx.insert(playSessions).values({ entryId, playedOn, minutes: total, fromSteam: true }).run();
+  if (day) await tx.update(playSessions).set({ minutes: total, playedAt: playedAt.toISOString() }).where(eq(playSessions.id, day.id)).run();
+  else await tx.insert(playSessions).values({ entryId, playedOn, minutes: total, fromSteam: true, playedAt: playedAt.toISOString() }).run();
 }
 
 /** The date of the game's latest "I finished it" session, or null. */

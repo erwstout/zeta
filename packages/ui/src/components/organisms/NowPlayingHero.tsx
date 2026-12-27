@@ -13,7 +13,7 @@ import { StatusPill } from "../atoms/StatusPill";
 import { Wordmark } from "../atoms/Wordmark";
 
 export interface NowPlayingHeroProps {
-  /** Games with status "playing". */
+  /** Games with status "playing", the one playing now first. When another takes its place, the hero goes back to the first. */
   games: GameSummary[];
   /** Controlled index; leave out to let the hero manage it. */
   index?: number;
@@ -60,6 +60,12 @@ export function NowPlayingHero({
   className,
 }: NowPlayingHeroProps) {
   const [own, setOwn] = useState(0);
+  const first = games[0]?.id;
+  const [lastFirst, setLastFirst] = useState(first);
+  if (first !== lastFirst) {
+    setLastFirst(first);
+    setOwn(0);
+  }
   const count = games.length;
   const index = Math.min(controlled ?? own, Math.max(0, count - 1));
   const track = useRef<HTMLDivElement>(null);
@@ -67,7 +73,7 @@ export function NowPlayingHero({
     setOwn(next);
     onIndexChange?.(next);
   };
-  const glide = useSwipeTrack(track, index, count, onIndex);
+  const glide = useSwipeTrack(track, index, count, first, onIndex);
   const go = (i: number) => {
     const next = (i + count) % count;
     onIndex(next);

@@ -133,6 +133,8 @@ export const playSessions = sqliteTable(
     finished: integer("finished", { mode: "boolean" }).notNull().default(false),
     /** Added by the Steam playtime sync: one per game and day. */
     fromSteam: integer("from_steam", { mode: "boolean" }).notNull().default(false),
+    /** When Steam says I last played that day. Null for my own sessions, which count from when I logged them. */
+    playedAt: text("played_at"),
     createdAt: createdAt(),
   },
   (t) => [

@@ -83,6 +83,16 @@ describe("NowPlayingHero", () => {
     await userEvent.click(screen.getByRole("button", { name: "Next game" }));
     expect(within(hero).getByRole("heading")).toHaveTextContent(a!.title);
   });
+
+  it("goes to the first game when another takes its place", async () => {
+    const { rerender } = render(<NowPlayingHero games={[a!, b!]} onLog={() => {}} />);
+    const hero = screen.getByRole("region", { name: "Now playing" });
+    await userEvent.click(screen.getByRole("button", { name: "Next game" }));
+    // Played: it moves to the front, and stays in view.
+    rerender(<NowPlayingHero games={[b!, a!]} onLog={() => {}} />);
+    expect(within(hero).getByRole("heading")).toHaveTextContent(b!.title);
+    expect(within(hero).getByText("1 of 2 playing")).toBeInTheDocument();
+  });
 });
 
 describe("CountUp", () => {

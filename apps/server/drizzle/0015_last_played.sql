@@ -1,0 +1,1 @@
+ALTER TABLE `play_sessions` ADD `played_at` text;

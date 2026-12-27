@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, or, sql, sum } from "drizzle-orm";
+import { and, desc, eq, inArray, max, or, sql, sum } from "drizzle-orm";
 import {
   type ApiErrorBody,
   type ArtKind,
+  comparePlayed,
   entryKey,
   type EntryPatch,
   type FinishCountsInput,
@@ -17,7 +18,7 @@ import {
 import { checkDate, checkStartFinish } from "./dates.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
-import { discoverHidden, games, libraryEntries, upNext } from "./db/schema.ts";
+import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
 import { factColumns, ratingsOf } from "./db/facts.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
@@ -65,14 +66,49 @@ export function playedMinutes({ logged, earlier, steam }: { logged: number; earl
 /** Decided: Steam's hours count as playtime while playtime sync is on, which keeps them current. */
 const steamCounts = async (db: Conn) => (await getSetting(db, "steamSync"))?.enabled ?? false;
 
+type LastPlayed = LibraryEntry["lastPlayed"];
+
+/** The latest session of each entry. Entries with no sessions are left out. */
+async function lastSessions(db: Conn, ids?: number[]): Promise<Map<number, LastPlayed>> {
+  const moment = sql<string>`${playSessions.playedOn} || ' ' || coalesce(${playSessions.playedAt}, ${playSessions.createdAt})`;
+  const rows = await db
+    .select({ entryId: playSessions.entryId, last: max(moment) })
+    .from(playSessions)
+    .where(ids ? inArray(playSessions.entryId, ids) : undefined)
+    .groupBy(playSessions.entryId)
+    .all();
+  return new Map(
+    rows.map(({ entryId, last }) => {
+      const [on = "", at = null] = last?.split(" ") ?? [];
+      return [entryId, { on, at }];
+    }),
+  );
+}
+
+/**
+ * The last time I played a game: its latest session, or when I started it if
+ * that is later, so a game just started is "now playing" before its first
+ * session. Going back to Playing (from paused, say) is a start too. Adding a game as
+ * Playing is not one by itself: an import may add games started long ago.
+ */
+function lastPlayedOf(entry: Row["entry"], session: LastPlayed): LastPlayed {
+  const pickedAt = entry.status === "playing" ? entry.statusSetAt : null;
+  const pickedOn = pickedAt && localIsoDate(new Date(pickedAt));
+  const times: LastPlayed[] = [session];
+  if (entry.startedOn) times.push({ on: entry.startedOn, at: entry.startedOn === pickedOn ? pickedAt : null });
+  if (pickedAt && pickedOn && pickedAt > entry.createdAt) times.push({ on: pickedOn, at: pickedAt });
+  return times.reduce((last, time) => (comparePlayed(time, last) > 0 ? time : last));
+}
+
 /** What an entry needs besides its own rows. `logged` is the play log's total. */
 interface EntryContext {
   logged: number;
+  lastSession: LastPlayed;
   upNextPosition: number | null;
   steamCounts: boolean;
 }
 
-function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: counted }: EntryContext): LibraryEntry {
+function toEntry({ entry, game }: Row, { logged, lastSession, upNextPosition, steamCounts: counted }: EntryContext): LibraryEntry {
   const ttb = { rushed: game.ttbRushed, normal: game.ttbNormal, complete: game.ttbComplete };
   return {
     id: entry.id,
@@ -87,6 +123,7 @@ function toEntry({ entry, game }: Row, { logged, upNextPosition, steamCounts: co
     customTtbMinutes: entry.customTtbMinutes,
     minutesPlayed: playedMinutes({ logged, earlier: entry.earlierMinutes, steam: counted && entry.steamAppId != null ? entry.steamMinutes : null }),
     minutesLogged: logged,
+    lastPlayed: lastPlayedOf(entry, lastSession),
     earlier: entry.earlierMinutes != null && entry.earlierUntil != null ? { minutes: entry.earlierMinutes, until: entry.earlierUntil } : null,
     upNextPosition,
     steam: entry.steamAppId != null ? { appId: entry.steamAppId, minutes: entry.steamMinutes, counted } : null,
@@ -126,20 +163,28 @@ export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<numb
 
 /** Every library entry, newest first. A single user's library is small enough to send whole. */
 export async function listEntries(db: Conn): Promise<LibraryEntry[]> {
-  const [rows, minutes, queue, counted] = await Promise.all([
+  const [rows, minutes, sessions, queue, counted] = await Promise.all([
     db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
     minutesByEntry(db),
+    lastSessions(db),
     upNextPositions(db),
     steamCounts(db),
   ]);
-  return rows.map((r) => toEntry(r, { logged: minutes.get(r.entry.id) ?? 0, upNextPosition: queue.get(r.entry.id) ?? null, steamCounts: counted }));
+  return rows.map((r) =>
+    toEntry(r, {
+      logged: minutes.get(r.entry.id) ?? 0,
+      lastSession: sessions.get(r.entry.id) ?? null,
+      upNextPosition: queue.get(r.entry.id) ?? null,
+      steamCounts: counted,
+    }),
+  );
 }
 
 async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
   const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
   if (!row) return null;
-  const [minutes, queue, counted] = await Promise.all([minutesByEntry(db, [id]), upNextPositions(db), steamCounts(db)]);
-  return toEntry(row, { logged: minutes.get(id) ?? 0, upNextPosition: queue.get(id) ?? null, steamCounts: counted });
+  const [minutes, sessions, queue, counted] = await Promise.all([minutesByEntry(db, [id]), lastSessions(db, [id]), upNextPositions(db), steamCounts(db)]);
+  return toEntry(row, { logged: minutes.get(id) ?? 0, lastSession: sessions.get(id) ?? null, upNextPosition: queue.get(id) ?? null, steamCounts: counted });
 }
 
 export async function requireEntry(db: Conn, id: number): Promise<LibraryEntry> {
