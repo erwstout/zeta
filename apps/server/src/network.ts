@@ -1,6 +1,7 @@
 import { BlockList, isIP } from "node:net";
 import type { HttpBindings } from "@hono/node-server";
 import type { Context, MiddlewareHandler } from "hono";
+import { log } from "./log.ts";
 
 /** How ZETA reads who is calling and which host they asked for. */
 export interface NetworkOptions {
@@ -86,6 +87,16 @@ export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxi
 /** Some proxies add the caller's port, a new one for each connection: "1.2.3.4:5678", "[::1]:5678". */
 const withoutPort = (address: string) => /^\[(.+)\](?::\d+)?$/.exec(address)?.[1] ?? /^([\d.]+):\d+$/.exec(address)?.[1] ?? address;
 
+/** Client address headers already warned about: once per process is enough. */
+const missingHeaders = new Set<string>();
+
+/** Without its header, visitors share the last proxy's address, and so one login limit: easy to miss after a typo. */
+function warnMissingHeader(name: string) {
+  if (missingHeaders.has(name)) return;
+  missingHeaders.add(name);
+  log.warn(`The proxy sent no address in ${name} (ZETA_CLIENT_IP_HEADER), so X-Forwarded-For is used. Check the header's name.`);
+}
+
 /** The caller's address: from the proxy when trusted (its own header if set, else the last X-Forwarded-For hop), else the socket. */
 export function clientAddress(c: Context<NodeEnv>, network: NetworkOptions = {}): string {
   if (fromTrustedProxy(c, network)) {
@@ -93,6 +104,7 @@ export function clientAddress(c: Context<NodeEnv>, network: NetworkOptions = {})
     for (const name of [network.clientIpHeader, "x-forwarded-for"]) {
       const address = withoutPort((name && lastValue(c, name)) || "");
       if (isIP(address)) return address;
+      if (name && name === network.clientIpHeader) warnMissingHeader(name);
     }
   }
   return c.env?.incoming?.socket.remoteAddress ?? "local";

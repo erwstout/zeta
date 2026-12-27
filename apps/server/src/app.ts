@@ -265,7 +265,7 @@ export function createApp(options: AppOptions) {
   // Anyone can call /api/auth/login, and many big or unfinished bodies there would fill the server's memory.
   app.use("/api/auth/*", limitBodies(MAX_AUTH_BYTES));
   app.use("/api/*", auth.guard());
-  // After the guard, as it reads a body with no declared length: only for someone who is logged in.
+  // After the guard, as this reads a body with no declared length: only once the request was let in (logged in, or login off).
   app.use("/api/*", limitBodies(MAX_JSON_BYTES));
   app.route(
     "/api",

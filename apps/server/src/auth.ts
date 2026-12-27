@@ -361,11 +361,13 @@ export class Auth {
     deleteCookie(c, DEVICE_COOKIE, { path: DEVICE_PATH });
   }
 
-  /** Middleware: when login is on, API calls need a session. Health and login itself stay open. */
+  /** Middleware: when login is on, API calls need a session. Reading health and login itself stay open. */
   guard(): MiddlewareHandler {
     return async (c, next) => {
       const path = c.req.path;
-      const open = path === "/api/health" || path === "/api/auth" || path === "/api/auth/login" || path === "/api/auth/logout";
+      // Health for reads only: a write has a body, and a stranger's must not be read (see the limits in app.ts).
+      const readsHealth = path === "/api/health" && ["GET", "HEAD"].includes(c.req.method);
+      const open = readsHealth || path === "/api/auth" || path === "/api/auth/login" || path === "/api/auth/logout";
       if (open || !(await this.enabled()) || (await this.sessionId(c))) return next();
       return c.json({ error: "Log in first" }, 401);
     };

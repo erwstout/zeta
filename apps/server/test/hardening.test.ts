@@ -52,7 +52,7 @@ describe("request size", () => {
   it("answers 401 without reading a body, unless logged in", async () => {
     const { app } = await testApp();
     const cookie = cookies(await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk" })));
-    const send = async (cookie: string) => {
+    const send = async (path: string, cookie: string) => {
       let read = 0;
       const chunk = new Uint8Array(64 * 1024);
       const body = new ReadableStream<Uint8Array>(
@@ -65,11 +65,13 @@ describe("request size", () => {
         { highWaterMark: 0 },
       );
       const headers = { "Content-Type": "application/json", Cookie: cookie };
-      const res = await app.request("/api/library", { method: "POST", headers, body, duplex: "half" } as RequestInit);
+      const res = await app.request(path, { method: "POST", headers, body, duplex: "half" } as RequestInit);
       return { status: res.status, read };
     };
-    expect(await send("")).toEqual({ status: 401, read: 0 });
-    const loggedIn = await send(cookie);
+    // Health is open to read, not to write.
+    for (const path of ["/api/library", "/api/health", "/api/nothing"]) expect(await send(path, ""), path).toEqual({ status: 401, read: 0 });
+    expect((await app.request("/api/health")).status).toBe(200);
+    const loggedIn = await send("/api/library", cookie);
     expect(loggedIn.status).toBe(413);
     expect(loggedIn.read).toBeLessThanOrEqual(MAX_JSON_BYTES + 64 * 1024);
   });

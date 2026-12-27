@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { authSessions } from "../src/db/schema.ts";
 import { deviceName } from "../src/deviceName.ts";
+import { log } from "../src/log.ts";
 import { DAY } from "../src/time.ts";
 import { Auth, hashPassword, LoginThrottle, resetLogin, resetLoginOnce, verifyPassword } from "../src/auth.ts";
 import { Hono } from "hono";
@@ -272,9 +273,12 @@ describe("login", () => {
     expect(await from("10.0.0.2", "203.0.113.1")).toBe(401);
     expect(await from("10.0.0.2", "203.0.113.1", "10.226.90.66")).toBe(429);
     expect(await from("10.0.0.2", "203.0.113.2")).toBe(401);
-    // Without the header, or with junk in it: the last X-Forwarded-For hop.
+    // Without the header, or with junk in it: the last X-Forwarded-For hop, and one warning that names no address.
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
     expect(await from("10.0.0.2", null)).toBe(401);
     expect(await from("10.0.0.2", "junk")).toBe(429);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/no address in CF-Connecting-IP(?!.*\d+\.\d+)/)]]);
+    warn.mockRestore();
     // From anyone but the proxy it means nothing.
     expect(await from("192.168.1.50", "203.0.113.3")).toBe(401);
     expect(await from("192.168.1.50", "203.0.113.4")).toBe(429);
