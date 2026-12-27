@@ -1,10 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import type { LookupStatus } from "@zeta/shared";
-import { Banner, Button, TextInput } from "@zeta/ui";
+import { TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { api, read } from "../lib/api.ts";
 import { useLookupsUpdated } from "../lib/lookups.ts";
+import { useLateError } from "../lib/useLateError.ts";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { Field } from "./Field.tsx";
+import { FormButtons } from "./FormButtons.tsx";
 
 /**
  * IGDB key entry (a free Twitch app). The server checks the key with Twitch
@@ -16,11 +19,12 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
   const [clientSecret, setClientSecret] = useState("");
   const save = useMutation({
     mutationFn: () => read(api.lookups.igdb.$put({ json: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } })),
-    onSuccess: (s) => {
-      updated(s);
+    onSuccess: async (s) => {
+      await updated(s);
       setClientSecret("");
       onSaved?.(s);
     },
+    onError: useLateError("IGDB key not saved"),
   });
 
   return (
@@ -42,21 +46,12 @@ export function IgdbKeyForm({ onSaved, onCancel }: { onSaved?: (s: LookupStatus)
       <Field label="Client secret">
         <TextInput type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} autoComplete="off" required />
       </Field>
-      {save.isError && (
-        <Banner tone="warn" title="Key not saved">
-          {save.error.message}
-        </Banner>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" size="sm" disabled={!clientId.trim() || !clientSecret.trim() || save.isPending}>
-          {save.isPending ? "Checking…" : "Save key"}
-        </Button>
-        {onCancel && (
-          <Button type="button" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
+      <ErrorBanner title="Key not saved" error={save.error} />
+      <FormButtons
+        label={save.isPending ? "Checking…" : "Save key"}
+        disabled={!clientId.trim() || !clientSecret.trim() || save.isPending}
+        onCancel={onCancel}
+      />
     </form>
   );
 }

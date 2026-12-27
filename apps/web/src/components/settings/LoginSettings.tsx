@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Banner, Button, SettingRow } from "@zeta/ui";
+import { Button, SettingRow } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { api, authQuery, read } from "../../lib/api.ts";
 import { useSessionChanged } from "../../lib/auth.ts";
+import { useLateError } from "../../lib/useLateError.ts";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
@@ -15,7 +17,11 @@ export function LoginSettings() {
   const auth = useQuery(authQuery());
   const [mode, setMode] = useState<PasswordFormMode | null>(null);
   const button = useReturnFocus(mode !== null);
-  const logout = useMutation({ mutationFn: () => read(api.auth.logout.$post()), onSuccess: sessionChanged });
+  const logout = useMutation({
+    mutationFn: () => read(api.auth.logout.$post()),
+    onSuccess: sessionChanged,
+    onError: useLateError("Couldn't log out"),
+  });
 
   const s = auth.data;
   return (
@@ -53,7 +59,7 @@ export function LoginSettings() {
           {s.enabled && !mode && <DeviceRows onLogout={() => logout.mutate()} loggingOut={logout.isPending} />}
         </Rows>
       )}
-      {logout.isError && <Banner tone="warn">{logout.error.message}</Banner>}
+      <ErrorBanner error={logout.error} />
     </Section>
   );
 }

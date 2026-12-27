@@ -93,8 +93,10 @@ export const byTitle = (a: LibraryEntry, b: LibraryEntry) => a.game.title.locale
 
 export function useBulkStatus() {
   const qc = useQueryClient();
+  const onError = useLateError("Couldn't update the games");
   return useMutation({
     mutationFn: (body: { ids: number[]; status: GameStatus }) => read(api.library.$patch({ json: body })),
+    onError,
     onSettled: () => invalidateLibrary(qc),
   });
 }
@@ -182,9 +184,11 @@ export function useCustomArt(id: number, kind: ArtKind) {
 /** Download an IGDB game's cover and hero again, dropping any uploads. */
 export function useRestoreArt(id: number) {
   const updated = useEntryUpdated();
+  const onError = useLateError("Couldn't restore the IGDB art");
   return useMutation({
     mutationFn: () => read(api.library[":id"].art.restore.$post({ param: { id: String(id) } })),
     onSuccess: updated,
+    onError,
   });
 }
 

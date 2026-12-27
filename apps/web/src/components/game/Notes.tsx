@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type LibraryEntry, MAX_NOTES_LENGTH } from "@zeta/shared";
-import { Banner, Button, Textarea } from "@zeta/ui";
+import { Button, Textarea } from "@zeta/ui";
 import { useEffect, useState } from "react";
 import { keys } from "../../lib/api.ts";
 import { usePatchEntry } from "../../lib/games.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { Section } from "../Section.tsx";
 
 /**
@@ -61,11 +62,7 @@ export function Notes({ entry }: { entry: LibraryEntry }) {
           </Button>
         </div>
       )}
-      {dirty && patch.isError && (
-        <Banner tone="warn" title="Couldn't save your notes">
-          {patch.error.message}
-        </Banner>
-      )}
+      {dirty && <ErrorBanner title="Couldn't save your notes" error={patch.error} />}
     </Section>
   );
 }

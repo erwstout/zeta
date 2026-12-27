@@ -5,13 +5,16 @@ import { Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Sel
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { Loading, LoadFailed } from "../components/QueryView.tsx";
 import { StatusSheet } from "../components/StatusSheet.tsx";
-import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, lookupsQuery, read } from "../lib/api.ts";
+import { api, importBusy, importJobQuery, importStatusQuery, isNotFound, keys, lookupsQuery, read, writeAnswer } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { pathId } from "../lib/nav.ts";
 import { useLookupsAvailable } from "../lib/lookups.ts";
+import { useLateError } from "../lib/useLateError.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
+import { useSelection } from "../lib/useSelection.ts";
 import { igdbArtSeed } from "../lib/games.ts";
 import { chosenCandidate, parseTargetValue, plan, rowDetails, shownReason, sourceLabels, targetOptions, targetValue } from "../lib/imports.ts";
 import { Rows, Section } from "../components/Section.tsx";
@@ -83,15 +86,17 @@ export function ImportJobPage({ id }: { id: number }) {
 
   const apply = useMutation({
     mutationFn: () => read(api.imports[":id"].apply.$post({ param: { id: String(id) } })),
-    onSuccess: (s) => {
-      qc.setQueryData(keys.importStatus(id), s);
+    onSuccess: async (s) => {
+      await writeAnswer(qc, importStatusQuery(id), s);
       void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
     },
+    onError: useLateError("Couldn't start the import"),
   });
   const discard = useMutation({
     mutationFn: () => read(api.imports[":id"].$delete({ param: { id: String(id) } })),
     // Only the list: asking for this import again would get "not found" while its page is still up.
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.imports, exact: true }),
+    onError: useLateError("Couldn't remove the import"),
   });
   const [discarding, setDiscarding] = useState(false);
   const doDiscard = () => discard.mutate(undefined, { onSuccess: () => void navigate({ to: "/import" }) });
@@ -136,9 +141,9 @@ export function ImportJobPage({ id }: { id: number }) {
       {j.notice && j.status === "review" && <Banner title={j.source === "steam" ? "About your Steam library" : "How the file was read"}>{j.notice}</Banner>}
       {items && j.status === "review" && <Review job={items} applying={apply.isPending} onApply={() => apply.mutate()} />}
       {items && j.status === "done" && <Results job={items} />}
-      {apply.isError && <Banner tone="warn">{apply.error.message}</Banner>}
+      <ErrorBanner error={apply.error} />
 
-      {j.status !== "running" && j.status !== "applying" && (
+      {!importBusy(j.status) && (
         <div>
           {/* A review can hold many choices, so that one asks first. */}
           <Button size="sm" icon="trash" disabled={discard.isPending} onClick={() => (j.status === "review" ? setDiscarding(true) : doDiscard())}>
@@ -147,7 +152,7 @@ export function ImportJobPage({ id }: { id: number }) {
           <p className="mt-2 text-small text-muted">
             Finished imports keep only titles and results, and every import is deleted after {IMPORT_KEEP_DAYS} days.
           </p>
-          {discard.isError && !discarding && <Banner tone="warn">{discard.error.message}</Banner>}
+          {!discarding && <ErrorBanner error={discard.error} />}
           <ConfirmSheet
             open={discarding}
             onOpenChange={setDiscarding}
@@ -179,41 +184,35 @@ const PAGE = 50;
 function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean; onApply: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const selection = useSelection<number>();
+  const { selecting, selected } = selection;
   const [statusOpen, setStatusOpen] = useState(false);
   /** Rows shown of each group. */
   const [shown, setShown] = useState<Partial<Record<MatchState, number>>>({});
+  const onError = useLateError("Couldn't save your choices");
   const choose = useMutation({
     // One at a time, in the order I made them: the last one is pending until all are saved, and so is Import.
     scope: { id: `import-${job.id}` },
     mutationFn: (changes: ImportChange[]) => read(api.imports[":id"].$patch({ param: { id: String(job.id) }, json: { changes } })),
-    onMutate: (changes) => qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j)),
+    onMutate: async (changes) => {
+      qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: applyChanges(j.items, changes) } : j));
+      // A reload read before this would put the old choice back.
+      await qc.cancelQueries({ queryKey: keys.importJob(job.id), exact: true });
+    },
     // Only the changed items come back: put them in place.
     onSuccess: ({ items }) => {
       const changed = new Map(items.map((it) => [it.index, it]));
       qc.setQueryData<ImportJob>(keys.importJob(job.id), (j) => (j ? { ...j, items: j.items.map((it) => changed.get(it.index) ?? it) } : j));
     },
-    onError: () => qc.invalidateQueries({ queryKey: keys.importJob(job.id) }),
+    onError: (err) => {
+      onError(err);
+      return qc.invalidateQueries({ queryKey: keys.importJob(job.id) });
+    },
   });
   const p = plan(job.items);
   const lookups = useLookupsAvailable();
   // Matched before lookups went off: these can't be added now.
   const stuck = lookups ? [] : job.items.filter((it) => it.target.type === "igdb");
-  const stopSelecting = () => {
-    setSelecting(false);
-    setSelected(new Set());
-  };
-  const toggle = useCallback(
-    (index: number) =>
-      setSelected((prev) => {
-        const next = new Set(prev);
-        if (next.has(index)) next.delete(index);
-        else next.add(index);
-        return next;
-      }),
-    [],
-  );
   const onChange = useCallback((change: ImportChange) => choose.mutate([change]), [choose.mutate]);
   const chosen = [...selected];
   // Only games that will be added take the new status: merged games keep
@@ -234,7 +233,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
         .filter(Boolean)
         .join(" "),
     });
-    stopSelecting();
+    selection.stop();
   };
 
   return (
@@ -249,9 +248,9 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             {applying ? "Starting…" : "Import"}
           </Button>
           {selecting ? (
-            <Button onClick={() => setSelected(new Set(job.items.map((it) => it.index)))}>Select all</Button>
+            <Button onClick={() => selection.select(job.items.map((it) => it.index))}>Select all</Button>
           ) : (
-            <Button icon="check" onClick={() => setSelecting(true)}>
+            <Button icon="check" onClick={selection.start}>
               Select
             </Button>
           )}
@@ -264,7 +263,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
             Game lookups are off or have no IGDB key. Turn them on in Settings, or add these with just the imported title.
           </Banner>
         )}
-        {choose.isError && <Banner tone="warn">{choose.error.message}</Banner>}
+        <ErrorBanner error={choose.error} />
       </div>
       {groups.map((g) => {
         const items = job.items.filter((it) => it.state === g.state);
@@ -273,9 +272,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
           <section key={g.state} className="flex flex-col gap-3">
             <SectionHeader
               title={`${g.title} (${items.length})`}
-              action={
-                selecting ? { label: "Select these", onClick: () => setSelected((prev) => new Set([...prev, ...items.map((it) => it.index)])) } : undefined
-              }
+              action={selecting ? { label: "Select these", onClick: () => selection.select(items.map((it) => it.index)) } : undefined}
             />
             <p className="text-small text-muted">{(!lookups && g.offHint) || g.hint}</p>
             <Rows as="ul">
@@ -286,7 +283,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
                   lookups={lookups}
                   selecting={selecting}
                   selected={selected.has(it.index)}
-                  onToggle={toggle}
+                  onToggle={selection.toggle}
                   onChange={onChange}
                 />
               ))}
@@ -300,7 +297,7 @@ function Review({ job, applying, onApply }: { job: ImportJob; applying: boolean;
         );
       })}
       {selecting && <div className="h-20" aria-hidden />}
-      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={stopSelecting} />}
+      {selecting && <BulkBar count={chosen.length} onChangeStatus={() => setStatusOpen(true)} onCancel={selection.stop} />}
       <StatusSheet
         open={statusOpen}
         onOpenChange={setStatusOpen}

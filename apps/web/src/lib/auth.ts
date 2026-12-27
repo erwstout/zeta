@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { AuthStatus } from "@zeta/shared";
-import { keys } from "./api.ts";
+import { authQuery, keys, writeAnswer } from "./api.ts";
 
 /**
  * After logging in or out: nothing loaded before may be shown to (or refused
@@ -8,8 +8,8 @@ import { keys } from "./api.ts";
  */
 export function useSessionChanged() {
   const qc = useQueryClient();
-  return (status: AuthStatus) => {
+  return async (status: AuthStatus) => {
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== keys.auth[0] && !(status.authenticated && q.queryKey[0] === keys.noteDrafts[0]) });
-    qc.setQueryData(keys.auth, status);
+    await writeAnswer(qc, authQuery(), status);
   };
 }

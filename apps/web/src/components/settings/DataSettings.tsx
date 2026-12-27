@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Banner, Button, SettingRow } from "@zeta/ui";
+import { Button, SettingRow } from "@zeta/ui";
 import { Link } from "@tanstack/react-router";
-import { api, backupsQuery, EXPORT_URL, keys, read } from "../../lib/api.ts";
+import { api, backupsQuery, EXPORT_URL, keys, read, writeAnswer } from "../../lib/api.ts";
 import { formatDateTime } from "../../lib/format.ts";
+import { useLateError } from "../../lib/useLateError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
@@ -15,10 +17,11 @@ export function DataSettings() {
   const backups = useQuery(backupsQuery());
   const run = useMutation({
     mutationFn: () => read(api.data.backups.$post()),
-    onSuccess: (s) => {
-      qc.setQueryData(keys.backups, s);
+    onSuccess: async (s) => {
+      await writeAnswer(qc, backupsQuery(), s);
       void qc.invalidateQueries({ queryKey: keys.storage });
     },
+    onError: useLateError("Couldn't back up"),
   });
   const b = backups.data;
   const last = b?.backups[0];
@@ -65,7 +68,7 @@ export function DataSettings() {
         />
       </Rows>
       <PartFailed title="Couldn't load your backups" query={backups} />
-      {run.isError && <Banner tone="warn">{run.error.message}</Banner>}
+      <ErrorBanner error={run.error} />
     </Section>
   );
 }

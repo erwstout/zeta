@@ -99,6 +99,46 @@ describe("saves on a slow network", () => {
     expect(api.entries[0]!.notes).toBeNull();
   });
 
+  it("keeps a setting I changed when a reload from before it lands late", async () => {
+    const api = fakeApi();
+    const { queryClient } = renderApp("/settings");
+    const unreleased = await screen.findByRole("switch", { name: "Show unreleased games in Discover" });
+    await waitFor(() => expect(unreleased).toBeEnabled());
+    const slow = holdAnswers("GET", "/api/settings");
+    void queryClient.invalidateQueries({ queryKey: keys.settings });
+    await waitFor(() => expect(slow.held).toHaveLength(1));
+
+    await userEvent.click(unreleased);
+    await waitFor(() => expect(unreleased).not.toBeChecked());
+    await act(async () => {
+      slow.release();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(unreleased).not.toBeChecked();
+    expect(api.settings.discoverUnreleased).toBe(false);
+  });
+
+  it("says so when a setting fails to save after I left Settings", async () => {
+    fakeApi();
+    const { router } = renderApp("/settings");
+    const unreleased = await screen.findByRole("switch", { name: "Show unreleased games in Discover" });
+    await waitFor(() => expect(unreleased).toBeEnabled());
+    const real = globalThis.fetch;
+    let fail = () => {};
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? new Promise((resolve) => {
+            fail = () => resolve(Response.json({ error: "Disk is full" }, { status: 500 }));
+          })
+        : real(input, init),
+    );
+    await userEvent.click(unreleased);
+    await act(() => router.navigate({ to: "/log" }));
+    await screen.findByRole("heading", { name: "Play log", level: 1 });
+    fail();
+    expect(await screen.findByText("Couldn't save: Disk is full")).toBeInTheDocument();
+  });
+
   it("doesn't close an add sheet opened since", async () => {
     fakeApi();
     renderApp("/library");

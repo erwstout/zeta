@@ -31,7 +31,8 @@ export function AboutSettings() {
         <dt className="text-muted">Privacy</dt>
         <dd>
           No telemetry, no ads, no third-party scripts. Your data stays on this server. The only outside calls are IGDB game lookups while they are on, Steam
-          only when you turn on Steam import (when you run it, or every few hours with playtime sync on), and GitHub only when you check for updates.
+          only when you turn on Steam import (when you run it, or every few hours with playtime sync on), and GitHub only when you check for updates, or once a
+          day if you turn that on. Home Assistant sensors, if you turn them on, go to the broker you set up.
         </dd>
       </dl>
       <PartFailed title="Couldn't measure storage" query={storage} />

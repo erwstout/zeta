@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LoggedInDevice } from "@zeta/shared";
-import { Banner, Button, SettingRow, useToast } from "@zeta/ui";
-import { api, devicesQuery, keys, read } from "../../lib/api.ts";
+import { Button, SettingRow, useToast } from "@zeta/ui";
+import { api, devicesQuery, keys, read, writeAnswer } from "../../lib/api.ts";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { useLateError } from "../../lib/useLateError.ts";
+import { useSaveError } from "../../lib/useSaveError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { PartFailed } from "../QueryView.tsx";
 
 /** From before ZETA kept device names, and not used since: it gets a name on its next visit. */
@@ -28,13 +31,15 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
   const toast = useToast();
   const devices = useQuery(devicesQuery());
   const loggedOut = async (left: LoggedInDevice[], text: string) => {
-    // A list still loading was read before this, and would bring the device back.
-    await qc.cancelQueries({ queryKey: keys.devices });
-    qc.setQueryData(keys.devices, left);
+    await writeAnswer(qc, devicesQuery(), left);
     toast({ text });
   };
-  // Refused because it was already gone, or no answer: show what is true now.
-  const onError = () => void qc.invalidateQueries({ queryKey: keys.devices });
+  const onLateError = useLateError("Couldn't log out the device");
+  const onError = (err: Error) => {
+    onLateError(err);
+    // Refused because it was already gone, or no answer: show what is true now.
+    void qc.invalidateQueries({ queryKey: keys.devices });
+  };
   const logoutOne = useMutation({
     mutationFn: (d: LoggedInDevice) => read(api.auth.devices[":id"].$delete({ param: { id: d.id } })),
     onSuccess: (left, d) => loggedOut(left, `${nameOf(d)} is logged out`),
@@ -49,7 +54,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
   const current = devices.data?.find((d) => d.current);
   const others = devices.data?.filter((d) => !d.current) ?? [];
   const busy = logoutOne.isPending || logoutOthers.isPending;
-  const error = logoutOne.error ?? logoutOthers.error;
+  const error = useSaveError(logoutOne, logoutOthers);
 
   return (
     <>
@@ -68,16 +73,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           title={nameOf(d)}
           hint={detailsOf(d)}
           trailing={({ hintId }) => (
-            <Button
-              size="sm"
-              aria-label={`Log out ${nameOf(d)}`}
-              aria-describedby={hintId}
-              disabled={busy}
-              onClick={() => {
-                logoutOthers.reset();
-                logoutOne.mutate(d);
-              }}
-            >
+            <Button size="sm" aria-label={`Log out ${nameOf(d)}`} aria-describedby={hintId} disabled={busy} onClick={() => logoutOne.mutate(d)}>
               Log out
             </Button>
           )}
@@ -90,14 +86,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           trailing={
             // With one other device, its own button does this.
             others.length > 1 && (
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => {
-                  logoutOne.reset();
-                  logoutOthers.mutate();
-                }}
-              >
+              <Button size="sm" disabled={busy} onClick={() => logoutOthers.mutate()}>
                 Log out all
               </Button>
             )
@@ -106,7 +95,7 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
       )}
       {error && (
         <div className="py-3">
-          <Banner tone="warn">{error.message}</Banner>
+          <ErrorBanner error={error} />
         </div>
       )}
       {devices.isLoadingError && (

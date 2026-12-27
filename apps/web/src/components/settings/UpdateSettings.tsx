@@ -1,12 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { UpdateStatus } from "@zeta/shared";
-import { Banner, Button, SettingRow, Switch, useToast } from "@zeta/ui";
+import { Banner, Button, SettingRow, useToast } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
-import { api, healthQuery, keys, read, updatesQuery } from "../../lib/api.ts";
+import { api, healthQuery, read, updatesQuery, writeAnswer } from "../../lib/api.ts";
 import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { useLateError } from "../../lib/useLateError.ts";
+import { useSaveError } from "../../lib/useSaveError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
+import { SwitchRow } from "../SwitchRow.tsx";
 
 const PRIVACY = "Asks GitHub for the newest ZETA release once a day, so GitHub sees your server's IP address. Nothing about your library is sent.";
 
@@ -45,22 +49,25 @@ export function UpdateSettings() {
   const updates = useQuery({ ...updatesQuery(), ...polling });
   const health = useQuery({ ...healthQuery(), ...polling });
 
-  const save = (s: UpdateStatus) => qc.setQueryData(keys.updates, s);
+  const save = (s: UpdateStatus) => writeAnswer(qc, updatesQuery(), s);
   const check = useMutation({ mutationFn: () => read(api.updates.check.$post()), onSuccess: save });
   const auto = useMutation({
     mutationFn: (enabled: boolean) => read(api.updates["auto-check"].$put({ json: { enabled } })),
     onSuccess: save,
+    onError: useLateError("Couldn't save"),
   });
   const apply = useMutation({
     mutationFn: () => read(api.updates.apply.$post()),
-    onSuccess: (s) => {
-      save(s);
+    onSuccess: async (s) => {
+      await save(s);
       setConfirming(false);
       setTimedOut(false);
       setStuck(null);
       setFrom(s.current);
     },
+    onError: useLateError("Couldn't update ZETA"),
   });
+  const error = useSaveError(check, auto, apply);
 
   const s = updates.data;
   // Started earlier: I left this page, or reloaded it, or it was another device. Follow it from here.
@@ -169,18 +176,12 @@ export function UpdateSettings() {
             )}
           </div>
         )}
-        <SettingRow
+        <SwitchRow
           title="Check daily"
           hint={s?.autoCheck ? PRIVACY : `Off by default. ${PRIVACY}`}
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={s?.autoCheck ?? false}
-              disabled={!s || auto.isPending}
-              onCheckedChange={(on) => auto.mutate(on)}
-            />
-          )}
+          checked={s?.autoCheck ?? false}
+          disabled={!s || auto.isPending}
+          onChange={(on) => auto.mutate(on)}
         />
       </Rows>
       {timedOut && !newVersion && (
@@ -193,7 +194,7 @@ export function UpdateSettings() {
           {failed}
         </Banner>
       )}
-      {check.isError || auto.isError || apply.isError ? <Banner tone="warn">{(apply.error ?? check.error ?? auto.error)?.message}</Banner> : null}
+      <ErrorBanner error={error} />
     </Section>
   );
 }

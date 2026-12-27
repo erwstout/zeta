@@ -23,6 +23,15 @@ export function pickSummary(p: DiscoverPick): PickSummary {
   };
 }
 
+/** Cards only know a pick's key: turns a handler for picks into one for their cards. */
+export function onPick(picks: DiscoverPick[]) {
+  const byKey = new Map<string, DiscoverPick>(picks.map((p) => [p.key, p]));
+  return (handle: (pick: DiscoverPick) => void) => (card: PickSummary) => {
+    const pick = byKey.get(card.id);
+    if (pick) handle(pick);
+  };
+}
+
 /** The pick a sheet is about. It outlives `open`, so the sheet keeps its contents until it is gone. */
 export function usePickSheet() {
   const [state, setState] = useState<{ pick: DiscoverPick | null; open: boolean }>({ pick: null, open: false });

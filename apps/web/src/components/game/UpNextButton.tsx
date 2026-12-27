@@ -6,18 +6,18 @@ import { useAddToUpNext, useRemoveFromUpNext } from "../../lib/upNext.ts";
 export function UpNextButton({ entry }: { entry: LibraryEntry }) {
   const toast = useToast();
   const onError = (err: Error) => toast({ text: `Couldn't update Up next: ${err.message}` });
-  const add = useAddToUpNext();
-  const remove = useRemoveFromUpNext();
+  const add = useAddToUpNext(onError);
+  const remove = useRemoveFromUpNext(onError);
   if (entry.upNextPosition == null && leavesUpNext(entry.status)) return null;
   if (entry.upNextPosition != null) {
     return (
-      <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id, { onError })}>
+      <Button icon="close" disabled={remove.isPending} onClick={() => remove.mutate(entry.id)}>
         #{entry.upNextPosition} in Up next · Remove
       </Button>
     );
   }
   return (
-    <Button icon="queue" disabled={add.isPending} onClick={() => add.mutate({ entryId: entry.id }, { onError })}>
+    <Button icon="queue" disabled={add.isPending} onClick={() => add.mutate({ entryId: entry.id })}>
       Add to Up next
     </Button>
   );

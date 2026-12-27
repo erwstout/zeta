@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type HiddenPick, parsePickKey } from "@zeta/shared";
-import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
+import { Button } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { keys } from "../../lib/api.ts";
 import { plural } from "../../lib/format.ts";
 import { useLookupsAvailable, useLookupsOff } from "../../lib/lookups.ts";
+import { useSaveError } from "../../lib/useSaveError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { Loading, PartFailed } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
 import { Rows, Section } from "../Section.tsx";
+import { SwitchRow } from "../SwitchRow.tsx";
 
 const reasonLabel = (h: HiddenPick) =>
   h.reason === "genre" ? `Not into ${h.genre}` : h.reason === "played" ? "Already played" : h.reason === "notInterested" ? "Not interested" : "Hidden";
@@ -17,6 +20,7 @@ export function DiscoverSettings() {
   const { settings, save } = useSettings();
   const hidden = useQuery(hiddenPicksQuery());
   const unhide = useUnhidePick();
+  const error = useSaveError(save, unhide);
   const qc = useQueryClient();
   const lookups = useLookupsAvailable();
   const lookupsOff = useLookupsOff();
@@ -31,43 +35,29 @@ export function DiscoverSettings() {
         never leave.
       </p>
       <Rows>
-        <SettingRow
+        <SwitchRow
           title="Show unreleased games in Discover"
           hint="Coming-soon games in series you play."
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={settings.data?.discoverUnreleased ?? true}
-              disabled={!settings.data || save.isPending}
-              onCheckedChange={(discoverUnreleased) =>
-                save.mutate({ discoverUnreleased }, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) })
-              }
-            />
-          )}
+          checked={settings.data?.discoverUnreleased ?? true}
+          disabled={!settings.data || save.isPending}
+          onChange={(discoverUnreleased) => save.mutate({ discoverUnreleased }, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) })}
         />
-        <SettingRow
+        <SwitchRow
           title="Hide other versions of my games"
           hint="Originals, remasters, ports and expanded versions of games in your library, in Discover and Related games. Newer remakes still show."
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={settings.data?.hideVersions ?? false}
-              disabled={!settings.data || save.isPending}
-              onCheckedChange={(hideVersions) =>
-                save.mutate(
-                  { hideVersions },
-                  {
-                    onSuccess: () => {
-                      void qc.invalidateQueries({ queryKey: keys.discover });
-                      void qc.invalidateQueries({ queryKey: keys.relatedAll });
-                    },
-                  },
-                )
-              }
-            />
-          )}
+          checked={settings.data?.hideVersions ?? false}
+          disabled={!settings.data || save.isPending}
+          onChange={(hideVersions) =>
+            save.mutate(
+              { hideVersions },
+              {
+                onSuccess: () => {
+                  void qc.invalidateQueries({ queryKey: keys.discover });
+                  void qc.invalidateQueries({ queryKey: keys.relatedAll });
+                },
+              },
+            )
+          }
         />
         <div className="flex flex-col gap-2 py-4">
           <div className="font-semibold">Hidden picks</div>
@@ -96,7 +86,7 @@ export function DiscoverSettings() {
         </div>
       </Rows>
       <PartFailed title="Couldn't load the Discover settings" query={settings} />
-      {(save.isError || unhide.isError) && <Banner tone="warn">{(save.error ?? unhide.error)?.message}</Banner>}
+      <ErrorBanner error={error} />
     </Section>
   );
 }

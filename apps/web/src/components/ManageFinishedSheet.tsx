@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { completedIn, type LibraryEntry } from "@zeta/shared";
-import { Art, Banner, Button, Checkbox, Sheet, useToast } from "@zeta/ui";
+import { Art, Button, Checkbox, Sheet, useToast } from "@zeta/ui";
 import { memo, useCallback, useState } from "react";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
 import { byTitle, toSummary, useFinishCounts } from "../lib/games.ts";
@@ -52,11 +53,7 @@ export function ManageFinishedSheet({ year, onClose }: { year: number; onClose: 
       description={`Ticked games stay completed, but don't count as finished in ${year}.`}
       footer={
         <div className="flex flex-col gap-3">
-          {save.isError && (
-            <Banner tone="warn" title="Couldn't save">
-              {save.error.message}
-            </Banner>
-          )}
+          <ErrorBanner title="Couldn't save" error={save.error} />
           <p aria-live="polite" className="text-small text-muted">
             {out} excluded, {games.length - out} count
           </p>

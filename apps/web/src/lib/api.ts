@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, type Query, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type InferDataFromTag, infiniteQueryOptions, type Query, type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-query";
 import type { ApiRoutes } from "@zeta/server/api";
 import {
   type ApiErrorBody,
@@ -11,6 +11,7 @@ import {
   type LibraryEntry,
   MAX_IMAGE_BYTES,
   type SessionQuery,
+  workingImportStatuses,
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
@@ -173,6 +174,16 @@ export async function writeLibrary(qc: QueryClient, write: () => void) {
   await qc.cancelQueries({ queryKey: keys.library });
   write();
   if (reloading) void qc.invalidateQueries({ queryKey: keys.library });
+}
+
+/**
+ * Writes a save's answer into the query it belongs to, e.g.
+ * `writeAnswer(qc, settingsQuery(), saved)`. As in writeLibrary, a reload that
+ * was already on its way is stopped: it would put the old value back.
+ */
+export async function writeAnswer<K extends QueryKey>(qc: QueryClient, { queryKey }: { queryKey: K }, answer: InferDataFromTag<never, K>) {
+  await qc.cancelQueries({ queryKey, exact: true });
+  qc.setQueryData<unknown>(queryKey, answer);
 }
 
 /** Login and first-run state. Loaded before anything else is shown. */
@@ -362,7 +373,7 @@ export const sensorsQuery = () =>
   });
 
 /** An import is busy while it matches or applies: poll it until it settles. */
-export const importBusy = (status: ImportJobSummary["status"] | undefined) => status === "running" || status === "applying" || status === "pending";
+export const importBusy = (status: ImportJobSummary["status"] | undefined) => workingImportStatuses.some((s) => s === status);
 
 export const importsQuery = () =>
   queryOptions({
