@@ -15,7 +15,13 @@ function pose(track: HTMLElement, at: number) {
  * it is from the middle, in slide widths (0 in place, 1 gone to the left, -1 waiting on the right).
  * Under reduced motion it stays 0.
  */
-export function useSwipeTrack(track: RefObject<HTMLElement | null>, index: number, count: number, onIndex: (index: number) => void) {
+export function useSwipeTrack(
+  track: RefObject<HTMLElement | null>,
+  index: number,
+  /** The ids of the slides, in order. Empty without any. */
+  slides: string,
+  onIndex: (index: number) => void,
+) {
   /** The slide a button is taking us to. The ones passed on the way don't count. */
   const heading = useRef<number | null>(null);
   const latest = useRef({ index, onIndex });
@@ -23,7 +29,7 @@ export function useSwipeTrack(track: RefObject<HTMLElement | null>, index: numbe
     latest.current = { index, onIndex };
   });
 
-  const hasSlides = count > 0;
+  const hasSlides = slides !== "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: hasSlides stands for the element behind the ref
   useEffect(() => {
     const el = track.current;
@@ -61,7 +67,7 @@ export function useSwipeTrack(track: RefObject<HTMLElement | null>, index: numbe
     // The track is only on the page while there are slides.
   }, [track, hasSlides]);
 
-  // The slides changed (a game was finished, or started): stay on the one we say we're on.
+  // The slides changed (a game was finished, started, or played again): stay on the one we say we're on.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when the slides change; swipes and buttons move it themselves
   useLayoutEffect(() => {
     heading.current = null;
@@ -69,7 +75,7 @@ export function useSwipeTrack(track: RefObject<HTMLElement | null>, index: numbe
     if (!el) return;
     el.scrollLeft = index * el.clientWidth;
     pose(el, index);
-  }, [count, track]);
+  }, [slides, track]);
 
   /** Glide to a slide. */
   return useCallback(

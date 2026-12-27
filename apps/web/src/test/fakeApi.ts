@@ -48,6 +48,7 @@ export function makeEntry(over: Partial<Omit<LibraryEntry, "game">> & { game?: P
     customTtbMinutes: null,
     minutesPlayed: 0,
     minutesLogged: (over.minutesPlayed ?? 0) - (over.earlier?.minutes ?? 0),
+    lastPlayed: over.startedOn ? { on: over.startedOn, at: null } : null,
     earlier: null,
     upNextPosition: null,
     steam: null,
@@ -563,6 +564,7 @@ export function fakeApi({
       state.sessions.unshift(session);
       entry.minutesPlayed += b.minutes ?? 0;
       entry.minutesLogged += b.minutes ?? 0;
+      if (b.playedOn >= (entry.lastPlayed?.on ?? "")) entry.lastPlayed = { on: b.playedOn, at: new Date().toISOString() };
       if (b.finished) {
         // Like the server: an older finish doesn't pull a completed game's date back, and a finish on another day counts.
         if (entry.status !== "completed" || !entry.finishedOn || b.playedOn > entry.finishedOn) {
@@ -620,6 +622,7 @@ export function fakeApi({
       }
       if (method === "PATCH") {
         const { title, releaseYear, ...rest } = body as Record<string, unknown>;
+        if (rest.status === "playing" && entry.status !== "playing") entry.lastPlayed = { on: localIsoDate(), at: new Date().toISOString() };
         Object.assign(entry, rest, { updatedAt: new Date().toISOString() });
         if (rest.status === "completed") entry.finishedOn ??= localIsoDate();
         if (rest.status === "playing" || rest.status === "completed" || rest.status === "dropped") leaveQueue(entry);

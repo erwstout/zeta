@@ -68,7 +68,7 @@ describe("pulling a Sheet down", () => {
 });
 
 describe("NowPlayingHero", () => {
-  const [a, b] = sampleGames;
+  const [a, b, c] = sampleGames;
   it("has only the game in front for the keyboard and screen readers", async () => {
     const onLog = vi.fn();
     render(<NowPlayingHero games={[a!, b!]} onLog={onLog} />);
@@ -82,6 +82,29 @@ describe("NowPlayingHero", () => {
     // Round again.
     await userEvent.click(screen.getByRole("button", { name: "Next game" }));
     expect(within(hero).getByRole("heading")).toHaveTextContent(a!.title);
+  });
+
+  it("goes to the first game when another takes its place", async () => {
+    const { rerender } = render(<NowPlayingHero games={[a!, b!]} onLog={() => {}} />);
+    const hero = screen.getByRole("region", { name: "Now playing" });
+    await userEvent.click(screen.getByRole("button", { name: "Next game" }));
+    // Played: it moves to the front, and stays in view.
+    rerender(<NowPlayingHero games={[b!, a!]} onLog={() => {}} />);
+    expect(within(hero).getByRole("heading")).toHaveTextContent(b!.title);
+    expect(within(hero).getByText("1 of 2 playing")).toBeInTheDocument();
+  });
+
+  it("stays on the game in view when the others change places", async () => {
+    const { rerender } = render(<NowPlayingHero games={[a!, b!, c!]} onLog={() => {}} />);
+    const hero = screen.getByRole("region", { name: "Now playing" });
+    await userEvent.click(screen.getByRole("button", { name: "Previous game" }));
+    expect(within(hero).getByRole("heading")).toHaveTextContent(c!.title);
+    rerender(<NowPlayingHero games={[a!, c!, b!]} onLog={() => {}} />);
+    expect(within(hero).getByRole("heading")).toHaveTextContent(c!.title);
+    expect(within(hero).getByText("2 of 3 playing")).toBeInTheDocument();
+    // Finished: the next one takes its place.
+    rerender(<NowPlayingHero games={[a!, b!]} onLog={() => {}} />);
+    expect(within(hero).getByRole("heading")).toHaveTextContent(b!.title);
   });
 });
 

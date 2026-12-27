@@ -15,7 +15,7 @@ If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), op
 
 ZETA can show these in Home Assistant, for dashboards and automations:
 
-- **Now playing**, with its cover, platforms and progress
+- **Now playing**: the game you played or started last, with its cover, platforms and progress
 - **Played this week**: hours over the last 7 days
 - **Backlog** and **Finished this year**
 - **Up next**, with the first 5 games

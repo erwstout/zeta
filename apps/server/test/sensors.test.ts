@@ -147,8 +147,8 @@ describe("Home Assistant sensors", () => {
   it("show the library by Home's rules, and follow changes", async () => {
     const broker = await startBroker();
     const t = await setup(configFor(broker.port));
-    await t.add("Older", { status: "playing", startedOn: daysAgoIso(1) });
-    const hades = await t.add("Hades", { status: "playing", startedOn: daysAgoIso(2) });
+    const hades = await t.add("Hades", { status: "playing" });
+    const other = await t.add("Other", { status: "playing" });
     const first = await t.add("First up");
     const second = await t.add("Second up");
     for (const { id } of [first, second]) await t.app.request("/api/up-next", json("POST", { entryId: id }));
@@ -163,7 +163,7 @@ describe("Home Assistant sensors", () => {
     await t.turn(true);
     await vi.waitFor(() => expect(broker.status()).toBe("online"));
     expect(broker.state()).toMatchObject({
-      playing: "Older",
+      playing: "Hades",
       week_hours: 2.5,
       backlog: 2,
       finished: 1,
@@ -173,9 +173,13 @@ describe("Home Assistant sensors", () => {
       last_played_details: { game: "Hades", minutes: 90 },
     });
 
-    await t.app.request(`/api/library/${hades.id}`, json("PATCH", { startedOn: localIsoDate(), platforms: ["PC"], customTtbMinutes: 600 }));
-    await vi.waitFor(() => expect(broker.state()?.playing).toBe("Hades"));
-    expect(broker.state()?.playing_details).toEqual({ platforms: ["PC"], hours_played: 12.5, progress: 100, also_playing: ["Older"] });
+    await t.app.request(`/api/library/${hades.id}`, json("PATCH", { platforms: ["PC"], customTtbMinutes: 600 }));
+    await vi.waitFor(() => expect(broker.state()?.playing_details.progress).toBe(100));
+    expect(broker.state()?.playing_details).toEqual({ platforms: ["PC"], hours_played: 12.5, progress: 100, also_playing: ["Other"] });
+
+    await t.app.request(`/api/library/${other.id}/sessions`, json("POST", { playedOn: localIsoDate(), minutes: 15, finished: false }));
+    await vi.waitFor(() => expect(broker.state()?.playing).toBe("Other"));
+    expect(broker.state()?.playing_details.also_playing).toEqual(["Hades"]);
   });
 
   it("send the cover as an image, and take it back when it goes", async () => {
@@ -255,8 +259,8 @@ describe("Home Assistant sensors", () => {
     await log(3, null);
     await log(6, 60);
     await log(7, 600);
-    await addSteamPlay(t.database.db, id, localIsoDate(), 120);
-    await addSteamPlay(t.database.db, id, daysAgoIso(6), 30);
+    await addSteamPlay(t.database.db, id, localIsoDate(), 120, new Date());
+    await addSteamPlay(t.database.db, id, daysAgoIso(6), 30, new Date());
     const home = sessionsMinutes(await t.call<PlaySession[]>(`/api/sessions?from=${daysAgoIso(6)}&limit=500`));
     expect(home).toBe(180);
     await t.turn(true);
