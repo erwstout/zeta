@@ -3,6 +3,7 @@ import { Button, ProgressBar, reducedMotion, useToast } from "@zeta/ui";
 import { useRef } from "react";
 import { imageAccept } from "../../lib/api.ts";
 import { useCustomArt, useRestoreArt } from "../../lib/games.ts";
+import { useSaveError } from "../../lib/useSaveError.ts";
 
 const artNames = { cover: "cover", hero: "hero image" } as const;
 
@@ -21,7 +22,7 @@ export function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind
   const custom = kind === "cover" ? entry.game.customCover : entry.game.customHero;
   const hasArt = kind === "cover" ? entry.game.coverUrl : entry.game.heroUrl;
   const busy = upload.isPending || remove.isPending;
-  const error = upload.error ?? remove.error;
+  const error = useSaveError(upload, remove);
   const done = (text: string) => () => {
     toast({ text });
     scrollToTop();
@@ -36,10 +37,7 @@ export function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind
         aria-label={`${Name} file`}
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) {
-            remove.reset();
-            upload.mutate(file, { onSuccess: done(`${Name} updated`) });
-          }
+          if (file) upload.mutate(file, { onSuccess: done(`${Name} updated`) });
           e.target.value = "";
         }}
       />
@@ -47,14 +45,7 @@ export function ArtButtons({ entry, kind }: { entry: LibraryEntry; kind: ArtKind
         {hasArt ? `Change ${name}` : `Upload ${name}`}
       </Button>
       {custom && (
-        <Button
-          icon="close"
-          disabled={busy}
-          onClick={() => {
-            upload.reset();
-            remove.mutate(undefined, { onSuccess: done(`Custom ${name} removed`) });
-          }}
-        >
+        <Button icon="close" disabled={busy} onClick={() => remove.mutate(undefined, { onSuccess: done(`Custom ${name} removed`) })}>
           Remove custom {name}
         </Button>
       )}

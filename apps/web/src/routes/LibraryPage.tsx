@@ -14,6 +14,7 @@ import { usePageTitle } from "../lib/usePageTitle.ts";
 import { byTitle, toSummary, useBulkDelete, useBulkStatus } from "../lib/games.ts";
 import { enumParam, textParam } from "../lib/search.ts";
 import { fold } from "../lib/text.ts";
+import { useSelection } from "../lib/useSelection.ts";
 
 const sortKeys = ["added", "updated", "title", "year", "rating", "played"] as const;
 export type LibrarySort = (typeof sortKeys)[number];
@@ -70,8 +71,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const toast = useToast();
   const bulk = useBulkStatus();
   const del = useBulkDelete();
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const { selecting, selected, toggle, start: startSelecting, stop: stopSelecting } = useSelection<string>();
   const [statusOpen, setStatusOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   // Fixed when the question opens, so it still names them while it closes after they're gone.
@@ -105,11 +105,6 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
     [entries, search.platform],
   );
 
-  const stopSelecting = () => {
-    setSelecting(false);
-    setSelected(new Set());
-  };
-
   const askDelete = () => {
     // An error from an earlier try isn't about this one.
     if (del.isError) del.reset();
@@ -119,15 +114,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
   const oneToDelete = toDelete.length === 1 ? toDelete[0] : undefined;
 
   const onOpen = useCallback((g: { id: string }) => open(g.id), [open]);
-  const onToggleSelect = useCallback(
-    (g: { id: string }) =>
-      setSelected((prev) => {
-        const next = new Set(prev);
-        if (!next.delete(g.id)) next.add(g.id);
-        return next;
-      }),
-    [],
-  );
+  const onToggleSelect = useCallback((g: { id: string }) => toggle(g.id), [toggle]);
 
   // Only when there is nothing to show: a failed reload keeps the games on screen.
   if (library.isLoadingError) {
@@ -158,7 +145,7 @@ export function LibraryPage({ search }: { search: LibrarySearch }) {
         view={view}
         onViewChange={(v) => set({ view: v === defaultView ? undefined : v })}
         selecting={selecting}
-        onSelectMode={entries.length ? () => (selecting ? stopSelecting() : setSelecting(true)) : undefined}
+        onSelectMode={entries.length ? () => (selecting ? stopSelecting() : startSelecting()) : undefined}
       />
 
       {/* Not before the settings: the default view is there, and the wrong one would flash by. */}

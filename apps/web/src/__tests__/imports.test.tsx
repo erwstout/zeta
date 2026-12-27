@@ -291,3 +291,10 @@ describe("import", () => {
     expect(router.state.location.pathname).toBe("/import");
   });
 });
+
+it("can't remove an import that is still waiting to start", async () => {
+  fakeApi({ jobs: [job("pending")] });
+  renderAt("/import/7");
+  expect(await screen.findByRole("progressbar", { name: "Import progress" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Remove from list" })).not.toBeInTheDocument();
+});

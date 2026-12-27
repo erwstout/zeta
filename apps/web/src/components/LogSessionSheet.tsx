@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_DAY_MINUTES, MAX_SESSION_NOTE_LENGTH, type PlaySession } from "@zeta/shared";
-import { Banner, Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast } from "@zeta/ui";
+import { Button, Checkbox, DurationStepper, formatMinutes, GameRow, NativeSelect, Sheet, statusLabels, Textarea, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate } from "../lib/format.ts";
@@ -41,7 +42,7 @@ export function LogSessionSheet(props: LogSessionSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={session ? "Edit session" : "Log session"}>
       {/* Radix unmounts the content once it has animated closed, so each open starts a fresh form. */}
-      <LogSessionForm key={session?.id ?? props.entryId ?? "pick"} {...props} />
+      <LogSessionForm key={session ? `session-${session.id}` : `game-${props.entryId ?? "pick"}`} {...props} />
     </Sheet>
   );
 }
@@ -123,7 +124,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
       </Field>
 
       <Field label="Time played" group>
-        <DurationStepper minutes={minutes} onChange={(m) => setPickedMinutes(Math.min(MAX_DAY_MINUTES, m))} />
+        <DurationStepper minutes={minutes} max={MAX_DAY_MINUTES} onChange={setPickedMinutes} />
         <span className="text-small text-muted">
           {session?.fromSteam
             ? "Added by Steam playtime sync. If you play more that day, it's added to this."
@@ -155,11 +156,7 @@ function LogSessionForm({ onOpenChange, entryId, session }: LogSessionSheetProps
         </span>
       </label>
 
-      {error && (
-        <Banner tone="warn" title="Couldn't save">
-          {error.message}
-        </Banner>
-      )}
+      <ErrorBanner title="Couldn't save" error={error} />
 
       <div className="flex gap-2">
         {session && (

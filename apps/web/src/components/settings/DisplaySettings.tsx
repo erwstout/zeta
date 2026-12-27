@@ -1,6 +1,7 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
 import { Banner, Button, ChipGroup, parseTheme, SettingRow, Textarea, useTheme } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
 import { useSettings } from "./useSettings.ts";
 import { PartFailed } from "../QueryView.tsx";
@@ -102,7 +103,7 @@ export function DisplaySettings() {
         )}
       </Rows>
       <PartFailed title="Couldn't load this section" query={settings} />
-      {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
+      <ErrorBanner error={save.error} />
     </Section>
   );
 }

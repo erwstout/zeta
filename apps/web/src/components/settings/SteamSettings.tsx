@@ -1,15 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STEAM_SYNC_HOURS, type SteamStatus, type SteamSyncStatus } from "@zeta/shared";
 import { Link } from "@tanstack/react-router";
-import { Banner, Button, SettingRow, Switch, TextInput } from "@zeta/ui";
+import { Banner, Button, SettingRow, TextInput } from "@zeta/ui";
 import { useState } from "react";
-import { api, invalidateLibrary, keys, read, steamQuery } from "../../lib/api.ts";
+import { api, invalidateLibrary, read, steamQuery, writeAnswer } from "../../lib/api.ts";
 import { formatDate, formatDateTime, plural } from "../../lib/format.ts";
 import { usePlayLogChanged } from "../../lib/sessions.ts";
+import { useLateError } from "../../lib/useLateError.ts";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
+import { useSaveError } from "../../lib/useSaveError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { Field } from "../Field.tsx";
+import { FormButtons } from "../FormButtons.tsx";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
+import { SwitchRow } from "../SwitchRow.tsx";
 
 const PRIVACY =
   "Turning this on sends your Steam key and SteamID to Steam when you save them or import, so Steam sees that request. Nothing else leaves this server.";
@@ -23,17 +28,20 @@ export function SteamSettings() {
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState(false);
   const change = useReturnFocus(editing);
-  const done = (s: SteamStatus) => {
-    qc.setQueryData(keys.steam, s);
+  const done = async (s: SteamStatus) => {
+    await writeAnswer(qc, steamQuery(), s);
     // Turning Steam off or removing the key also stops sync, so its hours no longer count.
     void invalidateLibrary(qc);
     setConfirming(false);
   };
+  const onError = useLateError("Couldn't change Steam import");
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.steam.enabled.$put({ json: { enabled } })),
     onSuccess: done,
+    onError,
   });
-  const remove = useMutation({ mutationFn: () => read(api.steam.key.$delete()), onSuccess: done });
+  const remove = useMutation({ mutationFn: () => read(api.steam.key.$delete()), onSuccess: done, onError });
+  const error = useSaveError(toggle, remove);
 
   const s = status.data;
   const showForm = s?.enabled && (editing || !s.configured);
@@ -41,26 +49,20 @@ export function SteamSettings() {
   return (
     <Section title="Steam">
       <Rows>
-        <SettingRow
+        <SwitchRow
           title="Steam import"
           hint={
             s?.enabled
               ? "Lets you import your owned games and playtime from Steam. Turning it off also removes your saved key."
               : "Off by default. Lets you import your owned games and playtime from Steam."
           }
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={(s?.enabled ?? false) || confirming}
-              disabled={!s || toggle.isPending}
-              // Turning on asks first; turning off is immediate.
-              onCheckedChange={(on) => {
-                setConfirming(on);
-                if (!on) toggle.mutate(false);
-              }}
-            />
-          )}
+          checked={(s?.enabled ?? false) || confirming}
+          disabled={!s || toggle.isPending}
+          // Turning on asks first; turning off is immediate.
+          onChange={(on) => {
+            setConfirming(on);
+            if (!on) toggle.mutate(false);
+          }}
         />
         {confirming && !s?.enabled && (
           <div className="py-4">
@@ -110,7 +112,7 @@ export function SteamSettings() {
         {s?.enabled && s.configured && <SteamSyncRows sync={s.sync} />}
       </Rows>
       <PartFailed title="Couldn't load this section" query={status} />
-      {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
+      <ErrorBanner error={error} />
     </Section>
   );
 }
@@ -119,37 +121,29 @@ export function SteamSettings() {
 function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
   const qc = useQueryClient();
   const playLogChanged = usePlayLogChanged();
-  const done = (s: SteamStatus) => {
-    qc.setQueryData(keys.steam, s);
+  const done = async (s: SteamStatus) => {
+    await writeAnswer(qc, steamQuery(), s);
     // New hours and sessions, and maybe new statuses.
     void playLogChanged();
   };
+  const onError = useLateError("Steam sync failed");
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.steam.sync.$put({ json: { enabled } })),
     onSuccess: done,
+    onError,
   });
-  const run = useMutation({ mutationFn: () => read(api.steam.sync.$post()), onSuccess: done });
-  const failed = toggle.error ?? run.error;
+  const run = useMutation({ mutationFn: () => read(api.steam.sync.$post()), onSuccess: done, onError });
+  const failed = useSaveError(toggle, run);
   const { moved } = sync;
 
   return (
     <>
-      <SettingRow
+      <SwitchRow
         title="Sync playtime"
         hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, logs new play by day, and moves a backlog, paused or wishlist game to Playing when you play it. It never adds games. ${SYNC_PRIVACY}`}
-        trailing={({ labelId, hintId }) => (
-          <Switch
-            aria-labelledby={labelId}
-            aria-describedby={hintId}
-            checked={toggle.isPending ? toggle.variables : sync.enabled}
-            disabled={toggle.isPending}
-            // Each clears the other's error, so an old one doesn't outlive its cause.
-            onCheckedChange={(on) => {
-              run.reset();
-              toggle.mutate(on);
-            }}
-          />
-        )}
+        checked={toggle.isPending ? toggle.variables : sync.enabled}
+        disabled={toggle.isPending}
+        onChange={(on) => toggle.mutate(on)}
       />
       {sync.enabled && (
         <SettingRow
@@ -165,15 +159,7 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
             </>
           }
           trailing={
-            <Button
-              size="sm"
-              icon="refresh"
-              disabled={run.isPending || toggle.isPending}
-              onClick={() => {
-                toggle.reset();
-                run.mutate();
-              }}
-            >
+            <Button size="sm" icon="refresh" disabled={run.isPending || toggle.isPending} onClick={() => run.mutate()}>
               {run.isPending ? "Syncing…" : "Sync now"}
             </Button>
           }
@@ -203,13 +189,14 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
   const [steamId, setSteamId] = useState("");
   const save = useMutation({
     mutationFn: () => read(api.steam.key.$put({ json: { apiKey: apiKey.trim(), steamId: steamId.trim() } })),
-    onSuccess: (s) => {
-      qc.setQueryData(keys.steam, s);
+    onSuccess: async (s) => {
+      await writeAnswer(qc, steamQuery(), s);
       // With sync on, saving a key syncs too.
       if (s.sync.enabled) void playLogChanged();
       setApiKey("");
       onSaved();
     },
+    onError: useLateError("Steam key not saved"),
   });
   return (
     <form
@@ -232,21 +219,8 @@ function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: (
       <Field label="SteamID64">
         <TextInput value={steamId} onChange={(e) => setSteamId(e.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} required />
       </Field>
-      {save.isError && (
-        <Banner tone="warn" title="Not saved">
-          {save.error.message}
-        </Banner>
-      )}
-      <div className="flex gap-2">
-        <Button type="submit" variant="primary" size="sm" disabled={!apiKey.trim() || !steamId.trim() || save.isPending}>
-          {save.isPending ? "Checking…" : "Save"}
-        </Button>
-        {onCancel && (
-          <Button type="button" size="sm" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
+      <ErrorBanner title="Not saved" error={save.error} />
+      <FormButtons label={save.isPending ? "Checking…" : "Save"} disabled={!apiKey.trim() || !steamId.trim() || save.isPending} onCancel={onCancel} />
     </form>
   );
 }

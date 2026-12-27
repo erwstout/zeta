@@ -1,10 +1,10 @@
 import { DISCOVER_BROWSE_MAX, type DiscoverBrowse, type DiscoverPick } from "@zeta/shared";
-import { Button, FeaturedPick, PickGrid, type PickSummary, PickTile, SectionHeader } from "@zeta/ui";
+import { Button, FeaturedPick, PickGrid, PickTile, SectionHeader } from "@zeta/ui";
 import type { ReactNode } from "react";
 import { type DiscoverSearch, genreLabel, releasedPhrase } from "../lib/discoverFilter.ts";
 import { plural } from "../lib/format.ts";
 import { igdbArtSeed } from "../lib/games.ts";
-import { addPickAction, pickSummary } from "../lib/picks.ts";
+import { addPickAction, onPick, pickSummary } from "../lib/picks.ts";
 import { BeyondLibrary } from "./BeyondLibrary.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 
@@ -35,11 +35,7 @@ export function DiscoverResults({ results, notices, filter, loading, busy, onAdd
   const [best, ...rest] = results.picks;
   const count = results.total + results.backlogTotal;
   const phrase = [filter.released && releasedPhrase(filter.released), filter.genre && genreLabel(filter.genre)].filter(Boolean).join(" · ");
-  const fromKey = (id: string) => [...results.picks, ...results.backlog].find((p) => p.key === id);
-  const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
-    const p = fromKey(s.id);
-    if (p) fn(p);
-  };
+  const act = onPick([...results.picks, ...results.backlog]);
 
   if (count === 0) {
     return (

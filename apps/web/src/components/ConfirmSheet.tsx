@@ -1,4 +1,5 @@
-import { Banner, Button, Sheet, useSettling } from "@zeta/ui";
+import { Button, Sheet, useSettling } from "@zeta/ui";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 
 export interface ConfirmSheetProps {
   open: boolean;
@@ -37,11 +38,7 @@ export function ConfirmSheet({ open, onOpenChange, title, description, action, c
         </div>
       }
     >
-      {error && (
-        <Banner tone="warn" title="That didn't work">
-          {error.message}
-        </Banner>
-      )}
+      <ErrorBanner title="That didn't work" error={error} />
     </Sheet>
   );
 }

@@ -1,13 +1,17 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { LookupStatus } from "@zeta/shared";
-import { Banner, Button, SettingRow, Switch } from "@zeta/ui";
+import { Button, SettingRow } from "@zeta/ui";
 import { useState } from "react";
 import { api, lookupsQuery, read } from "../lib/api.ts";
 import { useLookupsUpdated } from "../lib/lookups.ts";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { IgdbKeyForm } from "./IgdbKeyForm.tsx";
+import { useLateError } from "../lib/useLateError.ts";
 import { useReturnFocus } from "../lib/useReturnFocus.ts";
+import { useSaveError } from "../lib/useSaveError.ts";
 import { PartFailed } from "./QueryView.tsx";
 import { Rows, Section } from "./Section.tsx";
+import { SwitchRow } from "./SwitchRow.tsx";
 
 const keyHint = ({ configured, enabled }: LookupStatus) => {
   if (!enabled) return configured ? "Saved, but not used while game lookups are off." : "Not set. Turn on game lookups to add one.";
@@ -20,14 +24,17 @@ export function GameDatabaseSettings() {
   const [editing, setEditing] = useState(false);
   const change = useReturnFocus(editing);
   const done = useLookupsUpdated();
-  const remove = useMutation({ mutationFn: () => read(api.lookups.igdb.$delete()), onSuccess: done });
+  const onError = useLateError("Couldn't change game lookups");
+  const remove = useMutation({ mutationFn: () => read(api.lookups.igdb.$delete()), onSuccess: done, onError });
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
     onSuccess: (status) => {
       setEditing(false);
-      done(status);
+      return done(status);
     },
+    onError,
   });
+  const error = useSaveError(remove, toggle);
 
   const s = status.data;
   // Saving a key checks it with Twitch, so not while lookups are off.
@@ -36,18 +43,12 @@ export function GameDatabaseSettings() {
   return (
     <Section title="Game database">
       <Rows>
-        <SettingRow
+        <SwitchRow
           title="Game lookups"
           hint="Search IGDB for games, art, ratings and time to beat. ZETA also checks IGDB in the background for details of the games in your library, like release dates, ratings and time to beat. Off = fully offline: add games by hand."
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={s?.enabled ?? true}
-              disabled={!s || toggle.isPending}
-              onCheckedChange={(on) => toggle.mutate(on)}
-            />
-          )}
+          checked={s?.enabled ?? true}
+          disabled={!s || toggle.isPending}
+          onChange={(on) => toggle.mutate(on)}
         />
         <SettingRow
           title="IGDB key"
@@ -70,7 +71,7 @@ export function GameDatabaseSettings() {
         {showForm && <IgdbKeyForm onSaved={() => setEditing(false)} onCancel={editing ? () => setEditing(false) : undefined} />}
       </Rows>
       <PartFailed title="Couldn't load this section" query={status} />
-      {(toggle.isError || remove.isError) && <Banner tone="warn">{(toggle.error ?? remove.error)?.message}</Banner>}
+      <ErrorBanner error={error} />
     </Section>
   );
 }

@@ -4,8 +4,9 @@ import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, leavesUpNext, type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
 import { Banner, Button, GameRow, QueueCard, SearchField, Sheet, useSettling, useToast } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { Page } from "../components/Page.tsx";
 import { QueryView } from "../components/QueryView.tsx";
 import { libraryQuery } from "../lib/api.ts";
@@ -14,6 +15,8 @@ import { useOpenGame } from "../lib/nav.ts";
 import { fold } from "../lib/text.ts";
 import { moveItem, useAddToUpNext, useRemoveFromUpNext, useReorderUpNext, useStartGame, useUndoRemove, useUpNext } from "../lib/upNext.ts";
 import { useBusySet } from "../lib/useBusySet.ts";
+import { useLateError } from "../lib/useLateError.ts";
+import { useSaveError } from "../lib/useSaveError.ts";
 
 const inIgnored = (target: EventTarget | null) => target instanceof Element && target.closest("[data-drag-ignore]") !== null;
 
@@ -77,16 +80,13 @@ const shrank = (before: number, after: number) => after < before;
 function Queue({ entries }: { entries: LibraryEntry[] }) {
   const open = useOpenGame();
   const toast = useToast();
-  const reorder = useReorderUpNext();
-  const remove = useRemoveFromUpNext();
+  const onError = useLateError("Couldn't update Up next");
+  const reorder = useReorderUpNext(onError);
+  const remove = useRemoveFromUpNext(onError);
   const undo = useUndoRemove();
-  const start = useStartGame();
+  const start = useStartGame(onError);
   const ids = entries.map((e) => e.id);
-  const error = reorder.error ?? remove.error ?? start.error;
-  // An old error doesn't outlive the next thing I do.
-  const clearErrors = () => {
-    for (const m of [reorder, remove, start]) if (m.isError) m.reset();
-  };
+  const error = useSaveError(reorder, remove, start);
   // When a game leaves, the ones below move up, and their buttons land under my thumb.
   const settling = useSettling(ids.length, shrank);
   const leaving = remove.isPending || start.isPending;
@@ -98,7 +98,6 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
   const move = (from: number, to: number) => {
     const entry = entries[from];
     if (!entry || from === to || to < 0 || to >= ids.length) return;
-    clearErrors();
     reorder.mutate(moveItem(ids, from, to));
     setMoved(`${entry.game.title} is now number ${to + 1} of ${ids.length}`);
   };
@@ -106,7 +105,6 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
   // These await instead of using mutate()'s callbacks: when the last game leaves, so does this list, and they'd be skipped.
   const startGame = async (entry: LibraryEntry) => {
     if (settling()) return;
-    clearErrors();
     try {
       await start.mutateAsync(entry.id);
     } catch {
@@ -125,7 +123,6 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
 
   const removeGame = async (entry: LibraryEntry) => {
     if (settling()) return;
-    clearErrors();
     try {
       await remove.mutateAsync(entry.id);
     } catch {
@@ -141,11 +138,7 @@ function Queue({ entries }: { entries: LibraryEntry[] }) {
         if (!canceled && isSortable(operation.source)) move(operation.source.initialIndex, operation.source.index);
       }}
     >
-      {error && (
-        <Banner tone="warn" title="Couldn't update Up next">
-          {error.message}
-        </Banner>
-      )}
+      <ErrorBanner title="Couldn't update Up next" error={error} />
       <ol aria-label="Up next" className="flex flex-col gap-2">
         {entries.map((entry, index) => (
           <SortableCard
@@ -218,6 +211,15 @@ const canQueue = (e: LibraryEntry) => !leavesUpNext(e.status) && e.upNextPositio
 function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const library = useQuery(libraryQuery());
   const add = useAddToUpNext();
+  const toast = useToast();
+  /** The sheet is on screen now, whatever it was when I tapped. */
+  const showing = useRef(open);
+  useEffect(() => {
+    showing.current = open;
+    return () => {
+      showing.current = false;
+    };
+  }, [open]);
   const [q, setQ] = useState("");
   const [added, setAdded] = useState<number[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -234,10 +236,12 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     mark(e.id, true);
     try {
       await add.mutateAsync({ entryId: e.id });
-      setAdded((a) => [...a, e.id]);
+      if (showing.current) setAdded((a) => [...a, e.id]);
       setFailed(null);
     } catch (err) {
-      setFailed(`${e.game.title}: ${errorMessage(err)}`);
+      const why = `${e.game.title}: ${errorMessage(err)}`;
+      if (showing.current) setFailed(why);
+      else toast({ text: `Couldn't add ${why}` });
     } finally {
       mark(e.id, false);
     }

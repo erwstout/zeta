@@ -1,6 +1,7 @@
 import { type EntryPatch, type LibraryEntry, MAX_TITLE_LENGTH, normalizePlatforms, parseYearInput } from "@zeta/shared";
-import { Banner, Button, Sheet, TextInput } from "@zeta/ui";
+import { Button, Sheet, TextInput } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { BAD_YEAR, Field, FieldError } from "./Field.tsx";
 import { IgnoreInYearSwitch } from "./IgnoreInYearSwitch.tsx";
 import { OwnedChips, StoreInput, useOwnedPlatforms } from "./Owned.tsx";
@@ -82,11 +83,7 @@ function EditForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => void }
       </div>
       {canCount && <IgnoreInYearSwitch checked={!finishCounts} onChange={(ignore) => setFinishCounts(!ignore)} />}
       {!datesValid && <FieldError>Finish date is before the start date.</FieldError>}
-      {patch.isError && (
-        <Banner tone="warn" title="Couldn't save">
-          {patch.error.message}
-        </Banner>
-      )}
+      <ErrorBanner title="Couldn't save" error={patch.error} />
       <Button type="submit" variant="primary" block disabled={!valid || patch.isPending}>
         {patch.isPending ? "Saving…" : "Save"}
       </Button>
