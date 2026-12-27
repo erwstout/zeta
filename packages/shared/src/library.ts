@@ -79,6 +79,11 @@ export interface LibraryEntry {
   minutesPlayed: number;
   /** Minutes in the play log alone. On a day with both my own sessions and Steam's, the larger counts. */
   minutesLogged: number;
+  /**
+   * The last time I played or started it, or null when unknown. `at` is the moment (ISO), to
+   * order games of the same day, or null when only the day is known.
+   */
+  lastPlayed: { on: string; at: string | null } | null;
   /** Hours played before ZETA, or null. Counts in minutesPlayed but is not a session. */
   earlier: EarlierPlaytime | null;
   /** Place in the Up next queue (1 = next), or null when not queued. */

@@ -15,10 +15,8 @@ const RETRY_AFTER_ERROR = HOUR;
 /** How often the schedule looks whether a sync is due. Costs no request. */
 const CHECK_EVERY = 10 * MINUTE;
 
-/** The day a game was played, never later than today. */
-function playedOn(at: Date | null): string {
-  return localIsoDate(at && at.getTime() < Date.now() ? at : undefined);
-}
+/** When a game was played, never later than now. Now, when Steam doesn't say. */
+const playedAt = (at: Date | null) => (at && at.getTime() < Date.now() ? at : new Date());
 
 /**
  * Steam settings (import on/off, key) and the playtime sync.
@@ -251,8 +249,9 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     if (steamMinutes !== entry.minutes || synced !== entry.synced) await saveHours(entry, { steamMinutes, steamSyncedMinutes: synced });
     // A game no sync has seen yet has nothing to compare with, so its hours aren't known to be new play.
     if (catchUp || entry.synced == null || game.minutes <= entry.synced) continue;
-    const day = playedOn(game.lastPlayedAt);
-    await addSteamPlay(tx, entry.id, day, game.minutes - entry.synced);
+    const at = playedAt(game.lastPlayedAt);
+    const day = localIsoDate(at);
+    await addSteamPlay(tx, entry.id, day, game.minutes - entry.synced, at);
     const pickedSince = !!entry.statusSetAt && !!game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt;
     const start = startsWhenPlayed(entry.status) && !pickedSince;
     // Also fills in a missing start date, as a session logged by hand does.

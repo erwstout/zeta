@@ -13,11 +13,8 @@ import { StatusPill } from "../atoms/StatusPill";
 import { Wordmark } from "../atoms/Wordmark";
 
 export interface NowPlayingHeroProps {
-  /** Games with status "playing". */
+  /** Games with status "playing", the one playing now first. When another takes its place, the hero goes to it. */
   games: GameSummary[];
-  /** Controlled index; leave out to let the hero manage it. */
-  index?: number;
-  onIndexChange?: (index: number) => void;
   onLog: (game: GameSummary) => void;
   onOpen?: (game: GameSummary) => void;
   /** Empty state action. */
@@ -46,28 +43,18 @@ const slideStyle = {
 const MAX_DOTS = 6;
 
 /** The heart of Home. Big art, big title, one big action. Swipe, or use the arrows, to see the other games. */
-export function NowPlayingHero({
-  games,
-  index: controlled,
-  onIndexChange,
-  onLog,
-  onOpen,
-  onOpenUpNext,
-  progressFor,
-  metaFor,
-  topRight,
-  overlap,
-  className,
-}: NowPlayingHeroProps) {
-  const [own, setOwn] = useState(0);
+export function NowPlayingHero({ games, onLog, onOpen, onOpenUpNext, progressFor, metaFor, topRight, overlap, className }: NowPlayingHeroProps) {
+  const first = games[0]?.id;
+  /** The game in view, and its place for when it leaves the list. `first` is the first game back then. */
+  const [view, setView] = useState({ first, id: first, at: 0 });
+  if (first !== view.first) setView({ first, id: first, at: 0 });
   const count = games.length;
-  const index = Math.min(controlled ?? own, Math.max(0, count - 1));
+  const place = games.findIndex((g) => g.id === view.id);
+  const index = place >= 0 ? place : Math.min(view.at, Math.max(0, count - 1));
   const track = useRef<HTMLDivElement>(null);
-  const onIndex = (next: number) => {
-    setOwn(next);
-    onIndexChange?.(next);
-  };
-  const glide = useSwipeTrack(track, index, count, onIndex);
+  const onIndex = (next: number) => setView({ first, id: games[next]?.id, at: next });
+  const slides = games.map((g) => g.id).join(" ");
+  const glide = useSwipeTrack(track, index, slides, onIndex);
   const go = (i: number) => {
     const next = (i + count) % count;
     onIndex(next);

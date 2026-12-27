@@ -2,9 +2,13 @@ import type { LibraryEntry, PlaySession } from "./library.ts";
 
 // Rules for reading a library list, shared by the web app and what the server sends to Home Assistant.
 
-/** What I'm playing, most recently started first. The first one is "now playing". */
+/** Orders two times of play, oldest first. A day alone comes before a known moment on it. */
+export const comparePlayed = (a: LibraryEntry["lastPlayed"], b: LibraryEntry["lastPlayed"]): number =>
+  (a?.on ?? "").localeCompare(b?.on ?? "") || (a?.at ?? "").localeCompare(b?.at ?? "");
+
+/** What I'm playing, last played (or started) first. The first one is "now playing". */
 export const playingOrder = (list: LibraryEntry[]): LibraryEntry[] =>
-  list.filter((e) => e.status === "playing").sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
+  list.filter((e) => e.status === "playing").sort((a, b) => comparePlayed(b.lastPlayed, a.lastPlayed) || b.id - a.id);
 
 /** The queued entries of a library list, in Up next order. */
 export const upNextOrder = (list: LibraryEntry[]): LibraryEntry[] =>
