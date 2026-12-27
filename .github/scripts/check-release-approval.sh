@@ -7,7 +7,7 @@
 set -euo pipefail
 
 fail() {
-  echo "::error::$1 Nothing is released until it is: see \"Approving a release\" in the README."
+  echo "::error::$1 Nothing is released until it is: see \"Approving a release\" in docs/releasing.md."
   exit 1
 }
 

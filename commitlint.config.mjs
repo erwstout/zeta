@@ -1,5 +1,5 @@
 // Conventional Commits: https://www.conventionalcommits.org
-// semantic-release reads these to pick the next version (see README → Releasing).
+// semantic-release reads these to pick the next version (see docs/releasing.md).
 export default {
   extends: ["@commitlint/config-conventional"],
   // Long lines are fine: lists, links, release notes, and Dependabot titles

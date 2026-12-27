@@ -12,7 +12,7 @@ if [ -n "$(git ls-remote origin refs/heads/render-demo)" ]; then
   candidate=$(git show FETCH_HEAD:deploy/render/Dockerfile | sed -n -E 's/^ARG ZETA_IMAGE=.*:([0-9.]+)-rc\..*/\1/p')
   newest=$(printf '%s\n' "$1" "$candidate" | sort -V | tail -1)
   if [ "$newest" != "$1" ]; then
-    echo "::notice::The demo is trying $candidate, so it stays there. To put $1 on it instead, see \"Trying a release first\" in the README."
+    echo "::notice::The demo is trying $candidate, so it stays there. To put $1 on it instead, see \"Trying a release first\" in docs/releasing.md."
     exit
   fi
 fi
