@@ -26,11 +26,10 @@ export function parseYearInput(text: string): { year: number | undefined; valid:
   const parsed = releaseYearSchema.safeParse(Number(text));
   return parsed.success ? { year: parsed.data, valid: true } : { year: undefined, valid: false };
 }
-/** The longest play session, in minutes (10,000 hours). */
-export const MAX_SESSION_MINUTES = 600_000;
-const minutes = z.number().int().min(1).max(MAX_SESSION_MINUTES);
-/** The most earlier playtime a game can have, in minutes (10,000 hours, like a session). */
-export const MAX_EARLIER_MINUTES = MAX_SESSION_MINUTES;
+/** The longest time to beat I can set, in minutes (10,000 hours). */
+export const MAX_TTB_MINUTES = 600_000;
+/** The most earlier playtime a game can have, in minutes (10,000 hours). */
+export const MAX_EARLIER_MINUTES = 600_000;
 const earlierMinutes = z.number().int().min(1).max(MAX_EARLIER_MINUTES);
 
 /** Time to beat from the game database, in minutes. Any part may be missing. */
@@ -167,12 +166,13 @@ export const sessionQuerySchema = z.object({
 export type SessionQuery = z.infer<typeof sessionQuerySchema>;
 
 const entryIdSchema = z.number().int().positive();
+const entryIds = z.array(entryIdSchema).max(5000);
 
 /** Put a game in Up next: at the end, or at the top. */
 export const upNextAddSchema = z.object({ entryId: entryIdSchema, top: z.boolean().optional() });
 
 /** The whole queue in its new order. Must hold exactly the queued games. */
-export const upNextOrderSchema = z.object({ ids: z.array(entryIdSchema).max(5000) });
+export const upNextOrderSchema = z.object({ ids: entryIds });
 
 /** Statuses that take a game out of Up next, and keep it out: it has started, or it's over. */
 export const leavesUpNext = (status: GameStatus) => status === "playing" || status === "completed" || status === "dropped";
@@ -244,7 +244,7 @@ export const entryPatchSchema = z
     startedOn: isoDateSchema.nullable(),
     finishedOn: isoDateSchema.nullable(),
     finishCounts: z.boolean(),
-    customTtbMinutes: minutes.nullable(),
+    customTtbMinutes: z.number().int().min(1).max(MAX_TTB_MINUTES).nullable(),
     title,
     releaseYear: year.nullable(),
   })
@@ -252,11 +252,9 @@ export const entryPatchSchema = z
 export type EntryPatch = z.infer<typeof entryPatchSchema>;
 
 export const bulkStatusSchema = z.object({
-  ids: z.array(z.number().int().positive()).min(1).max(5000),
+  ids: entryIds.min(1),
   status: gameStatusSchema,
 });
-
-const entryIds = z.array(entryIdSchema).max(5000);
 
 /** Games to delete from the library together. */
 export const bulkDeleteSchema = z.object({ ids: entryIds.min(1) });

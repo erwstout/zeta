@@ -1,4 +1,5 @@
 import { type SteamKey, z } from "@zeta/shared";
+import { parseJson } from "../json.ts";
 import { log } from "../log.ts";
 import { ProviderError, reaching } from "./types.ts";
 
@@ -105,12 +106,8 @@ export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = f
 
 /** Steam's answer. One that isn't JSON (an error page) isn't about my privacy settings, so it says so. */
 function parseAnswer(text: string): z.infer<typeof rawOwnedGames> {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new ProviderError("Steam sent an answer ZETA can't read. Try again later.");
-  }
+  const json = parseJson(text);
+  if (json === undefined) throw new ProviderError("Steam sent an answer ZETA can't read. Try again later.");
   const parsed = rawOwnedGames.safeParse(json);
   return parsed.success ? parsed.data : {};
 }

@@ -111,12 +111,9 @@ function watchtowerConfig(env: NodeJS.ProcessEnv): WatchtowerConfig | null {
   const token = text(env.ZETA_WATCHTOWER_TOKEN);
   if (!url && !token) return null;
   if (!url || !token) throw new Error("ZETA_WATCHTOWER_URL and ZETA_WATCHTOWER_TOKEN go together: set both, or neither");
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error(`ZETA_WATCHTOWER_URL must be a URL like http://watchtower:8080, got "${url}"`);
-  }
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  // The value stays out of the message: it can hold a password.
+  if (!parsed) throw new Error("ZETA_WATCHTOWER_URL must be a URL like http://watchtower:8080");
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("ZETA_WATCHTOWER_URL must start with http:// or https://");
   // Watchtower matches by image name, without a tag.
   const image = (text(env.ZETA_IMAGE) ?? DEFAULT_IMAGE).replace(/(@sha256:[0-9a-f]+|:[\w.-]+)$/i, "");

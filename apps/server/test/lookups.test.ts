@@ -4,6 +4,7 @@ import type { GameSearchResult, LibraryEntry, LookupStatus } from "@zeta/shared"
 import { eq } from "drizzle-orm";
 import { games } from "../src/db/schema.ts";
 import { IgdbProvider } from "../src/providers/igdb.ts";
+import { LookupsOffError } from "../src/providers/types.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -109,6 +110,54 @@ it.each([
   const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
   expect(await igdb.game(1)).toMatchObject({ ratings: { critics, players: null } });
   expect((await igdb.libraryGames([1]))[0]).toMatchObject({ ratings: { critics, players: null } });
+});
+
+describe("an IGDB answer cut off halfway", () => {
+  /** Answers the token, then a games answer whose body breaks when `cut` is called, or when the request is aborted. */
+  function cutOff(off?: AbortSignal) {
+    let cut!: (err: Error) => void;
+    let reading!: () => void;
+    const started = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('[{"id":1,'));
+          cut = (err) => controller.error(err);
+          init?.signal?.addEventListener("abort", () => cut(new Error("aborted")));
+        },
+        pull: () => reading(),
+      });
+      return new Response(body);
+    }) as typeof globalThis.fetch;
+    const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0, off);
+    return { igdb, started, cut: (err: Error) => cut(err) };
+  }
+
+  it("says the connection was lost, not that the answer makes no sense", async () => {
+    const { igdb, started, cut } = cutOff();
+    const search = igdb.search("hades");
+    void started.then(() => cut(Object.assign(new Error("terminated"), { code: "ECONNRESET" })));
+    await expect(search).rejects.toThrow("Can't reach IGDB: the connection was dropped");
+  });
+
+  it("counts as lookups being off when they were turned off meanwhile", async () => {
+    const off = new AbortController();
+    const { igdb, started } = cutOff(off.signal);
+    const search = igdb.search("hades");
+    void started.then(() => off.abort());
+    await expect(search).rejects.toBeInstanceOf(LookupsOffError);
+  });
+});
+
+it("takes the next artwork when the first one has an id that can't be used", async () => {
+  const rows = [{ id: 1, name: "Game", cover: { image_id: "../x" }, artworks: [{ image_id: "Bad/Id" }, { image_id: "ar2" }] }];
+  const fetch = (async (input: string | URL | Request) =>
+    Response.json(String(input).startsWith("https://id.twitch.tv/") ? { access_token: "tok", expires_in: 5000 } : rows)) as typeof globalThis.fetch;
+  const igdb = new IgdbProvider({ clientId: "id", clientSecret: "s" }, fetch, 0);
+  expect(await igdb.game(1)).toMatchObject({ coverImageId: null, heroImageId: "ar2" });
 });
 
 it("leaves out a date that can't be one, and keeps the game and the others", async () => {

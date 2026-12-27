@@ -173,6 +173,9 @@ describe("CSV parsing", () => {
   it("needs a title column and reads only unambiguous dates", () => {
     expect(() => rowsFromCsv("Name of thing,Rating\nX,1")).toThrow(/title column/i);
     expect(parseDate("2024-02-30")).toBeUndefined();
+    expect(parseDate("Feb 30, 2024")).toBeUndefined();
+    expect(parseDate("31 June 2024")).toBeUndefined();
+    expect(parseDate("Mar 3rd, 2024")).toBe("2024-03-03");
     expect(parseDate("03/04/2024")).toBeUndefined();
     expect(parseDate("2024-03-04T10:00:00Z")).toBe("2024-03-04");
     expect(parseDate("Dec 5, 2024")).toBe("2024-12-05");
