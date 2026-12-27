@@ -17,12 +17,19 @@ cleanup() {
 trap cleanup EXIT
 
 sudo chown root:root "$data"
-docker run -d --name "$name" -p 10000:10000 -e PORT=10000 -e ZETA_TRUST_PROXY=1 -e ZETA_ALLOWED_HOSTS='*' -v "$data:/data" zeta:render >/dev/null
+docker run -d --name "$name" -p 10000:10000 -e PORT=10000 -e ZETA_ALLOWED_HOSTS='*' -v "$data:/data" zeta:render >/dev/null
 for _ in $(seq 1 30); do
   curl -fsS -o /dev/null http://localhost:10000/api/health 2>/dev/null && break
   sleep 2
 done
 curl -fsS -H 'Host: zeta-demo.onrender.com' http://localhost:10000/api/health && echo
+# The proxy headers are read: ZETA knows it is on https, so it takes a write from its own https page.
+# From inside the container, because its own address is on the trusted list and Docker's gateway isn't.
+docker exec "$name" node -e '
+  const host = "zeta-demo.onrender.com";
+  const headers = { Host: host, Origin: "https://" + host, "X-Forwarded-Proto": "https" };
+  http.request("http://127.0.0.1:10000/api/auth/logout", { method: "POST", headers }, (r) => process.exit(r.statusCode === 200 ? 0 : 1)).end();
+' || { echo "proxy headers ignored"; exit 1; }
 [ "$(docker exec "$name" stat -c %U /data/zeta.db)" = node ] || { echo "/data not handed to node"; exit 1; }
 [ "$(docker exec "$name" stat -c %U /proc/1)" = node ] || { echo "not running as node"; exit 1; }
 echo "Render smoke test passed"

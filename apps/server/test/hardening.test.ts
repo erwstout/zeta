@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import type { AuthStatus } from "@zeta/shared";
 import { pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_JSON_BYTES } from "../src/app.ts";
+import { MAX_AUTH_BYTES, MAX_JSON_BYTES } from "../src/app.ts";
 import { games, libraryEntries } from "../src/db/schema.ts";
 import { errorMessage } from "../src/errors.ts";
 import { applyItems } from "../src/imports/apply.ts";
@@ -30,7 +30,7 @@ describe("request size", () => {
   it("refuses a huge body before login, with or without a declared length", async () => {
     const { app } = await testApp();
     await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk" }));
-    const big = JSON.stringify({ password: "x".repeat(MAX_JSON_BYTES) });
+    const big = JSON.stringify({ password: "x".repeat(MAX_AUTH_BYTES) });
     const headers = { "Content-Type": "application/json" };
     const declared = await app.request("/api/auth/login", { method: "POST", headers: { ...headers, "Content-Length": String(big.length) }, body: big });
     const chunked = await app.request("/api/auth/login", { method: "POST", headers, body: big });
@@ -38,6 +38,42 @@ describe("request size", () => {
       expect(res.status).toBe(413);
       expect(await res.json()).toEqual({ error: "Request too large" });
     }
+  });
+
+  it("takes the longest passwords, with every character escaped", async () => {
+    const { app } = await testApp();
+    const longest = "\\u00e9".repeat(200);
+    const body = `{"password":"${longest}","currentPassword":"${longest}"}`;
+    const res = await app.request("/api/auth/password", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    // 400: read, and too easy to guess.
+    expect(res.status).toBe(400);
+  });
+
+  it("answers 401 without reading a body, unless logged in", async () => {
+    const { app } = await testApp();
+    const cookie = cookies(await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk" })));
+    const send = async (path: string, cookie: string) => {
+      let read = 0;
+      const chunk = new Uint8Array(64 * 1024);
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            read += chunk.length;
+            controller.enqueue(chunk);
+          },
+        },
+        { highWaterMark: 0 },
+      );
+      const headers = { "Content-Type": "application/json", Cookie: cookie };
+      const res = await app.request(path, { method: "POST", headers, body, duplex: "half" } as RequestInit);
+      return { status: res.status, read };
+    };
+    // Health is open to read, not to write.
+    for (const path of ["/api/library", "/api/health", "/api/nothing"]) expect(await send(path, ""), path).toEqual({ status: 401, read: 0 });
+    expect((await app.request("/api/health")).status).toBe(200);
+    const loggedIn = await send("/api/library", cookie);
+    expect(loggedIn.status).toBe(413);
+    expect(loggedIn.read).toBeLessThanOrEqual(MAX_JSON_BYTES + 64 * 1024);
   });
 
   it("never reads a JSON route's body sent as a form", async () => {
