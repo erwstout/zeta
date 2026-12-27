@@ -39,6 +39,7 @@ There is no account, telemetry or ads, and your library stays on your server. ZE
 | --- | --- | --- |
 | [IGDB](docs/game-lookups.md) | Game search, art and details, with your own free key | Nothing is sent until you add a key |
 | [Steam](docs/importing.md#steam) | Library import and playtime sync | Off |
+| [Home Assistant](deploy/home-assistant/DOCS.md#sensors) | Sensors for your dashboards, sent to your own MQTT broker | Off |
 | [GitHub](docs/updating.md) | Checking for a new version | Only when you press **Check now** |
 
 ## Install

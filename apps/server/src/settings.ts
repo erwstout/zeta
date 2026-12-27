@@ -36,6 +36,11 @@ export interface SettingsMap {
   steamSync: { enabled: boolean };
   /** What the playtime sync last did. Gone when sync goes off, so turning it on again starts fresh. */
   steamSyncState: SteamSyncState;
+  /**
+   * Home Assistant sensors. Missing = off. `id` names this ZETA on the broker and outlives switching off.
+   * `remove`: turned off, but the broker hasn't been told yet.
+   */
+  sensors: { id: string; enabled: boolean; remove: boolean };
   theme: ThemeSetting;
   libraryView: LibraryViewSetting;
   platforms: string[];

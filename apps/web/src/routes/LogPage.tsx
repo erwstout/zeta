@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type PlaySession, z } from "@zeta/shared";
+import { type PlaySession, sessionsMinutes, z } from "@zeta/shared";
 import { Banner, Button, formatMinutes, NativeSelect } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { QueryView } from "../components/QueryView.tsx";
@@ -11,7 +11,6 @@ import { useAppActions } from "../lib/actions.tsx";
 import { formatDate } from "../lib/format.ts";
 import { byTitle } from "../lib/games.ts";
 import { idParam } from "../lib/search.ts";
-import { sessionsMinutes } from "../lib/sessions.ts";
 
 const logSearchSchema = z.object({
   /** Library entry id to filter by. */

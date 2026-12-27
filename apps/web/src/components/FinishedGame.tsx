@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { FinishMoment, type FinishStat, formatMinutes } from "@zeta/ui";
 import { libraryQuery } from "../lib/api.ts";
-import { countsAsFinished, toSummary } from "../lib/games.ts";
+import { countsAsFinished } from "@zeta/shared";
+import { toSummary } from "../lib/games.ts";
 
 /** The moment after finishing a game: hours played, and this year's total going up by one. */
 export function FinishedGame({ entryId, open, onOpenChange }: { entryId: number | undefined; open: boolean; onOpenChange: (open: boolean) => void }) {

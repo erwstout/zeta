@@ -1,7 +1,7 @@
-import type { GameStatus, LibraryEntry } from "@zeta/shared";
+import { type GameStatus, type LibraryEntry, timeToBeat } from "@zeta/shared";
 import { formatMinutes, type ReelRun, type Rng } from "@zeta/ui";
 import { formatDate } from "./format.ts";
-import { timeToBeat, timeToBeatLabel } from "./games.ts";
+import { timeToBeatLabel } from "./games.ts";
 
 /** Which games go on the reel. Wishlist (not owned), playing and dropped games never do. */
 const sourceStatuses = {

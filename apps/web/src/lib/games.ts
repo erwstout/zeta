@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import type { ArtKind, EarlierPlaytimeInput, EntryPatch, FinishCountsInput, GameStatus, LibraryEntry } from "@zeta/shared";
+import { type ArtKind, type EarlierPlaytimeInput, type EntryPatch, type FinishCountsInput, type GameStatus, type LibraryEntry, timeToBeat } from "@zeta/shared";
 import { formatMinutes, type GameSummary } from "@zeta/ui";
 import { api, invalidateDiscover, invalidateLibrary, invalidateOwned, keys, read, uploadArt, writeLibrary } from "./api.ts";
 import { useLateError } from "./useLateError.ts";
@@ -99,12 +99,6 @@ export function useBulkStatus() {
   });
 }
 
-/** Completed, with a finish date in this year, whether or not it counts in the year's total. */
-export const completedIn = (entry: LibraryEntry, year: number) => entry.status === "completed" && !!entry.finishedOn?.startsWith(String(year));
-
-/** Does this game count in the year's "Finished in" total? */
-export const countsAsFinished = (entry: LibraryEntry, year = new Date().getFullYear()) => entry.finishCounts && completedIn(entry, year);
-
 /** Counts many finishes in their year, or leaves them out. */
 export function useFinishCounts() {
   const qc = useQueryClient();
@@ -194,26 +188,8 @@ export function useRestoreArt(id: number) {
   });
 }
 
-/**
- * The one time to beat to show on a card: IGDB's normal time, else rushed,
- * else 100%, else my own estimate. Null when there is none.
- */
-export function timeToBeat(entry: LibraryEntry): { minutes: number; mine: boolean } | null {
-  const t = entry.game.timeToBeat;
-  const igdb = t?.normal ?? t?.rushed ?? t?.complete;
-  if (igdb) return { minutes: igdb, mine: false };
-  return entry.customTtbMinutes ? { minutes: entry.customTtbMinutes, mine: true } : null;
-}
-
 /** "~25h to beat", or null. */
 export function timeToBeatLabel(entry: LibraryEntry): string | null {
   const ttb = timeToBeat(entry);
   return ttb ? `~${formatMinutes(ttb.minutes)} to beat${ttb.mine ? " (your est.)" : ""}` : null;
-}
-
-/** Percent of the time to beat played so far, 0–100, or undefined. */
-export function progressPercent(entry: LibraryEntry): number | undefined {
-  const ttb = timeToBeat(entry);
-  if (!ttb || !entry.minutesPlayed) return undefined;
-  return Math.min(100, Math.round((entry.minutesPlayed / ttb.minutes) * 100));
 }

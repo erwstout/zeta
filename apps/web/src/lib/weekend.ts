@@ -1,6 +1,6 @@
-import { entryKey, type LibraryEntry, type PickKey } from "@zeta/shared";
+import { entryKey, type LibraryEntry, type PickKey, timeToBeat } from "@zeta/shared";
 import { formatMinutes, type PickSummary } from "@zeta/ui";
-import { igdbArtSeed, igdbIdOf, timeToBeat } from "./games.ts";
+import { igdbArtSeed, igdbIdOf } from "./games.ts";
 
 /** Free hours to choose from. */
 export const weekendHours = ["5", "10", "15", "20"] as const;

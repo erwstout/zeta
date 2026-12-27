@@ -42,6 +42,18 @@ All are optional. Set them under `environment:` in `docker-compose.yml`, or with
 | `ZETA_WATCHTOWER_TOKEN` | none | Watchtower's `WATCHTOWER_HTTP_API_TOKEN`. Needed with the URL |
 | `ZETA_IMAGE` | `ghcr.io/erwstout/zeta` | The image Watchtower updates, if you mirror or rename it |
 
+### Home Assistant sensors
+
+Only for ZETA in Docker. As a Home Assistant app, ZETA [finds the broker itself](../deploy/home-assistant/DOCS.md#sensors).
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `ZETA_MQTT_URL` | none | The MQTT broker your Home Assistant uses, e.g. `mqtt://192.168.1.10:1883`, or `mqtts://` for TLS |
+| `ZETA_MQTT_USERNAME` | none | The broker's user name, if it has a login |
+| `ZETA_MQTT_PASSWORD` | none | The broker's password |
+
+Then turn on **Sensors** in ZETA's Settings, under Home Assistant. With `mqtt://`, the login and what the sensors show cross your network unencrypted.
+
 ## Data folder
 
 Everything ZETA keeps is in `/data`:

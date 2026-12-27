@@ -39,7 +39,7 @@ const joined = (db: Conn) =>
     .innerJoin(libraryEntries, eq(libraryEntries.id, playSessions.entryId))
     .innerJoin(games, eq(games.id, libraryEntries.gameId));
 
-export async function listSessions(db: Db, { entryId, from, limit = 50, offset = 0 }: Partial<SessionQuery>): Promise<PlaySession[]> {
+export async function listSessions(db: Conn, { entryId, from, limit = 50, offset = 0 }: Partial<SessionQuery>): Promise<PlaySession[]> {
   if (entryId !== undefined) {
     const entry = await db.select({ id: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
     if (!entry) throw new AppError("Game not found", 404);

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { NewSession, PlaySession, SessionPatch } from "@zeta/shared";
+import type { NewSession, SessionPatch } from "@zeta/shared";
 import { api, invalidateLibrary, keys, read } from "./api.ts";
 import { useLateError } from "./useLateError.ts";
 
@@ -37,19 +37,4 @@ export function useDeleteSession() {
     onSuccess: refresh,
     onError,
   });
-}
-
-/**
- * Time played over these sessions. A game's own session and Steam's on the same
- * day are likely the same play, so the larger counts (as playDays on the server).
- */
-export function sessionsMinutes(sessions: PlaySession[]): number {
-  const days = new Map<string, { own: number; steam: number }>();
-  for (const s of sessions) {
-    const key = `${s.entryId} ${s.playedOn}`;
-    const day = days.get(key) ?? { own: 0, steam: 0 };
-    day[s.fromSteam ? "steam" : "own"] += s.minutes ?? 0;
-    days.set(key, day);
-  }
-  return [...days.values()].reduce((sum, d) => sum + Math.max(d.own, d.steam), 0);
 }
