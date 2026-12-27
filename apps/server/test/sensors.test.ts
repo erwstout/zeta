@@ -1,13 +1,15 @@
 import { createServer, type Server, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 import { Aedes } from "aedes";
+import { connectAsync } from "mqtt";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { daysAgoIso, type LibraryEntry, localIsoDate, type SensorsStatus } from "@zeta/shared";
+import { daysAgoIso, type LibraryEntry, localIsoDate, type PlaySession, type SensorsStatus, sessionsMinutes } from "@zeta/shared";
 import type { Database } from "../src/db/client.ts";
 import { ImageStore } from "../src/images.ts";
 import { log } from "../src/log.ts";
 import { type BrokerConfig, Sensors, type SensorsState } from "../src/sensors.ts";
 import { getSetting } from "../src/settings.ts";
+import { addSteamPlay } from "../src/sessions.ts";
 import { PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
@@ -26,12 +28,20 @@ afterEach(async () => {
 
 /** A real MQTT broker in this process. `kept` is what it holds for Home Assistant, `sent` every message in order. */
 async function startBroker(port = 0) {
+  let frozen = false;
+  let held = 0;
   const aedes = await Aedes.createBroker({
+    authorizePublish: (_client, _packet, done) => {
+      if (frozen) held++;
+      else done(null);
+    },
     authenticate: (_client, username, password, done) => {
       const ok = username === LOGIN.username && password?.toString() === LOGIN.password;
       done(ok ? null : Object.assign(new Error("no"), { returnCode: 5 as const }), ok);
     },
   });
+  let ids: string[] = [];
+  aedes.on("client", (c) => (ids = [...ids.filter((id) => id !== c.id), c.id]));
   const kept = new Map<string, Buffer>();
   const sent: string[] = [];
   aedes.on("publish", (p) => {
@@ -64,6 +74,12 @@ async function startBroker(port = 0) {
     close,
     port: (server.address() as AddressInfo).port,
     clients: () => sockets.size,
+    ids: () => ids,
+    /** From now on, messages arrive but are never confirmed. */
+    freeze: () => {
+      frozen = true;
+    },
+    held: () => held,
     /** Cuts every connection, as a network failure does. */
     drop: () => sockets.forEach((s) => void s.destroy()),
     state: () => JSON.parse(at("/state")?.toString() ?? "null") as SensorsState | null,
@@ -98,7 +114,7 @@ describe("Home Assistant sensors", () => {
     const broker = await startBroker();
     const t = await setup(configFor(broker.port));
     await t.sensors.start();
-    expect(await t.status()).toEqual({ enabled: false, available: true, homeAssistant: false, connection: "off", error: null });
+    expect(await t.status()).toEqual({ enabled: false, removing: false, available: true, homeAssistant: false, connection: "off", error: null });
     expect(broker.clients()).toBe(0);
 
     const none = await setup(null);
@@ -200,7 +216,7 @@ describe("Home Assistant sensors", () => {
     await t.turn(true);
     await vi.waitFor(() => expect(broker.status()).toBe("online"));
     const before = [...broker.kept.keys()].sort();
-    expect(await t.turn(false)).toMatchObject({ enabled: false, connection: "off" });
+    expect(await t.turn(false)).toMatchObject({ enabled: false, removing: true });
     await vi.waitFor(() => expect(broker.clients()).toBe(0));
     expect([...broker.kept]).toEqual([]);
     expect(await getSetting(t.database.db, "sensors")).toMatchObject({ enabled: false, remove: false });
@@ -217,13 +233,73 @@ describe("Home Assistant sensors", () => {
     await t.sensors.stop();
     const offline = await setup({ ...configFor(broker.port), url: "mqtt://127.0.0.1:1" }, t);
     await offline.sensors.start();
-    await offline.turn(false);
+    expect(await offline.turn(false)).toMatchObject({ enabled: false, removing: true });
+    await vi.waitFor(async () => expect(await offline.status()).toMatchObject({ removing: true, connection: "failed" }));
     await offline.sensors.stop();
     expect(broker.discovery()).not.toBeNull();
     const again = await setup(configFor(broker.port), t);
     await again.sensors.start();
     await vi.waitFor(() => expect([...broker.kept]).toEqual([]));
     await vi.waitFor(() => expect(broker.clients()).toBe(0));
+    expect(await again.status()).toMatchObject({ removing: false, connection: "off" });
+  });
+
+  it("add up the week as Home does, with my session and Steam's on one day counted once", async () => {
+    const broker = await startBroker();
+    const t = await setup(configFor(broker.port));
+    const { id } = await t.add("Hades");
+    const log = (daysAgo: number, minutes: number | null) =>
+      t.app.request(`/api/library/${id}/sessions`, json("POST", { playedOn: daysAgoIso(daysAgo), minutes, finished: false }));
+    await log(0, 30);
+    await log(0, 45);
+    await log(3, null);
+    await log(6, 60);
+    await log(7, 600);
+    await addSteamPlay(t.database.db, id, localIsoDate(), 120);
+    await addSteamPlay(t.database.db, id, daysAgoIso(6), 30);
+    const home = sessionsMinutes(await t.call<PlaySession[]>(`/api/sessions?from=${daysAgoIso(6)}&limit=500`));
+    expect(home).toBe(180);
+    await t.turn(true);
+    await vi.waitFor(() => expect(broker.state()?.week_hours).toBe(home / 60));
+  });
+
+  it("stay available when ZETA is back before the broker gave up on its old connection", async () => {
+    const broker = await startBroker();
+    const t = await setup(configFor(broker.port));
+    await t.turn(true);
+    await vi.waitFor(() => expect(broker.status()).toBe("online"));
+    const id = broker.ids()[0]!;
+    await t.sensors.stop();
+    // The old connection, as the broker sees it after ZETA's machine lost power.
+    const old = await connectAsync(`mqtt://127.0.0.1:${broker.port}`, {
+      ...LOGIN,
+      clientId: id,
+      reconnectPeriod: 0,
+      will: { topic: `zeta/${id.slice("zeta_".length)}/status`, payload: Buffer.from("offline"), qos: 1, retain: true },
+    });
+    cleanups.push(async () => void old.end(true));
+    const back = await setup(configFor(broker.port), t);
+    await back.sensors.start();
+    await vi.waitFor(() => expect(old.connected).toBe(false));
+    await vi.waitFor(() => expect(broker.status()).toBe("online"));
+    expect(broker.ids()).toEqual([id]);
+  });
+
+  it("send everything to a broker that was replaced while a message was on its way", async () => {
+    const first = await startBroker();
+    const t = await setup(configFor(first.port));
+    await t.turn(true);
+    await vi.waitFor(() => expect(first.status()).toBe("online"));
+    // It takes the next message but never confirms it, then is replaced by an empty one.
+    first.freeze();
+    first.sent.length = 0;
+    await t.add("Hades");
+    await vi.waitFor(() => expect(first.held()).toBeGreaterThan(0));
+    await first.close();
+    const second = await startBroker(first.port);
+    await vi.waitFor(() => expect(second.status()).toBe("online"));
+    await vi.waitFor(() => expect(second.discovery()).not.toBeNull());
+    expect(second.state()?.backlog).toBe(1);
   });
 
   it("are unavailable while ZETA is stopped or its connection is lost", async () => {

@@ -126,7 +126,7 @@ export function fakeApi({
   /** The password the fake accepts once login is on. */
   password = "correct horse",
   steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,
-  sensors = { enabled: false, available: true, homeAssistant: true, connection: "off", error: null } as SensorsStatus,
+  sensors = { enabled: false, removing: false, available: true, homeAssistant: true, connection: "off", error: null } as SensorsStatus,
   /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
   importItems = [] as ImportItem[],
   jobs = [] as ImportJob[],

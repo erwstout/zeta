@@ -208,6 +208,8 @@ export class Sensors {
   private queued = 0;
   /** What the broker has from this connection, by topic, so only changes are sent. */
   private sent = new Map<string, string>();
+  /** Counts connections made, to notice a new one while an update waits. */
+  private connections = 0;
   /** The database and day the last message was made from. */
   private seen = "";
 
@@ -222,13 +224,17 @@ export class Sensors {
   }
 
   async status(): Promise<SensorsStatus> {
-    const enabled = (await getSetting(this.database.db, "sensors"))?.enabled ?? false;
+    const setting = await getSetting(this.database.db, "sensors");
+    const enabled = setting?.enabled ?? false;
+    const removing = !enabled && !!setting?.remove;
+    const needed = enabled || removing;
     return {
       enabled,
+      removing,
       available: !!this.broker,
       homeAssistant: this.homeAssistant,
-      connection: !enabled || !this.broker ? "off" : this.client?.connected ? "connected" : this.error ? "failed" : "connecting",
-      error: enabled ? this.error : null,
+      connection: !needed || !this.broker ? "off" : this.client?.connected ? "connected" : this.error ? "failed" : "connecting",
+      error: needed ? this.error : null,
     };
   }
 
@@ -315,7 +321,9 @@ export class Sensors {
       port: Number(port) || (tls ? 8883 : 1883),
       username: broker.username,
       password: broker.password,
-      clientId: `zeta_${setting.id}_${randomUUID().slice(0, 8)}`,
+      // Always the same, so a ZETA that lost its connection replaces the old one. As a new client, the
+      // broker would give up on the old one later, and say "offline" while this one is connected.
+      clientId: `zeta_${setting.id}`,
       reconnectPeriod: this.retryMs,
       // Also after a refused login: the broker may still be starting.
       reconnectOnConnackError: true,
@@ -328,6 +336,7 @@ export class Sensors {
       this.error = null;
       log.info(`Connected to the MQTT broker at ${new URL(broker.url).host}`);
       // The broker may have restarted and lost everything: send it all.
+      this.connections++;
       this.sent.clear();
       this.seen = "";
       void this.enqueue(() => this.update());
@@ -353,6 +362,7 @@ export class Sensors {
   private async update(): Promise<void> {
     const { client } = this;
     if (!client?.connected || this.fingerprint() === this.seen) return;
+    const connection = this.connections;
     // One transaction, so half of someone else's change is never sent.
     const { seen, setting, shown } = await this.database.db.transaction(async (tx) => {
       const found = await getSetting(tx, "sensors");
@@ -373,7 +383,8 @@ export class Sensors {
     await this.send(client, topics.cover, cover ? Buffer.from(cover.bytes) : "", cover ? (shown.cover ?? "") : "");
     await this.send(client, topics.state, JSON.stringify(state));
     await this.send(client, topics.status, "online");
-    this.seen = seen;
+    // On a new connection since, some of this went to the old one: the update queued by it must send it all.
+    if (connection === this.connections) this.seen = seen;
   }
 
   /** The broker is clean: forget to do it again, and hang up unless sensors went back on meanwhile. */

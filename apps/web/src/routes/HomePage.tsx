@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { countsAsFinished, daysAgoIso, type LibraryEntry, playingOrder, progressPercent, upNextOrder } from "@zeta/shared";
+import { countsAsFinished, daysAgoIso, type LibraryEntry, playingOrder, progressPercent, sessionsMinutes, upNextOrder } from "@zeta/shared";
 import { Button, CountUp, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { PartFailed, QueryView } from "../components/QueryView.tsx";
@@ -10,7 +10,6 @@ import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
 import { timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
-import { sessionsMinutes } from "../lib/sessions.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { useStartGame } from "../lib/upNext.ts";
 

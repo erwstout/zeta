@@ -5,9 +5,11 @@ import { api, keys, read, sensorsQuery } from "../../lib/api.ts";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 
-const WHAT = "Shows what you're playing, hours this week, backlog size and Up next in Home Assistant.";
+/** Everything that is sent: people agree to this when they turn it on. Keep it in step with sensorsState on the server. */
+const WHAT =
+  "Sends the games you're playing (with cover, platforms, hours and progress), Up next, your last session, hours this week, and your backlog and finished counts.";
 
-const PRIVACY = "Anyone who can see your Home Assistant can then see these, even with ZETA's login on, and it keeps its own history of them. ZETA only sends.";
+const PRIVACY = "Anyone who can see your Home Assistant sees these, even with ZETA's login on, and it keeps a history.";
 
 /** Sensors in Home Assistant through an MQTT broker: off by default, and only possible with a broker. */
 export function SensorSettings() {
@@ -27,7 +29,7 @@ export function SensorSettings() {
       <Rows>
         <SettingRow
           title="Sensors"
-          hint={s?.enabled ? connectionHint(s) : `Off by default. ${WHAT} ${PRIVACY}`}
+          hint={s?.enabled ? connectionHint(s) : s?.removing ? removingHint(s) : `Off by default. ${WHAT} ${PRIVACY}`}
           trailing={({ labelId, hintId }) => (
             <Switch
               aria-labelledby={labelId}
@@ -41,7 +43,7 @@ export function SensorSettings() {
       </Rows>
       <PartFailed title="Couldn't load the Home Assistant settings" query={status} />
       {s && !s.available && <NoBroker homeAssistant={s.homeAssistant} />}
-      {s?.enabled && s.connection === "failed" && (
+      {s?.connection === "failed" && (
         <Banner tone="warn" title="Not connected">
           {s.error}
         </Banner>
@@ -56,6 +58,9 @@ function connectionHint({ connection }: SensorsStatus): string {
   if (connection === "connecting") return "Connecting…";
   return "On, but not connected.";
 }
+
+const removingHint = ({ connection, available }: SensorsStatus) =>
+  available && connection !== "failed" ? "Off. Removing them from Home Assistant…" : "Off, but still in Home Assistant. They go once ZETA reaches the broker.";
 
 /** What to set up first. */
 function NoBroker({ homeAssistant }: { homeAssistant: boolean }) {

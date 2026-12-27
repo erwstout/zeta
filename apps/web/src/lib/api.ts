@@ -349,12 +349,16 @@ export async function uploadArt(
 
 export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read(api.steam.$get()) });
 
-/** Asked again while sensors are on but not connected, so the page follows along. */
+/** Asked again while sensors are on or being removed, so the page follows the connection. */
 export const sensorsQuery = () =>
   queryOptions({
     queryKey: keys.sensors,
     queryFn: () => read(api.sensors.$get()),
-    refetchInterval: (q) => (q.state.data?.connection === "connecting" || q.state.data?.connection === "failed" ? 2000 : false),
+    refetchInterval: (q) => {
+      const s = q.state.data;
+      if (!s || s.connection === "off") return false;
+      return s.enabled && s.connection === "connected" ? 10_000 : 2000;
+    },
   });
 
 /** An import is busy while it matches or applies: poll it until it settles. */

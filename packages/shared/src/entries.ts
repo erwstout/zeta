@@ -1,4 +1,4 @@
-import type { LibraryEntry } from "./library.ts";
+import type { LibraryEntry, PlaySession } from "./library.ts";
 
 // Rules for reading a library list, shared by the web app and what the server sends to Home Assistant.
 
@@ -35,4 +35,19 @@ export function progressPercent(entry: LibraryEntry): number | undefined {
   const ttb = timeToBeat(entry);
   if (!ttb || !entry.minutesPlayed) return undefined;
   return Math.min(100, Math.round((entry.minutesPlayed / ttb.minutes) * 100));
+}
+
+/**
+ * Time played over these sessions. A game's own session and Steam's on the same
+ * day are likely the same play, so the larger counts (as playDays on the server).
+ */
+export function sessionsMinutes(sessions: PlaySession[]): number {
+  const days = new Map<string, { own: number; steam: number }>();
+  for (const s of sessions) {
+    const key = `${s.entryId} ${s.playedOn}`;
+    const day = days.get(key) ?? { own: 0, steam: 0 };
+    day[s.fromSteam ? "steam" : "own"] += s.minutes ?? 0;
+    days.set(key, day);
+  }
+  return [...days.values()].reduce((sum, d) => sum + Math.max(d.own, d.steam), 0);
 }

@@ -7,6 +7,7 @@ import { renderAt } from "../test/renderAt.tsx";
 
 const status = (over: Partial<SensorsStatus> = {}): SensorsStatus => ({
   enabled: false,
+  removing: false,
   available: true,
   homeAssistant: true,
   connection: "off",
@@ -20,7 +21,7 @@ describe("Home Assistant sensors in Settings", () => {
     renderAt("/settings");
     const toggle = await screen.findByRole("switch", { name: "Sensors" });
     expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/Off by default.*Anyone who can see your Home Assistant/);
+    expect(toggle).toHaveAccessibleDescription(/Off by default.*cover.*last session.*finished.*Anyone who can see your Home Assistant/);
     await userEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());
     expect(toggle).toHaveAccessibleDescription(/^Connected\./);
@@ -35,6 +36,15 @@ describe("Home Assistant sensors in Settings", () => {
     renderAt("/settings");
     expect(await screen.findByText(title)).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Sensors" })).toBeDisabled();
+  });
+
+  it("says when they're off but still in Home Assistant", async () => {
+    fakeApi({ sensors: status({ removing: true, connection: "failed", error: "Couldn't reach the MQTT broker" }) });
+    renderAt("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Sensors" });
+    await waitFor(() => expect(toggle).toHaveAccessibleDescription(/still in Home Assistant/));
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText("Couldn't reach the MQTT broker")).toBeInTheDocument();
   });
 
   it("can be turned off when the broker is gone, and says why it isn't connected", async () => {

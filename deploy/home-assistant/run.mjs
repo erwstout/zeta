@@ -29,8 +29,10 @@ async function findBroker() {
     // Refused when no app offers a broker. Settings in ZETA then says to install Mosquitto.
     if (!res.ok) return;
     const { data } = /** @type {{ data?: { host?: string, port?: number, ssl?: boolean, username?: string, password?: string } }} */ (await res.json());
-    if (!data?.host) return;
-    process.env.ZETA_MQTT_URL = `${data.ssl ? "mqtts" : "mqtt"}://${data.host}:${data.port}`;
+    const url = `${data?.ssl ? "mqtts" : "mqtt"}://${data?.host}:${data?.port}`;
+    // ZETA refuses to start with a bad address, and sensors aren't worth that.
+    if (!data?.host || !data.port || !URL.canParse(url)) throw new Error("it gave no usable address");
+    process.env.ZETA_MQTT_URL = url;
     if (data.username) process.env.ZETA_MQTT_USERNAME = data.username;
     if (data.username && data.password) process.env.ZETA_MQTT_PASSWORD = data.password;
   } catch (err) {
