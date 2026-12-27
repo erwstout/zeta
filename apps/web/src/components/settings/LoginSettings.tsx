@@ -25,9 +25,15 @@ export function LoginSettings() {
         <Rows>
           <SettingRow
             title={s.enabled ? "Password is on" : "Login is off"}
-            hint={s.enabled ? "A login lasts 90 days, or 30 without use." : "Anyone on your network can open ZETA."}
+            hint={
+              s.locked
+                ? "This ZETA is shared, so its password can't be changed or turned off here."
+                : s.enabled
+                  ? "A login lasts 90 days, or 30 without use."
+                  : "Anyone on your network can open ZETA."
+            }
             trailing={
-              mode ? undefined : s.enabled ? (
+              mode || s.locked ? undefined : s.enabled ? (
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button ref={button} size="sm" onClick={() => setMode("change")}>
                     Change

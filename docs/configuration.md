@@ -28,6 +28,7 @@ All are optional. Set them under `environment:` in `docker-compose.yml`, or with
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `ZETA_RESET_LOGIN` | off | `1` removes a [forgotten password](#forgot-the-password) |
+| `ZETA_LOCK_LOGIN` | off | For a ZETA you share: `1` stops people from changing the password, turning login off or logging out other devices |
 | `ZETA_ALLOWED_HOSTS` | none | Extra [host names](#host-names) ZETA answers to while login is off, comma separated |
 | `ZETA_TRUST_PROXY` | off | `1` reads the `X-Forwarded-*` headers of a [reverse proxy](#reverse-proxy) |
 | `ZETA_TRUSTED_PROXIES` | loopback | The proxy's IPs or CIDR ranges, comma separated |

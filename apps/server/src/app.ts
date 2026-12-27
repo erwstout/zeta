@@ -53,6 +53,8 @@ export interface AppOptions extends NetworkOptions {
   backups?: Backups;
   /** Login. Tests pass one to tune the throttle. */
   auth?: Auth;
+  /** Keep a set password from being changed or turned off (ZETA_LOCK_LOGIN). Ignored when `auth` is given. */
+  lockLogin?: boolean;
   /** Gap between IGDB calls. Default: IGDB's rate limit. Tests pass 0. */
   igdbMinIntervalMs?: number;
   /** Refresh Discover's picks daily in the background. Off in tests. */
@@ -193,6 +195,7 @@ export function createApp(options: AppOptions) {
     fetch: fetchImpl,
     backups: backupsOption,
     auth: authOption,
+    lockLogin,
     igdbMinIntervalMs,
     discoverSchedule,
     watchtower,
@@ -202,7 +205,7 @@ export function createApp(options: AppOptions) {
     ...network
   } = options;
   const backups = backupsOption ?? new Backups(null, "");
-  const auth = authOption ?? new Auth(database.db, undefined, network);
+  const auth = authOption ?? new Auth(database.db, undefined, network, lockLogin);
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const steam = steamOption ?? new Steam(database.db, fetchImpl);
