@@ -23,7 +23,7 @@ import { shownArt } from "./db/art.ts";
 import { factColumns, ratingsOf } from "./db/facts.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
-import { playDays } from "./playDays.ts";
+import { playDays, playedMoment } from "./playDays.ts";
 import { getSetting } from "./settings.ts";
 import { log } from "./log.ts";
 
@@ -70,7 +70,7 @@ type LastPlayed = LibraryEntry["lastPlayed"];
 
 /** The latest session of each entry. Entries with no sessions are left out. */
 async function lastSessions(db: Conn, ids?: number[]): Promise<Map<number, LastPlayed>> {
-  const moment = sql<string>`${playSessions.playedOn} || ' ' || coalesce(${playSessions.playedAt}, ${playSessions.createdAt})`;
+  const moment = sql<string>`${playSessions.playedOn} || ' ' || ${playedMoment}`;
   const rows = await db
     .select({ entryId: playSessions.entryId, last: max(moment) })
     .from(playSessions)
@@ -85,18 +85,23 @@ async function lastSessions(db: Conn, ids?: number[]): Promise<Map<number, LastP
   );
 }
 
+/** A moment (ISO) with its day. */
+const playedAt = (at: string) => ({ on: localIsoDate(new Date(at)), at });
+
 /**
  * The last time I played a game: its latest session, or when I started it if
  * that is later, so a game just started is "now playing" before its first
- * session. Going back to Playing (from paused, say) is a start too. Adding a game as
- * Playing is not one by itself: an import may add games started long ago.
+ * session. Going back to Playing (from paused, say) is a start too. Adding a
+ * game as Playing only counts by its start date: an import may add games
+ * started long ago.
  */
 function lastPlayedOf(entry: Row["entry"], session: LastPlayed): LastPlayed {
-  const pickedAt = entry.status === "playing" ? entry.statusSetAt : null;
-  const pickedOn = pickedAt && localIsoDate(new Date(pickedAt));
   const times: LastPlayed[] = [session];
-  if (entry.startedOn) times.push({ on: entry.startedOn, at: entry.startedOn === pickedOn ? pickedAt : null });
-  if (pickedAt && pickedOn && pickedAt > entry.createdAt) times.push({ on: pickedOn, at: pickedAt });
+  if (entry.startedOn) {
+    const added = playedAt(entry.createdAt);
+    times.push(added.on === entry.startedOn ? added : { on: entry.startedOn, at: null });
+  }
+  if (entry.status === "playing" && entry.playingSetAt) times.push(playedAt(entry.playingSetAt));
   return times.reduce((last, time) => (comparePlayed(time, last) > 0 ? time : last));
 }
 
@@ -387,6 +392,12 @@ export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | 
   if (earlierMinutes && status === "wishlist") throw new AppError("A wishlist game has no earlier playtime", 400);
 }
 
+/** Notes when I changed a game's status myself. */
+function pickedNow(status: GameStatus) {
+  const now = new Date().toISOString();
+  return { statusSetAt: now, ...(status === "playing" && { playingSetAt: now }) };
+}
+
 export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise<LibraryEntry> {
   const { title, releaseYear, finishCounts: counts, ...entryPatch } = patch;
   // The checks read what the update changes: one transaction, so two quick edits can't pass them apart.
@@ -411,7 +422,7 @@ export async function patchEntry(db: Db, id: number, patch: EntryPatch): Promise
       await tx.update(games).set({ title, releaseYear }).where(eq(games.id, current.game.id)).run();
     }
     const set: Partial<typeof libraryEntries.$inferInsert> = { ...entryPatch, ...statusDates };
-    if (entryPatch.status && entryPatch.status !== current.status) set.statusSetAt = new Date().toISOString();
+    if (entryPatch.status && entryPatch.status !== current.status) Object.assign(set, pickedNow(entryPatch.status));
     const finish = set.finishedOn !== undefined ? set.finishedOn : current.finishedOn;
     const moved = finish !== current.finishedOn;
     if (moved || counts !== undefined) {
@@ -439,7 +450,7 @@ export async function bulkStatus(db: Db, ids: number[], status: GameStatus): Pro
       changed++;
       await tx
         .update(libraryEntries)
-        .set({ status, statusSetAt: new Date().toISOString(), ...datesFor(status, row) })
+        .set({ status, ...pickedNow(status), ...datesFor(status, row) })
         .where(eq(libraryEntries.id, row.id))
         .run();
     }

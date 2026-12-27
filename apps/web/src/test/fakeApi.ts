@@ -622,9 +622,9 @@ export function fakeApi({
       }
       if (method === "PATCH") {
         const { title, releaseYear, ...rest } = body as Record<string, unknown>;
+        if (rest.status === "playing" && entry.status !== "playing") entry.lastPlayed = { on: localIsoDate(), at: new Date().toISOString() };
         Object.assign(entry, rest, { updatedAt: new Date().toISOString() });
         if (rest.status === "completed") entry.finishedOn ??= localIsoDate();
-        if (rest.status === "playing") entry.lastPlayed = { on: localIsoDate(), at: new Date().toISOString() };
         if (rest.status === "playing" || rest.status === "completed" || rest.status === "dropped") leaveQueue(entry);
         if (title !== undefined) entry.game.title = title as string;
         if (releaseYear !== undefined) entry.game.releaseYear = releaseYear as number | null;

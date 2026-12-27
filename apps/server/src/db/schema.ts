@@ -74,6 +74,8 @@ export const libraryEntries = sqliteTable(
     status: text("status", { enum: gameStatuses }).notNull().default("backlog"),
     /** When I last picked the status, on adding or later. Null = not since this was recorded. The Steam sync doesn't undo a later choice. */
     statusSetAt: text("status_set_at"),
+    /** When I last changed the status to Playing myself. Not on adding, nor when a logged session did it. */
+    playingSetAt: text("playing_set_at"),
     platforms: text("platforms", { mode: "json" }).$type<string[]>().notNull().default(sql`'[]'`),
     storefront: text("storefront"),
     /** Half stars, 1 to 10. */

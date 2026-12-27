@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "455b523b-171e-4558-b3a4-157952953511",
+  "id": "5cdeec5a-7ef7-48eb-8838-b3ede0cc9ae0",
   "prevId": "54e12040-9d70-4599-ae43-e283feff7d3d",
   "tables": {
     "auth_sessions": {
@@ -633,6 +633,13 @@
         },
         "status_set_at": {
           "name": "status_set_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "playing_set_at": {
+          "name": "playing_set_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

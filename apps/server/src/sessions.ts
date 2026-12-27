@@ -6,6 +6,7 @@ import { AppError } from "./errors.ts";
 import { games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownCoverPath } from "./db/art.ts";
 import { imageUrl } from "./images.ts";
+import { playedMoment } from "./playDays.ts";
 import { withFinish } from "./library.ts";
 
 /**
@@ -46,7 +47,7 @@ export async function listSessions(db: Conn, { entryId, from, limit = 50, offset
   }
   const rows = await joined(db)
     .where(and(entryId !== undefined ? eq(playSessions.entryId, entryId) : undefined, from ? gte(playSessions.playedOn, from) : undefined))
-    .orderBy(desc(playSessions.playedOn), desc(playSessions.id))
+    .orderBy(desc(playSessions.playedOn), desc(playedMoment), desc(playSessions.id))
     .limit(limit)
     .offset(offset)
     .all();

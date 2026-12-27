@@ -18,9 +18,8 @@ function pose(track: HTMLElement, at: number) {
 export function useSwipeTrack(
   track: RefObject<HTMLElement | null>,
   index: number,
-  count: number,
-  /** What the first slide shows: another one there means they changed places. */
-  first: string | undefined,
+  /** The ids of the slides, in order. Empty without any. */
+  slides: string,
   onIndex: (index: number) => void,
 ) {
   /** The slide a button is taking us to. The ones passed on the way don't count. */
@@ -30,7 +29,7 @@ export function useSwipeTrack(
     latest.current = { index, onIndex };
   });
 
-  const hasSlides = count > 0;
+  const hasSlides = slides !== "";
   // biome-ignore lint/correctness/useExhaustiveDependencies: hasSlides stands for the element behind the ref
   useEffect(() => {
     const el = track.current;
@@ -76,7 +75,7 @@ export function useSwipeTrack(
     if (!el) return;
     el.scrollLeft = index * el.clientWidth;
     pose(el, index);
-  }, [count, first, track]);
+  }, [slides, track]);
 
   /** Glide to a slide. */
   return useCallback(

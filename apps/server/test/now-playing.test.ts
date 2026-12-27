@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addDays, type LibraryEntry, localIsoDate, playingOrder } from "@zeta/shared";
+import { addDays, type LibraryEntry, localIsoDate, playingOrder, type PlaySession } from "@zeta/shared";
 import { libraryEntries } from "../src/db/schema.ts";
 import { addSteamPlay } from "../src/sessions.ts";
 import { HOUR, MINUTE } from "../src/time.ts";
@@ -69,6 +69,15 @@ describe("now playing", () => {
     expect(await order()).toEqual(["Tunic", "Celeste", "Hades"]);
   });
 
+  it("isn't a game moved out of Playing today that an older session brings back", async () => {
+    await play(ids.hades, addDays(today, -1));
+    for (const status of ["paused", "backlog"]) {
+      await patch(ids.tunic, { status });
+      await play(ids.tunic, addDays(today, -5));
+      expect(await order()).toEqual(["Hades", "Tunic"]);
+    }
+  });
+
   it("goes by when Steam says a game was played, also when it adds to a session", async () => {
     const steam = (id: number, minutes: number) => addSteamPlay(t.database.db, id, today, 30, at(minutes));
     // One sync finds both, in another order than they were played.
@@ -77,6 +86,9 @@ describe("now playing", () => {
     expect(await order()).toEqual(["Hades", "Tunic"]);
     await steam(ids.tunic, 30);
     expect(await order()).toEqual(["Tunic", "Hades"]);
+    // The play log agrees.
+    const log = (await (await t.app.request("/api/sessions")).json()) as PlaySession[];
+    expect(log.map((s) => s.game.title)).toEqual(["Tunic", "Hades"]);
   });
 
   it("doesn't take an import's added games for just played", async () => {

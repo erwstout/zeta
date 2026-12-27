@@ -4,6 +4,9 @@ import { playSessions } from "./db/schema.ts";
 
 const total = (fromSteam: 0 | 1) => sql`coalesce(sum(case when ${playSessions.fromSteam} = ${sql.raw(String(fromSteam))} then ${playSessions.minutes} end), 0)`;
 
+/** When a session was played, to order those of one day: as Steam says, or when I logged it. */
+export const playedMoment = sql<string>`coalesce(${playSessions.playedAt}, ${playSessions.createdAt})`;
+
 /**
  * The play log per game and day, as a subquery to add up. A day can hold both a
  * session I logged and Steam's own (see src/steam.ts), likely the same play: the
