@@ -1,6 +1,6 @@
-import { type LibraryEntry, type PlaytimeStats, z } from "@zeta/shared";
+import { completedIn, countsAsFinished, type LibraryEntry, type PlaytimeStats, timeToBeat, z } from "@zeta/shared";
 import type { Bar } from "@zeta/ui";
-import { completedIn, countedSteamMinutes, countsAsFinished, timeToBeat } from "./games.ts";
+import { countedSteamMinutes } from "./games.ts";
 import { optionalParam } from "./search.ts";
 
 /** A calendar year, or everything. */

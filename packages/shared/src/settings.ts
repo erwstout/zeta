@@ -2,7 +2,7 @@ import { z } from "./zod.ts";
 import { MAX_NAME_LENGTH, normalizePlatforms } from "./platform.ts";
 import { canonicalTimeZone } from "./timeZone.ts";
 
-/** Turns something on or off: lookups, Steam import and sync, the daily update check. */
+/** Turns something on or off: lookups, Steam import and sync, Home Assistant sensors, the daily update check. */
 export const switchSchema = z.object({ enabled: z.boolean() });
 
 /** How the library shows games by default. */

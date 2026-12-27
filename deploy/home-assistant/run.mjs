@@ -10,9 +10,35 @@ const options = JSON.parse(readFileSync("/data/options.json", "utf8"));
 process.env.ZETA_LOG_LEVEL = options.log_level;
 if (options.reset_login) process.env.ZETA_RESET_LOGIN = "1";
 if (options.allowed_hosts?.length) process.env.ZETA_ALLOWED_HOSTS = options.allowed_hosts.join(",");
-// Home Assistant gives every app a key to its API. ZETA doesn't use it.
+await findBroker();
+// Home Assistant gives every app a key to its API. Only findBroker uses it: ZETA never sees it.
 delete process.env.SUPERVISOR_TOKEN;
 delete process.env.HASSIO_TOKEN;
+
+/**
+ * Asks Home Assistant for the Mosquitto app's address and login, for ZETA's
+ * sensors. ZETA starts without them when there is no Mosquitto, or no answer.
+ */
+async function findBroker() {
+  if (!process.env.SUPERVISOR_TOKEN) return;
+  try {
+    const res = await fetch("http://supervisor/services/mqtt", {
+      headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` },
+      signal: AbortSignal.timeout(5000),
+    });
+    // Refused when no app offers a broker. Settings in ZETA then says to install Mosquitto.
+    if (!res.ok) return;
+    const { data } = /** @type {{ data?: { host?: string, port?: number, ssl?: boolean, username?: string, password?: string } }} */ (await res.json());
+    const url = `${data?.ssl ? "mqtts" : "mqtt"}://${data?.host}:${data?.port}`;
+    // ZETA refuses to start with a bad address, and sensors aren't worth that.
+    if (!data?.host || !data.port || !URL.canParse(url)) throw new Error("it gave no usable address");
+    process.env.ZETA_MQTT_URL = url;
+    if (data.username) process.env.ZETA_MQTT_USERNAME = data.username;
+    if (data.username && data.password) process.env.ZETA_MQTT_PASSWORD = data.password;
+  } catch (err) {
+    console.warn(`Couldn't ask Home Assistant for its MQTT broker: ${err instanceof Error ? err.message : err}`);
+  }
+}
 
 /**
  * Gives a folder and everything in it to the node user. Never follows links:

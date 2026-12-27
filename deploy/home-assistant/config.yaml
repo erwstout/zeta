@@ -15,6 +15,9 @@ ports:
   8080/tcp: 9382
 webui: "http://[HOST]:[PORT:8080]"
 watchdog: "http://[HOST]:[PORT:8080]/api/health"
+# The Mosquitto app's address and login, for ZETA's sensors. "want": ZETA works without it.
+services:
+  - mqtt:want
 # ZETA is stopped for the few seconds a backup takes, so the database in it is whole.
 backup: cold
 # ZETA gives itself 10 seconds to stop.

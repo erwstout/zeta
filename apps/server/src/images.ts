@@ -114,6 +114,9 @@ export const providerImageUrl = (size: ImageSize, imageId: string | null) => (im
 /** URL the web app loads a stored image from. */
 export const imageUrl = (name: string | null) => (name ? `/api/images/${name}` : null);
 
+/** The stored name in an `imageUrl`. */
+export const imageName = (url: string | null) => url?.slice(url.lastIndexOf("/") + 1) ?? null;
+
 async function exists(file: string) {
   try {
     await stat(file);

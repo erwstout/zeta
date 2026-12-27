@@ -15,16 +15,31 @@ docker buildx build --builder default --load --quiet --build-arg BUILD_VERSION=h
 
 cleanup() {
   docker logs "$name" || true
-  docker rm -f "$name" >/dev/null || true
+  docker rm -f "$name" "$name-broker" "$name-supervisor" >/dev/null || true
+  docker network rm "$name" >/dev/null || true
   sudo rm -rf "$data"
 }
 trap cleanup EXIT
+
+docker network create "$name" >/dev/null
+# The Mosquitto app, with a login like the one Home Assistant makes up.
+docker run -d --name "$name-broker" --network "$name" --network-alias core-mosquitto eclipse-mosquitto:2 sh -c '
+  mosquitto_passwd -b -c /tmp/logins addons s3cret && chown mosquitto /tmp/logins
+  printf "listener 1883\npassword_file /tmp/logins\n" > /tmp/mosquitto.conf
+  exec mosquitto -c /tmp/mosquitto.conf' >/dev/null
+# The one answer of Home Assistant's Supervisor that run.mjs asks for.
+docker run -d --name "$name-supervisor" --network "$name" --network-alias supervisor --user root --entrypoint node zeta:home-assistant -e '
+  http.createServer((req, res) => {
+    const ok = req.url === "/services/mqtt" && req.headers.authorization === "Bearer smoke-token";
+    res.statusCode = ok ? 200 : 403;
+    res.end(JSON.stringify({ result: "ok", data: { host: "core-mosquitto", port: 1883, ssl: false, username: "addons", password: "s3cret" } }));
+  }).listen(80)' >/dev/null
 
 start() { # <options.json contents>
   sudo tee "$data/options.json" <<< "$1" >/dev/null
   sudo chmod 600 "$data/options.json"
   docker rm -f "$name" >/dev/null 2>&1 || true
-  docker run -d --init --name "$name" -p 9382:8080 -e TZ=America/Chicago -v "$data:/data" zeta:home-assistant >/dev/null
+  docker run -d --init --name "$name" --network "$name" -e SUPERVISOR_TOKEN=smoke-token -p 9382:8080 -e TZ=America/Chicago -v "$data:/data" zeta:home-assistant >/dev/null
   for _ in $(seq 1 30); do
     curl -fsS http://localhost:9382/api/health 2>/dev/null && echo && return
     sleep 1
@@ -45,6 +60,18 @@ for want in 'Uid:	1000	1000	1000	1000' 'Gid:	1000	1000	1000	1000' 'Groups:	1000 
   grep -qx "$want" <<< "$status" || fail "ZETA kept root rights: no '$want'"
 done
 grep -q '"method":"home-assistant"' <<< "$(curl -fsS http://localhost:9382/api/updates)" || fail "updates don't point to Home Assistant"
+
+# Images from before the sensors don't have them, and must start all the same.
+if [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9382/api/sensors)" = 200 ]; then
+  curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"enabled":true}' http://localhost:9382/api/sensors/enabled
+  echo
+  topics=$(docker exec "$name-broker" mosquitto_sub -u addons -P s3cret -t 'homeassistant/#' -t 'zeta/#' -F '%t %p' -C 3 -W 15) || fail "no sensors on the broker: $topics"
+  grep -q '/state {"playing":"Nothing"' <<< "$topics" || fail "the sensors don't show the library: $topics"
+  # The start script takes the key to Home Assistant away from ZETA.
+  if docker logs "$name" 2>&1 | grep -qE 'smoke-token|s3cret'; then fail "a secret is in the log"; fi
+else
+  echo "No sensors in this image: skipped"
+fi
 
 host_status() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" http://localhost:9382/api/settings; }
 [ "$(host_status zeta.example.com)" = 200 ] || fail "allowed_hosts didn't reach ZETA"

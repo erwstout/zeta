@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { LibraryEntry, PlaytimeStats } from "@zeta/shared";
+import { completedIn, type LibraryEntry, type PlaytimeStats } from "@zeta/shared";
 import { Art, BarChart, Button, ChipGroup, formatMinutes, GameCover, RankRow, StatHero } from "@zeta/ui";
 import { useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
@@ -11,7 +11,7 @@ import { Section } from "../components/Section.tsx";
 import { useAppActions } from "../lib/actions.tsx";
 import { libraryQuery, playtimeQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
-import { completedIn, countedSteamMinutes, playedOnSteam, toSummary } from "../lib/games.ts";
+import { countedSteamMinutes, playedOnSteam, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { backlogStats, type Period, periodStats, type RankedGroup, type Stats, statYears } from "../lib/stats.ts";
 

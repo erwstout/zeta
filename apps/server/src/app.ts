@@ -26,6 +26,7 @@ import {
   libraryRoutes,
   lookupRoutes,
   type RouteDeps,
+  sensorRoutes,
   sessionRoutes,
   settingsRoutes,
   statsRoutes,
@@ -34,6 +35,7 @@ import {
   upNextRoutes,
 } from "./routes.ts";
 import { Updates, type WatchtowerConfig } from "./updates.ts";
+import { Sensors } from "./sensors.ts";
 import { Steam } from "./steam.ts";
 import { Imports } from "./imports/index.ts";
 import { Discover } from "./discover/index.ts";
@@ -65,6 +67,8 @@ export interface AppOptions extends NetworkOptions {
   updates?: Updates;
   /** Steam settings and playtime sync; the server passes one so it can stop its schedule. Default: one with no schedule. */
   steam?: Steam;
+  /** Home Assistant sensors; the server passes one that has a broker. Default: one without. */
+  sensors?: Sensors;
   /** The running version. Default: this build's. Tests pass one. */
   version?: string;
 }
@@ -149,6 +153,7 @@ export function createApi(deps: RouteDeps) {
       .route("/up-next", upNextRoutes(deps))
       .route("/lookups", lookupRoutes(deps))
       .route("/steam", steamRoutes(deps))
+      .route("/sensors", sensorRoutes(deps))
       .route("/imports", importRoutes(deps))
       .route("/discover", discoverRoutes(deps))
       .route("/images", imageRoutes(deps))
@@ -201,6 +206,7 @@ export function createApp(options: AppOptions) {
     watchtower,
     updates: updatesOption,
     steam: steamOption,
+    sensors: sensorsOption,
     version = buildVersion,
     ...network
   } = options;
@@ -209,6 +215,7 @@ export function createApp(options: AppOptions) {
   const images = new ImageStore(imagesDir);
   const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const steam = steamOption ?? new Steam(database.db, fetchImpl);
+  const sensors = sensorsOption ?? new Sensors({ database, images, broker: null, homeAssistant: network.homeAssistant });
   void removeStaleTemps(imagesDir).catch((err: unknown) => log.warn(`Couldn't clean up the images folder: ${errorMessage(err)}`));
   const imports = new Imports(database.db, lookups, images, steam);
   // Next to the images folder, not in it: these are IGDB's, not mine, and are never exported.
@@ -278,6 +285,7 @@ export function createApp(options: AppOptions) {
       lookups,
       imports,
       steam,
+      sensors,
       discover,
       art,
       auth,

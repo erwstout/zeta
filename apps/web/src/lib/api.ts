@@ -126,6 +126,7 @@ export const keys = {
   related: (igdbId: number) => ["lookups", "related", igdbId] as const,
   screenshots: (igdbId: number) => ["lookups", "screenshots", igdbId] as const,
   steam: ["steam"] as const,
+  sensors: ["sensors"] as const,
   imports: ["imports"] as const,
   importJob: (id: number) => ["imports", id] as const,
   importStatus: (id: number) => ["imports", id, "status"] as const,
@@ -347,6 +348,18 @@ export async function uploadArt(
 }
 
 export const steamQuery = () => queryOptions({ queryKey: keys.steam, queryFn: () => read(api.steam.$get()) });
+
+/** Asked again while sensors are on or being removed, so the page follows the connection. */
+export const sensorsQuery = () =>
+  queryOptions({
+    queryKey: keys.sensors,
+    queryFn: () => read(api.sensors.$get()),
+    refetchInterval: (q) => {
+      const s = q.state.data;
+      if (!s || s.connection === "off") return false;
+      return s.enabled && s.connection === "connected" ? 10_000 : 2000;
+    },
+  });
 
 /** An import is busy while it matches or applies: poll it until it settles. */
 export const importBusy = (status: ImportJobSummary["status"] | undefined) => status === "running" || status === "applying" || status === "pending";
