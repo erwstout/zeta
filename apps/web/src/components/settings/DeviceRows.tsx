@@ -20,10 +20,12 @@ export interface DeviceRowsProps {
   /** Log out of this browser. */
   onLogout: () => void;
   loggingOut: boolean;
+  /** The password can't be changed here, so don't advise it. */
+  locked?: boolean;
 }
 
 /** The devices logged in to ZETA, each with a way to log it out. Rows for the Login section. */
-export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
+export function DeviceRows({ onLogout, loggingOut, locked }: DeviceRowsProps) {
   const qc = useQueryClient();
   const toast = useToast();
   const devices = useQuery(devicesQuery());
@@ -49,6 +51,8 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
   const current = devices.data?.find((d) => d.current);
   const others = devices.data?.filter((d) => !d.current) ?? [];
   const busy = logoutOne.isPending || logoutOthers.isPending;
+  const several = others.length > 1;
+  const changePassword = several ? "Don't recognize one? Change your password: that logs them all out too." : "Change your password: that logs it out too.";
   const error = logoutOne.error ?? logoutOthers.error;
 
   return (
@@ -83,13 +87,13 @@ export function DeviceRows({ onLogout, loggingOut }: DeviceRowsProps) {
           )}
         />
       ))}
-      {others.length > 0 && (
+      {/* One other device has its own button: this row is then only the advice. */}
+      {(several || (others.length === 1 && !locked)) && (
         <SettingRow
-          title={others.length > 1 ? "All other devices" : "Don't recognize a device?"}
-          hint={others.length > 1 ? "Don't recognize one? Change your password: that logs them all out too." : "Change your password: that logs it out too."}
+          title={several ? "All other devices" : "Don't recognize a device?"}
+          hint={locked ? "They can log in again with the password." : changePassword}
           trailing={
-            // With one other device, its own button does this.
-            others.length > 1 && (
+            several && (
               <Button
                 size="sm"
                 disabled={busy}

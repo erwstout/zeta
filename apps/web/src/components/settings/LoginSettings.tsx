@@ -50,7 +50,7 @@ export function LoginSettings() {
             }
           />
           {mode && <PasswordForm mode={mode} onClose={() => setMode(null)} />}
-          {s.enabled && !mode && <DeviceRows onLogout={() => logout.mutate()} loggingOut={logout.isPending} />}
+          {s.enabled && !mode && <DeviceRows onLogout={() => logout.mutate()} loggingOut={logout.isPending} locked={s.locked} />}
         </Rows>
       )}
       {logout.isError && <Banner tone="warn">{logout.error.message}</Banner>}

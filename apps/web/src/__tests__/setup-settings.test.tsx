@@ -270,13 +270,17 @@ describe("settings", () => {
   });
 
   it("offers no password changes when login is locked", async () => {
-    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, locked: true } });
+    const device = (id: string, current = false) => ({ id, current, name: `Browser ${id}`, loggedInAt: "2026-12-20T10:00:00.000Z", lastSeenAt: null });
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, locked: true }, devices: [device("a", true), device("b"), device("c")] });
     renderAt("/settings");
     expect(await screen.findByText(/password can't be changed or turned off here/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
     // Logging out still works.
     expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+    // Nor is changing it advised next to the devices.
+    expect(await screen.findByRole("button", { name: "Log out all" })).toBeInTheDocument();
+    expect(screen.queryByText(/Change your password/)).not.toBeInTheDocument();
   });
 
   it("saves the library view and opens the library in it", async () => {
