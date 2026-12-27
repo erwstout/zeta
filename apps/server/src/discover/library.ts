@@ -6,7 +6,7 @@ import { factColumns } from "../db/facts.ts";
 import { games, libraryEntries, upNext } from "../db/schema.ts";
 import { igdbIdOf, minutesByEntry, normalizeTitle, playedMinutes } from "../library.ts";
 import type { GameProvider } from "../providers/types.ts";
-import { hidesVersions } from "../settings.ts";
+import { isOn } from "../settings.ts";
 import { DAY } from "../time.ts";
 import type { LibraryGame } from "./score.ts";
 import type { LibraryMeta } from "./types.ts";
@@ -91,7 +91,7 @@ export async function updateLibraryMeta(db: Db, provider: GameProvider, now: Dat
       .where(and(eq(games.source, "igdb"), which))
       .all();
   // IGDB is asked about versions only while they are hidden.
-  const wantVersions = await hidesVersions(db);
+  const wantVersions = await isOn(db, "hideVersions");
   const [stale, unversioned] = [await mine(staleDetails), wantVersions ? await mine(noVersions) : []];
   const byIgdb = new Map(stale.filter((g) => g.sourceId).map((g) => [Number(g.sourceId), g.id]));
   const oldVersions = new Map(stale.map((g) => [g.id, g.meta?.versions]));

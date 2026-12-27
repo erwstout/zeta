@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import { localTimeZone } from "@zeta/shared";
+import { IMPORT_KEEP_DAYS, localTimeZone } from "@zeta/shared";
 import { errorMessage } from "./errors.ts";
 import { createApp } from "./app.ts";
 import { resetLoginOnce } from "./auth.ts";
@@ -66,7 +66,10 @@ const renamed = await normalizeSavedPlatforms(database.db);
 if (renamed) log.info(`Standardized platform names on ${renamed} game(s)`);
 const imports = await cleanUpImports(database.db);
 if (imports.interrupted) log.warn(`${imports.interrupted} import(s) were stopped by the restart; start them again`);
-if (imports.removed) log.info(`Removed ${imports.removed} import(s) older than 30 days`);
+const logRemoved = (n: number) => {
+  if (n) log.info(`Removed ${n} import(s) older than ${IMPORT_KEEP_DAYS} days`);
+};
+logRemoved(imports.removed);
 
 const reset = await resetLoginOnce(database.db, config.resetLogin, join(config.dataDir, ".login-reset"));
 const [resetName, turnOff] = config.homeAssistant
@@ -76,12 +79,8 @@ if (reset === "reset") log.warn(`${resetName}: password removed, login is off. S
 if (reset === "no-password") log.warn(`${resetName}: no password was set. Now ${turnOff}.`);
 if (reset === "already-done") log.warn(`${resetName} is still on but already ran once, so it was ignored. Now ${turnOff}.`);
 
-// Nightly, with the backup: remove imports past their 30 days.
-backups.start(3, () =>
-  removeOldImports(database.db).then((n) => {
-    if (n) log.info(`Removed ${n} import(s) older than 30 days`);
-  }),
-);
+// Nightly, with the backup: remove old imports.
+backups.start(3, () => removeOldImports(database.db).then(logRemoved));
 
 const updates = new Updates({ db: database.db, backups, version, watchtower: config.watchtower, homeAssistant: config.homeAssistant });
 // Daily check, only when turned on in Settings.

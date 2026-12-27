@@ -7,7 +7,7 @@ import { log } from "./log.ts";
 import { type SteamLibrary, type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
 import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
 import { repeat } from "./schedule.ts";
-import { deleteSetting, getSetting, setSetting } from "./settings.ts";
+import { deleteSetting, getSetting, isOn, setSetting } from "./settings.ts";
 import { HOUR, MINUTE } from "./time.ts";
 
 const SYNC_EVERY = STEAM_SYNC_HOURS * HOUR;
@@ -41,15 +41,15 @@ export class Steam {
   async status(): Promise<SteamStatus> {
     const [key, enabled, sync, state] = await Promise.all([
       getSetting(this.db, "steam"),
-      getSetting(this.db, "steamEnabled"),
-      getSetting(this.db, "steamSync"),
+      isOn(this.db, "steamEnabled"),
+      isOn(this.db, "steamSync"),
       getSetting(this.db, "steamSyncState"),
     ]);
     return {
-      enabled: enabled?.enabled ?? false,
+      enabled,
       configured: !!key,
       steamId: key?.steamId ?? null,
-      sync: { enabled: sync?.enabled ?? false, syncedAt: state?.synced?.at ?? null, error: state?.error ?? null, moved: state?.moved ?? null },
+      sync: { enabled: sync, syncedAt: state?.synced?.at ?? null, error: state?.error ?? null, moved: state?.moved ?? null },
     };
   }
 
@@ -71,7 +71,7 @@ export class Steam {
    */
   async saveKey(key: SteamKey): Promise<SteamStatus> {
     const requireEnabled = async (db: Conn) => {
-      if (!(await getSetting(db, "steamEnabled"))?.enabled) throw new AppError("Turn on Steam import first", 409);
+      if (!(await isOn(db, "steamEnabled"))) throw new AppError("Turn on Steam import first", 409);
     };
     await requireEnabled(this.db);
     await this.ownedGames(key);
@@ -80,7 +80,7 @@ export class Steam {
       await requireEnabled(tx);
       await setSetting(tx, "steam", key);
     });
-    if (!(await this.status()).sync.enabled) return this.status();
+    if (!(await isOn(this.db, "steamSync"))) return this.status();
     // A sync still running has the old key.
     await this.syncing?.catch(() => {});
     return this.syncNow();
@@ -97,8 +97,8 @@ export class Steam {
 
   /** The saved key, while Steam import is on. */
   async requireKey(db: Conn = this.db): Promise<SteamKey> {
-    const [on, key] = await Promise.all([getSetting(db, "steamEnabled"), getSetting(db, "steam")]);
-    if (!on?.enabled) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
+    const [on, key] = await Promise.all([isOn(db, "steamEnabled"), getSetting(db, "steam")]);
+    if (!on) throw new AppError("Steam import is off. Turn it on in Settings.", 409);
     if (!key) throw new AppError("Add your Steam key and SteamID in Settings first", 409);
     return key;
   }
@@ -126,7 +126,7 @@ export class Steam {
   /** Syncs now, or joins the sync already running. A failure is in the status, not thrown. */
   async syncNow(): Promise<SteamStatus> {
     const key = await this.requireKey();
-    if (!(await this.status()).sync.enabled) throw new AppError("Turn on playtime sync first", 409);
+    if (!(await isOn(this.db, "steamSync"))) throw new AppError("Turn on playtime sync first", 409);
     await this.sync(key);
     return this.status();
   }
@@ -167,8 +167,8 @@ export class Steam {
     const at = new Date().toISOString();
     await this.db.transaction(async (tx) => {
       // Turned off, or the account changed, while Steam was answering: drop the answer.
-      const [on, current] = await Promise.all([getSetting(tx, "steamSync"), getSetting(tx, "steam")]);
-      if (!on?.enabled || current?.steamId !== key.steamId) return;
+      const [on, current] = await Promise.all([isOn(tx, "steamSync"), getSetting(tx, "steam")]);
+      if (!on || current?.steamId !== key.steamId) return;
       const last = await getSetting(tx, "steamSyncState");
       if (error) {
         await setSetting(tx, "steamSyncState", { triedAt: at, error, synced: last?.synced ?? null, moved: last?.moved ?? null });
@@ -255,7 +255,7 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     const pickedSince = !!entry.statusSetAt && !!game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt;
     const start = startsWhenPlayed(entry.status) && !pickedSince;
     // Also fills in a missing start date, as a session logged by hand does.
-    await applyToEntry(tx, entry.id, day, { finished: false, start });
+    await applyToEntry(tx, entry.id, day, { finished: false, start, newDay: true });
     if (start) moved.push(entry.title);
   }
   return moved;

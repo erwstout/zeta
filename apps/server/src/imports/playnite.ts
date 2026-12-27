@@ -1,4 +1,5 @@
 import { type ImportRow, MAX_IMPORT_ROWS, MAX_NAME_LENGTH, MAX_TITLE_LENGTH, normalizePlatform, z } from "@zeta/shared";
+import { parseJson } from "../json.ts";
 import { ImportFileError, isPlausibleYear, parseDate, parseSteamAppId, setPlaytime, toHalfStars } from "./csv.ts";
 
 /** A field that doesn't fit is left out; the rest of the game still imports. */
@@ -28,12 +29,8 @@ const playniteGame = z
  * notes, so every game comes in as Backlog.
  */
 export function rowsFromPlayniteJson(raw: string): { rows: ImportRow[]; notice: string | null } {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw.replace(/^\uFEFF/, ""));
-  } catch {
-    throw new ImportFileError("This isn't valid JSON. Export it again from Playnite, or upload the CSV.");
-  }
+  const data = parseJson(raw.replace(/^\uFEFF/, ""));
+  if (data === undefined) throw new ImportFileError("This isn't valid JSON. Export it again from Playnite, or upload the CSV.");
   if (!Array.isArray(data)) throw new ImportFileError("Expected a list of games in the Playnite export");
   if (data.length > MAX_IMPORT_ROWS) throw new ImportFileError(`Too many games: the most is ${MAX_IMPORT_ROWS} per import`);
 

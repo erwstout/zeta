@@ -7,6 +7,7 @@ import { providerImageUrl, sniffImage, writeAtomic } from "./images.ts";
 import { log } from "./log.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { HOUR } from "./time.ts";
+import { TimedCache } from "./timedCache.ts";
 
 type ScreenshotSize = Extract<ImageSize, "screenshot" | "screenshot-full">;
 
@@ -25,34 +26,28 @@ const FILE = /^(screenshot|screenshot-full)-[a-z0-9]{1,40}\.img$/;
  * opens, and for a picture the first time it is shown; after that this server has it.
  */
 export class Screenshots {
-  private readonly lists = new Map<number, { at: number; shots: Screenshot[] }>();
+  private readonly lists: TimedCache<Screenshot[]>;
   private readonly dir: string;
   private readonly maxBytes: number;
-  private readonly now: () => number;
   /** A clean-up is running: pictures kept meanwhile wait for the next one. */
   private trimming = false;
 
   constructor(dir: string, { maxBytes = MAX_BYTES, now = Date.now }: { maxBytes?: number; now?: () => number } = {}) {
     this.dir = dir;
     this.maxBytes = maxBytes;
-    this.now = now;
+    this.lists = new TimedCache({ max: LISTS_MAX, maxAgeMs: LIST_MS, now });
     mkdirSync(dir, { recursive: true });
   }
 
   async list(provider: GameProvider, igdbId: number): Promise<Screenshot[]> {
-    const at = this.now();
-    const cached = this.lists.get(igdbId);
-    if (cached && at - cached.at < LIST_MS) return cached.shots;
+    const kept = this.lists.get(igdbId);
+    if (kept) return kept;
     const shots = (await provider.screenshots(igdbId)).flatMap((id) => {
       const url = providerImageUrl("screenshot", id);
       const fullUrl = providerImageUrl("screenshot-full", id);
       return url && fullUrl ? [{ url, fullUrl }] : [];
     });
-    // Oldest answer out first.
-    this.lists.delete(igdbId);
-    this.lists.set(igdbId, { at, shots });
-    const [oldest] = this.lists.keys();
-    if (this.lists.size > LISTS_MAX && oldest !== undefined) this.lists.delete(oldest);
+    this.lists.set(igdbId, shots);
     return shots;
   }
 

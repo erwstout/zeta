@@ -16,6 +16,7 @@ import {
   normalizePlatforms,
 } from "@zeta/shared";
 import { checkDate, checkStartFinish } from "./dates.ts";
+import { chunks } from "./chunks.ts";
 import type { Conn, Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
@@ -24,7 +25,7 @@ import { factColumns, ratingsOf } from "./db/facts.ts";
 import { type ImageStore, imageUrl } from "./images.ts";
 import type { GameProvider, ImageSize } from "./providers/types.ts";
 import { playDays, playedMoment } from "./playDays.ts";
-import { getSetting } from "./settings.ts";
+import { isOn } from "./settings.ts";
 import { log } from "./log.ts";
 
 /** Title for duplicate checks: case, accents, spaces and punctuation ignored. */
@@ -62,9 +63,6 @@ type Row = { entry: typeof libraryEntries.$inferSelect; game: typeof games.$infe
 export function playedMinutes({ logged, earlier, steam }: { logged: number; earlier: number | null; steam: number | null }): number {
   return Math.max(logged + (earlier ?? 0), steam ?? 0);
 }
-
-/** Decided: Steam's hours count as playtime while playtime sync is on, which keeps them current. */
-const steamCounts = async (db: Conn) => (await getSetting(db, "steamSync"))?.enabled ?? false;
 
 type LastPlayed = LibraryEntry["lastPlayed"];
 
@@ -110,6 +108,7 @@ interface EntryContext {
   logged: number;
   lastSession: LastPlayed;
   upNextPosition: number | null;
+  /** Decided: Steam's hours count as playtime while playtime sync is on, which keeps them current. */
   steamCounts: boolean;
 }
 
@@ -166,30 +165,28 @@ export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<numb
   return new Map(rows.map((r) => [r.entryId, Number(r.total)]));
 }
 
+/** Reads what these entries (default: all) need besides their own rows. */
+async function entryContexts(db: Conn, ids?: number[]): Promise<(id: number) => EntryContext> {
+  const [minutes, sessions, queue, steamCounts] = await Promise.all([
+    minutesByEntry(db, ids),
+    lastSessions(db, ids),
+    upNextPositions(db),
+    isOn(db, "steamSync"),
+  ]);
+  return (id) => ({ logged: minutes.get(id) ?? 0, lastSession: sessions.get(id) ?? null, upNextPosition: queue.get(id) ?? null, steamCounts });
+}
+
+const joined = (db: Conn) => db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId));
+
 /** Every library entry, newest first. A single user's library is small enough to send whole. */
 export async function listEntries(db: Conn): Promise<LibraryEntry[]> {
-  const [rows, minutes, sessions, queue, counted] = await Promise.all([
-    db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
-    minutesByEntry(db),
-    lastSessions(db),
-    upNextPositions(db),
-    steamCounts(db),
-  ]);
-  return rows.map((r) =>
-    toEntry(r, {
-      logged: minutes.get(r.entry.id) ?? 0,
-      lastSession: sessions.get(r.entry.id) ?? null,
-      upNextPosition: queue.get(r.entry.id) ?? null,
-      steamCounts: counted,
-    }),
-  );
+  const [rows, contextOf] = await Promise.all([joined(db).orderBy(desc(libraryEntries.id)).all(), entryContexts(db)]);
+  return rows.map((r) => toEntry(r, contextOf(r.entry.id)));
 }
 
 async function getEntry(db: Conn, id: number): Promise<LibraryEntry | null> {
-  const row = await db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).where(eq(libraryEntries.id, id)).get();
-  if (!row) return null;
-  const [minutes, sessions, queue, counted] = await Promise.all([minutesByEntry(db, [id]), lastSessions(db, [id]), upNextPositions(db), steamCounts(db)]);
-  return toEntry(row, { logged: minutes.get(id) ?? 0, lastSession: sessions.get(id) ?? null, upNextPosition: queue.get(id) ?? null, steamCounts: counted });
+  const row = await joined(db).where(eq(libraryEntries.id, id)).get();
+  return row ? toEntry(row, (await entryContexts(db, [id]))(id)) : null;
 }
 
 export async function requireEntry(db: Conn, id: number): Promise<LibraryEntry> {
@@ -585,8 +582,7 @@ const artColumns = { cover: games.coverPath, hero: games.heroPath, customCover: 
 async function removeUnusedImages(db: Db, images: ImageStore, names: (string | null | undefined)[]) {
   const all = [...new Set(names.filter((n): n is string => !!n))];
   // Many at once, so deleting hundreds of games is quick. In parts, so a game added meanwhile with the same art keeps it.
-  for (let i = 0; i < all.length; i += IMAGES_PER_CHECK) {
-    const part = all.slice(i, i + IMAGES_PER_CHECK);
+  for (const part of chunks(all, IMAGES_PER_CHECK)) {
     const rows = await db
       .select(artColumns)
       .from(games)

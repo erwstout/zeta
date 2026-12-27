@@ -17,7 +17,7 @@ export interface SteamSyncState {
 export interface SettingsMap {
   /** IGDB (Twitch app) credentials. */
   igdb: IgdbCredentials;
-  /** Lookups on/off. Off = fully offline. Missing = on. */
+  /** Lookups on/off. Off = fully offline. A missing switch, here and below, is as in `switchDefaults`. */
   lookups: { enabled: boolean };
   /** Login password (scrypt). Missing = login off. */
   login: { hash: string };
@@ -30,9 +30,9 @@ export interface SettingsMap {
   onboarded: { at: string };
   /** Steam Web API key and SteamID64. */
   steam: SteamKey;
-  /** Steam import switched on (after the privacy warning). Missing = off. */
+  /** Steam import switched on (after the privacy warning). */
   steamEnabled: { enabled: boolean };
-  /** Playtime sync switched on. Missing = off. */
+  /** Playtime sync switched on. */
   steamSync: { enabled: boolean };
   /** What the playtime sync last did. Gone when sync goes off, so turning it on again starts fresh. */
   steamSyncState: SteamSyncState;
@@ -45,15 +45,15 @@ export interface SettingsMap {
   libraryView: LibraryViewSetting;
   platforms: string[];
   storefronts: string[];
-  /** Discover shows games that aren't out yet. Missing = on. */
+  /** Discover shows games that aren't out yet. */
   discoverUnreleased: { enabled: boolean };
-  /** Discover and Related games leave out other versions of games in my library. Missing = off. */
+  /** Discover and Related games leave out other versions of games in my library. */
   hideVersions: { enabled: boolean };
   /** Picked in setup or Settings. Missing = the TZ variable's, or UTC. */
   timeZone: string;
   /** When Discover's new-game picks were last worked out. */
   discoverRefreshedAt: { at: string };
-  /** Check GitHub for a new release once a day. Missing = off. */
+  /** Check GitHub for a new release once a day. */
   updateAutoCheck: { enabled: boolean };
   /** The last update check: when, what it found, and why it failed (if it did). */
   updateCheck: { at: string; latest: ReleaseInfo | null; error: string | null };
@@ -79,9 +79,19 @@ export async function deleteSetting(db: Conn, key: keyof SettingsMap): Promise<v
   await db.delete(settings).where(eq(settings.key, key));
 }
 
-/** Whether suggestions leave out other versions of games in my library. */
-export async function hidesVersions(db: Conn): Promise<boolean> {
-  return (await getSetting(db, "hideVersions"))?.enabled ?? false;
+/** Settings that are just on or off, and what each is until I pick. */
+const switchDefaults = {
+  lookups: true,
+  steamEnabled: false,
+  steamSync: false,
+  discoverUnreleased: true,
+  hideVersions: false,
+  updateAutoCheck: false,
+} as const satisfies Partial<Record<keyof SettingsMap, boolean>>;
+
+/** Whether one of those settings is on. */
+export async function isOn(db: Conn, key: keyof typeof switchDefaults): Promise<boolean> {
+  return (await getSetting(db, key))?.enabled ?? switchDefaults[key];
 }
 
 /** Display and "what I own" settings, with defaults filled in. */
@@ -91,8 +101,8 @@ export async function getAppSettings(db: Conn): Promise<AppSettings> {
     getSetting(db, "libraryView"),
     getSetting(db, "platforms"),
     getSetting(db, "storefronts"),
-    getSetting(db, "discoverUnreleased"),
-    hidesVersions(db),
+    isOn(db, "discoverUnreleased"),
+    isOn(db, "hideVersions"),
     getSetting(db, "timeZone"),
   ]);
   return {
@@ -100,7 +110,7 @@ export async function getAppSettings(db: Conn): Promise<AppSettings> {
     libraryView: libraryView ?? "grid",
     platforms: platforms ?? [],
     storefronts: storefronts ?? [],
-    discoverUnreleased: discoverUnreleased?.enabled ?? true,
+    discoverUnreleased,
     hideVersions,
     timeZone: timeZone ?? localTimeZone(),
   };

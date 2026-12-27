@@ -379,9 +379,7 @@ export class Auth {
     await this.checkPassword(c, password, login.hash);
     await this.db.transaction(async (tx) => {
       await requireSameLogin(tx, login.hash, 403);
-      await deleteSetting(tx, "login");
-      await deleteSetting(tx, "deviceKey");
-      await tx.delete(authSessions);
+      await removeLogin(tx);
     });
     deleteCookie(c, SESSION_COOKIE, { path: "/" });
     deleteCookie(c, DEVICE_COOKIE, { path: DEVICE_PATH });
@@ -462,14 +460,17 @@ interface LoginCookies {
   device: string;
 }
 
+/** Takes the password off: every session ends, and every device is forgotten. */
+async function removeLogin(tx: Conn): Promise<void> {
+  await deleteSetting(tx, "login");
+  await deleteSetting(tx, "deviceKey");
+  await tx.delete(authSessions);
+}
+
 /** Clears out a forgotten password (ZETA_RESET_LOGIN=1 at startup): login goes off, sessions end. */
 export async function resetLogin(db: Db): Promise<boolean> {
   const had = !!(await getSetting(db, "login"));
-  await db.transaction(async (tx) => {
-    await deleteSetting(tx, "login");
-    await deleteSetting(tx, "deviceKey");
-    await tx.delete(authSessions);
-  });
+  await db.transaction(removeLogin);
   return had;
 }
 
