@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { errorMessage } from "./errors.ts";
 import { parseProxyList } from "./network.ts";
+import type { BrokerConfig } from "./sensors.ts";
 import { DEFAULT_IMAGE, type WatchtowerConfig } from "./updates.ts";
 
 export interface Config {
@@ -25,6 +26,8 @@ export interface Config {
   resetLogin: boolean;
   /** ZETA_WATCHTOWER_URL + ZETA_WATCHTOWER_TOKEN: update from Settings through Watchtower. Null = manual updates. */
   watchtower: WatchtowerConfig | null;
+  /** ZETA_MQTT_URL, with ZETA_MQTT_USERNAME + ZETA_MQTT_PASSWORD if it has a login: the broker for Home Assistant sensors. Null = none. */
+  mqtt: BrokerConfig | null;
   /** ZETA_HOME_ASSISTANT=1: running as a Home Assistant app, which does the updates. */
   homeAssistant: boolean;
 }
@@ -74,8 +77,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
     resetLogin: flag(env.ZETA_RESET_LOGIN),
     watchtower,
+    mqtt: mqttConfig(env),
     homeAssistant: flag(env.ZETA_HOME_ASSISTANT),
   };
+}
+
+/** The MQTT broker's address and login. */
+function mqttConfig(env: NodeJS.ProcessEnv): BrokerConfig | null {
+  const url = text(env.ZETA_MQTT_URL);
+  const username = text(env.ZETA_MQTT_USERNAME);
+  // As given: spaces can be part of a password.
+  const password = env.ZETA_MQTT_PASSWORD || undefined;
+  if (!url) {
+    if (username || password) throw new Error("ZETA_MQTT_USERNAME and ZETA_MQTT_PASSWORD need ZETA_MQTT_URL too");
+    return null;
+  }
+  if (password && !username) throw new Error("ZETA_MQTT_PASSWORD needs ZETA_MQTT_USERNAME too");
+  const parsed = URL.canParse(url) ? new URL(url) : null;
+  // The value stays out of the message: it can hold a password.
+  if (!parsed?.hostname || (parsed.protocol !== "mqtt:" && parsed.protocol !== "mqtts:")) {
+    throw new Error("ZETA_MQTT_URL must be a URL like mqtt://192.168.1.10:1883 (or mqtts://)");
+  }
+  if (parsed.username || parsed.password) throw new Error("Put the MQTT login in ZETA_MQTT_USERNAME and ZETA_MQTT_PASSWORD, not in ZETA_MQTT_URL");
+  return { url: `${parsed.protocol}//${parsed.host}`, username, password };
 }
 
 /** Watchtower's API address and token. Both or neither; the address must be http(s). */

@@ -10,6 +10,8 @@ import { ensureWritableDataDir, restrictSecretFiles } from "./data-dir.ts";
 import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
+import { ImageStore } from "./images.ts";
+import { Sensors } from "./sensors.ts";
 import { Steam } from "./steam.ts";
 import { applySavedTimeZone } from "./timeZone.ts";
 import { Updates } from "./updates.ts";
@@ -89,6 +91,10 @@ const steam = new Steam(database.db);
 // Playtime sync, only when turned on in Settings.
 steam.startSchedule();
 
+const sensors = new Sensors({ database, images: new ImageStore(config.imagesDir), broker: config.mqtt, homeAssistant: config.homeAssistant });
+// Connects only when turned on in Settings. Not waited for: ZETA works without its broker.
+void sensors.start();
+
 const app = createApp({
   database,
   imagesDir: config.imagesDir,
@@ -97,6 +103,7 @@ const app = createApp({
   discoverSchedule: true,
   updates,
   steam,
+  sensors,
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
   clientIpHeader: config.clientIpHeader,
@@ -116,7 +123,10 @@ function shutdown(signal: string) {
   backups.stop();
   updates.stop();
   steam.stop();
-  server.close(() => {
+  // Both need the database.
+  const goodbye = sensors.stop().catch((err: unknown) => log.warn(`Home Assistant sensors didn't stop cleanly: ${errorMessage(err)}`));
+  server.close(async () => {
+    await goodbye;
     database.close();
     process.exit(0);
   });

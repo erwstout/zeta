@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import type { LibraryEntry } from "@zeta/shared";
+import { completedIn, type LibraryEntry } from "@zeta/shared";
 import { Art, Banner, Button, Checkbox, Sheet, useToast } from "@zeta/ui";
 import { memo, useCallback, useState } from "react";
 import { libraryQuery } from "../lib/api.ts";
 import { formatDate, plural } from "../lib/format.ts";
-import { byTitle, completedIn, toSummary, useFinishCounts } from "../lib/games.ts";
+import { byTitle, toSummary, useFinishCounts } from "../lib/games.ts";
 
 const NONE: LibraryEntry[] = [];
 

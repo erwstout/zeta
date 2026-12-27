@@ -11,6 +11,26 @@ ZETA doesn't open inside Home Assistant's sidebar yet, and Home Assistant Cloud'
 
 If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.
 
+## Sensors
+
+ZETA can show these in Home Assistant, for dashboards and automations:
+
+- **Now playing**, with its cover, platforms and progress
+- **Played this week**: hours over the last 7 days
+- **Backlog** and **Finished this year**
+- **Up next**, with the first 5 games
+- **Last played**
+
+To set them up:
+
+1. Install the **Mosquitto broker** app and start it. Add the MQTT integration that Home Assistant offers under Settings → Devices & services.
+2. Restart ZETA, so it picks up the broker.
+3. In ZETA, open Settings and turn on **Sensors** under Home Assistant.
+
+A device named ZETA appears under the MQTT integration. ZETA only sends: Home Assistant can't change your library. Anyone who can see your Home Assistant can see these sensors, even with ZETA's login on, and Home Assistant keeps its own history of them.
+
+Turning **Sensors** off removes the device. Do that before you uninstall ZETA, or it stays behind as unavailable.
+
 ## Options
 
 - **Allowed host names**: other names you open ZETA on while its login is off.

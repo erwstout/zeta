@@ -6,6 +6,7 @@ import { DiscoverSettings } from "../components/settings/DiscoverSettings.tsx";
 import { DisplaySettings } from "../components/settings/DisplaySettings.tsx";
 import { LoginSettings } from "../components/settings/LoginSettings.tsx";
 import { OwnedSettings } from "../components/settings/OwnedSettings.tsx";
+import { SensorSettings } from "../components/settings/SensorSettings.tsx";
 import { SteamSettings } from "../components/settings/SteamSettings.tsx";
 import { TimeZoneSettings } from "../components/settings/TimeZoneSettings.tsx";
 import { UpdateSettings } from "../components/settings/UpdateSettings.tsx";
@@ -16,6 +17,7 @@ export function SettingsPage() {
       <LoginSettings />
       <GameDatabaseSettings />
       <SteamSettings />
+      <SensorSettings />
       <DisplaySettings />
       <TimeZoneSettings />
       <DiscoverSettings />

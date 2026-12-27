@@ -60,6 +60,7 @@ import {
   setCustomArt,
 } from "./library.ts";
 import type { Lookups } from "./lookups.ts";
+import type { Sensors } from "./sensors.ts";
 import type { Steam } from "./steam.ts";
 import type { Updates } from "./updates.ts";
 import { IMAGE_ID } from "./providers/igdb.ts";
@@ -89,6 +90,7 @@ export interface RouteDeps {
   backups: Backups;
   imports: Imports;
   steam: Steam;
+  sensors: Sensors;
   discover: Discover;
   /** Discover's IGDB covers and heroes, kept on disk. */
   art: ArtCache;
@@ -445,6 +447,13 @@ export function updateRoutes({ updates }: RouteDeps) {
     .post("/check", async (c) => c.json(await updates.check()))
     .put("/auto-check", jsonBody(switchSchema), async (c) => c.json(await updates.setAutoCheck(c.req.valid("json").enabled)))
     .post("/apply", async (c) => c.json(await updates.start(), 202));
+}
+
+/** Sensors in Home Assistant, off by default. */
+export function sensorRoutes({ sensors }: RouteDeps) {
+  return new Hono()
+    .get("/", async (c) => c.json(await sensors.status()))
+    .put("/enabled", jsonBody(switchSchema), async (c) => c.json(await sensors.setEnabled(c.req.valid("json").enabled)));
 }
 
 /** Steam settings: import and playtime sync (each off by default), my own key + SteamID. */

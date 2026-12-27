@@ -125,7 +125,7 @@ export async function minutesByEntry(db: Conn, ids?: number[]): Promise<Map<numb
 }
 
 /** Every library entry, newest first. A single user's library is small enough to send whole. */
-export async function listEntries(db: Db): Promise<LibraryEntry[]> {
+export async function listEntries(db: Conn): Promise<LibraryEntry[]> {
   const [rows, minutes, queue, counted] = await Promise.all([
     db.select(columns).from(libraryEntries).innerJoin(games, eq(games.id, libraryEntries.gameId)).orderBy(desc(libraryEntries.id)).all(),
     minutesByEntry(db),

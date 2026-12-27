@@ -1,15 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LibraryEntry } from "@zeta/shared";
+import { type LibraryEntry, upNextOrder } from "@zeta/shared";
 import { useRef } from "react";
 import { api, invalidateDiscover, invalidateLibrary, keys, libraryQuery, read, writeLibrary } from "./api.ts";
 import { useEntryUpdated } from "./games.ts";
-
-/** The queued entries of a library list, in Up next order. */
-export const upNextOrder = (list: LibraryEntry[]): LibraryEntry[] =>
-  list
-    .flatMap((e) => (e.upNextPosition == null ? [] : [{ e, at: e.upNextPosition }]))
-    .sort((a, b) => a.at - b.at)
-    .map(({ e }) => e);
 
 /** Up next in order, read from the library list (each entry knows its place). */
 export function useUpNext() {

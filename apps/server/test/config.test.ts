@@ -30,6 +30,20 @@ describe("config", () => {
     }
   });
 
+  it("reads the MQTT broker, and keeps its login out of the address and of errors", () => {
+    expect(loadConfig({}, "/app/dist").mqtt).toBeNull();
+    expect(loadConfig({ ZETA_MQTT_URL: "mqtt://nas:1883/", ZETA_MQTT_USERNAME: "zeta", ZETA_MQTT_PASSWORD: " p " }, "/app/dist").mqtt).toEqual({
+      url: "mqtt://nas:1883",
+      username: "zeta",
+      password: " p ",
+    });
+    for (const url of ["nas:1883", "http://nas", "mqtt://", "mqtt://me:hunter2@nas"]) {
+      expect(() => loadConfig({ ZETA_MQTT_URL: url }), url).toThrow(/^(?!.*hunter2).*ZETA_MQTT_URL/);
+    }
+    expect(() => loadConfig({ ZETA_MQTT_PASSWORD: "x" })).toThrow(/need ZETA_MQTT_URL/);
+    expect(() => loadConfig({ ZETA_MQTT_URL: "mqtt://nas", ZETA_MQTT_PASSWORD: "x" })).toThrow(/needs ZETA_MQTT_USERNAME/);
+  });
+
   it("reads and checks the client address header", () => {
     expect(loadConfig({}, "/app/dist").clientIpHeader).toBeUndefined();
     expect(loadConfig({ ZETA_CLIENT_IP_HEADER: " CF-Connecting-IP " }, "/app/dist").clientIpHeader).toBe("CF-Connecting-IP");

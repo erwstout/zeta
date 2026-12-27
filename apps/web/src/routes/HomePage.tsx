@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { daysAgoIso, type LibraryEntry } from "@zeta/shared";
+import { countsAsFinished, daysAgoIso, type LibraryEntry, playingOrder, progressPercent, upNextOrder } from "@zeta/shared";
 import { Button, CountUp, formatMinutes, HeroSheet, NowPlayingHero, SectionHeader, StatBlock, UpNextStrip, useToast } from "@zeta/ui";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { PartFailed, QueryView } from "../components/QueryView.tsx";
@@ -8,11 +8,11 @@ import { Section } from "../components/Section.tsx";
 import { SessionList } from "../components/SessionList.tsx";
 import { libraryQuery, timelineQuery } from "../lib/api.ts";
 import { useAppActions } from "../lib/actions.tsx";
-import { countsAsFinished, progressPercent, timeToBeatLabel, toSummary } from "../lib/games.ts";
+import { timeToBeatLabel, toSummary } from "../lib/games.ts";
 import { useOpenGame } from "../lib/nav.ts";
 import { sessionsMinutes } from "../lib/sessions.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
-import { upNextOrder, useStartGame } from "../lib/upNext.ts";
+import { useStartGame } from "../lib/upNext.ts";
 
 /** Home: what I'm playing, a big "Log session", what's up next, recent log, quick stats. */
 export function HomePage() {
@@ -48,8 +48,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
   const toast = useToast();
   const start = useStartGame();
   const byId = new Map(entries.map((e) => [String(e.id), e]));
-  // Most recently started first.
-  const playing = entries.filter((e) => e.status === "playing").sort((a, b) => (b.startedOn ?? "").localeCompare(a.startedOn ?? "") || b.id - a.id);
+  const playing = playingOrder(entries);
   const queue = upNextOrder(entries);
   const open = useOpenGame();
 

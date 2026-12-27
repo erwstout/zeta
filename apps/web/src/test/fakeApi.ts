@@ -21,6 +21,7 @@ import type {
   RelatedGame,
   ReleaseInfo,
   Screenshot,
+  SensorsStatus,
   SteamStatus,
   StorageUse,
   UpdateStatus,
@@ -125,6 +126,7 @@ export function fakeApi({
   /** The password the fake accepts once login is on. */
   password = "correct horse",
   steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,
+  sensors = { enabled: false, available: true, homeAssistant: true, connection: "off", error: null } as SensorsStatus,
   /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
   importItems = [] as ImportItem[],
   jobs = [] as ImportJob[],
@@ -151,6 +153,7 @@ export function fakeApi({
     /** Set to make measuring fail, with this message. */
     storageError: null as string | null,
     steam: structuredClone(steam),
+    sensors: { ...sensors },
     jobs: jobs.map((j) => structuredClone(j)),
     discover: structuredClone(discover),
     hidden: hidden.map((h) => structuredClone(h)),
@@ -303,6 +306,11 @@ export function fakeApi({
       return Response.json(state.lookups);
     }
     if (p === "/api/lookups") return Response.json(state.lookups);
+    if (p === "/api/sensors/enabled") {
+      const { enabled } = body as { enabled: boolean };
+      Object.assign(state.sensors, { enabled, connection: enabled ? "connected" : "off", error: null });
+    }
+    if (p.startsWith("/api/sensors")) return Response.json(state.sensors);
     if (p === "/api/steam") return Response.json(state.steam);
     if (p === "/api/steam/enabled") {
       state.steam.enabled = (body as { enabled: boolean }).enabled;
