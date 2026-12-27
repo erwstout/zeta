@@ -67,6 +67,21 @@ describe("play log", () => {
     expect((await entry(app, game)).startedOn).toBe("2026-12-09");
   });
 
+  it("leaves a start date set by hand alone when an older session is ticked as finished too", async () => {
+    const { body: older } = await log(app, game, { playedOn: "2026-12-10" });
+    await log(app, game, { playedOn: "2026-12-14", finished: true });
+    await send(app, "PATCH", `/api/library/${game}`, { startedOn: "2026-12-12" });
+    await send(app, "PATCH", `/api/sessions/${older.id}`, { finished: true });
+    expect(await entry(app, game)).toMatchObject({ startedOn: "2026-12-12", finishedOn: "2026-12-14" });
+  });
+
+  it("moves the start date when a session ticked as finished ends the game before it", async () => {
+    const { body: s } = await log(app, game, { playedOn: "2026-12-10" });
+    await send(app, "PATCH", `/api/library/${game}`, { startedOn: "2026-12-12" });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { finished: true });
+    expect(await entry(app, game)).toMatchObject({ status: "completed", startedOn: "2026-12-10", finishedOn: "2026-12-10" });
+  });
+
   it("keeps the latest finish when a game has two finished sessions", async () => {
     await log(app, game, { playedOn: "2026-12-05", finished: true });
     const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });

@@ -63,8 +63,16 @@ async function requireSession(db: Conn, id: number): Promise<PlaySession> {
 /** Playing one of these games moves it to Playing. Completed and dropped games keep their status. */
 export const startsWhenPlayed = (status: GameStatus) => status === "backlog" || status === "paused" || status === "wishlist";
 
-/** Moves the game along after a session: see the module comment. */
-export async function applyToEntry(tx: Conn, entryId: number, playedOn: string, { finished, start }: { finished: boolean; start: boolean }) {
+/**
+ * Moves the game along after a session: see the module comment. `newDay`: the
+ * session is new, or moved to this day. Other edits leave a start date I set alone.
+ */
+export async function applyToEntry(
+  tx: Conn,
+  entryId: number,
+  playedOn: string,
+  { finished, start, newDay }: { finished: boolean; start: boolean; newDay: boolean },
+) {
   const entry = await tx.select().from(libraryEntries).where(eq(libraryEntries.id, entryId)).get();
   if (!entry) return;
   const set: Partial<typeof libraryEntries.$inferInsert> = {};
@@ -80,7 +88,9 @@ export async function applyToEntry(tx: Conn, entryId: number, playedOn: string, 
   // You played on this day, so you'd started by then. A replay of a game with
   // only a finish date says nothing about when it was started.
   const finishedOn = set.finishedOn ?? entry.finishedOn;
-  if ((!entry.startedOn || playedOn < entry.startedOn) && (!finishedOn || playedOn <= finishedOn)) set.startedOn = playedOn;
+  // A finish date just set to this day can't be before the start.
+  const startsHere = !entry.startedOn || (playedOn < entry.startedOn && (newDay || !!set.finishedOn));
+  if (startsHere && (!finishedOn || playedOn <= finishedOn)) set.startedOn = playedOn;
   if (Object.keys(set).length) await tx.update(libraryEntries).set(set).where(eq(libraryEntries.id, entryId)).run();
   if (set.status) await tx.delete(upNext).where(eq(upNext.entryId, entryId)).run();
 }
@@ -95,7 +105,7 @@ export async function createSession(db: Db, entryId: number, input: NewSession):
       .values({ entryId, playedOn: input.playedOn, minutes: input.minutes ?? null, note: input.note || null, finished: input.finished })
       .returning({ id: playSessions.id })
       .get();
-    await applyToEntry(tx, entryId, input.playedOn, { finished: input.finished, start: true });
+    await applyToEntry(tx, entryId, input.playedOn, { finished: input.finished, start: true, newDay: true });
     return row.id;
   });
   return requireSession(db, id);
@@ -180,8 +190,8 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
     if (Object.keys(set).length) await tx.update(playSessions).set(set).where(eq(playSessions.id, id)).run();
     const playedOn = patch.playedOn ?? current.playedOn;
     const finished = patch.finished === true && !current.finished;
-    // Only for what this edit changes: correcting a note must not undo a start date I set since.
-    if (finished || playedOn !== current.playedOn) await applyToEntry(tx, current.entryId, playedOn, { finished, start: false });
+    const newDay = playedOn !== current.playedOn;
+    if (finished || newDay) await applyToEntry(tx, current.entryId, playedOn, { finished, start: false, newDay });
 
     if (finishBefore) {
       await followLatestFinish(tx, current.entryId, finishBefore);

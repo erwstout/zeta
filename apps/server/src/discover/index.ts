@@ -246,7 +246,7 @@ export class Discover {
 
   /** Starts a refresh without waiting. Errors show in the state. */
   refreshInBackground(): void {
-    this.refresh().catch((err: unknown) => log.error(`Discover refresh failed: ${errorMessage(err)}`));
+    this.refresh().catch((err: unknown) => log.warn(`Discover refresh failed: ${errorMessage(err)}`));
   }
 
   /** What the Discover screen and browse both start from: my library, hides, taste and settings. */

@@ -255,7 +255,7 @@ async function updateHours(tx: Conn, owned: SteamOwnedGame[], catchUp: boolean):
     const pickedSince = !!entry.statusSetAt && !!game.lastPlayedAt && game.lastPlayedAt.toISOString() <= entry.statusSetAt;
     const start = startsWhenPlayed(entry.status) && !pickedSince;
     // Also fills in a missing start date, as a session logged by hand does.
-    await applyToEntry(tx, entry.id, day, { finished: false, start });
+    await applyToEntry(tx, entry.id, day, { finished: false, start, newDay: true });
     if (start) moved.push(entry.title);
   }
   return moved;
