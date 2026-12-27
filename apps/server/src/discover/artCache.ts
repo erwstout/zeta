@@ -53,19 +53,14 @@ export class ArtCache {
     }
   }
 
-  /** The cached image, else downloads and keeps it. Only real images are kept. */
-  async get(provider: GameProvider, size: CachedSize, imageId: string): Promise<Uint8Array<ArrayBuffer>> {
-    return (await this.read(size, imageId)) ?? this.download(provider, size, imageId);
-  }
-
-  private async download(provider: GameProvider, size: CachedSize, imageId: string): Promise<Uint8Array<ArrayBuffer>> {
+  /** Downloads and keeps an image. Only real images are kept. */
+  private async download(provider: GameProvider, size: CachedSize, imageId: string): Promise<void> {
     const bytes = await provider.image(imageId, size);
     const name = fileName(size, imageId);
     if (FILE.test(name) && sniffImage(bytes)) {
       await writeAtomic(this.dir, join(this.dir, name), bytes);
       this.files.add(name);
     }
-    return bytes;
   }
 
   /**

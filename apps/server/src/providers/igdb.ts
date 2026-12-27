@@ -23,6 +23,8 @@ import {
   type SeriesHighlights,
   type VersionLinks,
 } from "./types.ts";
+import { chunks } from "../chunks.ts";
+import { parseJson } from "../json.ts";
 import { log } from "../log.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -76,7 +78,8 @@ const opt = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefine
 /** A list that keeps only the items that fit. */
 const list = <T extends z.ZodType>(item: T) => opt(z.array(item.nullable().catch(null)).transform((xs) => xs.flatMap((x) => (x === null ? [] : [x]))));
 
-const image = z.object({ image_id: z.string() });
+/** One with an id that can't be used in a URL is left out, so the next artwork can take its place. */
+const image = z.object({ image_id: z.string().regex(IMAGE_ID) });
 /** A time in unix seconds that a Date can hold (dates past that throw when written out). */
 const unixTime = z.number().refine((s) => !Number.isNaN(new Date(s * 1000).getTime()));
 const named = z.object({ name: z.string() });
@@ -227,7 +230,7 @@ function toCandidate(g: RawCandidate): ProviderCandidate {
     releaseDate: g.first_release_date ?? null,
     summary: g.summary ?? null,
     coverImageId: g.cover?.image_id ?? null,
-    heroImageId: g.artworks?.find((a) => IMAGE_ID.test(a.image_id))?.image_id ?? null,
+    heroImageId: g.artworks?.[0]?.image_id ?? null,
     genres: idsAndNames(g.genres),
     themes: idsAndNames(g.themes),
     developers: developersOf(g),
@@ -364,14 +367,12 @@ export class IgdbProvider implements GameProvider {
 
   async screenshots(id: number): Promise<string[]> {
     const [g] = await this.query("games", rawScreenshots, `fields screenshots.image_id; where id = ${id}; limit 1;`);
-    return [...new Set((g?.screenshots ?? []).map((s) => s.image_id).filter((imageId) => IMAGE_ID.test(imageId)))];
+    return [...new Set((g?.screenshots ?? []).map((s) => s.image_id))];
   }
 
   async steamGames(appIds: number[]): Promise<Map<number, number>> {
     const out = new Map<number, number>();
-    const ids = safeIds(appIds);
-    for (let i = 0; i < ids.length; i += STEAM_BATCH) {
-      const batch = ids.slice(i, i + STEAM_BATCH);
+    for (const batch of chunks(safeIds(appIds), STEAM_BATCH)) {
       const rows = await this.query(
         "external_games",
         rawExternalGame,
@@ -387,10 +388,8 @@ export class IgdbProvider implements GameProvider {
   }
 
   async discoverMeta(ids: number[], mainOnly: boolean): Promise<ProviderCandidate[]> {
-    const all = safeIds(ids);
     const out: ProviderCandidate[] = [];
-    for (let i = 0; i < all.length; i += ID_BATCH) {
-      const batch = all.slice(i, i + ID_BATCH);
+    for (const batch of chunks(safeIds(ids), ID_BATCH)) {
       const where = `id = (${batch.join(",")})${mainOnly ? ` & ${MAIN_ONLY}` : ""}`;
       const rows = await this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where ${where}; limit ${ID_BATCH};`);
       out.push(...rows.map(toCandidate));
@@ -399,10 +398,8 @@ export class IgdbProvider implements GameProvider {
   }
 
   async libraryGames(ids: number[]): Promise<ProviderLibraryGame[]> {
-    const all = safeIds(ids);
     const out: ProviderLibraryGame[] = [];
-    for (let i = 0; i < all.length; i += ID_BATCH) {
-      const batch = all.slice(i, i + ID_BATCH);
+    for (const batch of chunks(safeIds(ids), ID_BATCH)) {
       const [rows, times] = await Promise.all([
         this.query("games", rawLibraryGame, `${LIBRARY_FIELDS} where id = (${batch.join(",")}); limit ${ID_BATCH};`),
         this.query(
@@ -423,12 +420,10 @@ export class IgdbProvider implements GameProvider {
   }
 
   async versionLinks(ids: number[]): Promise<VersionLinks[]> {
-    const all = safeIds(ids);
     const out: VersionLinks[] = [];
-    for (let i = 0; i < all.length; i += VERSIONS_BATCH) {
-      const batch = `(${all.slice(i, i + VERSIONS_BATCH).join(",")})`;
+    for (const batch of chunks(safeIds(ids), VERSIONS_BATCH)) {
       // The links only go from the original to its versions, so originals are found by what they list.
-      const where = ["id", ...VERSION_LISTS].map((field) => `${field} = ${batch}`).join(" | ");
+      const where = ["id", ...VERSION_LISTS].map((field) => `${field} = (${batch.join(",")})`).join(" | ");
       const rows = await this.query(
         "games",
         rawVersions,
@@ -480,10 +475,8 @@ export class IgdbProvider implements GameProvider {
   }
 
   async inSeries(seriesIds: number[]): Promise<ProviderCandidate[]> {
-    const ids = safeIds(seriesIds);
     const out: ProviderCandidate[] = [];
-    for (let i = 0; i < ids.length; i += SERIES_BATCH) {
-      const batch = ids.slice(i, i + SERIES_BATCH);
+    for (const batch of chunks(safeIds(seriesIds), SERIES_BATCH)) {
       const rows = await this.query("games", rawCandidate, `${CANDIDATE_FIELDS} where collections = (${batch.join(",")}) & ${MAIN_ONLY}; limit ${ID_BATCH};`);
       out.push(...rows.map(toCandidate));
     }
@@ -549,7 +542,7 @@ export class IgdbProvider implements GameProvider {
       log.debug({ endpoint, status: res.status }, "IGDB query failed");
       throw new ProviderError(`IGDB request failed (${res.status})`);
     }
-    const json: unknown = await res.json().catch(() => null);
+    const json = await this.readJson(res);
     if (!Array.isArray(json)) throw new ProviderError("IGDB sent an answer ZETA can't read");
     const rows: T[] = [];
     for (const item of json) {
@@ -592,7 +585,7 @@ export class IgdbProvider implements GameProvider {
       throw new ProviderError("Twitch refused the client ID or secret", true);
     }
     if (!res.ok) throw new ProviderError(`Twitch token request failed (${res.status})`);
-    const parsed = rawToken.safeParse(await res.json().catch(() => null));
+    const parsed = rawToken.safeParse(await this.readJson(res));
     const body: RawToken = parsed.success ? parsed.data : {};
     if (!body.access_token) throw new ProviderError("Twitch sent no token");
     // Renew a minute early so a token never expires mid-request.
@@ -603,6 +596,11 @@ export class IgdbProvider implements GameProvider {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
     const signal = this.off ? AbortSignal.any([this.off, timeout]) : timeout;
     return this.reach(() => this.fetchImpl(url, { ...init, signal }));
+  }
+
+  /** An answer's JSON, or undefined when it isn't JSON. A connection lost halfway, or lookups going off, says so. */
+  private async readJson(res: Response): Promise<unknown> {
+    return parseJson(await this.reach(() => res.text()));
   }
 
   /** `reaching` IGDB, unless lookups went off: then the step isn't started, or its failure says so. */

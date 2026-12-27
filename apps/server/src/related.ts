@@ -9,8 +9,9 @@ import { otherVersions } from "./discover/versions.ts";
 import { providerImageUrl } from "./images.ts";
 import { igdbIdOf } from "./library.ts";
 import type { GameProvider, ProviderCandidate, SeriesHighlights } from "./providers/types.ts";
-import { hidesVersions } from "./settings.ts";
+import { isOn } from "./settings.ts";
 import { DAY, HOUR } from "./time.ts";
+import { TimedCache } from "./timedCache.ts";
 
 /** Most games from the same series: a long series mustn't push out the similar games. */
 const MAX_SERIES = 8;
@@ -43,31 +44,28 @@ interface Found {
  * versions of games I own are left out each time.
  */
 export class RelatedGames {
-  private readonly cache = new Map<number, { at: number } & Found>();
+  private readonly cache: TimedCache<Found>;
   private readonly db: Db;
   private readonly now: () => Date;
 
   constructor(db: Db, now: () => Date = () => new Date()) {
     this.db = db;
     this.now = now;
+    this.cache = new TimedCache({ max: CACHE_MAX, maxAgeMs: CACHE_MS, now: () => now().getTime() });
   }
 
   async get(provider: GameProvider, igdbId: number): Promise<RelatedGame[]> {
-    const at = this.now().getTime();
-    const cached = this.cache.get(igdbId);
-    if (cached && at - cached.at < CACHE_MS) return this.row(provider, igdbId, cached);
-    const found = { at, ...(await this.find(provider, igdbId)) };
-    // Oldest answer out first.
-    this.cache.delete(igdbId);
-    this.cache.set(igdbId, found);
-    const [oldest] = this.cache.keys();
-    if (this.cache.size > CACHE_MAX && oldest !== undefined) this.cache.delete(oldest);
+    let found = this.cache.get(igdbId);
+    if (!found) {
+      found = await this.find(provider, igdbId);
+      this.cache.set(igdbId, found);
+    }
     return this.row(provider, igdbId, found);
   }
 
   /** Other versions of my games (this one too, if it is mine), unless I have them too or turned hiding off. */
   private async hiddenVersions(provider: GameProvider, igdbId: number, found: Found): Promise<Set<number>> {
-    if (!(await hidesVersions(this.db))) return new Set();
+    if (!(await isOn(this.db, "hideVersions"))) return new Set();
     const rows = await this.db
       .select({ source: games.source, sourceId: games.sourceId, meta: games.discoverMeta })
       .from(games)

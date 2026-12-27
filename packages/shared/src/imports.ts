@@ -201,5 +201,6 @@ const statusWords: Record<string, GameStatus> = {
 export function parseImportStatus(value: string, source?: ImportSource): GameStatus | undefined {
   const key = value.toLowerCase().replace(/[^a-z]/g, "");
   if (source === "playnite" && key === "played") return "backlog";
-  return gameStatusSchema.safeParse(key).data ?? statusWords[key];
+  // Own words only: "constructor" is something every object has.
+  return gameStatusSchema.safeParse(key).data ?? (Object.hasOwn(statusWords, key) ? statusWords[key] : undefined);
 }

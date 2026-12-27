@@ -1,4 +1,4 @@
-import { hasTimeToBeat, type LibraryEntry, MAX_SESSION_MINUTES, type TimeToBeat as Times } from "@zeta/shared";
+import { hasTimeToBeat, type LibraryEntry, MAX_TTB_MINUTES, type TimeToBeat as Times } from "@zeta/shared";
 import { Button, formatMinutes, hoursText, parseHours, TextInput } from "@zeta/ui";
 import { useState } from "react";
 import { usePatchEntry } from "../lib/games.ts";
@@ -55,7 +55,7 @@ function CustomEstimate({ entry }: { entry: LibraryEntry }) {
   const [hours, setHours] = useState("");
   const button = useReturnFocus(editing);
   const minutes = parseHours(hours);
-  const valid = minutes !== null && minutes <= MAX_SESSION_MINUTES;
+  const valid = minutes !== null && minutes <= MAX_TTB_MINUTES;
 
   const edit = () => {
     // From the saved number each time, not from what was typed and cancelled before.

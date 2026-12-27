@@ -4,6 +4,7 @@ import {
   type DiscoverGenreFacet,
   type DiscoverPick,
   igdbKey,
+  isReleasedRange,
   type Released,
   type ReleasedRange,
   releasedRanges,
@@ -55,12 +56,11 @@ const RANGE_YEARS: Record<Exclude<ReleasedRange, "coming-soon">, number> = { "pa
  */
 function matchesReleased(i: BrowseItem, r: Released | null, now: Date): boolean {
   if (r == null) return true;
+  if (!isReleasedRange(r)) return i.year === Number(r);
   if (r === "coming-soon") return !i.released;
-  if (!(r in RANGE_YEARS)) return i.year === Number(r);
   if (!i.released) return false;
-  const years = RANGE_YEARS[r as keyof typeof RANGE_YEARS];
   const since = new Date(now);
-  since.setUTCFullYear(since.getUTCFullYear() - years);
+  since.setUTCFullYear(since.getUTCFullYear() - RANGE_YEARS[r]);
   if (i.date != null) return i.date * 1000 >= since.getTime();
   return i.year != null && i.year >= since.getUTCFullYear();
 }

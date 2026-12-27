@@ -70,6 +70,8 @@ describe("config", () => {
     expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "http://wt:8080" })).toThrow(/go together/);
     expect(() => loadConfig({ ZETA_WATCHTOWER_TOKEN: "t" })).toThrow(/go together/);
     expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "watchtower", ZETA_WATCHTOWER_TOKEN: "t" })).toThrow(/must be a URL/);
+    // Without the value: it can hold a password.
+    expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "http://me:hunter2@", ZETA_WATCHTOWER_TOKEN: "t" })).toThrow(/^(?!.*hunter2).*must be a URL/);
     expect(() => loadConfig({ ZETA_WATCHTOWER_URL: "ftp://wt", ZETA_WATCHTOWER_TOKEN: "t" })).toThrow(/http/);
   });
 

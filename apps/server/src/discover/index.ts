@@ -18,7 +18,9 @@ import { AppError, errorMessage } from "../errors.ts";
 import { providerImageUrl } from "../images.ts";
 import { log } from "../log.ts";
 import { type GameProvider, LookupsOffError } from "../providers/types.ts";
-import { deleteSetting, getSetting, hidesVersions, setSetting } from "../settings.ts";
+import { chunks } from "../chunks.ts";
+import { repeat } from "../schedule.ts";
+import { deleteSetting, getSetting, isOn, setSetting } from "../settings.ts";
 import { DAY, HOUR, MINUTE } from "../time.ts";
 import type { ArtCache, ArtRef } from "./artCache.ts";
 import { BacklogRow, backlogByTaste } from "./backlog.ts";
@@ -101,15 +103,16 @@ export class Discover {
   }
 
   /** Checks once soon after startup, then every hour, and refreshes picks older than a day. */
-  start(firstCheckMs = 60_000): void {
-    const check = () => {
-      this.refreshIfStale()
-        .catch((err: unknown) => log.error(`Discover refresh failed: ${errorMessage(err)}`))
+  start(firstCheckMs = MINUTE): void {
+    const check = async () => {
+      try {
+        await this.refreshIfStale();
+      } finally {
         // Also catches up on art a restart or failed download left out (cheap when nothing is missing).
-        .then(() => (this.running ? undefined : this.warmArtInBackground()));
+        if (!this.running) this.warmArtInBackground();
+      }
     };
-    setTimeout(check, firstCheckMs).unref();
-    setInterval(check, HOUR).unref();
+    repeat("Discover refresh", HOUR, check, firstCheckMs);
   }
 
   /**
@@ -219,7 +222,7 @@ export class Discover {
       this.db.select({ cover: discoverPicks.coverImageId }).from(discoverPicks).all(),
       loadLibrary(this.db),
       this.db.select({ key: discoverHidden.key }).from(discoverHidden).all(),
-      hidesVersions(this.db),
+      isOn(this.db, "hideVersions"),
     ]);
     // Heroes go to games browse can still lead with: not owned, not hidden.
     const shown = pool.filter(suggestable(library, new Set(hiddenRows.map((h) => h.key)), hideVersions));
@@ -243,16 +246,16 @@ export class Discover {
 
   /** Starts a refresh without waiting. Errors show in the state. */
   refreshInBackground(): void {
-    this.refresh().catch((err: unknown) => log.error(`Discover refresh failed: ${errorMessage(err)}`));
+    this.refresh().catch((err: unknown) => log.warn(`Discover refresh failed: ${errorMessage(err)}`));
   }
 
   /** What the Discover screen and browse both start from: my library, hides, taste and settings. */
   private async context() {
-    const [library, hiddenRows, unreleased, hideVersions, refreshed, lookups] = await Promise.all([
+    const [library, hiddenRows, showUnreleased, hideVersions, refreshed, lookups] = await Promise.all([
       loadLibrary(this.db),
       this.db.select().from(discoverHidden).all(),
-      getSetting(this.db, "discoverUnreleased"),
-      hidesVersions(this.db),
+      isOn(this.db, "discoverUnreleased"),
+      isOn(this.db, "hideVersions"),
       getSetting(this.db, "discoverRefreshedAt"),
       this.lookupsAvailable(),
     ]);
@@ -260,7 +263,7 @@ export class Discover {
     const genreHides = countGenreHides(hiddenRows);
     const profile = buildProfile(library, genreHides);
     const rated = library.filter((g) => g.rating != null).length;
-    return { library, hidden, profile, genreHides, rated, showUnreleased: unreleased?.enabled ?? true, hideVersions, refreshed, lookups };
+    return { library, hidden, profile, genreHides, rated, showUnreleased, hideVersions, refreshed, lookups };
   }
 
   /** The Discover screen. Starts the first refresh when there are no picks yet. */
@@ -469,8 +472,8 @@ export class Discover {
           .run();
       }
       await tx.delete(discoverPool).run();
-      for (let i = 0; i < pool.length; i += INSERT_CHUNK) {
-        const rows = pool.slice(i, i + INSERT_CHUNK).map((s) => ({ ...storedColumns(s), heroImageId: s.c.heroImageId, score: s.score }));
+      for (const part of chunks(pool, INSERT_CHUNK)) {
+        const rows = part.map((s) => ({ ...storedColumns(s), heroImageId: s.c.heroImageId, score: s.score }));
         await tx.insert(discoverPool).values(rows).run();
       }
       if (at) await setSetting(tx, "discoverRefreshedAt", { at });

@@ -133,6 +133,9 @@ function idParam(param: string, notFound = "Game not found"): number {
   return id;
 }
 
+const sessionId = (param: string) => idParam(param, "Session not found");
+const importId = (param: string) => idParam(param, "Import not found");
+
 /** Library: list, add, edit, bulk status, delete, cover upload. Deleting many is a POST: proxies may drop the body of a DELETE. */
 export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) {
   const imageLimit = uploadLimit(MAX_IMAGE_BYTES, IMAGE_TOO_LARGE);
@@ -182,11 +185,9 @@ export function libraryRoutes({ database: { db }, images, lookups }: RouteDeps) 
 export function sessionRoutes({ database: { db } }: RouteDeps) {
   return new Hono()
     .get("/", queryParams(sessionQuerySchema), async (c) => c.json(await listSessions(db, c.req.valid("query"))))
-    .patch("/:id", jsonBody(sessionPatchSchema), async (c) =>
-      c.json(await patchSession(db, idParam(c.req.param("id"), "Session not found"), c.req.valid("json"))),
-    )
+    .patch("/:id", jsonBody(sessionPatchSchema), async (c) => c.json(await patchSession(db, sessionId(c.req.param("id")), c.req.valid("json"))))
     .delete("/:id", async (c) => {
-      await deleteSession(db, idParam(c.req.param("id"), "Session not found"));
+      await deleteSession(db, sessionId(c.req.param("id")));
       return c.body(null, 204);
     });
 }
@@ -205,7 +206,7 @@ export function upNextRoutes({ database: { db } }: RouteDeps) {
       return c.json({ ids: await addToUpNext(db, id, top) });
     })
     .put("/", jsonBody(upNextOrderSchema), async (c) => c.json({ ids: await reorderUpNext(db, c.req.valid("json").ids) }))
-    .delete("/:entryId", async (c) => c.json({ ids: await removeFromUpNext(db, [idParam(c.req.param("entryId"))]) }));
+    .delete("/:entryId", async (c) => c.json({ ids: await removeFromUpNext(db, idParam(c.req.param("entryId"))) }));
 }
 
 /** Game database: status, key, on/off, search and search thumbnails. */
@@ -488,14 +489,12 @@ export function importRoutes({ imports }: RouteDeps) {
       const { rows, notice } = isJson ? rowsFromPlayniteJson(text) : rowsFromCsv(text, source.data);
       return c.json(await imports.startFile(source.data, file.name || (source.data === "playnite" ? "Playnite file" : "import.csv"), notice, rows), 202);
     })
-    .get("/:id", async (c) => c.json(await imports.get(idParam(c.req.param("id"), "Import not found"))))
-    .get("/:id/status", async (c) => c.json(await imports.summary(idParam(c.req.param("id"), "Import not found"))))
-    .patch("/:id", jsonBody(importChoicesSchema), async (c) =>
-      c.json(await imports.choose(idParam(c.req.param("id"), "Import not found"), c.req.valid("json").changes)),
-    )
-    .post("/:id/apply", async (c) => c.json(await imports.apply(idParam(c.req.param("id"), "Import not found")), 202))
+    .get("/:id", async (c) => c.json(await imports.get(importId(c.req.param("id")))))
+    .get("/:id/status", async (c) => c.json(await imports.summary(importId(c.req.param("id")))))
+    .patch("/:id", jsonBody(importChoicesSchema), async (c) => c.json(await imports.choose(importId(c.req.param("id")), c.req.valid("json").changes)))
+    .post("/:id/apply", async (c) => c.json(await imports.apply(importId(c.req.param("id"))), 202))
     .delete("/:id", async (c) => {
-      await imports.remove(idParam(c.req.param("id"), "Import not found"));
+      await imports.remove(importId(c.req.param("id")));
       return c.body(null, 204);
     });
 }
