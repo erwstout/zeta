@@ -8,6 +8,14 @@
 ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.27.0
 FROM ${ZETA_IMAGE}
 
+# Render's proxy calls from its private network (10.x). Visitors come through
+# Cloudflare first, so the last X-Forwarded-For hop is Render's, not theirs:
+# Cloudflare names them in CF-Connecting-IP, and refuses a request that brings its own.
+# Here and not in render.yaml, so every deploy has them without a Blueprint sync.
+ENV ZETA_TRUST_PROXY=1 \
+    ZETA_TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8 \
+    ZETA_CLIENT_IP_HEADER=CF-Connecting-IP
+
 USER root
 # chown only when /data isn't node's yet (first boot), so restarts stay fast.
 CMD ["sh", "-c", "mkdir -p /data && { [ \"$(stat -c %U /data)\" = node ] || chown -R node:node /data; } && exec setpriv --reuid=node --regid=node --init-groups node dist/index.js"]

@@ -14,6 +14,12 @@ export interface NetworkOptions {
    * Forwarded headers from any other address are ignored. Default: loopback only.
    */
   trustedProxies?: string[];
+  /**
+   * The header in which the proxy puts the caller's own address (ZETA_CLIENT_IP_HEADER),
+   * e.g. CF-Connecting-IP behind Cloudflare. For setups with more than one proxy, where the
+   * last X-Forwarded-For hop is another proxy. Only read from a trusted proxy.
+   */
+  clientIpHeader?: string;
   /** Extra host names allowed with login off (ZETA_ALLOWED_HOSTS), e.g. a domain behind a proxy. "*" allows any. */
   allowedHosts?: string[];
   /** Running as a Home Assistant app: messages name its options, not env vars. */
@@ -80,12 +86,14 @@ export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxi
 /** Some proxies add the caller's port, a new one for each connection: "1.2.3.4:5678", "[::1]:5678". */
 const withoutPort = (address: string) => /^\[(.+)\](?::\d+)?$/.exec(address)?.[1] ?? /^([\d.]+):\d+$/.exec(address)?.[1] ?? address;
 
-/** The caller's address: the proxy's last X-Forwarded-For hop when trusted, else the socket. */
+/** The caller's address: from the proxy when trusted (its own header if set, else the last X-Forwarded-For hop), else the socket. */
 export function clientAddress(c: Context<NodeEnv>, network: NetworkOptions = {}): string {
   if (fromTrustedProxy(c, network)) {
-    // Assumes one proxy: with two (e.g. Cloudflare → Caddy) this is the outer proxy's address.
-    const hop = withoutPort(lastValue(c, "x-forwarded-for") ?? "");
-    if (isIP(hop)) return hop;
+    // The last X-Forwarded-For hop assumes one proxy: with two (e.g. Cloudflare → Caddy) it's the outer proxy's address.
+    for (const name of [network.clientIpHeader, "x-forwarded-for"]) {
+      const address = withoutPort((name && lastValue(c, name)) || "");
+      if (isIP(address)) return address;
+    }
   }
   return c.env?.incoming?.socket.remoteAddress ?? "local";
 }

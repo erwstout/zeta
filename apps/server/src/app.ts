@@ -95,15 +95,15 @@ const STATIC_EXTENSIONS = new Set([
 
 /** Most bytes in a JSON request. The biggest real one (every choice of a 5,000 game import) is about half of this. */
 export const MAX_JSON_BYTES = 1024 * 1024;
+/** Most bytes in an /api/auth request: two of the longest passwords, with every character escaped, are under a third of this. */
+export const MAX_AUTH_BYTES = 8 * 1024;
 
 /**
- * Caps every request body, before login: anyone can call /api/auth/login, and
- * a huge body there would fill the server's memory. File uploads are the
- * exception: their routes set their own limit, need a login, and no JSON route
- * reads a multipart body.
+ * Caps JSON request bodies. File uploads are the exception: their routes set
+ * their own limit, need a login, and no JSON route reads a multipart body.
  */
-function limitBodies(): MiddlewareHandler {
-  const limit = bodyLimit({ maxSize: MAX_JSON_BYTES, onError: (c) => c.json({ error: "Request too large" } satisfies ApiErrorBody, 413) });
+function limitBodies(maxSize: number): MiddlewareHandler {
+  const limit = bodyLimit({ maxSize, onError: (c) => c.json({ error: "Request too large" } satisfies ApiErrorBody, 413) });
   return (c, next) => (/^multipart\/form-data\b/i.test(c.req.header("content-type")?.trim() ?? "") ? next() : limit(c, next));
 }
 
@@ -262,8 +262,11 @@ export function createApp(options: AppOptions) {
     localHostsOnly(() => auth.enabled(), network),
   );
   app.use("/api/*", sameOriginWrites(network));
-  app.use("/api/*", limitBodies());
+  // Anyone can call /api/auth/login, and many big or unfinished bodies there would fill the server's memory.
+  app.use("/api/auth/*", limitBodies(MAX_AUTH_BYTES));
   app.use("/api/*", auth.guard());
+  // After the guard, as it reads a body with no declared length: only for someone who is logged in.
+  app.use("/api/*", limitBodies(MAX_JSON_BYTES));
   app.route(
     "/api",
     createApi({
