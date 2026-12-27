@@ -157,6 +157,9 @@ class TooManyAttemptsError extends AppError {
   }
 }
 
+/** Logging a device out also forgets it, so it would share the wrong-password limit with strangers: one visitor could keep the owner out. */
+const DEVICES_LOCKED = "This ZETA is shared, so you can't log out other devices.";
+
 /** Login: one password, sessions in an httpOnly cookie. Off when no password is set. */
 export class Auth {
   private readonly db: Db;
@@ -249,11 +252,12 @@ export class Auth {
     return id;
   }
 
-  /** Every logged-in device, this one first, then the last used. Empty while login is off. */
+  /** Every logged-in device, this one first, then the last used. Empty while login is off. While locked, only this one: the others are other people's. */
   async devices(c: Context): Promise<LoggedInDevice[]> {
     const current = await this.currentSession(c);
     const rows = await this.db.select().from(authSessions).where(liveSession()).orderBy(desc(authSessions.lastSeenAt), desc(authSessions.createdAt));
     return rows
+      .filter((r) => !this.lockLogin || r.id === current)
       .map((r) => ({ id: r.id, name: r.device, loggedInAt: r.createdAt, lastSeenAt: r.lastSeenAt, current: r.id === current }))
       .sort((a, b) => Number(b.current) - Number(a.current));
   }
@@ -262,6 +266,7 @@ export class Auth {
   async logoutDevice(c: Context, id: string): Promise<void> {
     const current = await this.currentSession(c);
     if (id === current) throw new AppError("That's this device. Use Log out instead.", 400);
+    if (current) this.requireUnlocked(DEVICES_LOCKED);
     const cookie = await this.db.transaction(async (tx) => {
       if (current) await requireLiveSession(tx, current);
       const [gone] = await tx.delete(authSessions).where(eq(authSessions.id, id)).returning({ deviceId: authSessions.deviceId });
@@ -281,6 +286,7 @@ export class Auth {
     const current = await this.currentSession(c);
     // Login is off: there are no sessions.
     if (!current) return;
+    this.requireUnlocked(DEVICES_LOCKED);
     const cookie = await this.db.transaction(async (tx) => {
       await requireLiveSession(tx, current);
       await tx.delete(authSessions).where(ne(authSessions.id, current));
@@ -317,9 +323,9 @@ export class Auth {
     return this.lockLogin && enabled ? { locked: true } : {};
   }
 
-  /** Refuses to change or remove a password that is locked. The first one can still be set. */
-  private requireUnlocked(): void {
-    if (this.lockLogin) throw new AuthError("The password is locked on this server, so it can't be changed or turned off here.", 403);
+  /** Refuses what would let one visitor of a shared ZETA take it from the others. Only while login is on: the first password can be set. */
+  private requireUnlocked(message = "The password is locked on this server, so it can't be changed or turned off here."): void {
+    if (this.lockLogin) throw new AuthError(message, 403);
   }
 
   /** Checks the password (throttled per address) and starts a session. */

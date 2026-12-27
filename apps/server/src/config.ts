@@ -23,7 +23,7 @@ export interface Config {
   allowedHosts: string[];
   /** ZETA_RESET_LOGIN=1: forget the password at startup. */
   resetLogin: boolean;
-  /** ZETA_LOCK_LOGIN=1: once a password is set, it can't be changed or turned off from Settings. For a shared demo. */
+  /** ZETA_LOCK_LOGIN=1: once a password is set, it can't be changed or turned off, and other devices can't be logged out. For a shared demo. */
   lockLogin: boolean;
   /** ZETA_WATCHTOWER_URL + ZETA_WATCHTOWER_TOKEN: update from Settings through Watchtower. Null = manual updates. */
   watchtower: WatchtowerConfig | null;

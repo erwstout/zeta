@@ -13,8 +13,15 @@ import { usePageTitle } from "../lib/usePageTitle.ts";
 
 const TOTAL = 6;
 
+export interface OnboardingProps {
+  loginEnabled: boolean;
+  /** The password can't be changed in Settings. */
+  loginLocked?: boolean;
+  onDone: (to: "/library" | "/import") => void;
+}
+
 /** First run: welcome, login choice, time zone, game lookups choice, bring my games, done. */
-export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; onDone: (to: "/library" | "/import") => void }) {
+export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProps) {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [importNext, setImportNext] = useState(false);
@@ -54,7 +61,7 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
         />
       );
     }
-    if (step === 1) return <LoginStep loginEnabled={loginEnabled} onNext={next} onBack={back} />;
+    if (step === 1) return <LoginStep loginEnabled={loginEnabled} loginLocked={loginLocked} onNext={next} onBack={back} />;
     if (step === 2) return <TimeZoneStep picked={timeZone} onChange={setTimeZone} onNext={next} onBack={back} />;
     if (step === 3) return <LookupsStep onNext={next} onBack={back} />;
     if (step === 4) {
@@ -97,7 +104,9 @@ export function Onboarding({ loginEnabled, onDone }: { loginEnabled: boolean; on
   }
 }
 
-function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; onNext: () => void; onBack: () => void }) {
+type LoginStepProps = Pick<OnboardingProps, "loginEnabled" | "loginLocked"> & { onNext: () => void; onBack: () => void };
+
+function LoginStep({ loginEnabled, loginLocked, onNext, onBack }: LoginStepProps) {
   const qc = useQueryClient();
   const [choice, setChoice] = useState<"password" | "off">("password");
   const pw = useNewPassword("Password");
@@ -123,7 +132,7 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
       onBack={onBack}
     >
       {loginEnabled ? (
-        <Banner title="Login is on">A password is already set.</Banner>
+        <Banner title="Login is on">A password is already set.{!loginLocked && " Change it any time in Settings."}</Banner>
       ) : (
         <div className="flex flex-col gap-4">
           <OptionGroup aria-label="Login">

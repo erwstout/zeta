@@ -441,9 +441,9 @@ describe("logged-in devices", () => {
       .getSetCookie()
       .map((c) => c.split(";")[0])
       .join("; ");
-  const start = async (throttle?: LoginThrottle) => {
+  const start = async (throttle?: LoginThrottle, lockLogin = false) => {
     const database = await testDatabase();
-    const auth = new Auth(database.db, throttle);
+    const auth = new Auth(database.db, throttle, {}, lockLogin);
     const { app } = await testApp({ database, auth });
     const as = (cookie: string, userAgent = CHROME_ANDROID) => ({ headers: { "Content-Type": "application/json", Cookie: cookie, "User-Agent": userAgent } });
     const login = async (userAgent: string, cookie = "", password = "correct horse") =>
@@ -454,6 +454,22 @@ describe("logged-in devices", () => {
     return { app, auth, db: database.db, as, login, list, status, phone: cookies(setup) };
   };
   afterEach(() => vi.useRealTimers());
+
+  it("keeps a visitor of a shared ZETA from seeing or logging out other devices (ZETA_LOCK_LOGIN)", async () => {
+    const { app, as, login, list, status, phone } = await start(undefined, true);
+    const guest = cookies(await login(FIREFOX_WINDOWS));
+    expect(await list(guest)).toMatchObject([{ name: "Firefox on Windows", current: true }]);
+    const [owner] = await list(phone);
+    for (const path of ["/api/auth/devices", `/api/auth/devices/${owner!.id}`]) {
+      const res = await app.request(path, { method: "DELETE", ...as(guest) });
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toContain("other devices");
+    }
+    expect(await status(phone)).toBe(200);
+    // The guest can still log out this browser.
+    expect((await app.request("/api/auth/logout", { method: "POST", ...as(guest) })).status).toBe(200);
+    expect(await status(guest)).toBe(401);
+  });
 
   it("lists them, this one first, and needs a session", async () => {
     const { app, login, list, phone } = await start();

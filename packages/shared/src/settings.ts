@@ -114,7 +114,7 @@ export interface AuthStatus {
   authenticated: boolean;
   /** First-run setup is done (or skipped). */
   onboarded: boolean;
-  /** The password can't be changed or turned off from here (ZETA_LOCK_LOGIN, for a demo whose password is shared). */
+  /** The password can't be changed or turned off, nor other devices logged out (ZETA_LOCK_LOGIN, for a demo whose password is shared). */
   locked?: boolean;
 }
 

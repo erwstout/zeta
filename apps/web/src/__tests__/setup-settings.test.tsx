@@ -158,6 +158,16 @@ describe("time zone in setup", () => {
   });
 });
 
+describe("login step in setup", () => {
+  it.each([false, true])("says the password can be changed only when it can (locked: %s)", async (locked) => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: false, locked } });
+    renderAt("/");
+    await userEvent.click(await screen.findByRole("button", { name: "Get started" }));
+    const note = await screen.findByText(/A password is already set/);
+    expect(note.textContent?.includes("Change it any time in Settings")).toBe(!locked);
+  });
+});
+
 describe("password strength", () => {
   it("meters the password, blocks weak ones and suggests a passphrase", async () => {
     const state = fakeApi();
@@ -270,17 +280,13 @@ describe("settings", () => {
   });
 
   it("offers no password changes when login is locked", async () => {
-    const device = (id: string, current = false) => ({ id, current, name: `Browser ${id}`, loggedInAt: "2026-12-20T10:00:00.000Z", lastSeenAt: null });
-    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, locked: true }, devices: [device("a", true), device("b"), device("c")] });
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, locked: true } });
     renderAt("/settings");
     expect(await screen.findByText(/password can't be changed or turned off here/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
     // Logging out still works.
     expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
-    // Nor is changing it advised next to the devices.
-    expect(await screen.findByRole("button", { name: "Log out all" })).toBeInTheDocument();
-    expect(screen.queryByText(/Change your password/)).not.toBeInTheDocument();
   });
 
   it("saves the library view and opens the library in it", async () => {

@@ -16,8 +16,8 @@ ENV ZETA_TRUST_PROXY=1 \
     ZETA_TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8 \
     ZETA_CLIENT_IP_HEADER=CF-Connecting-IP
 
-# Visitors share the demo's password: it can't be changed or turned off from Settings.
-# To change it, set ZETA_RESET_LOGIN=1 in Render's Environment, as for a lost password (docs/demo.md).
+# Visitors share the demo's password: they can't change it, turn login off or log out other devices.
+# To change it, set ZETA_LOCK_LOGIN=0 in Render's Environment for a while (docs/demo.md).
 ENV ZETA_LOCK_LOGIN=1
 
 USER root
