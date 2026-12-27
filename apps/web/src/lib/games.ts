@@ -161,6 +161,7 @@ export function useBulkDelete() {
 export function useCustomArt(id: number, kind: ArtKind) {
   const updated = useEntryUpdated();
   const [progress, setProgress] = useState(0);
+  const onRemoveError = useLateError(`Couldn't remove the custom ${kind === "cover" ? "cover" : "hero image"}`);
   const running = useRef<AbortController | null>(null);
   useEffect(() => () => running.current?.abort(), []);
   const upload = useMutation({
@@ -177,6 +178,7 @@ export function useCustomArt(id: number, kind: ArtKind) {
   const remove = useMutation({
     mutationFn: () => read(api.library[":id"][kind].$delete({ param: { id: String(id) } })),
     onSuccess: updated,
+    onError: onRemoveError,
   });
   return { upload, remove, progress };
 }

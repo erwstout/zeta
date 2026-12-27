@@ -91,10 +91,11 @@ export function useHidePick() {
   });
 }
 
-export function useUnhidePick() {
+export function useUnhidePick(onError?: (err: Error) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (key: string) => read(api.discover.hidden[":key"].$delete({ param: { key } })),
+    onError,
     onSettled: () => qc.invalidateQueries({ queryKey: keys.discover }),
   });
 }

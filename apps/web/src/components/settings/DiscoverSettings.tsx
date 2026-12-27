@@ -1,10 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type HiddenPick, parsePickKey } from "@zeta/shared";
 import { Button } from "@zeta/ui";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
-import { keys } from "../../lib/api.ts";
 import { plural } from "../../lib/format.ts";
 import { useLookupsAvailable, useLookupsOff } from "../../lib/lookups.ts";
+import { useLateError } from "../../lib/useLateError.ts";
 import { useSaveError } from "../../lib/useSaveError.ts";
 import { ErrorBanner } from "../ErrorBanner.tsx";
 import { Loading, PartFailed } from "../QueryView.tsx";
@@ -19,9 +19,8 @@ const reasonLabel = (h: HiddenPick) =>
 export function DiscoverSettings() {
   const { settings, save } = useSettings();
   const hidden = useQuery(hiddenPicksQuery());
-  const unhide = useUnhidePick();
+  const unhide = useUnhidePick(useLateError("Couldn't restore the pick"));
   const error = useSaveError(save, unhide);
-  const qc = useQueryClient();
   const lookups = useLookupsAvailable();
   const lookupsOff = useLookupsOff();
   // Picks of games I don't have come from IGDB: not shown while lookups are off.
@@ -40,24 +39,14 @@ export function DiscoverSettings() {
           hint="Coming-soon games in series you play."
           checked={settings.data?.discoverUnreleased ?? true}
           disabled={!settings.data || save.isPending}
-          onChange={(discoverUnreleased) => save.mutate({ discoverUnreleased }, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) })}
+          onChange={(discoverUnreleased) => save.mutate({ discoverUnreleased })}
         />
         <SwitchRow
           title="Hide other versions of my games"
           hint="Originals, remasters, ports and expanded versions of games in your library, in Discover and Related games. Newer remakes still show."
           checked={settings.data?.hideVersions ?? false}
           disabled={!settings.data || save.isPending}
-          onChange={(hideVersions) =>
-            save.mutate(
-              { hideVersions },
-              {
-                onSuccess: () => {
-                  void qc.invalidateQueries({ queryKey: keys.discover });
-                  void qc.invalidateQueries({ queryKey: keys.relatedAll });
-                },
-              },
-            )
-          }
+          onChange={(hideVersions) => save.mutate({ hideVersions })}
         />
         <div className="flex flex-col gap-2 py-4">
           <div className="font-semibold">Hidden picks</div>

@@ -1,4 +1,4 @@
-import { usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   DISCOVER_BROWSE_MAX,
@@ -19,7 +19,7 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { LoadFailed, QueryView } from "../components/QueryView.tsx";
 import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { WeekendSection } from "../components/WeekendSection.tsx";
-import { keys, lookupsQuery } from "../lib/api.ts";
+import { lookupsQuery } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { useOpenPick } from "../lib/nav.ts";
 import { onPick, pickSummary, usePickSheet } from "../lib/picks.ts";
@@ -144,7 +144,6 @@ interface DiscoverProps {
 function Discover({ state, filter, filtered, results, loadingResults, onShowMore, onFilter }: DiscoverProps) {
   const navigate = useNavigate();
   const toast = useToast();
-  const qc = useQueryClient();
   const queue = useAddToUpNext();
   // An Undo that fails says so too.
   const unqueue = useRemoveFromUpNext((err) => toast({ text: err.message }));
@@ -161,12 +160,11 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
     setPickBusy(pick.key, true);
     try {
       await queue.mutateAsync({ entryId });
-      void qc.invalidateQueries({ queryKey: keys.discover });
       toast({
         text: `Added ${pick.title} to Up next`,
         action: {
           label: "Undo",
-          onClick: () => unqueue.mutate(entryId, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }) }),
+          onClick: () => unqueue.mutate(entryId),
         },
       });
     } catch (err) {

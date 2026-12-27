@@ -4,7 +4,7 @@ import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage, leavesUpNext, type LibraryEntry, UP_NEXT_NUDGE } from "@zeta/shared";
 import { Banner, Button, GameRow, QueueCard, SearchField, Sheet, useSettling, useToast } from "@zeta/ui";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "../components/EmptyState.tsx";
 import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { Page } from "../components/Page.tsx";
@@ -210,7 +210,16 @@ const canQueue = (e: LibraryEntry) => !leavesUpNext(e.status) && e.upNextPositio
 
 function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const library = useQuery(libraryQuery());
-  const add = useAddToUpNext(useLateError("Couldn't add to Up next"));
+  const add = useAddToUpNext();
+  const toast = useToast();
+  /** The sheet is on screen now, whatever it was when I tapped. */
+  const showing = useRef(open);
+  useEffect(() => {
+    showing.current = open;
+    return () => {
+      showing.current = false;
+    };
+  }, [open]);
   const [q, setQ] = useState("");
   const [added, setAdded] = useState<number[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
@@ -227,10 +236,12 @@ function BacklogPicker({ open, onOpenChange }: { open: boolean; onOpenChange: (o
     mark(e.id, true);
     try {
       await add.mutateAsync({ entryId: e.id });
-      setAdded((a) => [...a, e.id]);
+      if (showing.current) setAdded((a) => [...a, e.id]);
       setFailed(null);
     } catch (err) {
-      setFailed(`${e.game.title}: ${errorMessage(err)}`);
+      const why = `${e.game.title}: ${errorMessage(err)}`;
+      if (showing.current) setFailed(why);
+      else toast({ text: `Couldn't add ${why}` });
     } finally {
       mark(e.id, false);
     }
