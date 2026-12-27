@@ -14,6 +14,7 @@ services:
       ZETA_LOG_LEVEL: info # debug adds every request
       # ZETA_TRUST_PROXY: "1"          # only behind a reverse proxy
       # ZETA_TRUSTED_PROXIES: 172.18.0.0/16  # the proxy's address (default: loopback only)
+      # ZETA_CLIENT_IP_HEADER: CF-Connecting-IP  # behind Cloudflare and a second proxy
       # ZETA_ALLOWED_HOSTS: zeta.example.com  # extra names while login is off
       # ZETA_RESET_LOGIN: "1"          # one start only: forget a lost password
       # Update from Settings: see docs/updating.md for the Watchtower service to add.

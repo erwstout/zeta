@@ -30,6 +30,14 @@ describe("config", () => {
     }
   });
 
+  it("reads and checks the client address header", () => {
+    expect(loadConfig({}, "/app/dist").clientIpHeader).toBeUndefined();
+    expect(loadConfig({ ZETA_CLIENT_IP_HEADER: " CF-Connecting-IP " }, "/app/dist").clientIpHeader).toBe("CF-Connecting-IP");
+    for (const bad of ["CF Connecting IP", "x-real-ip,cf-connecting-ip", "a:b"]) {
+      expect(() => loadConfig({ ZETA_CLIENT_IP_HEADER: bad }), bad).toThrow(/ZETA_CLIENT_IP_HEADER/);
+    }
+  });
+
   it("reads Watchtower settings, both or neither", () => {
     expect(loadConfig({}, "/app/dist").watchtower).toBeNull();
     expect(loadConfig({ ZETA_WATCHTOWER_URL: "http://watchtower:8080/", ZETA_WATCHTOWER_TOKEN: " s3cret " }, "/app/dist").watchtower).toEqual({

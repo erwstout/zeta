@@ -17,6 +17,8 @@ export interface Config {
   trustProxy: boolean;
   /** ZETA_TRUSTED_PROXIES: the proxy's addresses or ranges (comma separated). Empty = loopback only. */
   trustedProxies: string[];
+  /** ZETA_CLIENT_IP_HEADER: the header the proxy puts the caller's address in. Undefined = the last X-Forwarded-For hop. */
+  clientIpHeader?: string;
   /** ZETA_ALLOWED_HOSTS: extra host names allowed while login is off (comma separated). */
   allowedHosts: string[];
   /** ZETA_RESET_LOGIN=1: forget the password at startup. */
@@ -51,6 +53,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
   } catch (err) {
     throw new Error(`ZETA_TRUSTED_PROXIES: ${errorMessage(err)}`);
   }
+  const clientIpHeader = text(env.ZETA_CLIENT_IP_HEADER);
+  if (clientIpHeader && !/^[a-z0-9-]+$/i.test(clientIpHeader)) {
+    throw new Error(`ZETA_CLIENT_IP_HEADER must be a header name like CF-Connecting-IP, got "${clientIpHeader}"`);
+  }
   const dataDir = resolve(text(env.ZETA_DATA_DIR) ?? "/data");
   const watchtower = watchtowerConfig(env);
   return {
@@ -64,6 +70,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     migrationsDir: resolve(text(env.ZETA_MIGRATIONS_DIR) ?? resolve(baseDir, "../drizzle")),
     trustProxy: flag(env.ZETA_TRUST_PROXY),
     trustedProxies,
+    clientIpHeader,
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
     resetLogin: flag(env.ZETA_RESET_LOGIN),
     watchtower,

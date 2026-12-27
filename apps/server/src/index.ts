@@ -32,6 +32,9 @@ if (config.trustProxy && !config.trustedProxies.length) {
     "ZETA_TRUST_PROXY is on with no ZETA_TRUSTED_PROXIES: forwarded headers are only read from loopback (a proxy on this machine). Set ZETA_TRUSTED_PROXIES to your proxy's address.",
   );
 }
+if (!config.trustProxy && config.clientIpHeader) {
+  log.warn("ZETA_CLIENT_IP_HEADER is set but ZETA_TRUST_PROXY is off, so it is ignored. Set ZETA_TRUST_PROXY=1 to use it.");
+}
 if (!config.trustProxy && config.trustedProxies.length) {
   log.warn("ZETA_TRUSTED_PROXIES is set but ZETA_TRUST_PROXY is off, so forwarded headers are ignored. Set ZETA_TRUST_PROXY=1 to use them.");
 }
@@ -96,6 +99,7 @@ const app = createApp({
   steam,
   trustProxy: config.trustProxy,
   trustedProxies: config.trustedProxies,
+  clientIpHeader: config.clientIpHeader,
   allowedHosts: config.allowedHosts,
   homeAssistant: config.homeAssistant,
 });

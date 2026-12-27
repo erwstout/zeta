@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { authSessions } from "../src/db/schema.ts";
 import { deviceName } from "../src/deviceName.ts";
+import { log } from "../src/log.ts";
 import { DAY } from "../src/time.ts";
 import { Auth, hashPassword, LoginThrottle, resetLogin, resetLoginOnce, verifyPassword } from "../src/auth.ts";
 import { Hono } from "hono";
@@ -256,6 +257,31 @@ describe("login", () => {
     // Through the listed proxy (also as an IPv4-mapped address), each client has its own count.
     expect((await from("::ffff:172.18.0.2", "198.51.100.3")).status).toBe(401);
     expect((await from("172.18.0.2", "198.51.100.4")).status).toBe(401);
+  });
+
+  it("reads the caller's address from the proxy's own header, behind more than one proxy", async () => {
+    const database = await testDatabase();
+    const network = { trustProxy: true, trustedProxies: ["10.0.0.0/8"], clientIpHeader: "CF-Connecting-IP" };
+    const { app } = await testApp({ database, ...network, auth: new Auth(database.db, new LoginThrottle({ max: 1 }), network) });
+    await enableLogin(app);
+    // As on Render: visitor, Cloudflare, Render's balancer (a new one now and then).
+    const from = async (peer: string, visitor: string | null, balancer = "10.226.90.65") => {
+      const headers = { "Content-Type": "application/json", "X-Forwarded-For": `${visitor ?? "203.0.113.50"}, 172.71.195.123, ${balancer}` };
+      const init = { ...json("POST", { password: "nope" }), headers: visitor ? { ...headers, "CF-Connecting-IP": visitor } : headers };
+      return (await app.request("/api/auth/login", init, { incoming: { socket: { remoteAddress: peer } } })).status;
+    };
+    expect(await from("10.0.0.2", "203.0.113.1")).toBe(401);
+    expect(await from("10.0.0.2", "203.0.113.1", "10.226.90.66")).toBe(429);
+    expect(await from("10.0.0.2", "203.0.113.2")).toBe(401);
+    // Without the header, or with junk in it: the last X-Forwarded-For hop, and one warning that names no address.
+    const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+    expect(await from("10.0.0.2", null)).toBe(401);
+    expect(await from("10.0.0.2", "junk")).toBe(429);
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/no address in CF-Connecting-IP(?!.*\d+\.\d+)/)]]);
+    warn.mockRestore();
+    // From anyone but the proxy it means nothing.
+    expect(await from("192.168.1.50", "203.0.113.3")).toBe(401);
+    expect(await from("192.168.1.50", "203.0.113.4")).toBe(429);
   });
 
   it("limits a known device on its own", async () => {
