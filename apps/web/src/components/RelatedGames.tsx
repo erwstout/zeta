@@ -6,7 +6,7 @@ import { useAddPicks } from "../lib/discover.ts";
 import { igdbIdOf } from "../lib/games.ts";
 import { useLookupsAvailable } from "../lib/lookups.ts";
 import { useOpenPick } from "../lib/nav.ts";
-import { pickSummary } from "../lib/picks.ts";
+import { onPick, pickSummary } from "../lib/picks.ts";
 
 const relationLabel = { series: "Same series", similar: "Similar game" } as const;
 
@@ -30,11 +30,7 @@ function Row({ games, library }: { games: RelatedGame[]; library: LibraryEntry[]
 
   const owned = new Map(library.map((e) => [igdbIdOf(e), e.id] as const));
   const picks = games.map((g) => toPick(g, owned.get(g.igdbId) ?? null));
-  const byKey = new Map<string, DiscoverPick>(picks.map((p) => [p.key, p]));
-  const act = (fn: (p: DiscoverPick) => void) => (s: PickSummary) => {
-    const p = byKey.get(s.id);
-    if (p) fn(p);
-  };
+  const act = onPick(picks);
 
   return (
     <PickRow

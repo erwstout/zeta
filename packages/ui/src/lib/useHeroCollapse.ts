@@ -1,6 +1,5 @@
 import { type RefObject, useLayoutEffect } from "react";
-
-const reduceMotion = "(prefers-reduced-motion: reduce)";
+import { REDUCED_MOTION } from "./reducedMotion";
 
 /**
  * Drives a collapsing hero. The hero is sticky at the top of the page; as the page scrolls, the sheet right after
@@ -20,7 +19,7 @@ export function useHeroCollapse(hero: RefObject<HTMLElement | null>, bar: RefObj
     if (!enabled || !el || !barEl) return;
     const root = document.documentElement;
     const scrollPadding = root.style.scrollPaddingTop;
-    const motion = typeof window.matchMedia === "function" ? window.matchMedia(reduceMotion) : undefined;
+    const motion = typeof window.matchMedia === "function" ? window.matchMedia(REDUCED_MOTION) : undefined;
 
     // Sizes change only on resize (or font load), not per scroll frame: measured by the ResizeObserver.
     let height = 0;

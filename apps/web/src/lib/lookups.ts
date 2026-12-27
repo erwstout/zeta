@@ -1,6 +1,6 @@
 import { type Query, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LookupStatus } from "@zeta/shared";
-import { discoverPicksOnly, invalidateDiscover, keys, lookupsQuery } from "./api.ts";
+import { discoverPicksOnly, invalidateDiscover, keys, lookupsQuery, writeAnswer } from "./api.ts";
 
 /** Whether IGDB can be used: lookups are on and a key is saved. False until known: nothing from IGDB is asked for or shown before that. */
 export const useLookupsAvailable = () => useQuery(lookupsQuery()).data?.available ?? false;
@@ -11,8 +11,8 @@ export const useLookupsOff = () => useQuery(lookupsQuery()).data?.available === 
 /** Keeps the cache in step after the IGDB key or the lookups switch changes. */
 export function useLookupsUpdated() {
   const qc = useQueryClient();
-  return (status: LookupStatus) => {
-    qc.setQueryData(keys.lookups, status);
+  return async (status: LookupStatus) => {
+    await writeAnswer(qc, lookupsQuery(), status);
     // Searches, add-ons and related games all depend on it; the status itself is fresh.
     const answers = { queryKey: keys.lookups, predicate: (q: Query) => q.queryKey.length > keys.lookups.length };
     if (!status.available) {

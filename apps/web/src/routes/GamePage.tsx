@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { GameStatus, LibraryEntry } from "@zeta/shared";
-import { Banner, Button, CountUp, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, StarRating, useToast } from "@zeta/ui";
+import { Button, CountUp, formatMinutes, GameHero, HeroSheet, IconButton, MetaGrid, StarRating, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { Addons } from "../components/Addons.tsx";
 import { EarlierPlaytimeSheet } from "../components/EarlierPlaytimeSheet.tsx";
 import { EditGameSheet } from "../components/EditGameSheet.tsx";
 import { EmptyState } from "../components/EmptyState.tsx";
+import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { About } from "../components/game/About.tsx";
 import { ArtButtons, RestoreArtButton } from "../components/game/ArtButtons.tsx";
 import { DeleteSheet } from "../components/game/DeleteSheet.tsx";
@@ -27,6 +28,7 @@ import { igdbIdOf, playedOnSteam, toSummary, usePatchEntry } from "../lib/games.
 import { useLookupsAvailable } from "../lib/lookups.ts";
 import { useGoBack } from "../lib/nav.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
+import { useSaveError } from "../lib/useSaveError.ts";
 
 /** Edge to edge on a phone. The top corners square off as the hero collapses. */
 export const heroOnPage = "-mx-5 -mt-6 md:mx-0 md:mt-0 md:rounded-t-[calc(var(--radius-2xl)*(1-var(--hero-p,0)))]";
@@ -70,6 +72,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
   const patch = usePatchEntry(entry.id);
   // Its own mutation, so the stars can show the rating being saved: the next tap or key goes on from there.
   const rate = usePatchEntry(entry.id);
+  const error = useSaveError(patch, rate);
   const rating = (rate.isPending ? rate.variables.rating : entry.rating) ?? 0;
   const actions = useAppActions();
   const lookups = useLookupsAvailable();
@@ -105,11 +108,7 @@ function GameDetails({ entry }: { entry: LibraryEntry }) {
           <UpNextButton entry={entry} />
           <StarRating label="My rating" value={rating / 2} onChange={(v) => rate.mutate({ rating: v ? Math.round(v * 2) : null })} />
         </section>
-        {(patch.isError || rate.isError) && (
-          <Banner tone="warn" title="Couldn't save">
-            {(patch.error ?? rate.error)?.message}
-          </Banner>
-        )}
+        <ErrorBanner title="Couldn't save" error={error} />
 
         <Section title="My details" action={{ label: "Edit", onClick: () => setSheet("edit") }}>
           <MetaGrid

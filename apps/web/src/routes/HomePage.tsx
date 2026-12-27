@@ -45,8 +45,8 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
   const navigate = useNavigate();
   const actions = useAppActions();
   const toast = useToast();
-  const start = useStartGame();
   const byId = new Map(entries.map((e) => [String(e.id), e]));
+  const start = useStartGame((err, id) => toast({ text: `Couldn't start ${byId.get(String(id))?.game.title ?? "the game"}: ${err.message}` }));
   const playing = playingOrder(entries);
   const queue = upNextOrder(entries);
   const open = useOpenGame();
@@ -81,12 +81,7 @@ function Home({ entries }: { entries: LibraryEntry[] }) {
           onOpen={(g) => open(g.id)}
           onSeeAll={() => navigate({ to: "/up-next" })}
           starting={start.isPending}
-          onStart={(g) =>
-            start.mutate(Number(g.id), {
-              onSuccess: () => toast({ text: `Now playing ${g.title}` }),
-              onError: (err) => toast({ text: `Couldn't start ${g.title}: ${err.message}` }),
-            })
-          }
+          onStart={(g) => start.mutate(Number(g.id), { onSuccess: () => toast({ text: `Now playing ${g.title}` }) })}
         />
 
         <QuickStats entries={entries} playing={playing.length} />

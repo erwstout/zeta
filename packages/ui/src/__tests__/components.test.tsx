@@ -153,6 +153,15 @@ describe("molecules", () => {
     await userEvent.click(screen.getByRole("button", { name: /More time/ }));
     expect(onChange).toHaveBeenCalledWith(15);
   });
+
+  it("DurationStepper stops at its limit", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<DurationStepper minutes={50} max={60} onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: /More time/ }));
+    expect(onChange).toHaveBeenCalledWith(60);
+    rerender(<DurationStepper minutes={60} max={60} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: /More time/ })).toBeDisabled();
+  });
 });
 
 describe("HoursInput", () => {

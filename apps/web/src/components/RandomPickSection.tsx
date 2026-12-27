@@ -27,9 +27,10 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
   const qc = useQueryClient();
   const open = useOpenGame();
   const toast = useToast();
-  const start = useStartGame();
-  const queue = useAddToUpNext();
-  const unqueue = useRemoveFromUpNext();
+  const onError = (err: Error) => toast({ text: err.message });
+  const start = useStartGame(onError);
+  const queue = useAddToUpNext(onError);
+  const unqueue = useRemoveFromUpNext(onError);
   const [state, setState] = useState<RandomPickState>(
     () =>
       qc.getQueryData<RandomPickState>(keys.randomPick) ?? {
@@ -62,19 +63,15 @@ function Picker({ entries, spinnable }: { entries: LibraryEntry[]; spinnable: Li
     if (next.entry.game.heroUrl) new Image().src = next.entry.game.heroUrl;
     setState({ ...state, seenOnLanding: next.seen, entryId: next.entry.id, run: spinReel(pool.map(toSummary), toSummary(next.entry), state.run) });
   };
-  const onError = (err: Error) => toast({ text: err.message });
-
   const play = (e: LibraryEntry) =>
     start.mutate(e.id, {
       onSuccess: () => toast({ text: `Now playing ${e.game.title}`, action: { label: "Open", onClick: () => open(e.id) } }),
-      onError,
     });
   const queueUp = (e: LibraryEntry) =>
     queue.mutate(
       { entryId: e.id },
       {
-        onSuccess: () => toast({ text: `Added ${e.game.title} to Up next`, action: { label: "Undo", onClick: () => unqueue.mutate(e.id, { onError }) } }),
-        onError,
+        onSuccess: () => toast({ text: `Added ${e.game.title} to Up next`, action: { label: "Undo", onClick: () => unqueue.mutate(e.id) } }),
       },
     );
 

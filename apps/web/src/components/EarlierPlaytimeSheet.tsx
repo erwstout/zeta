@@ -1,7 +1,9 @@
 import { isIsoDate, type LibraryEntry, localIsoDate, MAX_EARLIER_MINUTES } from "@zeta/shared";
-import { Banner, Button, Chip, formatMinutes, HoursInput, Sheet, TextInput, useToast } from "@zeta/ui";
+import { Button, Chip, formatMinutes, HoursInput, Sheet, TextInput, useToast } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "./ErrorBanner.tsx";
 import { useEarlierPlaytime } from "../lib/games.ts";
+import { useSaveError } from "../lib/useSaveError.ts";
 import { Field } from "./Field.tsx";
 
 export interface EarlierPlaytimeSheetProps {
@@ -37,7 +39,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
   const logged = entry.minutesLogged;
   const fromSteam = entry.steam?.minutes && !entry.steam.counted ? entry.steam.minutes - logged : 0;
 
-  const error = save.error ?? remove.error;
+  const error = useSaveError(save, remove);
   const busy = save.isPending || remove.isPending;
   const validDate = until === "" || isIsoDate(until);
   const submit = () => {
@@ -98,11 +100,7 @@ function EarlierForm({ entry, onDone }: { entry: LibraryEntry; onDone: () => voi
         isn't a session, so it stays out of the play log and "this week".
       </p>
 
-      {error && (
-        <Banner tone="warn" title="Couldn't save">
-          {error.message}
-        </Banner>
-      )}
+      <ErrorBanner title="Couldn't save" error={error} />
 
       <div className="flex gap-2">
         {entry.earlier && (

@@ -1,4 +1,4 @@
-import { usePrefetchQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   DISCOVER_BROWSE_MAX,
@@ -19,10 +19,10 @@ import { HidePickSheet } from "../components/HidePickSheet.tsx";
 import { LoadFailed, QueryView } from "../components/QueryView.tsx";
 import { RandomPickSection } from "../components/RandomPickSection.tsx";
 import { WeekendSection } from "../components/WeekendSection.tsx";
-import { keys, lookupsQuery } from "../lib/api.ts";
+import { lookupsQuery } from "../lib/api.ts";
 import { plural } from "../lib/format.ts";
 import { useOpenPick } from "../lib/nav.ts";
-import { pickSummary, usePickSheet } from "../lib/picks.ts";
+import { onPick, pickSummary, usePickSheet } from "../lib/picks.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
 import { discoverBrowseQuery, discoverQuery, useAddPicks, useHidePicks, useRefreshDiscover } from "../lib/discover.ts";
 import type { DiscoverSearch } from "../lib/discoverFilter.ts";
@@ -58,8 +58,8 @@ export function DiscoverPage() {
   const everything = useQuery(discoverBrowseQuery({}, DISCOVER_BROWSE_PAGE));
   // For the page of a new game: it shows nothing until it knows that lookups are on.
   usePrefetchQuery(lookupsQuery());
-  const refresh = useRefreshDiscover();
   const toast = useToast();
+  const refresh = useRefreshDiscover((err) => toast({ text: err.message }));
   usePageTitle("Discover");
   const setFilter = ({ released, genre }: DiscoverSearch) => void navigate({ to: "/discover", search: { released, genre } });
   const state = discover.data;
@@ -78,7 +78,7 @@ export function DiscoverPage() {
                 label={state.refreshing ? "Refreshing…" : "Refresh"}
                 spinning={state.refreshing}
                 disabled={state.refreshing || refresh.isPending}
-                onClick={() => refresh.mutate(undefined, { onError: (err) => toast({ text: err.message }) })}
+                onClick={() => refresh.mutate()}
               />
             ) : undefined
           }
@@ -144,19 +144,14 @@ interface DiscoverProps {
 function Discover({ state, filter, filtered, results, loadingResults, onShowMore, onFilter }: DiscoverProps) {
   const navigate = useNavigate();
   const toast = useToast();
-  const qc = useQueryClient();
   const queue = useAddToUpNext();
-  const unqueue = useRemoveFromUpNext();
+  // An Undo that fails says so too.
+  const unqueue = useRemoveFromUpNext((err) => toast({ text: err.message }));
   const hiding = usePickSheet();
   const { add, busy, setPickBusy } = useAddPicks();
   const hide = useHidePicks(add);
   const open = useOpenPick({ suggested: true });
-  // An Undo that fails says so too.
-  const onError = (err: Error) => toast({ text: err.message });
-
-  const byKey = new Map<string, DiscoverPick>(
-    [...state.rows.flatMap((r) => r.picks), ...(results ? [...results.picks, ...results.backlog] : [])].map((p) => [p.key, p]),
-  );
+  const act = onPick(state.rows.flatMap((r) => r.picks));
 
   // Not mutate() callbacks here: those only run for the latest call, and several can run at once.
   const queueUp = async (pick: DiscoverPick) => {
@@ -165,12 +160,11 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
     setPickBusy(pick.key, true);
     try {
       await queue.mutateAsync({ entryId });
-      void qc.invalidateQueries({ queryKey: keys.discover });
       toast({
         text: `Added ${pick.title} to Up next`,
         action: {
           label: "Undo",
-          onClick: () => unqueue.mutate(entryId, { onSuccess: () => void qc.invalidateQueries({ queryKey: keys.discover }), onError }),
+          onClick: () => unqueue.mutate(entryId),
         },
       });
     } catch (err) {
@@ -221,20 +215,9 @@ function Discover({ state, filter, filtered, results, loadingResults, onShowMore
           busyIds={busy}
           actionLabel={row.id === "backlog" ? "Up next" : "Add"}
           actionIcon={row.id === "backlog" ? "queue" : "plus"}
-          onAction={(p) => {
-            const pick = byKey.get(p.id);
-            if (!pick) return;
-            if (row.id === "backlog") void queueUp(pick);
-            else void add(pick);
-          }}
-          onOpen={(p) => {
-            const pick = byKey.get(p.id);
-            if (pick) open(pick);
-          }}
-          onHide={(p) => {
-            const pick = byKey.get(p.id);
-            if (pick) hiding.show(pick);
-          }}
+          onAction={act((pick) => void (row.id === "backlog" ? queueUp(pick) : add(pick)))}
+          onOpen={act(open)}
+          onHide={act(hiding.show)}
         />
       ));
 

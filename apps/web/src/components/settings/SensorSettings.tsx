@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SensorsStatus } from "@zeta/shared";
-import { Banner, SettingRow, Switch } from "@zeta/ui";
-import { api, keys, read, sensorsQuery } from "../../lib/api.ts";
+import { Banner } from "@zeta/ui";
+import { api, keys, read, sensorsQuery, writeAnswer } from "../../lib/api.ts";
+import { useLateError } from "../../lib/useLateError.ts";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
+import { SwitchRow } from "../SwitchRow.tsx";
 
 /** Everything that is sent: people agree to this when they turn it on. Keep it in step with sensorsState on the server. */
 const WHAT =
@@ -21,24 +24,19 @@ export function SensorSettings() {
       await qc.cancelQueries({ queryKey: keys.sensors });
       return read(api.sensors.enabled.$put({ json: { enabled } }));
     },
-    onSuccess: (s) => qc.setQueryData(keys.sensors, s),
+    onSuccess: (s) => writeAnswer(qc, sensorsQuery(), s),
+    onError: useLateError("Couldn't change the sensors"),
   });
   const s = status.data;
   return (
     <Section title="Home Assistant">
       <Rows>
-        <SettingRow
+        <SwitchRow
           title="Sensors"
           hint={s?.enabled ? connectionHint(s) : s?.removing ? removingHint(s) : `Off by default. ${WHAT} ${PRIVACY}`}
-          trailing={({ labelId, hintId }) => (
-            <Switch
-              aria-labelledby={labelId}
-              aria-describedby={hintId}
-              checked={s?.enabled ?? false}
-              disabled={!s || (!s.available && !s.enabled) || toggle.isPending}
-              onCheckedChange={(on) => toggle.mutate(on)}
-            />
-          )}
+          checked={s?.enabled ?? false}
+          disabled={!s || (!s.available && !s.enabled) || toggle.isPending}
+          onChange={(on) => toggle.mutate(on)}
         />
       </Rows>
       <PartFailed title="Couldn't load the Home Assistant settings" query={status} />
@@ -48,7 +46,7 @@ export function SensorSettings() {
           {s.error}
         </Banner>
       )}
-      {toggle.isError && <Banner tone="warn">{toggle.error.message}</Banner>}
+      <ErrorBanner error={toggle.error} />
     </Section>
   );
 }

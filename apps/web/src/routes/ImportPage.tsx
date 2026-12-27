@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type FileImportSource, IMPORT_TOO_LARGE, type ImportJobSummary, MAX_IMPORT_BYTES, type SteamStatus } from "@zeta/shared";
 import { Banner, Button, Select, SettingRow } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { FieldError } from "../components/Field.tsx";
 import { FileInput } from "../components/FileInput.tsx";
 import { Page } from "../components/Page.tsx";
@@ -73,7 +74,7 @@ export function ImportPage() {
           />
         </Rows>
         <PartFailed title="Couldn't check Steam" query={steam} />
-        {startSteam.isError && <Banner tone="warn">{startSteam.error.message}</Banner>}
+        <ErrorBanner error={startSteam.error} />
       </Section>
 
       <Section title="From a file">
@@ -107,7 +108,7 @@ export function ImportPage() {
             />
           </div>
           {tooLarge && <FieldError>{IMPORT_TOO_LARGE}</FieldError>}
-          {upload.isError && <Banner tone="warn">{upload.error.message}</Banner>}
+          <ErrorBanner error={upload.error} />
           <div>
             <Button type="submit" size="sm" variant="primary" icon="import" disabled={!file || tooLarge || upload.isPending}>
               {upload.isPending ? "Uploading…" : "Upload and match"}

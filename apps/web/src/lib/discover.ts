@@ -1,10 +1,19 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
-import { type DiscoverBrowse, type DiscoverPick, type DiscoverState, errorMessage, type GameStatus, type HidePick, type LibraryEntry } from "@zeta/shared";
+import {
+  type ApiErrorBody,
+  type DiscoverBrowse,
+  type DiscoverPick,
+  type DiscoverState,
+  errorMessage,
+  type GameStatus,
+  type HidePick,
+  type LibraryEntry,
+} from "@zeta/shared";
 import { useRouter } from "@tanstack/react-router";
 import { useToast } from "@zeta/ui";
 import { useAppActions } from "./actions.tsx";
 import type { DiscoverSearch } from "./discoverFilter.ts";
-import { api, ApiError, invalidateOwned, keys, read } from "./api.ts";
+import { api, ApiError, invalidateOwned, keys, read, writeAnswer } from "./api.ts";
 import { useOpenGame } from "./nav.ts";
 import { addPickAction } from "./picks.ts";
 import { useBusySet } from "./useBusySet.ts";
@@ -58,11 +67,13 @@ function useDropPicks() {
   };
 }
 
-export function useRefreshDiscover() {
+/** `onError` also runs once the page is gone. */
+export function useRefreshDiscover(onError: (err: Error) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => read(api.discover.refresh.$post()),
-    onSuccess: (state) => qc.setQueryData(keys.discover, state),
+    onSuccess: (state) => writeAnswer(qc, discoverQuery(), state),
+    onError,
   });
 }
 
@@ -80,10 +91,11 @@ export function useHidePick() {
   });
 }
 
-export function useUnhidePick() {
+export function useUnhidePick(onError?: (err: Error) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (key: string) => read(api.discover.hidden[":key"].$delete({ param: { key } })),
+    onError,
     onSettled: () => qc.invalidateQueries({ queryKey: keys.discover }),
   });
 }
@@ -136,11 +148,11 @@ export function useAddPicks() {
         ...link(entry.id),
       });
     } catch (err) {
-      const dup = err instanceof ApiError && err.status === 409 ? err.body.duplicate : undefined;
-      if (dup && err instanceof ApiError && err.body.exact) {
+      const { duplicate: dup, exact }: ApiErrorBody = err instanceof ApiError && err.status === 409 ? err.body : {};
+      if (dup && exact) {
         // Added elsewhere (another tab or device): catch up.
         void invalidateOwned(qc);
-        toast({ text: err.message, ...link(dup.id) });
+        toast({ text: errorMessage(err), ...link(dup.id) });
       } else {
         // Remakes often share a title with a game I own: let me add them anyway.
         toast({ text: errorMessage(err), ...(dup && { action: { label: "Add anyway", onClick: () => void add(pick, status, true) } }) });

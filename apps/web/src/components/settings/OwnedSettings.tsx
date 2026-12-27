@@ -1,6 +1,7 @@
 import { MAX_NAME_LENGTH, platformNames } from "@zeta/shared";
-import { Banner, Button, Chip, TextInput } from "@zeta/ui";
+import { Button, Chip, TextInput } from "@zeta/ui";
 import { useState } from "react";
+import { ErrorBanner } from "../ErrorBanner.tsx";
 import { useSettings } from "./useSettings.ts";
 import { STOREFRONTS } from "../Owned.tsx";
 import { PartFailed } from "../QueryView.tsx";
@@ -31,7 +32,7 @@ export function OwnedSettings() {
         />
       </Rows>
       <PartFailed title="Couldn't load this section" query={settings} />
-      {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
+      <ErrorBanner error={save.error} />
     </Section>
   );
 }

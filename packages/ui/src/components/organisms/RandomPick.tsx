@@ -1,13 +1,11 @@
 import { type ReactNode, useRef, useState } from "react";
 import type { ReelGame, ReelRun } from "../../lib/reel";
 import { reducedMotion } from "../../lib/reducedMotion";
+import { SETTLE_MS } from "../../lib/useSettling";
 import { cn } from "../../lib/utils";
 import { Art } from "../atoms/Art";
 import { Button } from "../atoms/Button";
 import { CoverReel } from "../molecules/CoverReel";
-
-/** After landing, taps don't count for this long: a late tap on Spin would hit the button that took its place. */
-const SETTLE_MS = 600;
 
 export interface RandomPickResult extends ReelGame {
   heroUrl?: string | null;
@@ -40,6 +38,7 @@ export interface RandomPickProps {
 export function RandomPick({ run, count, result, onSpin, onLanded, onOpen, actions, className }: RandomPickProps) {
   const root = useRef<HTMLDivElement>(null);
   const landedAt = useRef(Number.NEGATIVE_INFINITY);
+  /** Just after landing, taps don't count: a late tap on Spin would hit the button that took its place. */
   const settling = () => performance.now() - landedAt.current < SETTLE_MS;
   const spinning = run.start !== run.end;
   const [passing, setPassing] = useState<{ run: ReelRun; index: number } | null>(null);

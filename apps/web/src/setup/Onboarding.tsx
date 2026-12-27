@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { localTimeZone } from "@zeta/shared";
 import { Banner, OptionCard, OptionGroup, SetupStep } from "@zeta/ui";
 import { useEffect, useRef, useState } from "react";
+import { ErrorBanner } from "../components/ErrorBanner.tsx";
 import { IgdbKeyForm } from "../components/IgdbKeyForm.tsx";
 import { useNewPassword } from "../components/NewPassword.tsx";
 import { useSettings } from "../components/settings/useSettings.ts";
 import { TimeZoneSelect } from "../components/TimeZoneSelect.tsx";
-import { api, keys, lookupsQuery, read } from "../lib/api.ts";
+import { api, authQuery, lookupsQuery, read, writeAnswer } from "../lib/api.ts";
 import { useLookupsUpdated } from "../lib/lookups.ts";
 import { browserTimeZone, timeIn } from "../lib/timeZone.ts";
 import { usePageTitle } from "../lib/usePageTitle.ts";
@@ -32,7 +33,7 @@ export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProp
     mutationFn: () => read(api.auth.onboarded.$post()),
     onSuccess: (s) => {
       onDone(importNext ? "/import" : "/library");
-      qc.setQueryData(keys.auth, s);
+      return writeAnswer(qc, authQuery(), s);
     },
   });
   usePageTitle("Set up");
@@ -98,7 +99,7 @@ export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProp
         onNext={() => finish.mutate()}
         onBack={back}
       >
-        {finish.isError && <Banner tone="warn">{finish.error.message}</Banner>}
+        <ErrorBanner error={finish.error} />
       </SetupStep>
     );
   }
@@ -112,9 +113,9 @@ function LoginStep({ loginEnabled, loginLocked, onNext, onBack }: LoginStepProps
   const pw = useNewPassword("Password");
   const save = useMutation({
     mutationFn: () => read(api.auth.password.$put({ json: { password: pw.password } })),
-    onSuccess: (s) => {
+    onSuccess: async (s) => {
       // Keep setup showing: only "Go to my library" finishes it.
-      qc.setQueryData(keys.auth, { ...s, onboarded: false });
+      await writeAnswer(qc, authQuery(), { ...s, onboarded: false });
       onNext();
     },
   });
@@ -166,7 +167,7 @@ function LoginStep({ loginEnabled, loginLocked, onNext, onBack }: LoginStepProps
           ) : (
             <Banner tone="warn">Anyone who can reach this server on your network can open and change your library.</Banner>
           )}
-          {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
+          <ErrorBanner error={save.error} />
         </div>
       )}
     </SetupStep>
@@ -205,7 +206,7 @@ function TimeZoneStep({ picked, onChange, onNext, onBack }: TimeZoneStepProps) {
       <div className="flex flex-col gap-3">
         {!settings.isPending && <TimeZoneSelect aria-label="Time zone" value={timeZone} onValueChange={onChange} disabled={save.isPending} />}
         {!settings.isPending && time && <p className="text-small text-muted">It's {time} there now.</p>}
-        {save.isError && <Banner tone="warn">{save.error.message}</Banner>}
+        <ErrorBanner error={save.error} />
       </div>
     </SetupStep>
   );
@@ -217,8 +218,8 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
   const [choice, setChoice] = useState<"igdb" | "offline">("igdb");
   const setEnabled = useMutation({
     mutationFn: (enabled: boolean) => read(api.lookups.enabled.$put({ json: { enabled } })),
-    onSuccess: (s) => {
-      lookupsUpdated(s);
+    onSuccess: async (s) => {
+      await lookupsUpdated(s);
       onNext();
     },
   });
@@ -253,7 +254,7 @@ function LookupsStep({ onNext, onBack }: { onNext: () => void; onBack: () => voi
           />
         </OptionGroup>
         {choice === "igdb" && (configured ? <Banner title="Key saved">Searches run on this server, never in your browser.</Banner> : <IgdbKeyForm />)}
-        {setEnabled.isError && <Banner tone="warn">{setEnabled.error.message}</Banner>}
+        <ErrorBanner error={setEnabled.error} />
       </div>
     </SetupStep>
   );

@@ -31,21 +31,26 @@ function useApplyOrder() {
   };
 }
 
-export function useAddToUpNext() {
+/** For the hooks below: like useLateError, it also runs once the component is gone. */
+type OnError = (err: Error) => void;
+
+export function useAddToUpNext(onError?: OnError) {
   const qc = useQueryClient();
   const apply = useApplyOrder();
   return useMutation({
     mutationFn: (body: { entryId: number; top?: boolean }) => read(api["up-next"].$post({ json: body })),
     onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),
+    onError,
   });
 }
 
-export function useRemoveFromUpNext() {
+export function useRemoveFromUpNext(onError?: OnError) {
   const qc = useQueryClient();
   const apply = useApplyOrder();
   return useMutation({
     mutationFn: (entryId: number) => read(api["up-next"][":entryId"].$delete({ param: { entryId: String(entryId) } })),
     onSuccess: ({ ids }) => writeLibrary(qc, () => apply(ids)),
+    onError,
   });
 }
 
@@ -73,7 +78,7 @@ export function useUndoRemove() {
  * order back, and with quick taps only the answer to the last order sent is
  * applied, whatever order the answers arrive in.
  */
-export function useReorderUpNext() {
+export function useReorderUpNext(onError?: OnError) {
   const qc = useQueryClient();
   const apply = useApplyOrder();
   const lastSent = useRef(0);
@@ -88,7 +93,10 @@ export function useReorderUpNext() {
     onSuccess: ({ ids }, _vars, context) => {
       if (context?.seq === lastSent.current) apply(ids);
     },
-    onError: () => invalidateLibrary(qc),
+    onError: (err) => {
+      onError?.(err);
+      return invalidateLibrary(qc);
+    },
   });
 }
 
@@ -101,10 +109,11 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
 }
 
 /** Start playing: status "playing", which also takes the game off Up next. */
-export function useStartGame() {
+export function useStartGame(onError?: (err: Error, id: number) => void) {
   const updated = useEntryUpdated();
   return useMutation({
     mutationFn: (id: number) => read(api.library[":id"].$patch({ param: { id: String(id) }, json: { status: "playing" } })),
     onSuccess: updated,
+    onError,
   });
 }
