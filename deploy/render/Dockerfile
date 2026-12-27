@@ -5,7 +5,7 @@
 # The Release workflow keeps the version current. An exact one, because Render
 # can keep using an old copy of `latest`. Release candidates (release/* branches)
 # set it on the generated render-demo branch.
-ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.27.0
+ARG ZETA_IMAGE=ghcr.io/erwstout/zeta:0.28.0
 FROM ${ZETA_IMAGE}
 
 # Render's proxy calls from its private network (10.x). Visitors come through

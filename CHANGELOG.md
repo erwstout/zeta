@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.0](https://github.com/erwstout/zeta/compare/v0.27.0...v0.28.0) (2026-12-27)
+
+### Features
+
+* **auth:** lock the demo's password ([#97](https://github.com/erwstout/zeta/issues/97)) ([3d5f5e8](https://github.com/erwstout/zeta/commit/3d5f5e80d6949e31387deb7b6310a832d92ed6ab))
+* show what you're playing in Home Assistant ([#98](https://github.com/erwstout/zeta/issues/98)) ([d9ed42f](https://github.com/erwstout/zeta/commit/d9ed42f23a4e4186f78f8b8376835a2c3971cc76))
+
+### Bug Fixes
+
+* **auth:** count each demo visitor separately and cap login requests ([#95](https://github.com/erwstout/zeta/issues/95)) ([7dcc0f1](https://github.com/erwstout/zeta/commit/7dcc0f174f9cdf99d4f3f289f970ee9a70f0f19e))
+* **deps:** bump the runtime group with 2 updates ([#86](https://github.com/erwstout/zeta/issues/86)) ([a80cadb](https://github.com/erwstout/zeta/commit/a80cadb2b8caf24d329b0e74e35728eaf0652cf0))
+* **import:** add a game once when lookups go off mid-import ([#93](https://github.com/erwstout/zeta/issues/93)) ([4afd2ac](https://github.com/erwstout/zeta/commit/4afd2ace3c2baaecc54bc80803b9afbd2625779b))
+
 ## [0.27.0](https://github.com/erwstout/zeta/compare/v0.26.0...v0.27.0) (2026-12-26)
 
 ### Features
