@@ -158,9 +158,12 @@ describe("update checks", () => {
   });
 
   it("says plainly when GitHub's answer makes no sense or GitHub can't be reached", async () => {
-    let github = () => Response.json({ message: "hi" });
+    let github = (): Response => Response.json({ message: "hi" });
     const { fetch } = fakeFetch({ github: () => github() });
     const { app } = await testApp({ fetch, version: "0.6.2" });
+    expect((await read(app.request("/api/updates/check", post))).checkError).toBe("Couldn't check for updates: GitHub sent an answer ZETA can't read");
+    // Not JSON, e.g. a Wi-Fi login page: none of its text is shown.
+    github = () => new Response("<html>Log in to the hotel Wi-Fi</html>");
     expect((await read(app.request("/api/updates/check", post))).checkError).toBe("Couldn't check for updates: GitHub sent an answer ZETA can't read");
     github = () => {
       throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND api.github.com"), { code: "ENOTFOUND" }) });

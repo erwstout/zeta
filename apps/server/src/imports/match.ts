@@ -161,7 +161,7 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
       } else {
         const answer = searches && key ? await searches.find(row.title) : [];
         const hits = Array.isArray(answer) ? answer : [];
-        const exact = hits.filter((h) => normalizeTitle(h.title) === key && (!row.releaseYear || !h.releaseYear || h.releaseYear === row.releaseYear));
+        const exact = hits.filter((h) => normalizeTitle(h.title) === key && yearFits(row, h));
         const ordered = [...exact, ...hits.filter((h) => !exact.includes(h))].map(igdbCandidate);
         const candidates = [...sameTitle.map(entryCandidate), ...ordered];
         const [best] = candidates;

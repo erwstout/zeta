@@ -2,7 +2,7 @@ import type { IgdbCredentials, LookupStatus } from "@zeta/shared";
 import type { Db } from "./db/client.ts";
 import { IgdbProvider } from "./providers/igdb.ts";
 import { type GameProvider, LookupsOffError } from "./providers/types.ts";
-import { deleteSetting, getSetting, setSetting } from "./settings.ts";
+import { deleteSetting, getSetting, isOn, setSetting } from "./settings.ts";
 
 /**
  * Game database lookups: whether they are on, and the provider to use.
@@ -27,18 +27,17 @@ export class Lookups {
   }
 
   async status(): Promise<LookupStatus> {
-    const [creds, lookups] = await Promise.all([getSetting(this.db, "igdb"), getSetting(this.db, "lookups")]);
-    const enabled = lookups?.enabled ?? true;
+    const [creds, enabled] = await Promise.all([getSetting(this.db, "igdb"), isOn(this.db, "lookups")]);
     return { configured: !!creds, enabled, available: !!creds && enabled };
   }
 
   /** The provider, or null when lookups are off or no key is saved. */
   async provider(): Promise<GameProvider | null> {
     const { off } = this;
-    const [creds, lookups] = await Promise.all([getSetting(this.db, "igdb"), getSetting(this.db, "lookups")]);
+    const [creds, enabled] = await Promise.all([getSetting(this.db, "igdb"), isOn(this.db, "lookups")]);
     // Turned off while reading: what was read may be from before that.
     if (off !== this.off) return this.provider();
-    if (!creds || lookups?.enabled === false) return null;
+    if (!creds || !enabled) return null;
     return this.providerFor(creds);
   }
 

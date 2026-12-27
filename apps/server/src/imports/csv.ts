@@ -120,7 +120,9 @@ export function parseDate(value: string): string | undefined {
   }
   const t = Date.parse(v.replace(/(\d)(st|nd|rd|th)\b/i, "$1"));
   if (Number.isNaN(t)) return undefined;
-  return localIsoDate(new Date(t));
+  const date = new Date(t);
+  // "Feb 30, 2024" is read as March 1: no such day, like 2024-02-30 above.
+  return date.getDate() === Number.parseInt(v.match(/\d+/)?.[0] ?? "", 10) ? localIsoDate(date) : undefined;
 }
 
 const isRealDate = (iso: string) => {

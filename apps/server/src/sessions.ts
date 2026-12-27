@@ -179,7 +179,9 @@ export async function patchSession(db: Db, id: number, patch: SessionPatch): Pro
     const set = { ...patch, ...(patch.note !== undefined && { note: patch.note || null }) };
     if (Object.keys(set).length) await tx.update(playSessions).set(set).where(eq(playSessions.id, id)).run();
     const playedOn = patch.playedOn ?? current.playedOn;
-    await applyToEntry(tx, current.entryId, playedOn, { finished: patch.finished === true && !current.finished, start: false });
+    const finished = patch.finished === true && !current.finished;
+    // Only for what this edit changes: correcting a note must not undo a start date I set since.
+    if (finished || playedOn !== current.playedOn) await applyToEntry(tx, current.entryId, playedOn, { finished, start: false });
 
     if (finishBefore) {
       await followLatestFinish(tx, current.entryId, finishBefore);

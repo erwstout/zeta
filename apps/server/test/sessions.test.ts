@@ -57,6 +57,16 @@ describe("play log", () => {
     expect((await entry(app, game)).finishedOn).toBe("2026-12-14");
   });
 
+  it("leaves a start date set by hand alone when only a session's note or time is edited", async () => {
+    const { body: s } = await log(app, game, { playedOn: "2026-12-10", minutes: 30 });
+    await send(app, "PATCH", `/api/library/${game}`, { startedOn: "2026-12-12" });
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-10", minutes: 45, note: "Typo fixed" });
+    expect((await entry(app, game)).startedOn).toBe("2026-12-12");
+    // Moving the session to another day does say when I had started.
+    await send(app, "PATCH", `/api/sessions/${s.id}`, { playedOn: "2026-12-09" });
+    expect((await entry(app, game)).startedOn).toBe("2026-12-09");
+  });
+
   it("keeps the latest finish when a game has two finished sessions", async () => {
     await log(app, game, { playedOn: "2026-12-05", finished: true });
     const { body: later } = await log(app, game, { playedOn: "2026-12-10", finished: true });

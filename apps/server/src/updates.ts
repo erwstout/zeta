@@ -5,10 +5,11 @@ import { type ReleaseInfo, type UpdateJob, type UpdateStatus, z } from "@zeta/sh
 import type { Backups } from "./backups.ts";
 import type { Db } from "./db/client.ts";
 import { AppError, errorMessage, networkErrorMessage } from "./errors.ts";
+import { parseJson } from "./json.ts";
 import { repeat } from "./schedule.ts";
-import { getSetting, setSetting } from "./settings.ts";
+import { getSetting, isOn, setSetting } from "./settings.ts";
 import { log } from "./log.ts";
-import { DAY, HOUR, MINUTE } from "./time.ts";
+import { DAY, HOUR, MINUTE, SECOND } from "./time.ts";
 
 /** Where releases are published. Only this one URL is ever asked. */
 export const RELEASES_URL = "https://api.github.com/repos/erwstout/zeta/releases/latest";
@@ -144,7 +145,7 @@ export class Updates {
   }
 
   async status(): Promise<UpdateStatus> {
-    const [last, auto] = await Promise.all([getSetting(this.db, "updateCheck"), getSetting(this.db, "updateAutoCheck")]);
+    const [last, autoCheck] = await Promise.all([getSetting(this.db, "updateCheck"), isOn(this.db, "updateAutoCheck")]);
     const latest = last?.latest ?? null;
     return {
       current: this.version,
@@ -152,7 +153,7 @@ export class Updates {
       available: !!latest && isNewer(latest.version, this.version),
       checkedAt: last?.at ?? null,
       checkError: last?.error ?? null,
-      autoCheck: auto?.enabled ?? false,
+      autoCheck,
       method: this.watchtower ? "watchtower" : this.homeAssistant ? "home-assistant" : "manual",
       job: { ...this.job },
     };
@@ -201,7 +202,7 @@ export class Updates {
   }
 
   private async checkIfStale(): Promise<void> {
-    if (!(await getSetting(this.db, "updateAutoCheck"))?.enabled) return;
+    if (!(await isOn(this.db, "updateAutoCheck"))) return;
     const last = await getSetting(this.db, "updateCheck");
     // A failed check is tried again sooner, still at most every few hours.
     if (last && Date.now() - Date.parse(last.at) < (last.error ? RETRY_AFTER_ERROR : DAY)) return;
@@ -215,13 +216,13 @@ export class Updates {
       const res = await this.fetchImpl(RELEASES_URL, {
         // GitHub needs a User-Agent. Nothing else is sent: no version, no id.
         headers: { Accept: "application/vnd.github+json", "User-Agent": "ZETA" },
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(15 * SECOND),
       });
       if (res.status === 404) throw new Error("No releases found (GitHub answered 404)");
       // Unauthenticated calls get 60 an hour per address.
       if (res.status === 403 || res.status === 429) throw new Error("GitHub's rate limit was reached; try again in an hour");
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-      const latest = parseRelease(await res.json());
+      const latest = parseRelease(parseJson(await res.text()));
       await setSetting(this.db, "updateCheck", { at, latest, error: null });
       log.info(`Update check: newest release is ${latest.version} (running ${this.version})`);
     } catch (err) {

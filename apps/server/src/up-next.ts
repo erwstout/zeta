@@ -1,4 +1,4 @@
-import { eq, inArray, max, min } from "drizzle-orm";
+import { eq, max, min } from "drizzle-orm";
 import type { Db } from "./db/client.ts";
 import { AppError } from "./errors.ts";
 import { libraryEntries, upNext } from "./db/schema.ts";
@@ -60,7 +60,7 @@ export async function reorderUpNext(db: Db, ids: number[]): Promise<number[]> {
   return upNextIds(db);
 }
 
-export async function removeFromUpNext(db: Db, entryIds: number[]): Promise<number[]> {
-  if (entryIds.length) await db.delete(upNext).where(inArray(upNext.entryId, entryIds)).run();
+export async function removeFromUpNext(db: Db, entryId: number): Promise<number[]> {
+  await db.delete(upNext).where(eq(upNext.entryId, entryId)).run();
   return upNextIds(db);
 }
