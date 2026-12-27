@@ -123,7 +123,7 @@ function LoginStep({ loginEnabled, onNext, onBack }: { loginEnabled: boolean; on
       onBack={onBack}
     >
       {loginEnabled ? (
-        <Banner title="Login is on">A password is already set. Change it any time in Settings.</Banner>
+        <Banner title="Login is on">A password is already set.</Banner>
       ) : (
         <div className="flex flex-col gap-4">
           <OptionGroup aria-label="Login">

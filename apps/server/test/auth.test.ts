@@ -322,6 +322,33 @@ describe("login", () => {
     expect((await app.request("/api/auth/login", json("POST", { password: "violin ember dusk" }, newDevice))).status).toBe(200);
   });
 
+  it("keeps a locked password from being changed or turned off", async () => {
+    const { app, database } = await testApp({ lockLogin: true });
+    const status = async (cookie = "") => (await app.request("/api/auth", { headers: { Cookie: cookie } })).json();
+    // The first one can be set, and only then is it locked.
+    expect(await status()).not.toHaveProperty("locked");
+    const set = await app.request("/api/auth/password", json("PUT", { password: "correct horse" }));
+    expect(await set.clone().json()).toMatchObject({ enabled: true, locked: true });
+    const cookie = cookieOf(set);
+    expect(await status(cookie)).toMatchObject({ enabled: true, authenticated: true, locked: true });
+
+    // A guest who has the right password.
+    const change = await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk", currentPassword: "correct horse" }, cookie));
+    const off = await app.request("/api/auth/password", json("DELETE", { password: "correct horse" }, cookie));
+    for (const res of [change, off]) {
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: string }).error).toContain("locked");
+    }
+    // Nothing changed: same password, and this session still works.
+    expect(await status(cookie)).toMatchObject({ authenticated: true });
+    const login = await app.request("/api/auth/login", json("POST", { password: "correct horse" }));
+    expect(await login.json()).toEqual({ enabled: true, authenticated: true, onboarded: false, locked: true });
+
+    // The owner's way back in still works.
+    expect(await resetLogin(database.db)).toBe(true);
+    expect((await app.request("/api/auth/password", json("PUT", { password: "violin ember dusk" }))).status).toBe(200);
+  });
+
   it("can be reset at startup (ZETA_RESET_LOGIN)", async () => {
     const t = await testApp();
     const cookie = await enableLogin(t.app);

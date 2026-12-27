@@ -269,6 +269,16 @@ describe("settings", () => {
     await waitFor(() => expect(state.password).toBe("battery staple"));
   });
 
+  it("offers no password changes when login is locked", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, locked: true } });
+    renderAt("/settings");
+    expect(await screen.findByText(/password can't be changed or turned off here/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+    // Logging out still works.
+    expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+  });
+
   it("saves the library view and opens the library in it", async () => {
     const state = fakeApi({ entries: [makeEntry({ game: { title: "Tunic" } })] });
     const router = renderAt("/settings");

@@ -23,6 +23,8 @@ export interface Config {
   allowedHosts: string[];
   /** ZETA_RESET_LOGIN=1: forget the password at startup. */
   resetLogin: boolean;
+  /** ZETA_LOCK_LOGIN=1: once a password is set, it can't be changed or turned off from Settings. For a shared demo. */
+  lockLogin: boolean;
   /** ZETA_WATCHTOWER_URL + ZETA_WATCHTOWER_TOKEN: update from Settings through Watchtower. Null = manual updates. */
   watchtower: WatchtowerConfig | null;
   /** ZETA_HOME_ASSISTANT=1: running as a Home Assistant app, which does the updates. */
@@ -73,6 +75,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     clientIpHeader,
     allowedHosts: list(env.ZETA_ALLOWED_HOSTS).map((h) => h.toLowerCase().replace(/:\d+$/, "")),
     resetLogin: flag(env.ZETA_RESET_LOGIN),
+    lockLogin: flag(env.ZETA_LOCK_LOGIN),
     watchtower,
     homeAssistant: flag(env.ZETA_HOME_ASSISTANT),
   };

@@ -57,7 +57,7 @@ Then open `http://<your-server>:8080` and follow the setup.
 For showing ZETA to others, not for your real library. [`render.yaml`](render.yaml) sets up one web service (Starter plan with a 1 GB disk, about $7/month) running the newest release through [`deploy/render/Dockerfile`](deploy/render/Dockerfile).
 
 - **Set a password in Settings right after the first deploy.** Login starts off and the demo answers on any host name, so until then anyone with the URL could set one and lock you out. If that happens, add `ZETA_RESET_LOGIN=1` in Render's Environment, redeploy, set your password, then remove the variable.
-- Share the password with people you want to show it to.
+- Share the password with people you want to show it to. They can't change it or turn login off (`ZETA_LOCK_LOGIN`). To change it yourself, use `ZETA_RESET_LOGIN=1` as above.
 - Your IGDB key, once added, is used for every visitor's searches. Exports leave it out; backups include it.
 
 ### Settings and use
@@ -73,6 +73,7 @@ For showing ZETA to others, not for your real library. [`render.yaml`](render.ya
 | `ZETA_CLIENT_IP_HEADER` | none | With `ZETA_TRUST_PROXY`: the header your proxy puts the visitor's address in, if that isn't the last `X-Forwarded-For` value, e.g. `CF-Connecting-IP` behind Cloudflare |
 | `ZETA_ALLOWED_HOSTS` | none | Extra host names (comma separated) ZETA answers to while login is off, e.g. `zeta.example.com` |
 | `ZETA_RESET_LOGIN` | off | Set to `1` to forget a lost password (login turns off). Runs once until the variable is removed |
+| `ZETA_LOCK_LOGIN` | off | Set to `1` so a set password can't be changed or turned off in Settings. For a ZETA whose password you share |
 | `ZETA_WATCHTOWER_URL` | none | Watchtower's API, e.g. `http://zeta-watchtower:8080`: turns on updating from Settings ([guide](docs/updating.md)) |
 | `ZETA_WATCHTOWER_TOKEN` | none | Watchtower's `WATCHTOWER_HTTP_API_TOKEN`. Needed with `ZETA_WATCHTOWER_URL` |
 | `ZETA_IMAGE` | `ghcr.io/erwstout/zeta` | The image name Watchtower updates, if you mirror or rename it |

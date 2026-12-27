@@ -163,11 +163,14 @@ export class Auth {
   readonly throttle: LoginThrottle;
   /** Proxy settings: key the throttle on X-Forwarded-For when it comes from a trusted proxy. */
   private readonly network: NetworkOptions;
+  /** A set password stays: people who were given it (a shared demo) can't take ZETA over or open it to everyone. */
+  private readonly lockLogin: boolean;
 
-  constructor(db: Db, throttle = new LoginThrottle(), network: NetworkOptions = {}) {
+  constructor(db: Db, throttle = new LoginThrottle(), network: NetworkOptions = {}, lockLogin = false) {
     this.db = db;
     this.throttle = throttle;
     this.network = network;
+    this.lockLogin = lockLogin;
   }
 
   async enabled(): Promise<boolean> {
@@ -301,7 +304,22 @@ export class Auth {
 
   async status(c: Context): Promise<AuthStatus> {
     const [enabled, onboarded] = await Promise.all([this.enabled(), this.onboarded()]);
-    return { enabled, authenticated: !enabled || !!(await this.sessionId(c)), onboarded };
+    return { enabled, authenticated: !enabled || !!(await this.sessionId(c)), onboarded, ...this.lockedStatus(enabled) };
+  }
+
+  /** The status right after a login or a new password: that request doesn't carry the new cookie yet. */
+  async statusLoggedIn(): Promise<AuthStatus> {
+    const [enabled, onboarded] = await Promise.all([this.enabled(), this.onboarded()]);
+    return { enabled, authenticated: true, onboarded, ...this.lockedStatus(enabled) };
+  }
+
+  private lockedStatus(enabled: boolean): Pick<AuthStatus, "locked"> {
+    return this.lockLogin && enabled ? { locked: true } : {};
+  }
+
+  /** Refuses to change or remove a password that is locked. The first one can still be set. */
+  private requireUnlocked(): void {
+    if (this.lockLogin) throw new AuthError("The password is locked on this server, so it can't be changed or turned off here.", 403);
   }
 
   /** Checks the password (throttled per address) and starts a session. */
@@ -329,9 +347,10 @@ export class Auth {
    * Weak passwords are refused first, so a retry doesn't use up a wrong-password try.
    */
   async setPassword(c: Context, password: string, currentPassword?: string): Promise<void> {
+    const login = await getSetting(this.db, "login");
+    if (login) this.requireUnlocked();
     const weak = (await loadPasswordModule()).passwordProblem(password);
     if (weak) throw new WeakPasswordError(weak);
-    const login = await getSetting(this.db, "login");
     if (login) await this.checkPassword(c, currentPassword ?? "", login.hash);
     const hash = await hashPassword(password);
     // One transaction: old sessions never outlive a password change.
@@ -350,6 +369,7 @@ export class Auth {
   async disable(c: Context, password: string): Promise<void> {
     const login = await getSetting(this.db, "login");
     if (!login) return;
+    this.requireUnlocked();
     await this.checkPassword(c, password, login.hash);
     await this.db.transaction(async (tx) => {
       await requireSameLogin(tx, login.hash, 403);

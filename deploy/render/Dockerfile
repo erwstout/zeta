@@ -16,6 +16,10 @@ ENV ZETA_TRUST_PROXY=1 \
     ZETA_TRUSTED_PROXIES=127.0.0.0/8,::1/128,10.0.0.0/8 \
     ZETA_CLIENT_IP_HEADER=CF-Connecting-IP
 
+# Visitors share the demo's password: it can't be changed or turned off from Settings.
+# To change it, set ZETA_RESET_LOGIN=1 in Render's Environment, as for a lost password (README).
+ENV ZETA_LOCK_LOGIN=1
+
 USER root
 # chown only when /data isn't node's yet (first boot), so restarts stay fast.
 CMD ["sh", "-c", "mkdir -p /data && { [ \"$(stat -c %U /data)\" = node ] || chown -R node:node /data; } && exec setpriv --reuid=node --regid=node --init-groups node dist/index.js"]
