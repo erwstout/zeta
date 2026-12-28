@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.29.0](https://github.com/erwstout/zeta/compare/v0.28.0...v0.29.0) (2026-12-28)
+
+### Features
+
+* show the game played last as now playing ([#100](https://github.com/erwstout/zeta/issues/100)) ([ab8a001](https://github.com/erwstout/zeta/commit/ab8a00116d6cdebadb320abbe32c42afa389ecf8))
+
+### Bug Fixes
+
+* keep a hand-set start date when a session's note is edited ([#102](https://github.com/erwstout/zeta/issues/102)) ([968694b](https://github.com/erwstout/zeta/commit/968694b5b7176df859c6360ce8acd56f2ef184ff))
+* **web:** keep saves from being undone by late reloads and stale errors ([#103](https://github.com/erwstout/zeta/issues/103)) ([ccc787f](https://github.com/erwstout/zeta/commit/ccc787fd42be5a2cac7722374e2a9f3b586e92a4))
+
 ## [0.28.0](https://github.com/erwstout/zeta/compare/v0.27.0...v0.28.0) (2026-12-27)
 
 ### Features
