@@ -44,3 +44,4 @@ git remote set-url origin "git@github.com:$GITHUB_REPOSITORY.git"
 # push is refused whatever the key. A dry run creates nothing.
 git push --dry-run origin HEAD:refs/heads/release-push-check \
   || fail "RELEASE_DEPLOY_KEY can't push: its deploy key is missing or has no write access."
+echo "Pushing with the release key."
