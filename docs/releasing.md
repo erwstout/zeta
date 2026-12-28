@@ -5,6 +5,7 @@ Merging a feature or a fix to `main` starts a release. The owner approves it bef
 - [Which version comes next](#which-version-comes-next)
 - [What a release does](#what-a-release-does)
 - [Approving a release](#approving-a-release)
+- [Protecting main](#protecting-main)
 - [Trying a release first](#trying-a-release-first)
 
 ## Which version comes next
@@ -46,6 +47,33 @@ A later merge waits behind an unanswered run. Reject the older run, then approve
 Release candidates need no approval.
 
 **Setup, once:** in the repository's Settings → Environments, make an environment named `release`. Tick **Required reviewers** and add the owner as the only one. Leave **Prevent self-review** off, or the owner can't approve releases they started. The workflow fails if the reviewer is missing.
+
+## Protecting main
+
+`main` only takes pull requests with passing checks. The one exception is the release job, which pushes the changelog and version straight to `main` with a deploy key: a repository owned by a person can't make an exception for the job's own token.
+
+**Setup, once,** in this order:
+
+1. Make an SSH key pair without a passphrase: `ssh-keygen -t ed25519 -N "" -f release-key`.
+2. In Settings → Deploy keys, add the public key and tick **Allow write access**. Every deploy key with write access gets past the rule, so keep this the only one.
+3. In Settings → Environments, make an environment named `release-push` (or open it, if a release already created it). Under **Deployment branches and tags**, allow only the branch `main`. Add no reviewers. Add the private key as an **environment** secret named `RELEASE_DEPLOY_KEY`, not a repository secret: any branch can read those.
+4. Delete both key files.
+5. Release once with the old rule. This proves that the key works while nothing can block it. Check that the log of the step **Push with the release key** ends with "Pushing with the release key.": with a missing or misspelled secret, the release still succeeds without it.
+6. In Settings → Rules → Rulesets, set the rule for the default branch to:
+
+   | Setting | Value |
+   | --- | --- |
+   | Bypass list | **Deploy keys** only (remove Repository admin) |
+   | Restrict deletions, Block force pushes | On |
+   | Require a pull request before merging | On, 0 approvals, squash and rebase only |
+   | Require status checks to pass | `Lint, typecheck, test, build`, `Docker image (amd64)`, `Docker image (arm64)`, `Conventional commit messages`, each with **GitHub Actions** as its source |
+   | Require branches to be up to date before merging | Off |
+
+7. Watch the next release, the first to use the bypass. If its push to `main` is refused, fix the bypass list and use **Re-run failed jobs** before merging anything else.
+
+If a check is renamed in the workflows, rename it in the rule too, or no PR can merge.
+
+**Replacing the key:** delete it under Deploy keys, then repeat steps 1 to 4. Do this right away if a release dependency is ever compromised, since those run while the key is on disk.
 
 ## Trying a release first
 
