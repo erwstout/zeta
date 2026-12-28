@@ -173,6 +173,9 @@ jobs:
   release:
     name: Tag, changelog and GitHub release
     needs: [version, publish, smoke]
+    # Only holds the key below, and only for main. It asks for no approval:
+    # publish already waited for that.
+    environment: release-push
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -188,6 +191,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # main only takes pull requests, except from this deploy key. git and
+          # semantic-release push with it. Empty (e.g. a fork): the job's token.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      # Before anything public: the image gets its tags before main is pushed.
+      - name: Check that this job can push to main
+        run: .github/scripts/check-release-push.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
       - uses: ./.github/actions/setup
         with:
           filter: zeta # only the root's tools: this job can write to the repo
