@@ -4,7 +4,8 @@
 # Usage: retry.sh <command> [args...]
 set -euo pipefail
 for wait in 3 6 12 24; do
-  "$@" && exit
+  # Only the output of the try that worked: gh api prints error bodies to stdout.
+  out=$("$@") && { printf '%s\n' "$out"; exit; }
   echo "Failed, trying again in ${wait}s: $*" >&2
   sleep "$wait"
 done
