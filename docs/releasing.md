@@ -56,18 +56,24 @@ Release candidates need no approval.
 
 1. Make an SSH key pair without a passphrase: `ssh-keygen -t ed25519 -N "" -f release-key`.
 2. In Settings → Deploy keys, add the public key and tick **Allow write access**. Every deploy key with write access gets past the rule, so keep this the only one.
-3. In Settings → Environments, make an environment named `release-push`. Under **Deployment branches and tags**, allow only `main`. Add no reviewers. Add the private key as an environment secret named `RELEASE_DEPLOY_KEY`.
-4. In Settings → Rules → Rulesets, set the rule for the default branch to:
+3. In Settings → Environments, make an environment named `release-push` (or open it, if a release already created it). Under **Deployment branches and tags**, allow only the branch `main`. Add no reviewers. Add the private key as an **environment** secret named `RELEASE_DEPLOY_KEY`, not a repository secret: any branch can read those.
+4. Delete both key files.
+5. Release once with the old rule. This proves that the key works while nothing can block it.
+6. In Settings → Rules → Rulesets, set the rule for the default branch to:
 
-| Setting | Value |
-| --- | --- |
-| Bypass list | **Deploy keys** only (remove Repository admin) |
-| Restrict deletions, Block force pushes | On |
-| Require a pull request before merging | On, 0 approvals, squash and rebase only |
-| Require status checks to pass | `Lint, typecheck, test, build`, `Docker image (amd64)`, `Docker image (arm64)`, `Conventional commit messages` |
-| Require branches to be up to date before merging | Off |
+   | Setting | Value |
+   | --- | --- |
+   | Bypass list | **Deploy keys** only (remove Repository admin) |
+   | Restrict deletions, Block force pushes | On |
+   | Require a pull request before merging | On, 0 approvals, squash and rebase only |
+   | Require status checks to pass | `Lint, typecheck, test, build`, `Docker image (amd64)`, `Docker image (arm64)`, `Conventional commit messages`, each with **GitHub Actions** as its source |
+   | Require branches to be up to date before merging | Off |
 
-If a check is renamed in the workflows, rename it here too, or no PR can merge.
+7. Watch the next release, the first to use the bypass. If its push to `main` is refused, fix the bypass list and use **Re-run failed jobs** before merging anything else.
+
+If a check is renamed in the workflows, rename it in the rule too, or no PR can merge.
+
+**Replacing the key:** delete it under Deploy keys, then repeat steps 1 to 4. Do this right away if a release dependency is ever compromised, since those run while the key is on disk.
 
 ## Trying a release first
 

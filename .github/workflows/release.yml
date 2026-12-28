@@ -44,6 +44,11 @@ jobs:
         run: .github/scripts/check-release-approval.sh
         env:
           GH_TOKEN: ${{ github.token }}
+      # This job is in no environment, so it only sees repository secrets.
+      - name: Check that other branches can't read the release key
+        env:
+          EXPOSED: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: '[ "$EXPOSED" = false ] || { echo "::error::RELEASE_DEPLOY_KEY is a repository secret, which any branch can read. Replace the key and save it in the release-push environment only: see \"Protecting main\" in docs/releasing.md."; exit 1; }'
       - name: Seed v0.0.0 so the first release is 0.x, not 1.0.0
         run: |
           if [ -z "$(git tag --list 'v[0-9]*')" ]; then
@@ -179,6 +184,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      actions: read # the release-push environment's rules
       contents: write # tag, the release commit, GitHub release
       packages: write # the image's tags
       issues: write # "released in" comments
@@ -191,15 +197,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # main only takes pull requests, except from this deploy key. git and
-          # semantic-release push with it. Empty (e.g. a fork): the job's token.
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
-      # Before anything public: the image gets its tags before main is pushed.
-      - name: Check that this job can push to main
-        run: .github/scripts/check-release-push.sh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
       - uses: ./.github/actions/setup
         with:
           filter: zeta # only the root's tools: this job can write to the repo
@@ -208,10 +205,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # main only takes pull requests, except from this deploy key. It never
+      # expires, so it is only on disk from here on, after the install.
+      - name: Push with the release key
+        run: .github/scripts/set-up-release-push.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
       # Runs publish-tested-image.sh (image tags, Home Assistant and Render
       # versions), commits the result with CHANGELOG.md to main ([skip ci]), tags
       # that commit and creates the release. If main moved since the dry run it
       # does nothing: that push's run releases both.
+      # Keep the [skip ci]: unlike the job's token, a deploy key's push starts workflows.
       - run: pnpm exec semantic-release
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -220,6 +225,9 @@ jobs:
         run: .github/scripts/finish-github-release.sh "$VERSION"
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-key"
 
   demo:
     name: Deploy to the Render demo
