@@ -432,6 +432,9 @@ describe("settings", () => {
     const release = holdSettings();
     await userEvent.click(themes.getByRole("button", { name: "Cartridge" }));
     expect(themes.getByRole("button", { name: "Cartridge" })).toHaveAttribute("aria-pressed", "true");
+    // Customize starts from the theme that's on its way, not a mix of both.
+    await userEvent.click(screen.getByRole("button", { name: "Customize" }));
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Theme JSON").value).toContain('"bg": "#E3E2DC"');
     await userEvent.click(themes.getByRole("button", { name: "ZETA Default" }));
     release();
     await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ theme: { base: "cartridge" } }, { theme: null }]));

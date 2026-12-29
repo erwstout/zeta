@@ -4,13 +4,13 @@ import {
   Button,
   ChipGroup,
   parseThemeOverrides,
+  resolveTheme,
   SettingRow,
   shippedThemeId,
   Textarea,
   type ThemeId,
   themeIds,
   themes,
-  useTheme,
   useToast,
 } from "@zeta/ui";
 import { useState } from "react";
@@ -30,7 +30,6 @@ const shipped: { value: ThemeId | "custom"; label: string }[] = themeIds.map((id
 /** Default library view and the theme (one ZETA ships with, or a pasted theme JSON). */
 export function DisplaySettings() {
   const { settings, save } = useSettings();
-  const { theme } = useTheme();
   const [editing, setEditing] = useState(false);
   const customize = useReturnFocus(editing);
   const [text, setText] = useState("");
@@ -102,7 +101,8 @@ export function DisplaySettings() {
                   disabled={!settings.data}
                   onClick={() => {
                     // Every value, to see what there is to change. Only the changed ones are saved.
-                    setText(JSON.stringify({ base: "zeta", ...saved, ...theme, name: picked === "custom" ? theme.name : "My theme" }, null, 2));
+                    const shown = resolveTheme(saved ?? {});
+                    setText(JSON.stringify({ base: "zeta", ...saved, ...shown, name: picked === "custom" ? shown.name : "My theme" }, null, 2));
                     setParseError(null);
                     setEditing(true);
                   }}
