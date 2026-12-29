@@ -17,7 +17,8 @@
     "./theme.css": "./dist/theme.css",
     "./tokens.css": "./dist/tokens.css",
     "./fonts.css": "./dist/fonts.css",
-    "./vite": "./vite/preloadFonts.ts"
+    "./vite": "./vite/preloadFonts.ts",
+    "./theme": "./src/theme/tokens.ts"
   },
   "files": [
     "dist"

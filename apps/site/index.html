@@ -71,6 +71,69 @@
         </ul>
       </section>
 
+      <section class="wrap themes" aria-labelledby="themes">
+        <div class="themes-pick">
+          <h2 id="themes">Dress it up</h2>
+          <p class="lede">Pick a theme, and this whole page puts it on.</p>
+          <ul class="theme-tiles" id="theme-tiles" aria-label="Themes" hidden></ul>
+        </div>
+        <!-- The app's Home, drawn with the app's color tokens so it can change theme. -->
+        <div class="phone" role="img" aria-label="ZETA's Home in this theme: Unknown Horizons as the game being played, a Log session button, and the Up next queue.">
+          <div class="phone-hero">
+            <img src="./src/art/unknown-horizons-hero.webp" alt="" width="1920" height="960" loading="lazy" />
+            <span class="wordmark">ZETA</span>
+            <span class="phone-label">Now playing</span>
+            <strong>Unknown Horizons</strong>
+            <span class="phone-played">7h 5m played</span>
+            <span class="phone-progress"></span>
+            <span class="phone-button"><svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg> Log session</span>
+          </div>
+          <div class="phone-sheet">
+            <div class="phone-row"><span class="phone-label">Up next</span><span class="phone-link">See all</span></div>
+            <ul>
+              <li>
+                <img src="./src/art/wesnoth-cover.webp" alt="" width="480" height="640" loading="lazy" />
+                <b>1</b>
+                <span>The Battle for Wesnoth</span>
+              </li>
+              <li>
+                <img src="./src/art/flare-cover.webp" alt="" width="480" height="640" loading="lazy" />
+                <b>2</b>
+                <span>Flare: Empyrean Campaign</span>
+              </li>
+              <li>
+                <img src="./src/art/0ad-cover.webp" alt="" width="480" height="640" loading="lazy" />
+                <b>3</b>
+                <span>0 A.D.</span>
+              </li>
+              <li>
+                <img src="./src/art/widelands-cover.webp" alt="" width="480" height="640" loading="lazy" />
+                <b>4</b>
+                <span>Widelands</span>
+              </li>
+            </ul>
+            <span class="phone-button quiet"><svg class="solid" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg> Start The Battle for Wesnoth</span>
+          </div>
+          <div class="phone-nav">
+            <span class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>Home</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 6 4 14" /><path d="M12 6v14" /><path d="M8 8v12" /><path d="M4 4v16" /></svg>Library</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h10" /><path d="M11 12h10" /><path d="M11 19h10" /><path d="M4 4h1v5" /><path d="M4 9h2" /><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02" /></svg>Up next</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" /></svg>Discover</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></svg>Stats</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /><circle cx="12" cy="12" r="3" /></svg>Settings</span>
+          </div>
+        </div>
+        <div class="theme-mixer" id="theme-mixer" hidden>
+          <h3>Or mix your own</h3>
+          <div class="pickers">
+            <label><input type="color" id="theme-bg" value="#0d0e12" /> Background</label>
+            <label><input type="color" id="theme-accent" value="#c8f560" /> Accent</label>
+          </div>
+          <p id="theme-note" aria-live="polite"></p>
+          <button type="button" id="theme-copy" class="button" aria-live="polite" hidden>Copy theme</button>
+        </div>
+      </section>
+
       <section class="wrap split" aria-labelledby="private">
         <div>
           <h2 id="private">Your library stays home</h2>

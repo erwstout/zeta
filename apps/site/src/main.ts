@@ -1,3 +1,6 @@
+import { copyButton } from "./copyButton.ts";
+import "./themePicker.ts";
+
 const heroes = import.meta.glob<string>("./art/*-hero.webp", { eager: true, query: "?url", import: "default" });
 
 const hero = document.querySelector<HTMLImageElement>(".hero-art");
@@ -41,14 +44,5 @@ const command = document.querySelector<HTMLElement>("#command");
 // The clipboard only exists on HTTPS and localhost. Without it, the command can still be selected.
 if (copy && command && navigator.clipboard) {
   copy.hidden = false;
-  copy.addEventListener("click", async () => {
-    const copied = await navigator.clipboard.writeText(command.textContent ?? "").then(
-      () => true,
-      () => false,
-    );
-    copy.textContent = copied ? "Copied" : "Couldn't copy";
-    setTimeout(() => {
-      copy.textContent = "Copy";
-    }, 2000);
-  });
+  copyButton(copy, () => command.textContent ?? "");
 }
