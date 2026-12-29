@@ -17,7 +17,11 @@ The "Dress it up" section lists every theme in `packages/ui/src/theme/tokens.ts`
 
 ## Art
 
-The MIT license doesn't cover the images in `src/art`, `src/screens` and `public/og.jpg`. They show art from open source games, cropped and resized, under these licenses:
+The MIT license doesn't cover the images in `src/art`, `src/screens` and `public/og.jpg`. They show game art, cropped and resized.
+
+[Too Much Baggage](https://store.steampowered.com/app/5124540/Too_Much_Baggage/) belongs to Turbo Moth Games. Its creator gave permission to feature it on this site, and that permission doesn't extend to anyone else: remove `too-much-baggage-*` if you reuse the site. The hero is the background of its Steam page and the cover is cropped from a Steam screenshot.
+
+The rest is from open source games, under these licenses:
 
 | Game | Original | By | License |
 | --- | --- | --- | --- |
@@ -33,6 +37,6 @@ The MIT license doesn't cover the images in `src/art`, `src/screens` and `public
 
 The GPL text is in [`src/art/LICENSE-GPL-2.0.txt`](src/art/LICENSE-GPL-2.0.txt).
 
-The screenshots in `src/screens` are the app with these games in its library. `public/og.jpg` uses the 0 A.D. art.
+The screenshots in `src/screens` are the app with the open source games in its library. `public/og.jpg` uses the 0 A.D. art.
 
 To swap a game, replace its files, then edit [`src/art.ts`](src/art.ts) and this table. Don't add covers from IGDB: they belong to each game's publisher, and an IGDB key doesn't give the right to republish them here.

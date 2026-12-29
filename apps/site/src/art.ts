@@ -1,6 +1,6 @@
 /**
- * The game art on the site. Every game here is open source and its art is openly licensed,
- * so it can be republished with credit. All of it also appears in the app screenshots.
+ * The game art on the site. It is openly licensed and republished with credit, except where
+ * `license` is "Used with permission": that art is here by its maker's okay, for this site only.
  *
  * To swap a game: replace its files in ./art (and retake ./screens), then edit its entry here.
  * The buttons under the hero and the credits in the footer are built from this list.
@@ -11,7 +11,7 @@ export interface GameArt {
   title: string;
   url: string;
   credit: string;
-  license: keyof typeof licenses;
+  license: keyof typeof licenses | "Used with permission";
   /** Has art large enough to fill the hero. The first one is shown on load. */
   hero?: true;
 }
@@ -23,6 +23,14 @@ const licenses = {
 } as const;
 
 export const art: GameArt[] = [
+  {
+    slug: "too-much-baggage",
+    title: "Too Much Baggage",
+    url: "https://store.steampowered.com/app/5124540/Too_Much_Baggage/",
+    credit: "Turbo Moth Games",
+    license: "Used with permission",
+    hero: true,
+  },
   { slug: "0ad", title: "0 A.D.", url: "https://play0ad.com", credit: "Wildfire Games", license: "CC BY-SA 3.0", hero: true },
   {
     slug: "unknown-horizons",
@@ -41,6 +49,9 @@ export const art: GameArt[] = [
   { slug: "endless-sky", title: "Endless Sky", url: "https://endless-sky.github.io", credit: "Maximilian Korber", license: "CC BY-SA 4.0" },
 ];
 
+const licenseHtml = (license: GameArt["license"]) =>
+  license === "Used with permission" ? "used with permission" : `<a href="${licenses[license]}">${license}</a>`;
+
 export const artHtml = {
   buttons: (list: GameArt[]) =>
     list
@@ -54,6 +65,5 @@ export const artHtml = {
         </button></li>`,
       )
       .join("\n"),
-  credits: (list: GameArt[]) =>
-    list.map((g) => `<li><a href="${g.url}">${g.title}</a> <span>${g.credit}, <a href="${licenses[g.license]}">${g.license}</a></span></li>`).join("\n"),
+  credits: (list: GameArt[]) => list.map((g) => `<li><a href="${g.url}">${g.title}</a> <span>${g.credit}, ${licenseHtml(g.license)}</span></li>`).join("\n"),
 };

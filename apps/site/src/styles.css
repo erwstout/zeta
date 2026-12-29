@@ -239,7 +239,7 @@ h1 {
 
 .covers {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 72px));
+  grid-template-columns: repeat(7, minmax(0, 72px));
   gap: 8px;
   margin-top: 32px;
 }
