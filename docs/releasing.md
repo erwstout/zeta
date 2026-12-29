@@ -58,7 +58,7 @@ Release candidates need no approval.
 2. In Settings → Deploy keys, add the public key and tick **Allow write access**. Every deploy key with write access gets past the rule, so keep this the only one.
 3. In Settings → Environments, make an environment named `release-push` (or open it, if a release already created it). Under **Deployment branches and tags**, allow only the branch `main`. Add no reviewers. Add the private key as an **environment** secret named `RELEASE_DEPLOY_KEY`, not a repository secret: any branch can read those.
 4. Delete both key files.
-5. Release once with the old rule. This proves that the key works while nothing can block it. Check that the log of the step **Push with the release key** ends with "Pushing with the release key.": with a missing or misspelled secret, the release still succeeds without it.
+5. Try the key: Actions → **Release key** → **Run workflow**. It publishes nothing. Go on only when it passes.
 6. In Settings → Rules → Rulesets, set the rule for the default branch to:
 
    | Setting | Value |
@@ -73,7 +73,7 @@ Release candidates need no approval.
 
 If a check is renamed in the workflows, rename it in the rule too, or no PR can merge.
 
-**Replacing the key:** delete it under Deploy keys, then repeat steps 1 to 4. Do this right away if a release dependency is ever compromised, since those run while the key is on disk.
+**Replacing the key:** delete it under Deploy keys, then repeat steps 1 to 5. Do this right away if a release dependency is ever compromised, since those run while the key is on disk.
 
 ## Trying a release first
 

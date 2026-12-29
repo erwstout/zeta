@@ -1,0 +1,46 @@
+name: Release key
+
+# Tries the release job's deploy key without releasing anything: is it in the
+# release-push environment, can only main read it, and may it push? The push is a
+# dry run. It can't tell whether the rule on main lets deploy keys through.
+# Runs when its files change on main. After a new key: "Run workflow".
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/release-key.yml
+      - .github/scripts/set-up-release-push.sh
+
+permissions:
+  contents: read
+  actions: read # the release-push environment's rules
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  check:
+    name: Try the release key
+    if: github.ref == 'refs/heads/main' && github.repository == 'erwstout/zeta' # no key in forks
+    environment: release-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A release goes on without a key. Here that is the thing to find out.
+      - name: Check that the key is there
+        env:
+          FOUND: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: '[ "$FOUND" = true ] || { echo "::error::The release-push environment has no secret named RELEASE_DEPLOY_KEY. See \"Protecting main\" in docs/releasing.md."; exit 1; }'
+      - name: Push with the release key (dry run)
+        run: .github/scripts/set-up-release-push.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-key"
