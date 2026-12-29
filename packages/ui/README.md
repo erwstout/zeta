@@ -31,13 +31,14 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 
 - Components use **semantic tokens only**. Tailwind's default palette is removed, so a raw color class won't compile.
 - **Themeable** (by the user): `color.*`, `status.*`, `scrim.*`. **Fixed**: type, spacing, radius, elevation, wordmark.
-- We ship one theme: **ZETA Default** (dark). A user theme is a small JSON of only the values it changes:
+- We ship two themes: **ZETA Default** (dark) and **Cartridge** (light). `themes` holds them by id; `{ "base": "cartridge" }` is all it takes to use one.
+- A user theme is a small JSON of only the values it changes, on top of its `base` (left out = ZETA Default):
 
 ```json
 { "name": "Ocean", "color": { "accent": "#5CE1E6", "bg": "#0A1418" } }
 ```
 
-- `parseTheme(json)` validates untrusted JSON against an allowlist (plain colors, color functions, gradients; no quotes, escapes or `url()`), so a shared theme can't load anything remote. Unknown keys and rejected values fall back to the default.
+- `parseThemeOverrides(json)` gives only what a theme changes (save this, so it keeps following its base); `parseTheme(json)` fills it in. Both validate untrusted JSON against an allowlist (plain colors, color functions, gradients; no quotes, escapes or `url()`), so a shared theme can't load anything remote. Unknown keys and rejected values fall back to the default.
 - `<ThemeProvider theme>` is controlled (changes apply live); `defaultTheme` is the uncontrolled initial value. `useTheme().setTheme(...)` calls `onThemeChange` so the app can save it.
 - Portaled UI (Sheet, Select) applies the same values via `useThemeStyle()`. Apps without a provider can call `applyTheme()` on `<html>`.
 - `src/styles/tokens.css` is generated from `defaultTheme` (`pnpm gen:tokens`, runs on build). Don't edit it by hand.
@@ -46,7 +47,7 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 
 | Level | Components |
 | --- | --- |
-| Tokens | `defaultTheme`, `ThemeProvider`, `useTheme`, `applyTheme`, `parseTheme`, `resolveTheme` |
+| Tokens | `defaultTheme`, `themes`, `ThemeProvider`, `useTheme`, `applyTheme`, `parseTheme`, `resolveTheme` |
 | Atoms | Wordmark · Button · IconButton · Chip · StatusPill · Switch · Checkbox · Radio · Label · TextInput · Textarea · Select · Star · ProgressBar · PageDots · Icon · Art · NumberBadge |
 | Molecules | GameCover · GameRow · StatBlock · StarRating · DurationStepper · ChipGroup · SearchField · Banner · Toast · SettingRow · OptionCard · StatusOption · MetaGrid · SectionHeader · ScreenHeader |
 | Organisms | NowPlayingHero · GameHero · UpNextStrip · QueueCard · AppNav · LibraryToolbar · LibraryGrid · BulkBar · Sheet · SetupStep · ImportReview |

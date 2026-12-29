@@ -47,7 +47,14 @@ export function StatHero({ label, value, meta, game, gameLabel, onOpenGame, clas
       )}
       <div className="min-w-0">
         <h2 className={cn("text-label font-bold uppercase", game ? "text-on-art/80" : "text-muted")}>{label}</h2>
-        <p className="mt-2 font-display text-[64px] font-extrabold leading-[0.9] tracking-[-0.03em] text-accent tabular-nums md:text-[96px]">{value}</p>
+        <p
+          className={cn(
+            "mt-2 font-display text-[64px] font-extrabold leading-[0.9] tracking-[-0.03em] tabular-nums md:text-[96px]",
+            game ? "text-on-art-accent" : "text-accent",
+          )}
+        >
+          {value}
+        </p>
         {meta && <p className={cn("mt-3 font-semibold", game ? "text-on-art/90" : "text-muted")}>{meta}</p>}
       </div>
       {game && (

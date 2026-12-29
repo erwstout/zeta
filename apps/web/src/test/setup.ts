@@ -3,6 +3,8 @@ import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 
 afterEach(cleanup);
+// The app remembers its theme there.
+afterEach(() => localStorage.clear());
 
 // jsdom has no ResizeObserver; Radix (Checkbox) and dnd-kit measure with it.
 globalThis.ResizeObserver ??= class {

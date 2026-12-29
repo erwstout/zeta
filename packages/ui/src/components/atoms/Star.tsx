@@ -19,7 +19,7 @@ export function Star({ fill, size = 28, className }: StarProps) {
           <rect x="0" y="0" width={(24 * fill) / 100} height="24" />
         </clipPath>
       </defs>
-      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" className="text-muted/60" />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" className="text-muted/75" />
       <path d={d} clipPath={`url(#${id})`} className="fill-star" />
     </svg>
   );
