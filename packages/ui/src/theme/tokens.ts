@@ -122,8 +122,39 @@ export const saveRoomTheme: ZetaTheme = {
   scrim: defaultTheme.scrim,
 };
 
+/** The blue theme: everyone's least favorite level. Deep sea ground, foam-white text, and coral for what to press. */
+export const waterLevelTheme: ZetaTheme = {
+  name: "Water Level",
+  scheme: "dark",
+  color: {
+    bg: "#08213F",
+    surface: "#0E2D52",
+    raised: "#163B67",
+    line: "#285282",
+    text: "#E9F6FA",
+    muted: "#A0BDD6",
+    accent: "#FF8B78",
+    onAccent: "#2B0A08",
+    star: "#FFDB70",
+  },
+  status: {
+    playing: "#FFA999",
+    backlog: "#8FD0FF",
+    paused: "#F5D880",
+    completed: "#79EBC6",
+    dropped: "#FFABC8",
+    wishlist: "#CFC0FF",
+  },
+  scrim: defaultTheme.scrim,
+};
+
 /** Every theme ZETA ships with. Settings store the id, so a saved choice follows changes to the theme. */
-export const themes = { zeta: defaultTheme, cartridge: cartridgeTheme, saveRoom: saveRoomTheme } satisfies Record<string, ZetaTheme>;
+export const themes = {
+  zeta: defaultTheme,
+  cartridge: cartridgeTheme,
+  saveRoom: saveRoomTheme,
+  waterLevel: waterLevelTheme,
+} satisfies Record<string, ZetaTheme>;
 export type ThemeId = keyof typeof themes;
 export const themeIds = Object.keys(themes) as ThemeId[];
 
