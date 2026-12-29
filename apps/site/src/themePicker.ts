@@ -3,6 +3,7 @@ import { copyButton } from "./copyButton.ts";
 import { contrast, customTheme } from "./customTheme.ts";
 
 const root = document.documentElement;
+const lede = document.querySelector<HTMLElement>("#theme-lede");
 const tiles = document.querySelector<HTMLElement>("#theme-tiles");
 const mixer = document.querySelector<HTMLElement>("#theme-mixer");
 const bg = document.querySelector<HTMLInputElement>("#theme-bg");
@@ -16,6 +17,24 @@ const setVars = (el: HTMLElement, theme: ZetaTheme) => {
   for (const [name, value] of Object.entries(themeToCssVars(theme))) el.style.setProperty(name, value);
 };
 
+/** The spread of new colors that is running now. */
+let spread: ViewTransition | undefined;
+
+/** Ends the spread at once, on its new colors. */
+async function endSpread() {
+  spread?.skipTransition();
+  await spread?.finished;
+}
+
+// During a spread the browser shows pictures of the page, and a tap lands on the root instead of what's under
+// the finger. So a touch ends the spread, and its tap is passed on.
+document.addEventListener("pointerdown", () => void endSpread());
+document.addEventListener("click", async (e) => {
+  if (e.target !== root) return;
+  await endSpread();
+  document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("a, button, label")?.click();
+});
+
 /** Repaints the page. From a tap, the new colors spread out from the tapped tile. */
 function paint(theme: ZetaTheme, from?: HTMLElement) {
   const apply = () => {
@@ -27,18 +46,23 @@ function paint(theme: ZetaTheme, from?: HTMLElement) {
   const box = from.getBoundingClientRect();
   const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
   const reach = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-  document.startViewTransition(apply).ready.then(
+  const started = document.startViewTransition(apply);
+  spread = started;
+  void started.finished.then(() => {
+    if (spread === started) spread = undefined;
+  });
+  started.ready.then(
     () =>
       root.animate(
         { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
         { duration: 450, easing: "ease-out", pseudoElement: "::view-transition-new(root)" },
       ),
-    // Skipped, e.g. by a second tap. The colors are applied all the same.
+    // Skipped by another tap. The colors are applied all the same.
     () => {},
   );
 }
 
-if (tiles && mixer && bg && accent && note && copy) {
+if (lede && tiles && mixer && bg && accent && note && copy) {
   /** The theme the two color pickers start from. */
   let base: ThemeId = "zeta";
   let mine: ZetaThemeOverrides = {};
@@ -70,8 +94,8 @@ if (tiles && mixer && bg && accent && note && copy) {
     const text =
       shipped !== null
         ? "Pick your own colors, then take them with you."
-        : contrast(color.accent, color.bg) < 3
-          ? "These two are close. Buttons and links will be hard to see."
+        : contrast(color.accent, color.bg) < 4.5
+          ? "These two are close. Links and labels will be hard to read."
           : "Like it? Copy it, then paste it in ZETA under Settings → Display → Customize.";
     // Only when it changes: a screen reader reads it out.
     if (note.textContent !== text) note.textContent = text;
@@ -85,6 +109,5 @@ if (tiles && mixer && bg && accent && note && copy) {
   bg.value = themes.zeta.color.bg;
   accent.value = themes.zeta.color.accent;
   update({ base });
-  tiles.hidden = false;
-  mixer.hidden = false;
+  for (const part of [lede, tiles, mixer]) part.hidden = false;
 }

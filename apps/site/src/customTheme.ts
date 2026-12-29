@@ -1,4 +1,4 @@
-import { type ColorToken, parseThemeOverrides, type ThemeId, themes, type ZetaThemeOverrides } from "@zeta/ui/theme";
+import { type ColorToken, gameStatuses, parseThemeOverrides, type ThemeId, themes, type ZetaThemeOverrides } from "@zeta/ui/theme";
 
 type Rgb = [number, number, number];
 
@@ -26,25 +26,43 @@ export function contrast(a: string, b: string) {
 
 const moreReadable = (on: string, a: string, b: string) => (contrast(on, a) >= contrast(on, b) ? a : b);
 
-/** The tokens that follow from a background: cards, lines and text that stays readable on all of them. */
-function ground(bg: string) {
-  const ink = moreReadable(bg, "#ffffff", "#0d0e12");
-  const light = ink !== "#ffffff";
-  // Cards step away from the text color, so they never cost contrast. On near black there's only up to go.
-  const step = light || luminance(bg) < 0.03 ? "#ffffff" : "#000000";
-  const [surface, raised] = light ? [mix(bg, step, 0.4), mix(bg, step, 0.75)] : [mix(bg, step, 0.05), mix(bg, step, 0.1)];
-  const soft = mix(ink, bg, 0.06);
-  const text = contrast(soft, bg) >= 7 ? soft : ink;
-  let muted = text;
-  // As quiet as it can be while it still reads (4.5:1) on the background and on cards.
-  for (let share = 0.4; share > 0; share -= 0.05) {
-    const quiet = mix(ink, bg, share);
-    if ([bg, surface, raised].every((on) => contrast(quiet, on) >= 4.5)) {
-      muted = quiet;
-      break;
-    }
+const inks = { light: "#ffffff", dark: "#000000" };
+
+/** `color`, moved toward the ink until `reads` says so. The ink itself when nothing before it does. */
+function toward(ink: string, color: string, reads: (c: string) => boolean) {
+  for (let share = 0; share < 1; share += 0.05) {
+    const c = share === 0 ? color : mix(color, ink, share);
+    if (reads(c)) return c;
   }
-  return { light, color: { bg, surface, raised, line: mix(bg, ink, 0.2), text, muted } satisfies Partial<Record<ColorToken, string>> };
+  return ink;
+}
+
+/** The colors that follow from a background: cards, lines, and text, stars and statuses that stay readable on it. */
+function ground(bg: string, from: ThemeId) {
+  const ink = moreReadable(bg, inks.light, inks.dark);
+  const light = ink === inks.dark;
+  // The status colors come from the base, and are made for a dark or a light background.
+  const base = light === (themes[from].scheme === "light") ? from : light ? "cartridge" : "zeta";
+  // Cards step away from the text color, so they don't cost contrast. On near white or near black that's no step at all.
+  const atEdge = light ? luminance(bg) > 0.8 : luminance(bg) < 0.03;
+  const step = atEdge ? ink : light ? inks.light : inks.dark;
+  const [surface, raised] = atEdge || !light ? [mix(bg, step, 0.05), mix(bg, step, 0.1)] : [mix(bg, step, 0.4), mix(bg, step, 0.75)];
+  const grounds = [bg, surface, raised];
+  const text = toward(ink, mix(ink, bg, 0.06), (c) => grounds.every((on) => contrast(c, on) >= 7));
+  const color: Partial<Record<ColorToken, string>> = {
+    bg,
+    surface,
+    raised,
+    line: mix(bg, ink, 0.2),
+    text,
+    // As quiet as it can be while it still reads.
+    muted: toward(ink, mix(ink, bg, 0.4), (c) => grounds.every((on) => contrast(c, on) >= 4.5)),
+    star: toward(ink, themes[base].color.star, (c) => grounds.every((on) => contrast(c, on) >= 3)),
+  };
+  // Pills: the color as text on the background, and on a 16% fill of itself.
+  const reads = (c: string) => grounds.every((on) => contrast(c, on) >= 4.5 && contrast(c, mix(on, c, 0.16)) >= 4.5);
+  const status = Object.fromEntries(gameStatuses.map((s) => [s, toward(ink, themes[base].status[s], reads)]));
+  return { base, color, status };
 }
 
 /**
@@ -53,14 +71,7 @@ function ground(bg: string) {
  */
 export function customTheme(from: ThemeId, bg: string, accent: string): ZetaThemeOverrides {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  const color: Partial<Record<ColorToken, string>> = {};
-  let base = from;
-  if (!same(bg, themes[from].color.bg)) {
-    const made = ground(bg);
-    // The status colors come from the base, and are made for a dark or a light background.
-    if (made.light !== (themes[from].scheme === "light")) base = made.light ? "cartridge" : "zeta";
-    Object.assign(color, made.color);
-  }
-  if (!same(accent, themes[base].color.accent)) Object.assign(color, { accent, onAccent: moreReadable(accent, "#ffffff", "#0d0e12") });
-  return parseThemeOverrides(JSON.stringify({ base, name: "My theme", color }));
+  const { base, color, status } = same(bg, themes[from].color.bg) ? { base: from, color: {}, status: {} } : ground(bg, from);
+  if (!same(accent, themes[base].color.accent)) Object.assign(color, { accent, onAccent: moreReadable(accent, inks.light, inks.dark) });
+  return parseThemeOverrides(JSON.stringify({ base, name: "My theme", color, status }));
 }
