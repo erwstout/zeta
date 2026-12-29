@@ -1,7 +1,9 @@
 import type { ThemeSetting } from "@zeta/shared";
-import type { ZetaThemeOverrides } from "@zeta/ui";
+import type { ZetaTheme, ZetaThemeOverrides } from "@zeta/ui";
 
 const KEY = "zeta-theme";
+/** Read by public/first-paint.js. */
+const PAINT_KEY = "zeta-paint";
 
 /**
  * The theme this browser last showed, for the login screen and the moment before settings
@@ -23,5 +25,14 @@ export function rememberTheme(theme: ThemeSetting | null) {
     else localStorage.removeItem(KEY);
   } catch {
     // Storage is off: only the first moment loses its theme.
+  }
+}
+
+/** What the page looks like before the app runs: see public/first-paint.js. */
+export function rememberPaint({ scheme, color }: ZetaTheme) {
+  try {
+    localStorage.setItem(PAINT_KEY, JSON.stringify({ scheme, bg: color.bg }));
+  } catch {
+    // Storage is off: the page starts in ZETA Default's color.
   }
 }

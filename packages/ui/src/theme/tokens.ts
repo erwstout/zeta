@@ -103,10 +103,10 @@ export const themeIds = Object.keys(themes) as ThemeId[];
 
 const isThemeId = (id: unknown): id is ThemeId => typeof id === "string" && Object.hasOwn(themes, id);
 
-/** Which shipped theme a saved one is, or null when it changes anything itself. Nothing saved = ZETA Default. */
+/** Which shipped theme a saved one is, or null when it changes how anything looks (a name alone doesn't). Nothing saved = ZETA Default. */
 export function shippedThemeId(saved: ZetaThemeOverrides | null | undefined): ThemeId | null {
   if (!saved) return "zeta";
-  const { base, ...changes } = saved;
+  const { base, name: _, ...changes } = saved;
   if (Object.values(changes).some((v) => v !== undefined)) return null;
   return isThemeId(base) ? base : "zeta";
 }
@@ -145,11 +145,15 @@ export function resolveTheme(overrides: ZetaThemeOverrides = {}): ZetaTheme {
 /** The accent on game art, which is dark in every theme. A light theme's accent is too dark for that: white instead. */
 export const ACCENT_ON_ART_VAR = "--zeta-on-art-accent";
 
+/** The ground of a hero with no art. Its text is made for dark art, so a light theme lends its (dark) text color. */
+export const ART_GROUND_VAR = "--zeta-art-ground";
+
 /** Turn a theme into a map of CSS custom properties (color-scheme is set separately from `theme.scheme`). */
 export function themeToCssVars(theme: ZetaTheme): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const t of colorTokens) vars[cssVar("color", t)] = theme.color[t];
   vars[ACCENT_ON_ART_VAR] = theme.scheme === "light" ? "#ffffff" : theme.color.accent;
+  vars[ART_GROUND_VAR] = theme.scheme === "light" ? theme.color.text : theme.color.raised;
   for (const t of gameStatuses) vars[cssVar("status", t)] = theme.status[t];
   for (const t of scrimTokens) vars[cssVar("scrim", t)] = theme.scrim[t];
   return vars;
@@ -211,22 +215,32 @@ export function isSafeScrim(value: string) {
   );
 }
 
-/** Parse a user theme from JSON text. Unknown keys and unsafe values are dropped. */
-export function parseTheme(json: string): ZetaTheme {
+/**
+ * Read a user theme from JSON text, down to what it changes: unknown keys, unsafe values and
+ * values its base already has are dropped. Save this, so it keeps following its base.
+ */
+export function parseThemeOverrides(json: string): ZetaThemeOverrides {
   const raw: unknown = JSON.parse(json);
   if (!raw || typeof raw !== "object") throw new Error("Theme must be a JSON object");
   // Narrowed field by field below: every value is still unknown here.
   const o = raw as Record<string, unknown>;
-  const obj = (v: unknown): Record<string, string> | undefined =>
-    v && typeof v === "object"
-      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
-      : undefined;
-  return resolveTheme({
-    base: typeof o.base === "string" ? o.base : undefined,
+  const base = isThemeId(o.base) ? o.base : "zeta";
+  const from = themes[base];
+  const changes = <K extends string>(v: unknown, keys: readonly K[], valid: (v: string) => boolean, same: Record<K, string>) => {
+    const given: Partial<Record<K, string>> = v && typeof v === "object" ? pickKnown(v as Partial<Record<K, string>>, keys, valid) : {};
+    const changed = keys.filter((k) => given[k] !== undefined && given[k] !== same[k]);
+    return changed.length > 0 ? (Object.fromEntries(changed.map((k) => [k, given[k]])) as Partial<Record<K, string>>) : undefined;
+  };
+  const out: ZetaThemeOverrides = {
+    base,
     name: typeof o.name === "string" ? o.name.slice(0, 80) : undefined,
-    scheme: o.scheme === "light" || o.scheme === "dark" ? o.scheme : undefined,
-    color: obj(o.color),
-    status: obj(o.status),
-    scrim: obj(o.scrim),
-  });
+    scheme: (o.scheme === "light" || o.scheme === "dark") && o.scheme !== from.scheme ? o.scheme : undefined,
+    color: changes(o.color, colorTokens, isSafeColor, from.color),
+    status: changes(o.status, gameStatuses, isSafeColor, from.status),
+    scrim: changes(o.scrim, scrimTokens, isSafeScrim, from.scrim),
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
+
+/** Parse a user theme from JSON text, filled in from its base. */
+export const parseTheme = (json: string): ZetaTheme => resolveTheme(parseThemeOverrides(json));

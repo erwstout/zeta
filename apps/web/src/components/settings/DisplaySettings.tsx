@@ -1,5 +1,18 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
-import { Banner, Button, ChipGroup, parseTheme, SettingRow, shippedThemeId, Textarea, type ThemeId, themeIds, themes, useTheme, useToast } from "@zeta/ui";
+import {
+  Banner,
+  Button,
+  ChipGroup,
+  parseThemeOverrides,
+  SettingRow,
+  shippedThemeId,
+  Textarea,
+  type ThemeId,
+  themeIds,
+  themes,
+  useTheme,
+  useToast,
+} from "@zeta/ui";
 import { useState } from "react";
 import { ErrorBanner } from "../ErrorBanner.tsx";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
@@ -23,21 +36,20 @@ export function DisplaySettings() {
   const [text, setText] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
   const toast = useToast();
-  const saved = settings.data?.theme;
+  // A tap shows at once, while its save is still on its way.
+  const pending = save.isPending ? save.variables.theme : undefined;
+  const saved = pending !== undefined ? pending : settings.data?.theme;
   const picked = settings.data ? (shippedThemeId(saved) ?? "custom") : null;
 
   const pick = (id: ThemeId | "custom") => {
     if (id === picked || id === "custom") return;
     setEditing(false);
-    save.mutate(
-      { theme: id === "zeta" ? null : { base: id } },
-      {
-        // My own theme isn't kept anywhere else.
-        onSuccess: () =>
-          picked === "custom" &&
-          saved &&
-          toast({ text: `Switched to ${themes[id].name}`, action: { label: "Undo", onClick: () => save.mutate({ theme: saved }) } }),
-      },
+    const mine = picked === "custom" ? saved : null;
+    save.mutateAsync({ theme: id === "zeta" ? null : { base: id } }).then(
+      // My own theme isn't kept anywhere else. Not mutate()'s onSuccess: that is skipped once I've left the page.
+      () => mine && toast({ text: `Switched to ${themes[id].name}`, action: { label: "Undo", onClick: () => save.mutate({ theme: mine }) } }),
+      // Shown below, or in a toast (useSettings).
+      () => {},
     );
   };
 
@@ -45,13 +57,14 @@ export function DisplaySettings() {
     let parsed: ThemeSetting;
     try {
       // Unknown keys and unsafe values are dropped here.
-      parsed = parseTheme(text);
+      parsed = parseThemeOverrides(text);
     } catch (err) {
       setParseError(err instanceof SyntaxError ? "That isn't valid JSON" : errorMessage(err));
       return;
     }
     setParseError(null);
-    save.mutate({ theme: parsed }, { onSuccess: () => setEditing(false) });
+    const id = shippedThemeId(parsed);
+    save.mutate({ theme: id === "zeta" ? null : id ? { base: id } : parsed }, { onSuccess: () => setEditing(false) });
   };
 
   return (
@@ -77,7 +90,7 @@ export function DisplaySettings() {
             <div className="flex flex-col items-start gap-3">
               <ChipGroup
                 aria-label="Theme"
-                options={picked === "custom" ? [...shipped, { value: "custom", label: `${theme.name} (custom)` }] : shipped}
+                options={picked === "custom" ? [...shipped, { value: "custom", label: `${saved?.name ?? "Mine"} (custom)` }] : shipped}
                 value={picked}
                 onChange={pick}
                 wrap
@@ -88,7 +101,8 @@ export function DisplaySettings() {
                   size="sm"
                   disabled={!settings.data}
                   onClick={() => {
-                    setText(JSON.stringify(picked === "custom" ? saved : theme, null, 2));
+                    // Every value, to see what there is to change. Only the changed ones are saved.
+                    setText(JSON.stringify({ base: "zeta", ...saved, ...theme, name: picked === "custom" ? theme.name : "My theme" }, null, 2));
                     setParseError(null);
                     setEditing(true);
                   }}

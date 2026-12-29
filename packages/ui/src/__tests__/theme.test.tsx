@@ -6,6 +6,7 @@ import { Sheet } from "../components/organisms/Sheet";
 import { applyTheme, ThemeProvider, useTheme } from "../theme/ThemeProvider";
 import {
   ACCENT_ON_ART_VAR,
+  ART_GROUND_VAR,
   cartridgeTheme,
   cssVar,
   defaultTheme,
@@ -13,6 +14,7 @@ import {
   isSafeColor,
   isSafeScrim,
   parseTheme,
+  parseThemeOverrides,
   resolveTheme,
   shippedThemeId,
   themes,
@@ -94,9 +96,24 @@ describe("shipped themes", () => {
     for (const base of ["nope", "toString", "__proto__"]) expect(resolveTheme({ base })).toEqual(defaultTheme);
   });
 
+  it("reads a user theme down to what it changes", () => {
+    const { base: _, ...full } = { base: "cartridge", ...cartridgeTheme };
+    expect(parseThemeOverrides(JSON.stringify({ ...full, base: "cartridge", name: "Mine", status: { ...full.status, playing: "#004488" } }))).toEqual({
+      base: "cartridge",
+      name: "Mine",
+      status: { playing: "#004488" },
+    });
+    expect(parseThemeOverrides('{"base":"nope","color":{"accent":"url(x)"},"scrim":7}')).toEqual({ base: "zeta" });
+  });
+
+  it("gives a hero without art a ground its white text reads on", () => {
+    for (const theme of Object.values(themes)) expect(contrast([255, 255, 255], rgb(themeToCssVars(theme)[ART_GROUND_VAR]!)), theme.name).toBeGreaterThan(7);
+  });
+
   it("tells a shipped theme from a changed one", () => {
     expect(shippedThemeId(null)).toBe("zeta");
     expect(shippedThemeId({ base: "cartridge" })).toBe("cartridge");
+    expect(shippedThemeId({ base: "cartridge", name: "Mine" })).toBe("cartridge");
     expect(shippedThemeId({ base: "gone" })).toBe("zeta");
     expect(shippedThemeId({ base: "cartridge", color: { accent: "#004488" } })).toBeNull();
   });

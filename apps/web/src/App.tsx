@@ -1,9 +1,9 @@
 import { QueryClientProvider, type QueryClient, useQuery } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { applyTheme, ThemeProvider, ToastProvider, useTheme, Wordmark } from "@zeta/ui";
-import { lazy, type ReactNode, Suspense, useEffect, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { authQuery, settingsQuery } from "./lib/api.ts";
-import { rememberedTheme, rememberTheme } from "./lib/rememberedTheme.ts";
+import { rememberedTheme, rememberPaint, rememberTheme } from "./lib/rememberedTheme.ts";
 import type { AppRouter } from "./router.tsx";
 import { LoginScreen } from "./setup/LoginScreen.tsx";
 
@@ -33,14 +33,13 @@ export function App({ router, queryClient }: AppProps) {
 function SavedTheme({ children }: { children: ReactNode }) {
   const auth = useQuery(authQuery());
   const settings = useQuery({ ...settingsQuery(), enabled: auth.data?.authenticated !== false && !auth.isPending });
-  const [last] = useState(rememberedTheme);
   const loaded = settings.data !== undefined;
   const theme = settings.data?.theme ?? null;
   useEffect(() => {
     if (loaded) rememberTheme(theme);
   }, [loaded, theme]);
   return (
-    <ThemeProvider className="min-h-dvh" theme={loaded ? (theme ?? {}) : last}>
+    <ThemeProvider className="min-h-dvh" theme={loaded ? (theme ?? {}) : rememberedTheme()}>
       {children}
     </ThemeProvider>
   );
@@ -81,6 +80,7 @@ function PageTheme() {
   const { theme } = useTheme();
   useEffect(() => {
     applyTheme(theme);
+    rememberPaint(theme);
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.color.bg);
   }, [theme]);
   return null;

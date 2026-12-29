@@ -73,7 +73,7 @@ function Moment({ game, stats }: { game: GameSummary; stats: FinishStat[] }) {
           <dl className="flex animate-rise flex-wrap justify-center gap-x-10 gap-y-4 [animation-delay:400ms]">
             {stats.map((s) => (
               <div key={s.label} className="flex flex-col-reverse gap-1.5">
-                <dt className="text-label font-bold uppercase text-muted">{s.label}</dt>
+                <dt className="text-label font-bold uppercase text-fg/80">{s.label}</dt>
                 <dd className="font-display text-number font-extrabold tabular-nums">
                   <CountUp value={s.value} from={s.from} format={s.format} delay={500} />
                 </dd>

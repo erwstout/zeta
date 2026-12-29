@@ -11,6 +11,20 @@ afterEach(() => vi.unstubAllGlobals());
 const sent = (state: ReturnType<typeof fakeApi>, method: string, path: string) =>
   state.requests.filter((r) => r.method === method && r.path === path).map((r) => r.body);
 
+/** Settings saves wait until the returned function is called. */
+function holdSettings() {
+  const real = globalThis.fetch;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method === "PATCH" && String(input).endsWith("/api/settings")) await released;
+    return real(input, init);
+  });
+  return release;
+}
+
 describe("login", () => {
   it("asks for the password, then shows the app", async () => {
     fakeApi({ auth: { enabled: true, authenticated: false, onboarded: true } });
@@ -346,9 +360,8 @@ describe("settings", () => {
     await userEvent.paste('{"name":"Mine","color":{"accent":"#ff0066","bg":"url(http://evil)"}}');
     await userEvent.click(screen.getByRole("button", { name: "Apply theme" }));
     await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Mine"));
-    const saved = sent(state, "PATCH", "/api/settings")[0] as { theme: { color: Record<string, string> } };
-    expect(saved.theme.color.accent).toBe("#ff0066");
-    expect(saved.theme.color.bg).toBe("#0D0E12"); // the unsafe value was dropped
+    // Only what it changes, and the unsafe value was dropped.
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([{ theme: { base: "zeta", name: "Mine", color: { accent: "#ff0066" } } }]);
 
     // Back to a shipped theme. Mine is only a tap on Undo away.
     await userEvent.click(screen.getByRole("button", { name: "ZETA Default" }));
@@ -357,6 +370,16 @@ describe("settings", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Mine"));
     expect(screen.getByRole("button", { name: "Mine (custom)" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the theme on the login screen after logging out", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
+    renderAt("/settings");
+    await userEvent.click(await screen.findByRole("button", { name: "Cartridge" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Cartridge"));
+    await userEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    await screen.findByRole("heading", { name: "Welcome back" });
+    expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Cartridge");
   });
 
   it("switches between the themes ZETA ships with, saving only which one", async () => {
@@ -372,6 +395,64 @@ describe("settings", () => {
     await userEvent.click(themes.getByRole("button", { name: "ZETA Default" }));
     await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default"));
     expect(sent(state, "PATCH", "/api/settings")).toEqual([{ theme: { base: "cartridge" } }, { theme: null }]);
+  });
+
+  it("keeps a theme's base, and knows a shipped theme when it's pasted", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const apply = async (edit: (json: string) => string) => {
+      await userEvent.click(await screen.findByRole("button", { name: "Customize" }));
+      const box = screen.getByLabelText<HTMLTextAreaElement>("Theme JSON");
+      const text = edit(box.value);
+      await userEvent.clear(box);
+      box.focus();
+      await userEvent.paste(text);
+      await userEvent.click(screen.getByRole("button", { name: "Apply theme" }));
+      await waitFor(() => expect(screen.queryByLabelText("Theme JSON")).not.toBeInTheDocument());
+    };
+    await apply(() => '{"base":"cartridge"}');
+    expect(screen.getByRole("button", { name: "Cartridge" })).toHaveAttribute("aria-pressed", "true");
+    // Unchanged: still the shipped one.
+    await apply((json) => json);
+    expect(screen.getByRole("button", { name: "Cartridge" })).toHaveAttribute("aria-pressed", "true");
+    await apply((json) => json.replace("#B81D5B", "#004488"));
+    expect(screen.getByRole("button", { name: "My theme (custom)" })).toHaveAttribute("aria-pressed", "true");
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([
+      { theme: { base: "cartridge" } },
+      { theme: { base: "cartridge" } },
+      { theme: { base: "cartridge", name: "My theme", color: { accent: "#004488" } } },
+    ]);
+  });
+
+  it("takes a second tap on a theme while the first is saving", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const themes = within(await screen.findByRole("group", { name: "Theme" }));
+    await waitFor(() => expect(themes.getByRole("button", { name: "ZETA Default" })).toHaveAttribute("aria-pressed", "true"));
+    const release = holdSettings();
+    await userEvent.click(themes.getByRole("button", { name: "Cartridge" }));
+    expect(themes.getByRole("button", { name: "Cartridge" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(themes.getByRole("button", { name: "ZETA Default" }));
+    release();
+    await waitFor(() => expect(sent(state, "PATCH", "/api/settings")).toEqual([{ theme: { base: "cartridge" } }, { theme: null }]));
+    await waitFor(() => expect(state.settings.theme).toBeNull());
+    expect(themes.getByRole("button", { name: "ZETA Default" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers Undo for my theme even after I've left Settings", async () => {
+    const state = fakeApi();
+    const mine = { base: "zeta", name: "Mine", color: { accent: "#ff0066" } };
+    state.settings.theme = mine;
+    renderAt("/settings");
+    const chip = await screen.findByRole("button", { name: "Cartridge" });
+    await screen.findByRole("button", { name: "Mine (custom)" });
+    const release = holdSettings();
+    await userEvent.click(chip);
+    await userEvent.click(screen.getAllByRole("link", { name: "Library" })[0]!);
+    await waitFor(() => expect(chip).not.toBeInTheDocument());
+    release();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(state.settings.theme).toEqual(mine));
   });
 
   it("saves the platforms and storefronts I own", async () => {

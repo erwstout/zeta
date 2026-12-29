@@ -64,7 +64,7 @@ export function NowPlayingHero({ games, onLog, onOpen, onOpenUpNext, progressFor
   const counter = `${index + 1} of ${count} playing`;
 
   return (
-    <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-raised", className)}>
+    <section aria-label="Now playing" className={cn("relative isolate flex min-h-[480px] flex-col overflow-hidden bg-art-ground", className)}>
       {!game && <div className="scrim-hero absolute inset-0 -z-10" />}
       <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5 pt-5">
         <Wordmark className="text-on-art" />

@@ -29,6 +29,7 @@
   /* Text over game art stays white whatever the theme: art is content, not UI. */
   --color-on-art: #ffffff;
   --color-shade: #000000;
+  --color-art-ground: var(--zeta-art-ground);
   --color-on-art-accent: var(--zeta-on-art-accent);
 
   /* Type (fixed) */
