@@ -1,5 +1,18 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
-import { Banner, Button, ChipGroup, parseTheme, SettingRow, Textarea, useTheme } from "@zeta/ui";
+import {
+  Banner,
+  Button,
+  ChipGroup,
+  parseThemeOverrides,
+  resolveTheme,
+  SettingRow,
+  shippedThemeId,
+  Textarea,
+  type ThemeId,
+  themeIds,
+  themes,
+  useToast,
+} from "@zeta/ui";
 import { useState } from "react";
 import { ErrorBanner } from "../ErrorBanner.tsx";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
@@ -12,27 +25,45 @@ const views: { value: LibraryViewSetting; label: string }[] = [
   { value: "list", label: "List" },
 ];
 
-/** Default library view and the theme (ZETA Default, or a pasted theme JSON). */
+const shipped: { value: ThemeId | "custom"; label: string }[] = themeIds.map((id) => ({ value: id, label: themes[id].name }));
+
+/** Default library view and the theme (one ZETA ships with, or a pasted theme JSON). */
 export function DisplaySettings() {
   const { settings, save } = useSettings();
-  const { theme } = useTheme();
   const [editing, setEditing] = useState(false);
   const customize = useReturnFocus(editing);
   const [text, setText] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
-  const custom = settings.data?.theme != null;
+  const toast = useToast();
+  // A tap shows at once, while its save is still on its way.
+  const pending = save.isPending ? save.variables.theme : undefined;
+  const saved = pending !== undefined ? pending : settings.data?.theme;
+  const picked = settings.data ? (shippedThemeId(saved) ?? "custom") : null;
+
+  const pick = (id: ThemeId | "custom") => {
+    if (id === picked || id === "custom") return;
+    setEditing(false);
+    const mine = picked === "custom" ? saved : null;
+    save.mutateAsync({ theme: id === "zeta" ? null : { base: id } }).then(
+      // My own theme isn't kept anywhere else. Not mutate()'s onSuccess: that is skipped once I've left the page.
+      () => mine && toast({ text: `Switched to ${themes[id].name}`, action: { label: "Undo", onClick: () => save.mutate({ theme: mine }) } }),
+      // Shown below, or in a toast (useSettings).
+      () => {},
+    );
+  };
 
   const applyTheme = () => {
     let parsed: ThemeSetting;
     try {
       // Unknown keys and unsafe values are dropped here.
-      parsed = parseTheme(text);
+      parsed = parseThemeOverrides(text);
     } catch (err) {
       setParseError(err instanceof SyntaxError ? "That isn't valid JSON" : errorMessage(err));
       return;
     }
     setParseError(null);
-    save.mutate({ theme: parsed }, { onSuccess: () => setEditing(false) });
+    const id = shippedThemeId(parsed);
+    save.mutate({ theme: id === "zeta" ? null : id ? { base: id } : parsed }, { onSuccess: () => setEditing(false) });
   };
 
   return (
@@ -53,29 +84,33 @@ export function DisplaySettings() {
         />
         <SettingRow
           title="Theme"
-          hint={!settings.data ? undefined : custom ? `${theme.name} (custom)` : "ZETA Default"}
+          stacked
           trailing={
-            editing ? undefined : (
-              <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-col items-start gap-3">
+              <ChipGroup
+                aria-label="Theme"
+                options={picked === "custom" ? [...shipped, { value: "custom", label: `${saved?.name ?? "Mine"} (custom)` }] : shipped}
+                value={picked}
+                onChange={pick}
+                wrap
+              />
+              {!editing && (
                 <Button
                   ref={customize}
                   size="sm"
                   disabled={!settings.data}
                   onClick={() => {
-                    setText(JSON.stringify(custom ? settings.data?.theme : theme, null, 2));
+                    // Every value, to see what there is to change. Only the changed ones are saved.
+                    const shown = resolveTheme(saved ?? {});
+                    setText(JSON.stringify({ base: "zeta", ...saved, ...shown, name: picked === "custom" ? shown.name : "My theme" }, null, 2));
                     setParseError(null);
                     setEditing(true);
                   }}
                 >
                   Customize
                 </Button>
-                {custom && (
-                  <Button size="sm" disabled={save.isPending} onClick={() => save.mutate({ theme: null })}>
-                    Reset
-                  </Button>
-                )}
-              </div>
-            )
+              )}
+            </div>
           }
         />
         {editing && (
