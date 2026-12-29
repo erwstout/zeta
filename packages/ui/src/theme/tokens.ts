@@ -96,8 +96,65 @@ export const cartridgeTheme: ZetaTheme = {
   scrim: defaultTheme.scrim,
 };
 
+/** The warm dark theme: the room where the game lets you rest. Deep green walls, cream text and one amber lamp. */
+export const saveRoomTheme: ZetaTheme = {
+  name: "Save Room",
+  scheme: "dark",
+  color: {
+    bg: "#0F211E",
+    surface: "#172D29",
+    raised: "#203A35",
+    line: "#32504A",
+    text: "#F6EBD6",
+    muted: "#A3BAB0",
+    accent: "#FFB454",
+    onAccent: "#241503",
+    star: "#FFD977",
+  },
+  status: {
+    playing: "#FFB454",
+    backlog: "#93CBF5",
+    paused: "#DDD0A0",
+    completed: "#83E3A9",
+    dropped: "#FF9E8F",
+    wishlist: "#DDB8F7",
+  },
+  scrim: defaultTheme.scrim,
+};
+
+/** The blue theme: everyone's least favorite level. Deep sea ground, foam-white text, and coral for what to press. */
+export const waterLevelTheme: ZetaTheme = {
+  name: "Water Level",
+  scheme: "dark",
+  color: {
+    bg: "#08213F",
+    surface: "#0E2D52",
+    raised: "#163B67",
+    line: "#285282",
+    text: "#E9F6FA",
+    muted: "#A0BDD6",
+    accent: "#FF8B78",
+    onAccent: "#2B0A08",
+    star: "#FFDB70",
+  },
+  status: {
+    playing: "#FFA999",
+    backlog: "#8FD0FF",
+    paused: "#F5D880",
+    completed: "#79EBC6",
+    dropped: "#FFABC8",
+    wishlist: "#CFC0FF",
+  },
+  scrim: defaultTheme.scrim,
+};
+
 /** Every theme ZETA ships with. Settings store the id, so a saved choice follows changes to the theme. */
-export const themes = { zeta: defaultTheme, cartridge: cartridgeTheme } satisfies Record<string, ZetaTheme>;
+export const themes = {
+  zeta: defaultTheme,
+  cartridge: cartridgeTheme,
+  saveRoom: saveRoomTheme,
+  waterLevel: waterLevelTheme,
+} satisfies Record<string, ZetaTheme>;
 export type ThemeId = keyof typeof themes;
 export const themeIds = Object.keys(themes) as ThemeId[];
 
