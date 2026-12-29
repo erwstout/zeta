@@ -31,7 +31,7 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 
 - Components use **semantic tokens only**. Tailwind's default palette is removed, so a raw color class won't compile.
 - **Themeable** (by the user): `color.*`, `status.*`, `scrim.*`. **Fixed**: type, spacing, radius, elevation, wordmark.
-- We ship two themes: **ZETA Default** (dark) and **Cartridge** (light). `themes` holds them by id; `{ "base": "cartridge" }` is all it takes to use one.
+- We ship four themes: **ZETA Default** (dark), **Cartridge** (light), **Save Room** (warm, dark green) and **Water Level** (deep blue). `themes` holds them by id; `{ "base": "cartridge" }` is all it takes to use one.
 - A user theme is a small JSON of only the values it changes, on top of its `base` (left out = ZETA Default):
 
 ```json
