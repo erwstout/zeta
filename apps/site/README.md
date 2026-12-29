@@ -11,6 +11,10 @@ Commit changes as `docs(site): …` so they don't release a new version of the a
 
 **Custom domain:** set it in the repo's Settings → Pages, then run the Site workflow again so the share links use it. Asset paths are relative, so nothing else changes.
 
+## Themes
+
+The "Dress it up" section lists every theme in `packages/ui/src/theme/tokens.ts`, so a new one shows up by itself. The phone in it is a drawing of the app's Home in `index.html`: when Home changes a lot, change it too. A visitor's own theme (`src/customTheme.ts`) is copied in the format the app takes in Settings → Display → Customize.
+
 ## Art
 
 The MIT license doesn't cover the images in `src/art`, `src/screens` and `public/og.jpg`. They show art from open source games, cropped and resized, under these licenses:

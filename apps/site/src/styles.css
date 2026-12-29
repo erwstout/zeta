@@ -6,6 +6,13 @@
   --display: "Bricolage Grotesque Variable", system-ui, sans-serif;
   --on-art: #ffffff;
   --gutter: 20px;
+  --highlight: var(--zeta-color-accent);
+  /* What the hero fades to. Its text is always white, so a light theme lends its (dark) text color. */
+  --hero-ground: var(--zeta-color-bg);
+}
+
+:root[data-scheme="light"] {
+  --hero-ground: var(--zeta-color-text);
 }
 
 *,
@@ -76,11 +83,11 @@ a {
 }
 
 a:hover {
-  color: var(--zeta-color-accent);
+  color: var(--highlight);
 }
 
 :focus-visible {
-  outline: 2px solid var(--zeta-color-accent);
+  outline: 2px solid var(--highlight);
   outline-offset: 3px;
 }
 
@@ -103,6 +110,10 @@ dd,
   margin-top: 12px;
   color: var(--zeta-color-muted);
   text-wrap: balance;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .button {
@@ -145,6 +156,9 @@ dd,
   flex-direction: column;
   min-height: min(100svh, 940px);
   overflow: hidden;
+  background: var(--hero-ground);
+  /* Links and focus rings over art, which is dark in every theme. */
+  --highlight: var(--zeta-on-art-accent);
   color: var(--on-art);
 }
 
@@ -173,7 +187,13 @@ dd,
 .scrim {
   background:
     linear-gradient(180deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 56px, transparent 150px),
-    linear-gradient(0deg, var(--zeta-color-bg) 0%, rgb(13 14 18 / 0.86) 38%, rgb(13 14 18 / 0.55) 58%, transparent 82%);
+    linear-gradient(
+      0deg,
+      var(--hero-ground) 0%,
+      color-mix(in srgb, var(--hero-ground) 86%, transparent) 38%,
+      color-mix(in srgb, var(--hero-ground) 55%, transparent) 58%,
+      transparent 82%
+    );
 }
 
 .bar {
@@ -248,8 +268,8 @@ h1 {
 
 .cover[aria-pressed="true"] {
   box-shadow:
-    0 0 0 2px var(--zeta-color-bg),
-    0 0 0 4px var(--zeta-color-accent);
+    0 0 0 2px var(--hero-ground),
+    0 0 0 4px var(--zeta-on-art-accent);
 }
 
 .art-credit {
@@ -304,6 +324,311 @@ section {
 
 .screens h3 {
   margin-top: 16px;
+}
+
+/* Themes: a drawing of the app that wears the picked theme, and tiles in their own colors. */
+.phone {
+  position: relative;
+  width: min(100%, 340px);
+  margin: 32px auto 0;
+  border: 1px solid var(--zeta-color-line);
+  border-radius: 36px;
+  overflow: hidden;
+  background: var(--zeta-color-bg);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.phone-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 18px 40px;
+  color: var(--on-art);
+}
+
+.phone-hero img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 22% 0;
+}
+
+.phone-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--zeta-scrim-hero);
+}
+
+.phone .wordmark {
+  margin-bottom: 84px;
+  font-size: 17px;
+}
+
+.phone-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.phone-hero strong {
+  font: 800 38px / 0.98 var(--display);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+.phone-played {
+  font-weight: 600;
+}
+
+.phone-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--zeta-on-art-accent) 47%, rgb(255 255 255 / 0.25) 47%);
+}
+
+.phone-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--zeta-color-accent);
+  color: var(--zeta-color-on-accent);
+  font-weight: 600;
+}
+
+.phone-button.quiet {
+  margin-top: 16px;
+  background: color-mix(in srgb, var(--zeta-color-text) 10%, transparent);
+  color: var(--zeta-color-text);
+}
+
+.phone-sheet {
+  position: relative;
+  margin-top: -22px;
+  padding: 20px 18px;
+  border-radius: 24px 24px 0 0;
+  background: var(--zeta-color-bg);
+}
+
+.phone-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.phone-row .phone-label {
+  color: var(--zeta-color-muted);
+}
+
+.phone-link {
+  color: var(--zeta-color-accent);
+  font-weight: 600;
+}
+
+.phone-nav {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  padding: 10px 6px 14px;
+  border-top: 1px solid var(--zeta-color-line);
+  color: var(--zeta-color-muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.phone-nav span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.phone-nav .on {
+  color: var(--zeta-color-accent);
+}
+
+.phone-sheet ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 92px;
+  gap: 10px;
+  margin: 12px -18px 0 0;
+  overflow: hidden;
+}
+
+.phone-sheet li {
+  position: relative;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.phone-sheet li img {
+  height: auto;
+  border-radius: 10px;
+}
+
+.phone-sheet li span {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-sheet b {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--zeta-color-bg);
+  color: var(--zeta-color-accent);
+  font-size: 11px;
+}
+
+.phone svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.phone svg.solid {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.theme-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--zeta-color-line);
+  border-radius: 16px;
+  background: var(--zeta-color-bg);
+  color: var(--zeta-color-text);
+  font:
+    600 16px / 1.2 "Inter Variable",
+    system-ui,
+    sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-tile::before {
+  content: "";
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--zeta-color-accent) 58%, var(--zeta-color-raised) 58%);
+}
+
+/* The tile has its own colors, so the page's ring goes on its list item. */
+.theme-tiles li {
+  border-radius: 16px;
+}
+
+.theme-tiles li:has([aria-pressed="true"]) {
+  box-shadow:
+    0 0 0 2px var(--zeta-color-bg),
+    0 0 0 4px var(--zeta-color-accent);
+}
+
+.theme-tiles li:has(:focus-visible) {
+  outline: 2px solid var(--zeta-color-text);
+  outline-offset: 6px;
+}
+
+.theme-tile:focus-visible {
+  outline: 0;
+}
+
+.theme-mixer {
+  margin-top: 36px;
+}
+
+.pickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 8px;
+}
+
+.pickers label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.pickers input {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--zeta-color-muted);
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+
+.pickers input::-webkit-color-swatch-wrapper {
+  padding: 3px;
+}
+
+.pickers input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 999px;
+}
+
+.pickers input::-moz-color-swatch {
+  margin: 3px;
+  border: 0;
+  border-radius: 999px;
+}
+
+.theme-mixer p {
+  max-width: 44ch;
+  min-height: 3em;
+  margin-top: 12px;
+  color: var(--zeta-color-muted);
+}
+
+.theme-mixer .button {
+  margin-top: 12px;
+}
+
+/* themePicker.ts spreads the new theme over the old one. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }
 
 .facts {
@@ -416,6 +741,17 @@ footer h2 {
     margin-top: 0;
   }
 
+  .themes {
+    display: grid;
+    grid-template: auto 1fr / 5fr 6fr;
+    column-gap: 64px;
+  }
+
+  .phone {
+    grid-area: 1 / 2 / 3 / 3;
+    margin-top: 0;
+  }
+
   .command {
     grid-template-columns: 1fr auto;
     align-items: center;
@@ -452,8 +788,13 @@ footer h2 {
   /* Wide art: darken the side the text is on, and leave the rest clear. */
   .scrim {
     background:
-      linear-gradient(180deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 56px, transparent 150px), linear-gradient(0deg, var(--zeta-color-bg), transparent 34%),
-      linear-gradient(75deg, rgb(13 14 18 / 0.92) 12%, rgb(13 14 18 / 0.74) 48%, transparent 76%);
+      linear-gradient(180deg, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.5) 56px, transparent 150px), linear-gradient(0deg, var(--hero-ground), transparent 34%),
+      linear-gradient(
+        75deg,
+        color-mix(in srgb, var(--hero-ground) 92%, transparent) 12%,
+        color-mix(in srgb, var(--hero-ground) 74%, transparent) 48%,
+        transparent 76%
+      );
   }
 
   /* Moves the figures clear of the headline, fading the art's left edge out. */
