@@ -350,8 +350,28 @@ describe("settings", () => {
     expect(saved.theme.color.accent).toBe("#ff0066");
     expect(saved.theme.color.bg).toBe("#0D0E12"); // the unsafe value was dropped
 
-    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    // Back to a shipped theme. Mine is only a tap on Undo away.
+    await userEvent.click(screen.getByRole("button", { name: "ZETA Default" }));
     await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default"));
+    expect(screen.queryByRole("button", { name: "Mine (custom)" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Mine"));
+    expect(screen.getByRole("button", { name: "Mine (custom)" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("switches between the themes ZETA ships with, saving only which one", async () => {
+    const state = fakeApi();
+    renderAt("/settings");
+    const themes = within(await screen.findByRole("group", { name: "Theme" }));
+    await waitFor(() => expect(themes.getByRole("button", { name: "ZETA Default" })).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.click(themes.getByRole("button", { name: "Cartridge" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Cartridge"));
+    expect(document.documentElement.style.colorScheme).toBe("light");
+    expect(themes.getByRole("button", { name: "Cartridge" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    await userEvent.click(themes.getByRole("button", { name: "ZETA Default" }));
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default"));
+    expect(sent(state, "PATCH", "/api/settings")).toEqual([{ theme: { base: "cartridge" } }, { theme: null }]);
   });
 
   it("saves the platforms and storefronts I own", async () => {

@@ -1,5 +1,5 @@
 import { errorMessage, type LibraryViewSetting, type ThemeSetting } from "@zeta/shared";
-import { Banner, Button, ChipGroup, parseTheme, SettingRow, Textarea, useTheme } from "@zeta/ui";
+import { Banner, Button, ChipGroup, parseTheme, SettingRow, shippedThemeId, Textarea, type ThemeId, themeIds, themes, useTheme, useToast } from "@zeta/ui";
 import { useState } from "react";
 import { ErrorBanner } from "../ErrorBanner.tsx";
 import { useReturnFocus } from "../../lib/useReturnFocus.ts";
@@ -12,7 +12,9 @@ const views: { value: LibraryViewSetting; label: string }[] = [
   { value: "list", label: "List" },
 ];
 
-/** Default library view and the theme (ZETA Default, or a pasted theme JSON). */
+const shipped: { value: ThemeId | "custom"; label: string }[] = themeIds.map((id) => ({ value: id, label: themes[id].name }));
+
+/** Default library view and the theme (one ZETA ships with, or a pasted theme JSON). */
 export function DisplaySettings() {
   const { settings, save } = useSettings();
   const { theme } = useTheme();
@@ -20,7 +22,24 @@ export function DisplaySettings() {
   const customize = useReturnFocus(editing);
   const [text, setText] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
-  const custom = settings.data?.theme != null;
+  const toast = useToast();
+  const saved = settings.data?.theme;
+  const picked = settings.data ? (shippedThemeId(saved) ?? "custom") : null;
+
+  const pick = (id: ThemeId | "custom") => {
+    if (id === picked || id === "custom") return;
+    setEditing(false);
+    save.mutate(
+      { theme: id === "zeta" ? null : { base: id } },
+      {
+        // My own theme isn't kept anywhere else.
+        onSuccess: () =>
+          picked === "custom" &&
+          saved &&
+          toast({ text: `Switched to ${themes[id].name}`, action: { label: "Undo", onClick: () => save.mutate({ theme: saved }) } }),
+      },
+    );
+  };
 
   const applyTheme = () => {
     let parsed: ThemeSetting;
@@ -53,29 +72,31 @@ export function DisplaySettings() {
         />
         <SettingRow
           title="Theme"
-          hint={!settings.data ? undefined : custom ? `${theme.name} (custom)` : "ZETA Default"}
+          stacked
           trailing={
-            editing ? undefined : (
-              <div className="flex flex-wrap justify-end gap-2">
+            <div className="flex flex-col items-start gap-3">
+              <ChipGroup
+                aria-label="Theme"
+                options={picked === "custom" ? [...shipped, { value: "custom", label: `${theme.name} (custom)` }] : shipped}
+                value={picked}
+                onChange={pick}
+                wrap
+              />
+              {!editing && (
                 <Button
                   ref={customize}
                   size="sm"
                   disabled={!settings.data}
                   onClick={() => {
-                    setText(JSON.stringify(custom ? settings.data?.theme : theme, null, 2));
+                    setText(JSON.stringify(picked === "custom" ? saved : theme, null, 2));
                     setParseError(null);
                     setEditing(true);
                   }}
                 >
                   Customize
                 </Button>
-                {custom && (
-                  <Button size="sm" disabled={save.isPending} onClick={() => save.mutate({ theme: null })}>
-                    Reset
-                  </Button>
-                )}
-              </div>
-            )
+              )}
+            </div>
           }
         />
         {editing && (

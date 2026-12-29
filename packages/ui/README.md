@@ -31,7 +31,8 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 
 - Components use **semantic tokens only**. Tailwind's default palette is removed, so a raw color class won't compile.
 - **Themeable** (by the user): `color.*`, `status.*`, `scrim.*`. **Fixed**: type, spacing, radius, elevation, wordmark.
-- We ship one theme: **ZETA Default** (dark). A user theme is a small JSON of only the values it changes:
+- We ship two themes: **ZETA Default** (dark) and **Cartridge** (light). `themes` holds them by id; `{ "base": "cartridge" }` is all it takes to use one.
+- A user theme is a small JSON of only the values it changes, on top of its `base` (left out = ZETA Default):
 
 ```json
 { "name": "Ocean", "color": { "accent": "#5CE1E6", "bg": "#0A1418" } }
@@ -46,7 +47,7 @@ The app runs Tailwind v4 and imports the theme, which also gives it the tokens a
 
 | Level | Components |
 | --- | --- |
-| Tokens | `defaultTheme`, `ThemeProvider`, `useTheme`, `applyTheme`, `parseTheme`, `resolveTheme` |
+| Tokens | `defaultTheme`, `themes`, `ThemeProvider`, `useTheme`, `applyTheme`, `parseTheme`, `resolveTheme` |
 | Atoms | Wordmark · Button · IconButton · Chip · StatusPill · Switch · Checkbox · Radio · Label · TextInput · Textarea · Select · Star · ProgressBar · PageDots · Icon · Art · NumberBadge |
 | Molecules | GameCover · GameRow · StatBlock · StarRating · DurationStepper · ChipGroup · SearchField · Banner · Toast · SettingRow · OptionCard · StatusOption · MetaGrid · SectionHeader · ScreenHeader |
 | Organisms | NowPlayingHero · GameHero · UpNextStrip · QueueCard · AppNav · LibraryToolbar · LibraryGrid · BulkBar · Sheet · SetupStep · ImportReview |

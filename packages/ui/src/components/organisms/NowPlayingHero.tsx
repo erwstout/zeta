@@ -76,7 +76,7 @@ export function NowPlayingHero({ games, onLog, onOpen, onOpenUpNext, progressFor
               <>
                 <span className="sr-only">{counter}</span>
                 <span aria-hidden>
-                  <PageDots count={count} active={index} />
+                  <PageDots count={count} active={index} onArt />
                 </span>
               </>
             ))}
@@ -115,7 +115,7 @@ export function NowPlayingHero({ games, onLog, onOpen, onOpenUpNext, progressFor
                       <CountUp value={g.minutesPlayed} format={formatMinutes} /> played
                     </div>
                   )}
-                  {progressFor?.(g) !== undefined && <ProgressBar value={progressFor(g)!} label="Progress" className="bg-on-art/20" />}
+                  {progressFor?.(g) !== undefined && <ProgressBar value={progressFor(g)!} label="Progress" onArt />}
                 </div>
               </div>
             ))}
@@ -134,9 +134,11 @@ export function NowPlayingHero({ games, onLog, onOpen, onOpenUpNext, progressFor
         </>
       ) : (
         <div className={cn("mt-auto flex flex-col items-start gap-3 px-5 pb-6 pt-20", overlap && "pb-[calc(--spacing(6)+var(--spacing-sheet-overlap))]")}>
-          <StatusPill status="playing">Nothing playing</StatusPill>
-          <h2 className="font-display text-display-l font-extrabold">Pick your next game</h2>
-          <p className="text-muted">Start something from your Up next queue.</p>
+          <StatusPill status="playing" onArt>
+            Nothing playing
+          </StatusPill>
+          <h2 className="font-display text-display-l font-extrabold text-on-art">Pick your next game</h2>
+          <p className="text-on-art/80">Start something from your Up next queue.</p>
           {onOpenUpNext && (
             <Button variant="primary" icon="queue" onClick={onOpenUpNext}>
               Open Up next

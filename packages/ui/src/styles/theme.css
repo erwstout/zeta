@@ -29,6 +29,7 @@
   /* Text over game art stays white whatever the theme: art is content, not UI. */
   --color-on-art: #ffffff;
   --color-shade: #000000;
+  --color-on-art-accent: var(--zeta-on-art-accent);
 
   /* Type (fixed) */
   --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;

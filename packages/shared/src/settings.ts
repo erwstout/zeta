@@ -18,6 +18,8 @@ const tokenMap = (max: number) => z.record(z.string().max(40), z.string().max(ma
  * before applying it (see `resolveTheme` in @zeta/ui).
  */
 export const themeSchema = z.object({
+  /** The shipped theme it starts from. With nothing else, it is that theme. */
+  base: z.string().max(40).optional(),
   name: z.string().max(80).optional(),
   scheme: z.enum(["dark", "light"]).optional(),
   color: tokenMap(200),

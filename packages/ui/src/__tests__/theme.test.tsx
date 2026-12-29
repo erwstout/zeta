@@ -4,7 +4,20 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { Sheet } from "../components/organisms/Sheet";
 import { applyTheme, ThemeProvider, useTheme } from "../theme/ThemeProvider";
-import { cssVar, defaultTheme, isSafeColor, isSafeScrim, parseTheme, resolveTheme, themeToCssVars } from "../theme/tokens";
+import {
+  ACCENT_ON_ART_VAR,
+  cartridgeTheme,
+  cssVar,
+  defaultTheme,
+  gameStatuses,
+  isSafeColor,
+  isSafeScrim,
+  parseTheme,
+  resolveTheme,
+  shippedThemeId,
+  themes,
+  themeToCssVars,
+} from "../theme/tokens";
 
 describe("tokens", () => {
   it("tokens.css matches defaultTheme", () => {
@@ -44,6 +57,48 @@ describe("tokens", () => {
 
   it("rejects non-object JSON", () => {
     expect(() => parseTheme("42")).toThrow();
+  });
+});
+
+/** WCAG contrast of two #RRGGBB colors. */
+const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+const luminance = (c: number[]) => {
+  const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: number[], b: number[]) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+/** `top` drawn at this strength over `under`. */
+const over = (top: number[], under: number[], alpha: number) => top.map((v, i) => v * alpha + under[i]! * (1 - alpha));
+
+describe("shipped themes", () => {
+  it.each(Object.values(themes))("$name reads well everywhere its colors go", ({ color, status, scrim }) => {
+    for (const ground of [color.bg, color.surface, color.raised].map(rgb)) {
+      for (const text of ["text", "muted", "accent"] as const) expect(contrast(rgb(color[text]), ground), text).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(color.star), ground), "star").toBeGreaterThanOrEqual(3);
+      // Pills: the color as text on a 16% fill of itself.
+      for (const s of gameStatuses) expect(contrast(rgb(status[s]), over(rgb(status[s]), ground, 0.16)), s).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(rgb(color.onAccent), rgb(color.accent)), "onAccent").toBeGreaterThanOrEqual(4.5);
+    expect(isSafeScrim(scrim.hero)).toBe(true);
+  });
+
+  it("draws the accent on dark game art only when the theme is dark", () => {
+    expect(themeToCssVars(defaultTheme)[ACCENT_ON_ART_VAR]).toBe(defaultTheme.color.accent);
+    expect(themeToCssVars(cartridgeTheme)[ACCENT_ON_ART_VAR]).toBe("#ffffff");
+  });
+
+  it("starts a user theme from the shipped one it names", () => {
+    expect(resolveTheme({ base: "cartridge" })).toEqual(cartridgeTheme);
+    const mine = parseTheme(JSON.stringify({ base: "cartridge", name: "Mine", color: { accent: "#004488" } }));
+    expect(mine).toEqual({ ...cartridgeTheme, name: "Mine", color: { ...cartridgeTheme.color, accent: "#004488" } });
+    for (const base of ["nope", "toString", "__proto__"]) expect(resolveTheme({ base })).toEqual(defaultTheme);
+  });
+
+  it("tells a shipped theme from a changed one", () => {
+    expect(shippedThemeId(null)).toBe("zeta");
+    expect(shippedThemeId({ base: "cartridge" })).toBe("cartridge");
+    expect(shippedThemeId({ base: "gone" })).toBe("zeta");
+    expect(shippedThemeId({ base: "cartridge", color: { accent: "#004488" } })).toBeNull();
   });
 });
 

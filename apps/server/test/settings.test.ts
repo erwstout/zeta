@@ -49,6 +49,9 @@ describe("settings", () => {
     const withTheme = (await (await app.request("/api/settings", json("PATCH", { theme }))).json()) as AppSettings;
     expect(withTheme).toMatchObject({ theme, libraryView: "list" });
 
+    const shipped = (await (await app.request("/api/settings", json("PATCH", { theme: { base: "cartridge" } }))).json()) as AppSettings;
+    expect(shipped.theme).toEqual({ base: "cartridge" });
+
     const cleared = (await (await app.request("/api/settings", json("PATCH", { theme: null }))).json()) as AppSettings;
     expect(cleared.theme).toBeNull();
   });

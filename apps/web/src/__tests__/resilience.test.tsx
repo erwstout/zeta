@@ -223,4 +223,20 @@ describe("theme", () => {
     await screen.findByText("Welcome to ZETA");
     await waitFor(() => expect(document.documentElement.style.getPropertyValue("--zeta-color-bg")).toBe("#ffffff"));
   });
+
+  it("starts with the theme this browser showed last, then follows the saved one", async () => {
+    localStorage.setItem("zeta-theme", JSON.stringify({ base: "cartridge" }));
+    fakeApi();
+    renderApp("/");
+    expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "Cartridge");
+    await waitFor(() => expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default"));
+    expect(localStorage.getItem("zeta-theme")).toBeNull();
+  });
+
+  it.each(["{", "7", "null"])("starts with the default when what it remembers is broken: %s", (saved) => {
+    localStorage.setItem("zeta-theme", saved);
+    fakeApi();
+    renderApp("/");
+    expect(document.querySelector("[data-zeta-theme]")).toHaveAttribute("data-zeta-theme", "ZETA Default");
+  });
 });

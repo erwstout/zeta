@@ -29,6 +29,8 @@ export interface ZetaTheme {
 
 /** A user theme: a small JSON of only the token values it changes. */
 export interface ZetaThemeOverrides {
+  /** The shipped theme it starts from (a `ThemeId`). Left out or unknown = ZETA Default. */
+  base?: string;
   name?: string;
   scheme?: "dark" | "light";
   color?: Partial<Record<ColorToken, string>>;
@@ -36,7 +38,7 @@ export interface ZetaThemeOverrides {
   scrim?: Partial<Record<ScrimToken, string>>;
 }
 
-/** The one theme ZETA ships with: the approved prototype look. */
+/** The theme ZETA starts with: the approved prototype look. */
 export const defaultTheme: ZetaTheme = {
   name: "ZETA Default",
   scheme: "dark",
@@ -64,6 +66,51 @@ export const defaultTheme: ZetaTheme = {
   },
 };
 
+/**
+ * The light theme: an old handheld. Warm gray plastic, navy print, berry buttons
+ * and pea-green for what's playing.
+ */
+export const cartridgeTheme: ZetaTheme = {
+  name: "Cartridge",
+  scheme: "light",
+  color: {
+    bg: "#E3E2DC",
+    surface: "#EFEEE9",
+    raised: "#FAF9F5",
+    line: "#C6C5BE",
+    text: "#1C1F3B",
+    muted: "#50536A",
+    accent: "#B81D5B",
+    onAccent: "#FFFFFF",
+    star: "#B86200",
+  },
+  status: {
+    playing: "#465C0C",
+    backlog: "#2B4AA8",
+    paused: "#7A4800",
+    completed: "#085A50",
+    dropped: "#9C2618",
+    wishlist: "#7238A0",
+  },
+  // Text over art is white in every theme, so the shade under it stays dark.
+  scrim: defaultTheme.scrim,
+};
+
+/** Every theme ZETA ships with. Settings store the id, so a saved choice follows changes to the theme. */
+export const themes = { zeta: defaultTheme, cartridge: cartridgeTheme } satisfies Record<string, ZetaTheme>;
+export type ThemeId = keyof typeof themes;
+export const themeIds = Object.keys(themes) as ThemeId[];
+
+const isThemeId = (id: unknown): id is ThemeId => typeof id === "string" && Object.hasOwn(themes, id);
+
+/** Which shipped theme a saved one is, or null when it changes anything itself. Nothing saved = ZETA Default. */
+export function shippedThemeId(saved: ZetaThemeOverrides | null | undefined): ThemeId | null {
+  if (!saved) return "zeta";
+  const { base, ...changes } = saved;
+  if (Object.values(changes).some((v) => v !== undefined)) return null;
+  return isThemeId(base) ? base : "zeta";
+}
+
 export const statusLabels: Record<GameStatus, string> = {
   playing: "Playing",
   backlog: "Backlog",
@@ -83,8 +130,9 @@ export function cssVar(group: "color" | "status" | "scrim", token: string) {
   return `--zeta-${group}-${kebab(token)}`;
 }
 
-/** Fill in a partial user theme with default values. */
-export function resolveTheme(overrides: ZetaThemeOverrides = {}, base: ZetaTheme = defaultTheme): ZetaTheme {
+/** Fill in a partial user theme from the shipped theme it starts from. */
+export function resolveTheme(overrides: ZetaThemeOverrides = {}): ZetaTheme {
+  const base = isThemeId(overrides.base) ? themes[overrides.base] : defaultTheme;
   return {
     name: typeof overrides.name === "string" ? overrides.name.slice(0, 80) : base.name,
     scheme: overrides.scheme === "light" || overrides.scheme === "dark" ? overrides.scheme : base.scheme,
@@ -94,10 +142,14 @@ export function resolveTheme(overrides: ZetaThemeOverrides = {}, base: ZetaTheme
   };
 }
 
+/** The accent on game art, which is dark in every theme. A light theme's accent is too dark for that: white instead. */
+export const ACCENT_ON_ART_VAR = "--zeta-on-art-accent";
+
 /** Turn a theme into a map of CSS custom properties (color-scheme is set separately from `theme.scheme`). */
 export function themeToCssVars(theme: ZetaTheme): Record<string, string> {
   const vars: Record<string, string> = {};
   for (const t of colorTokens) vars[cssVar("color", t)] = theme.color[t];
+  vars[ACCENT_ON_ART_VAR] = theme.scheme === "light" ? "#ffffff" : theme.color.accent;
   for (const t of gameStatuses) vars[cssVar("status", t)] = theme.status[t];
   for (const t of scrimTokens) vars[cssVar("scrim", t)] = theme.scrim[t];
   return vars;
@@ -170,6 +222,7 @@ export function parseTheme(json: string): ZetaTheme {
       ? Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string"))
       : undefined;
   return resolveTheme({
+    base: typeof o.base === "string" ? o.base : undefined,
     name: typeof o.name === "string" ? o.name.slice(0, 80) : undefined,
     scheme: o.scheme === "light" || o.scheme === "dark" ? o.scheme : undefined,
     color: obj(o.color),
