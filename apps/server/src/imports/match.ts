@@ -8,8 +8,8 @@ import { igdbIdOf, normalizeTitle } from "../library.ts";
 import { type GameProvider, LookupsOffError, ProviderError, type ProviderSearchHit } from "../providers/types.ts";
 import { log } from "../log.ts";
 
-/** After this many titles in a row IGDB didn't answer for, it isn't asked about the rest. */
-const MAX_FAILED_SEARCHES = 3;
+/** After this many games in a row IGDB didn't answer for, it isn't asked about the rest. */
+export const MAX_FAILED_SEARCHES = 3;
 
 /** Most candidates offered for one game on the review screen. */
 const MAX_CANDIDATES = 5;
@@ -99,6 +99,11 @@ export interface MatchOptions {
   provider: GameProvider | null;
   /** IGDB ids for the rows' Steam apps, when known. */
   steamToIgdb?: Map<number, number>;
+  /**
+   * Nobody looks at the matches before they are applied, so only the same Steam app or IGDB game is sure (auto):
+   * a match by title goes to review. A title IGDB doesn't answer for is left out of the items and told here instead.
+   */
+  onUnanswered?: (row: ImportRow) => void;
   /** Called after each row. */
   onProgress?: (done: number) => Promise<void> | void;
 }
@@ -117,9 +122,10 @@ export interface MatchOptions {
  * its error end the import.
  */
 export async function matchRows(library: LibraryIndex, rows: ImportRow[], options: MatchOptions): Promise<ImportItem[]> {
-  const { provider, steamToIgdb = new Map(), onProgress } = options;
+  const { provider, steamToIgdb = new Map(), onUnanswered, onProgress } = options;
   const items: ImportItem[] = [];
-  const searches = provider && new Searches(provider);
+  const searches = provider && new Searches(provider, !!onUnanswered);
+  const unattended = !!onUnanswered;
 
   for (const [index, row] of rows.entries()) {
     const item = (state: ImportItem["state"], target: ImportTarget, candidates: ImportCandidate[] = [], reason: string | null = null) =>
@@ -138,8 +144,9 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
         (o) => (igdbId == null || o.igdbId == null) && (row.steamAppId == null || o.steamAppId == null),
       );
       const fits = sameTitle.filter((o) => platformFits(row, o) && yearFits(row, o));
-      if (fits[0] && sameTitle.length === 1) {
-        item("auto", { type: "entry", entryId: fits[0].entryId }, [entryCandidate(fits[0])]);
+      const sameGame = sameTitle.length === 1 ? fits[0] : undefined;
+      if (sameGame && !unattended) {
+        item("auto", { type: "entry", entryId: sameGame.entryId }, [entryCandidate(sameGame)]);
       } else if (igdbId != null) {
         // IGDB knows this Steam game and it's not in the library: add it.
         // A same-title game on another platform still gets a look.
@@ -156,10 +163,16 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
                 coverUrl: providerImageUrl("thumb", details.coverImageId),
               }
             : steamGame;
-          item("review", { type: "igdb", igdbId }, [igdb, ...sameTitle.map(entryCandidate)], sameTitleReason(row, sameTitle));
+          const mine = sameTitle.map(entryCandidate);
+          item("review", sameGame ? { type: "entry", entryId: sameGame.entryId } : { type: "igdb", igdbId }, [igdb, ...mine], sameTitleReason(row, sameTitle));
         } else item("auto", { type: "igdb", igdbId }, [steamGame]);
       } else {
         const answer = searches && key ? await searches.find(row.title) : [];
+        if (answer === "unanswered" && onUnanswered) {
+          onUnanswered(row);
+          await onProgress?.(index + 1);
+          continue;
+        }
         const hits = Array.isArray(answer) ? answer : [];
         const exact = hits.filter((h) => normalizeTitle(h.title) === key && yearFits(row, h));
         const ordered = [...exact, ...hits.filter((h) => !exact.includes(h))].map(igdbCandidate);
@@ -167,10 +180,10 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
         const [best] = candidates;
         if (best && sameTitle.length) {
           item("review", targetOf(best), candidates, sameTitleReason(row, sameTitle));
-        } else if (best && exact.length === 1) {
+        } else if (best && exact.length === 1 && !unattended) {
           item("auto", targetOf(best), candidates);
         } else if (best) {
-          item("review", targetOf(best), candidates, exact.length ? "Several IGDB games have this title" : "No exact title match on IGDB");
+          item("review", targetOf(best), candidates, exactReason(exact.length));
         } else if (answer === "unanswered") {
           item("review", { type: "manual" }, [], "IGDB didn't answer. Import it again later, or add it by hand");
         } else {
@@ -182,6 +195,10 @@ export async function matchRows(library: LibraryIndex, rows: ImportRow[], option
   }
   return items;
 }
+
+/** Why a game found on IGDB by its title needs a look. */
+const exactReason = (exact: number) =>
+  exact > 1 ? "Several IGDB games have this title" : exact ? "Found on IGDB by its title only" : "No exact title match on IGDB";
 
 /** Why a same-title library game wasn't merged on its own. */
 function sameTitleReason(row: ImportRow, sameTitle: Owned[]): string {
@@ -204,9 +221,12 @@ class Searches {
   private answered = false;
   private stopped: "unanswered" | "off" | null = null;
   private readonly provider: GameProvider;
+  /** Never end the import with IGDB's error: the titles it didn't answer for say so themselves. */
+  private readonly keepGoing: boolean;
 
-  constructor(provider: GameProvider) {
+  constructor(provider: GameProvider, keepGoing: boolean) {
     this.provider = provider;
+    this.keepGoing = keepGoing;
   }
 
   async find(title: string): Promise<Answer> {
@@ -235,7 +255,7 @@ class Searches {
       if (!(err instanceof ProviderError)) throw err;
       this.failed++;
       if (!err.badCredentials && this.failed < MAX_FAILED_SEARCHES) return "unanswered";
-      if (!this.answered) throw err;
+      if (!this.answered && !this.keepGoing) throw err;
       log.warn(`Import: IGDB stopped answering, so the rest of the titles aren't looked up: ${err.message}`);
       return this.stop("unanswered");
     }

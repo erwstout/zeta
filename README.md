@@ -38,7 +38,7 @@ There is no account, telemetry or ads, and your library stays on your server. ZE
 | Service | When | Default |
 | --- | --- | --- |
 | [IGDB](docs/game-lookups.md) | Game search, art and details, with your own free key | Nothing is sent until you add a key |
-| [Steam](docs/importing.md#steam) | Library import and playtime sync | Off |
+| [Steam](docs/importing.md#steam) | Library import, playtime sync and auto-import of new games | Off |
 | [Home Assistant](deploy/home-assistant/DOCS.md#sensors) | Sensors for your dashboards, sent to your own MQTT broker | Off |
 | [GitHub](docs/updating.md) | Checking for a new version | Only when you press **Check now** |
 
@@ -106,7 +106,7 @@ Your data stays in its volume. If an update changes the database, ZETA backs it 
 | --- | --- |
 | [Configuration](docs/configuration.md) | Environment variables, data folder, login, host names, reverse proxy |
 | [Game lookups](docs/game-lookups.md) | Getting an IGDB key, and what IGDB sees |
-| [Importing games](docs/importing.md) | CSV, Backloggd, Steam, and Steam playtime sync |
+| [Importing games](docs/importing.md) | CSV, Backloggd, Steam, Steam playtime sync and auto-import |
 | [Importing from Playnite](docs/import-playnite.md) | Step by step |
 | [Backups and export](docs/backups.md) | What is saved, and how to restore it |
 | [Updating](docs/updating.md) | By hand or from Settings, and how to go back |

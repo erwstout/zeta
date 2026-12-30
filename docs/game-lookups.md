@@ -15,7 +15,7 @@ Your server makes every request, never your browser. Your ratings, notes, status
 | When | What IGDB sees |
 | --- | --- |
 | You search or add a game | What you searched for, and the game you added |
-| You import games | The titles, and the Steam ids of games from Steam, to match them |
+| You import games, or Steam auto-import finds new ones | The titles, and the Steam ids of games from Steam, to match them |
 | You open a game's page | That game, for its screenshots, related games and details |
 | In the background | Which games are in your library, to keep their details current |
 | You use the [Home Assistant sensors](../deploy/home-assistant/DOCS.md#sensors) | The game you're playing, if its saved cover is small, to get a larger one. At most once a day |

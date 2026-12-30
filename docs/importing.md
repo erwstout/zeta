@@ -31,7 +31,7 @@ Turning Steam import off also removes the saved key.
 
 ## Steam playtime sync
 
-Sync keeps the hours of games you have linked to Steam up to date. An import links them. Turn it on at Settings → Steam → **Sync playtime**. It's off by default and never adds games.
+Sync keeps the hours of games you have linked to Steam up to date. An import links them. Turn it on at Settings → Steam → **Sync playtime**. It's off by default and never adds games ([auto-import](#steam-auto-import) does).
 
 Every 6 hours it:
 
@@ -47,3 +47,20 @@ Good to know:
 - **Time zone:** check Settings → Time zone. If it's wrong, evening play can land on the next day and count twice.
 - **Wrong SteamID?** Fix it, then turn sync off and on to read the hours again.
 - **Turning it off** takes Steam's total out of your playtime again. What is in the play log stays.
+
+## Steam auto-import
+
+Auto-import adds games you buy on Steam to your backlog by itself. Turn it on at Settings → Steam → **Auto-import new games**. It's off by default.
+
+Every 6 hours it looks for games that weren't in your Steam library before:
+
+- a game IGDB knows by its Steam id is added, or merged if you already have it
+- the rest, such as games matched only by title, wait under Settings → Steam until you **Review** them. With [game lookups](game-lookups.md) off, that is every game you don't have yet
+
+Good to know:
+
+- **Games you already own** when you turn it on aren't added. Use **Import library** for those.
+- **Deleted or skipped games** don't come back by themselves. Import library still finds them.
+- **Free games** count once you've played them, as Steam lists them in your library then.
+- **Turning it off and on** starts over from what you own at that moment.
+- **A game on your wishlist** is merged and stays on your wishlist. Playtime sync moves it to Playing once you play it.

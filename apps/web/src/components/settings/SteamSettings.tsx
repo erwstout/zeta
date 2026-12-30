@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { STEAM_SYNC_HOURS, type SteamStatus, type SteamSyncStatus } from "@zeta/shared";
+import { STEAM_SYNC_HOURS, type SteamAutoImportStatus, type SteamStatus } from "@zeta/shared";
 import { Link } from "@tanstack/react-router";
 import { Banner, Button, SettingRow, TextInput } from "@zeta/ui";
 import { useState } from "react";
-import { api, invalidateLibrary, read, steamQuery, writeAnswer } from "../../lib/api.ts";
+import { api, invalidateLibrary, invalidateOwned, keys, read, steamQuery, writeAnswer } from "../../lib/api.ts";
 import { formatDate, formatDateTime, plural } from "../../lib/format.ts";
 import { usePlayLogChanged } from "../../lib/sessions.ts";
 import { useLateError } from "../../lib/useLateError.ts";
@@ -30,7 +30,7 @@ export function SteamSettings() {
   const change = useReturnFocus(editing);
   const done = async (s: SteamStatus) => {
     await writeAnswer(qc, steamQuery(), s);
-    // Turning Steam off or removing the key also stops sync, so its hours no longer count.
+    // Turning Steam off or removing the key also stops sync and auto-import, so its hours no longer count.
     void invalidateLibrary(qc);
     setConfirming(false);
   };
@@ -109,7 +109,7 @@ export function SteamSettings() {
             }
           />
         )}
-        {s?.enabled && s.configured && <SteamSyncRows sync={s.sync} />}
+        {s?.enabled && s.configured && <SteamCheckRows status={s} />}
       </Rows>
       <PartFailed title="Couldn't load this section" query={status} />
       <ErrorBanner error={error} />
@@ -117,24 +117,45 @@ export function SteamSettings() {
   );
 }
 
-/** The scheduled playtime sync: its own switch, what it last did, and "Sync now". */
-function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
+/** After a check of my Steam library: new hours and sessions, maybe new statuses, and with auto-import new games. */
+function useSteamChecked() {
   const qc = useQueryClient();
   const playLogChanged = usePlayLogChanged();
-  const done = async (s: SteamStatus) => {
+  return async (s: SteamStatus) => {
     await writeAnswer(qc, steamQuery(), s);
-    // New hours and sessions, and maybe new statuses.
     void playLogChanged();
+    if (!s.autoImport.enabled) return;
+    void invalidateOwned(qc);
+    void qc.invalidateQueries({ queryKey: keys.imports, exact: true });
   };
+}
+
+/** What runs every few hours: playtime sync and auto-import, each with its own switch, what they last did, and "Sync now" for both. */
+function SteamCheckRows({ status: { sync, autoImport } }: { status: SteamStatus }) {
+  const done = useSteamChecked();
   const onError = useLateError("Steam sync failed");
   const toggle = useMutation({
     mutationFn: (enabled: boolean) => read(api.steam.sync.$put({ json: { enabled } })),
     onSuccess: done,
     onError,
   });
+  const toggleAutoImport = useMutation({
+    mutationFn: (enabled: boolean) => read(api.steam["auto-import"].$put({ json: { enabled } })),
+    onSuccess: done,
+    onError,
+  });
   const run = useMutation({ mutationFn: () => read(api.steam.sync.$post()), onSuccess: done, onError });
-  const failed = useSaveError(toggle, run);
+  const failed = useSaveError(toggle, toggleAutoImport, run);
+  const busy = toggle.isPending || toggleAutoImport.isPending;
   const { moved } = sync;
+  const { added, review } = autoImport;
+  // Both are ISO times in UTC, so the later one sorts last.
+  const last = [sync.syncedAt, autoImport.checkedAt]
+    .filter((at) => at !== null)
+    .sort()
+    .at(-1);
+  // Both fail with the same words when Steam itself doesn't answer.
+  const errors = failed ? [failed.message] : [...new Set([sync.error, autoImport.error].filter((e) => e !== null))];
 
   return (
     <>
@@ -142,33 +163,48 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
         title="Sync playtime"
         hint={`${sync.enabled ? "" : "Off by default. "}Counts your Steam hours as playtime for games you have, logs new play by day, and moves a backlog, paused or wishlist game to Playing when you play it. It never adds games. ${SYNC_PRIVACY}`}
         checked={toggle.isPending ? toggle.variables : sync.enabled}
-        disabled={toggle.isPending}
+        disabled={busy}
         onChange={(on) => toggle.mutate(on)}
       />
-      {sync.enabled && (
+      <SwitchRow
+        title="Auto-import new games"
+        hint={`${autoImport.enabled ? "" : "Off by default. "}Adds games that join your Steam library from now on to your backlog. For the ones you already own, use Import library. Unsure matches wait for your review, and games you delete or skip stay out. ${SYNC_PRIVACY}`}
+        checked={toggleAutoImport.isPending ? toggleAutoImport.variables : autoImport.enabled}
+        disabled={busy}
+        onChange={(on) => toggleAutoImport.mutate(on)}
+      />
+      {review && <ReviewRow review={review} />}
+      {(sync.enabled || autoImport.enabled) && (
         <SettingRow
           title="Last sync"
           hint={
             <>
-              {sync.syncedAt ? `${formatDateTime(sync.syncedAt)}.` : "Not synced yet."}
+              {last ? `${formatDateTime(last)}.` : "Not synced yet."}
               {moved && (
                 <span className="block">
-                  Moved to Playing on {formatDate(moved.at)}: {movedTitles(moved.titles)}.
+                  Moved to Playing on {formatDate(moved.at)}: {someTitles(moved.titles)}.
+                </span>
+              )}
+              {added && (
+                <span className="block">
+                  Added on {formatDate(added.at)}: {someTitles(added.titles)}.
                 </span>
               )}
             </>
           }
           trailing={
-            <Button size="sm" icon="refresh" disabled={run.isPending || toggle.isPending} onClick={() => run.mutate()}>
+            <Button size="sm" icon="refresh" disabled={run.isPending || busy} onClick={() => run.mutate()}>
               {run.isPending ? "Syncing…" : "Sync now"}
             </Button>
           }
         />
       )}
-      {(failed || (sync.enabled && sync.error)) && (
+      {errors.length > 0 && (
         <div className="py-4">
           <Banner tone="warn" title="Steam sync failed">
-            {failed?.message ?? sync.error}
+            {errors.map((e) => (
+              <p key={e}>{e}</p>
+            ))}
           </Banner>
         </div>
       )}
@@ -176,23 +212,42 @@ function SteamSyncRows({ sync }: { sync: SteamSyncStatus }) {
   );
 }
 
-/** Titles named in the "moved" line; the rest are counted. */
+/** Leads to the new games auto-import wasn't sure about. */
+function ReviewRow({ review: { games, jobId } }: { review: NonNullable<SteamAutoImportStatus["review"]> }) {
+  return (
+    <SettingRow
+      title={`${plural(games, "new game needs", "new games need")} a look`}
+      hint="No sure match was found, so nothing was added yet."
+      trailing={
+        <Button size="sm" asChild>
+          {jobId === null ? (
+            <Link to="/import">Review</Link>
+          ) : (
+            <Link to="/import/$jobId" params={{ jobId: String(jobId) }}>
+              Review
+            </Link>
+          )}
+        </Button>
+      }
+    />
+  );
+}
+
+/** Titles named in the "Moved" and "Added" lines; the rest are counted. */
 const MAX_TITLES = 3;
 
-const movedTitles = (titles: string[]) =>
+const someTitles = (titles: string[]) =>
   titles.length > MAX_TITLES ? `${titles.slice(0, MAX_TITLES).join(", ")} and ${plural(titles.length - MAX_TITLES, "more", "more")}` : titles.join(", ");
 
 function SteamKeyForm({ onSaved, onCancel }: { onSaved: () => void; onCancel?: () => void }) {
-  const qc = useQueryClient();
-  const playLogChanged = usePlayLogChanged();
+  const checked = useSteamChecked();
   const [apiKey, setApiKey] = useState("");
   const [steamId, setSteamId] = useState("");
   const save = useMutation({
     mutationFn: () => read(api.steam.key.$put({ json: { apiKey: apiKey.trim(), steamId: steamId.trim() } })),
     onSuccess: async (s) => {
-      await writeAnswer(qc, steamQuery(), s);
-      // With sync on, saving a key syncs too.
-      if (s.sync.enabled) void playLogChanged();
+      // With sync or auto-import on, saving a key checks the library too.
+      await checked(s);
       setApiKey("");
       onSaved();
     },

@@ -126,7 +126,13 @@ export function fakeApi({
   } as AppSettings,
   /** The password the fake accepts once login is on. */
   password = "correct horse",
-  steam = { enabled: false, configured: false, steamId: null, sync: { enabled: false, syncedAt: null, error: null, moved: null } } as SteamStatus,
+  steam = {
+    enabled: false,
+    configured: false,
+    steamId: null,
+    sync: { enabled: false, syncedAt: null, error: null, moved: null },
+    autoImport: { enabled: false, checkedAt: null, error: null, added: null, review: null },
+  } as SteamStatus,
   sensors = { enabled: false, removing: false, available: true, homeAssistant: true, connection: "off", error: null } as SensorsStatus,
   /** Items every new import finds. Imports settle on the next request (matching and applying are instant). */
   importItems = [] as ImportItem[],
@@ -319,6 +325,11 @@ export function fakeApi({
     }
     if (p === "/api/steam/key" && method === "PUT") {
       state.steam = { ...state.steam, configured: true, steamId: (body as { steamId: string }).steamId };
+      return Response.json(state.steam);
+    }
+    if (p === "/api/steam/auto-import") {
+      state.steam.autoImport.enabled = (body as { enabled: boolean }).enabled;
+      if (state.steam.autoImport.enabled) state.steam.autoImport.checkedAt = "2026-12-22T20:00:00.000Z";
       return Response.json(state.steam);
     }
     if (p === "/api/steam/sync") {

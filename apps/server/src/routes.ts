@@ -456,7 +456,7 @@ export function sensorRoutes({ sensors }: RouteDeps) {
     .put("/enabled", jsonBody(switchSchema), async (c) => c.json(await sensors.setEnabled(c.req.valid("json").enabled)));
 }
 
-/** Steam settings: import and playtime sync (each off by default), my own key + SteamID. */
+/** Steam settings: import, playtime sync and auto-import (each off by default), my own key + SteamID. */
 export function steamRoutes({ steam }: RouteDeps) {
   return new Hono()
     .get("/", async (c) => c.json(await steam.status()))
@@ -464,6 +464,7 @@ export function steamRoutes({ steam }: RouteDeps) {
     .put("/key", jsonBody(steamKeySchema), async (c) => c.json(await steam.saveKey(c.req.valid("json"))))
     .delete("/key", async (c) => c.json(await steam.clearKey()))
     .put("/sync", jsonBody(switchSchema), async (c) => c.json(await steam.setSync(c.req.valid("json").enabled)))
+    .put("/auto-import", jsonBody(switchSchema), async (c) => c.json(await steam.setAutoImport(c.req.valid("json").enabled)))
     .post("/sync", async (c) => c.json(await steam.syncNow()));
 }
 
