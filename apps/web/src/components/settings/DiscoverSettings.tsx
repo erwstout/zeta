@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type HiddenPick, parsePickKey } from "@zeta/shared";
 import { Button } from "@zeta/ui";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { hiddenPicksQuery, useUnhidePick } from "../../lib/discover.ts";
 import { plural } from "../../lib/format.ts";
 import { useLookupsAvailable, useLookupsOff } from "../../lib/lookups.ts";
@@ -11,6 +13,9 @@ import { Loading, PartFailed } from "../QueryView.tsx";
 import { useSettings } from "./useSettings.ts";
 import { Rows, Section } from "../Section.tsx";
 import { SwitchRow } from "../SwitchRow.tsx";
+
+/** Hidden picks shown before "Show all". */
+const HIDDEN = 5;
 
 const reasonLabel = (h: HiddenPick) =>
   h.reason === "genre" ? `Not into ${h.genre}` : h.reason === "played" ? "Already played" : h.reason === "notInterested" ? "Not interested" : "Hidden";
@@ -26,6 +31,13 @@ export function DiscoverSettings() {
   // Picks of games I don't have come from IGDB: not shown while lookups are off.
   const shown = hidden.data?.filter((h) => lookups || parsePickKey(h.key).kind === "entry") ?? [];
   const leftOut = (hidden.data?.length ?? 0) - shown.length;
+  const [open, setOpen] = useState(false);
+  const heading = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    flushSync(() => setOpen(!open));
+    // The button sits under a list that can be very long: closing it from there would leave you somewhere further down the page.
+    if (open) heading.current?.scrollIntoView({ block: "center" });
+  };
   return (
     <Section title="Discover">
       <p className="text-small text-muted">
@@ -49,7 +61,9 @@ export function DiscoverSettings() {
           onChange={(hideVersions) => save.mutate({ hideVersions })}
         />
         <div className="flex flex-col gap-2 py-4">
-          <div className="font-semibold">Hidden picks</div>
+          <div ref={heading} className="font-semibold">
+            Hidden picks
+          </div>
           {hidden.isLoadingError ? (
             <PartFailed title="Couldn't load hidden picks" query={hidden} />
           ) : hidden.isPending ? (
@@ -58,7 +72,7 @@ export function DiscoverSettings() {
             !leftOut && <p className="text-small text-muted">Nothing hidden.</p>
           ) : (
             <ul className="flex flex-col divide-y divide-line">
-              {shown.map((h) => (
+              {shown.slice(0, open ? undefined : HIDDEN).map((h) => (
                 <li key={h.key} className="flex items-center gap-3 py-2">
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{h.title}</div>
@@ -70,6 +84,11 @@ export function DiscoverSettings() {
                 </li>
               ))}
             </ul>
+          )}
+          {shown.length > HIDDEN && (
+            <Button size="sm" className="self-start" aria-expanded={open} onClick={toggle}>
+              {open ? "Show less" : `Show all ${shown.length}`}
+            </Button>
           )}
           {lookupsOff && leftOut > 0 && <p className="text-small text-muted">{plural(leftOut, "hidden new game")} will show here when game lookups are on.</p>}
         </div>
