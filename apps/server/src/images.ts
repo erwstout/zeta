@@ -37,8 +37,13 @@ function ftypBrands(bytes: Uint8Array): string[] {
   return brands;
 }
 
+export interface ImageDimensions {
+  width: number;
+  height: number;
+}
+
 /** A JPEG's size in pixels, from its header. Null for anything else. */
-export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+export function jpegSize(bytes: Uint8Array): ImageDimensions | null {
   if (sniffImage(bytes) !== "jpg") return null;
   const word = (at: number) => (bytes[at]! << 8) | bytes[at + 1]!;
   // Segments: 0xff, a marker, then a length that counts itself. The frame header (C0 to CF, less three others) has the size.

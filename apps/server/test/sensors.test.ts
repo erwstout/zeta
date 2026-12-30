@@ -206,15 +206,16 @@ describe("Home Assistant sensors", () => {
     const SMALL = jpeg(264, 352);
     const LARGE = jpeg(528, 704);
     /** Playing an IGDB game whose cover was saved small. `images` counts the covers asked of IGDB since. */
-    async function small({ answer = LARGE as Uint8Array<ArrayBuffer> | null } = {}) {
+    async function small({ answer = LARGE as Uint8Array<ArrayBuffer> | "waits" | null } = {}) {
       const images: string[] = [];
-      let cover: Uint8Array<ArrayBuffer> | null = SMALL;
-      const igdb = (async (input: string | URL | Request) => {
+      let cover: Uint8Array<ArrayBuffer> | "waits" | null = SMALL;
+      const igdb = (async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
         if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
         if (url.endsWith("/games")) return Response.json([{ id: 7, name: "Hades", cover: { image_id: "co7" }, artworks: [{ image_id: "ar7" }] }]);
         if (!url.startsWith("https://images.igdb.com/")) return Response.json([]);
         images.push(url);
+        if (cover === "waits") return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
         return cover ? new Response(cover) : new Response("", { status: 500 });
       }) as typeof fetch;
       const broker = await startBroker();
@@ -238,15 +239,47 @@ describe("Home Assistant sensors", () => {
 
     it("stays when IGDB fails or has no larger one, without asking over and over", async () => {
       vi.spyOn(log, "warn").mockImplementation(() => {});
-      for (const answer of [null, jpeg(200, 300)]) {
+      for (const answer of [null, SMALL, jpeg(90, 120)]) {
         const t = await small({ answer });
         await t.turn(true);
         await vi.waitFor(() => expect(t.images).toHaveLength(1));
-        await t.add("Another change");
-        await vi.waitFor(() => expect(t.broker.state()?.backlog).toBe(1));
-        await vi.waitFor(() => expect(new Uint8Array(t.broker.cover()!)).toEqual(answer ?? SMALL));
+        // Another game in between doesn't start it over.
+        const other = await t.add("Other", { status: "playing" });
+        await t.app.request(`/api/library/${other.id}/sessions`, json("POST", { playedOn: localIsoDate(), minutes: 5, finished: false }));
+        await vi.waitFor(() => expect(t.broker.state()?.playing).toBe("Other"));
+        await t.app.request(`/api/library/${other.id}`, json("PATCH", { status: "paused" }));
+        await vi.waitFor(() => expect(t.broker.state()?.playing).toBe("Hades"));
+        expect(new Uint8Array(t.broker.cover()!)).toEqual(SMALL);
         expect(t.images).toHaveLength(1);
       }
+    });
+
+    it("is asked for again another day only if IGDB failed", async () => {
+      vi.spyOn(log, "warn").mockImplementation(() => {});
+      for (const [answer, downloads] of [
+        [null, 2],
+        [SMALL, 1],
+      ] as const) {
+        vi.useRealTimers();
+        const t = await small({ answer });
+        await t.turn(true);
+        await vi.waitFor(() => expect(t.images).toHaveLength(1));
+        vi.useFakeTimers({ now: Date.now() + 86_400_000, toFake: ["Date"] });
+        await t.add("Another change");
+        await vi.waitFor(() => expect(t.broker.state()?.backlog).toBe(1));
+        await vi.waitFor(() => expect(t.images).toHaveLength(downloads));
+      }
+      vi.useRealTimers();
+    });
+
+    it("says nothing in the log when lookups go off meanwhile", async () => {
+      const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+      const t = await small({ answer: "waits" });
+      await t.turn(true);
+      await vi.waitFor(() => expect(t.images).toHaveLength(1));
+      await t.call("/api/lookups/enabled", json("PUT", { enabled: false }));
+      await t.sensors.stop();
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it("is left alone while lookups are off, and when it's my own", async () => {

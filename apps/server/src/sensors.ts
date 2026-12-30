@@ -15,9 +15,10 @@ import {
 import type { Conn, Database } from "./db/client.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { type ImageStore, imageName, jpegSize } from "./images.ts";
-import { igdbIdOf, listEntries, restoreProviderArt } from "./library.ts";
+import { igdbIdOf, listEntries, sharpenCover } from "./library.ts";
 import { log } from "./log.ts";
 import type { Lookups } from "./lookups.ts";
+import { LookupsOffError } from "./providers/types.ts";
 import { playDays } from "./playDays.ts";
 import { repeat } from "./schedule.ts";
 import { listSessions } from "./sessions.ts";
@@ -216,8 +217,12 @@ export class Sensors {
   private sent = new Map<string, string>();
   /** Counts connections made, to notice a new one while an update waits. */
   private connections = 0;
-  /** The day and game a sharper cover was last asked for. */
-  private sharpened = "";
+  /** The day a sharper cover was last asked for, by game id. */
+  private coverTried = new Map<number, string>();
+  /** Ids of games IGDB has no larger cover for. */
+  private noLargerCover = new Set<number>();
+  /** The download of a sharper cover, if one is running. */
+  private sharpening: Promise<void> = Promise.resolve();
   /** The database and day the last message was made from. */
   private seen = "";
 
@@ -290,6 +295,8 @@ export class Sensors {
       }
     }
     await this.disconnect();
+    // It needs the database, which closes next.
+    await within(GOODBYE_MS, this.sharpening);
   }
 
   /** Runs after what is already queued. A failure is logged: the next check or connection tries again. */
@@ -406,25 +413,29 @@ export class Sensors {
     // On a new connection since, some of this went to the old one: the update queued by it must send it all.
     if (connection === this.connections) this.seen = seen;
     // Not waited for: a slow IGDB must not hold up the sensors.
-    if (now && cover) void this.sharpenCover(now, cover.bytes);
+    if (now && cover) this.sharpening = Promise.all([this.sharpening, this.sharpenCover(now, cover.bytes)]).then(() => {});
   }
 
   /**
-   * Cards show the cover large, and older ones were saved small: downloads the
-   * game's own again. Saving it changes the database, so the next check sends it.
-   * Tried once a day at most: IGDB may be away, or have no larger one.
+   * Cards show the cover large, and older ones were saved small: gets the
+   * game's larger one. Saving it changes the database, so the next check sends
+   * it. Once a day for each game while IGDB is away, and never again (until
+   * ZETA restarts) for one that has no larger cover.
    */
-  private async sharpenCover({ id, game }: LibraryEntry, bytes: Uint8Array): Promise<void> {
+  private async sharpenCover({ game }: LibraryEntry, bytes: Uint8Array): Promise<void> {
     const size = jpegSize(bytes);
     if (game.customCover || igdbIdOf(game) === null || !size || size.width > SMALL_COVER.width || size.height > SMALL_COVER.height) return;
-    const attempt = `${localIsoDate()} ${game.id}`;
-    if (this.sharpened === attempt) return;
+    const today = localIsoDate();
+    const due = () => !this.stopped && !this.noLargerCover.has(game.id) && this.coverTried.get(game.id) !== today;
+    if (!due()) return;
     try {
       const provider = await this.lookups.provider();
-      if (!provider || this.stopped || this.sharpened === attempt) return;
-      this.sharpened = attempt;
-      await restoreProviderArt(this.database.db, provider, this.images, id, ["cover"]);
+      // Asked again: another update may have started meanwhile.
+      if (!provider || !due()) return;
+      this.coverTried.set(game.id, today);
+      if (!(await sharpenCover(this.database.db, provider, this.images, game, size))) this.noLargerCover.add(game.id);
     } catch (err) {
+      if (err instanceof LookupsOffError) return;
       log.warn(`Couldn't get a sharper cover for Home Assistant: ${errorMessage(err)}`);
     }
   }

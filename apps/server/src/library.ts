@@ -22,8 +22,8 @@ import { AppError } from "./errors.ts";
 import { discoverHidden, games, libraryEntries, playSessions, upNext } from "./db/schema.ts";
 import { shownArt } from "./db/art.ts";
 import { factColumns, ratingsOf } from "./db/facts.ts";
-import { type ImageStore, imageUrl } from "./images.ts";
-import type { GameProvider, ImageSize } from "./providers/types.ts";
+import { type ImageStore, imageUrl, type ImageDimensions, jpegSize } from "./images.ts";
+import { type GameProvider, type ImageSize, LookupsOffError } from "./providers/types.ts";
 import { playDays, playedMoment } from "./playDays.ts";
 import { isOn } from "./settings.ts";
 import { log } from "./log.ts";
@@ -311,12 +311,15 @@ export async function addFromProvider(db: Db, provider: GameProvider, images: Im
   }
 
   // Art is nice to have: a failed download still adds the game.
-  const download = (imageId: string | null, size: ImageSize) =>
-    downloadArt(provider, images, imageId, size).catch((err: unknown) => {
-      log.warn({ igdbId: input.igdbId, size, err }, "Skipping game art");
+  const orNone = (kind: ArtKind, download: Promise<string | null>) =>
+    download.catch((err: unknown) => {
+      log.warn({ igdbId: input.igdbId, kind, err }, "Skipping game art");
       return null;
     });
-  const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover-large"), download(details.heroImageId, "hero")]);
+  const [coverPath, heroPath] = await Promise.all([
+    orNone("cover", downloadCover(provider, images, details.coverImageId)),
+    orNone("hero", downloadArt(provider, images, details.heroImageId, "hero")),
+  ]);
   const art = (id: string | null, path: string | null) => (path ? "saved" : id ? "failed" : "none in IGDB");
   log.debug(
     { igdbId: details.id, cover: art(details.coverImageId, coverPath), hero: art(details.heroImageId, heroPath) },
@@ -383,6 +386,13 @@ export async function addFromProvider(db: Db, provider: GameProvider, images: Im
 /** An image from the game database, saved. Null when it has none. */
 const downloadArt = async (provider: GameProvider, images: ImageStore, imageId: string | null, size: ImageSize) =>
   imageId ? images.save(await provider.image(imageId, size)) : null;
+
+/** The large cover, or the small one when that fails. */
+const downloadCover = (provider: GameProvider, images: ImageStore, imageId: string | null) =>
+  downloadArt(provider, images, imageId, "cover-large").catch((err: unknown) => {
+    if (err instanceof LookupsOffError) throw err;
+    return downloadArt(provider, images, imageId, "cover");
+  });
 
 /** Decided: a wishlist game isn't played yet, so it has no earlier playtime. */
 export function checkEarlierStatus(status: GameStatus, earlierMinutes: number | null | undefined) {
@@ -543,22 +553,13 @@ async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind
  * to download when the game was added. Uploads stay (they have their own
  * Remove), and art IGDB no longer has is kept.
  */
-export async function restoreProviderArt(
-  db: Db,
-  provider: GameProvider,
-  images: ImageStore,
-  id: number,
-  kinds: readonly ArtKind[] = ["cover", "hero"],
-): Promise<LibraryEntry> {
+export async function restoreProviderArt(db: Db, provider: GameProvider, images: ImageStore, id: number): Promise<LibraryEntry> {
   const entry = await requireEntry(db, id);
   const igdbId = igdbIdOf(entry.game);
   if (igdbId === null) throw new AppError("Only games from IGDB have art to restore", 400);
   const details = await provider.game(igdbId);
   if (!details) throw new AppError("IGDB no longer has this game", 404);
-  const got = await Promise.allSettled([
-    kinds.includes("cover") ? downloadArt(provider, images, details.coverImageId, "cover-large") : null,
-    kinds.includes("hero") ? downloadArt(provider, images, details.heroImageId, "hero") : null,
-  ]);
+  const got = await Promise.allSettled([downloadCover(provider, images, details.coverImageId), downloadArt(provider, images, details.heroImageId, "hero")]);
   const failed = got.find((r) => r.status === "rejected");
   if (failed) {
     // All or nothing: don't leave half the art changed, or a saved file unused.
@@ -579,6 +580,28 @@ export async function restoreProviderArt(
   // No row: the game was deleted during the download, so the new files are the unused ones.
   await removeUnusedImages(db, images, old ? [old.a, old.b] : [coverPath, heroPath]);
   return requireEntry(db, id);
+}
+
+/**
+ * Replaces the game's IGDB cover, `current`, with IGDB's large one. False, with
+ * nothing changed, when IGDB has none that is larger.
+ */
+export async function sharpenCover(db: Db, provider: GameProvider, images: ImageStore, game: LibraryEntry["game"], current: ImageDimensions): Promise<boolean> {
+  const igdbId = igdbIdOf(game);
+  const imageId = igdbId === null ? null : (await provider.game(igdbId))?.coverImageId;
+  if (!imageId) return false;
+  const bytes = await provider.image(imageId, "cover-large");
+  const size = jpegSize(bytes);
+  if (!size || size.width <= current.width || size.height <= current.height) return false;
+  const coverPath = await images.save(bytes);
+  const old = await db.transaction(async (tx) => {
+    const row = await tx.select({ path: games.coverPath }).from(games).where(eq(games.id, game.id)).get();
+    await tx.update(games).set({ coverPath }).where(eq(games.id, game.id)).run();
+    return row;
+  });
+  // No row: the game was deleted during the download, so the new file is the unused one.
+  await removeUnusedImages(db, images, [old ? old.path : coverPath]);
+  return true;
 }
 
 const IMAGES_PER_CHECK = 100;
