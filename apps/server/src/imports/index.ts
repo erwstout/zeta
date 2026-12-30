@@ -23,7 +23,7 @@ import { LookupsOffError, ProviderError } from "../providers/types.ts";
 import { type NewGamesOutcome, newGamesReview, rememberSteamGames, type Steam, seenSteamGames } from "../steam.ts";
 import { getSetting } from "../settings.ts";
 import { applyItems } from "./apply.ts";
-import { LibraryIndex, type MatchOptions, matchRows } from "./match.ts";
+import { LibraryIndex, type MatchOptions, matchRows, MAX_FAILED_SEARCHES } from "./match.ts";
 import { log } from "../log.ts";
 import { DAY } from "../time.ts";
 
@@ -250,17 +250,27 @@ export class Imports {
       const unanswered: string[] = [];
       const items = await this.match(rows, { onUnanswered: (row) => unanswered.push(row.title) });
       const done: ImportItem[] = [];
+      let failedInARow = 0;
       const unsure = items.filter((it) => it.state !== "auto");
       for (const item of items.filter((it) => it.state === "auto")) {
         // Asked before each game, since each downloads its art: turned off meanwhile, no more are added.
         if (!(await seenSteamGames(this.db, steamId))) break;
+        const asksIgdb = item.target.type === "igdb";
+        if (asksIgdb && failedInARow >= MAX_FAILED_SEARCHES) {
+          unanswered.push(item.row.title);
+          continue;
+        }
         try {
           const provider = await this.lookups.provider();
           done.push(...(await applyItems(this.db, [item], { source: "steam", provider, images: this.images, rethrow: true })));
+          if (asksIgdb) failedInARow = 0;
         } catch (err) {
           // Lookups went off: it stays new, and the next check puts it up for review.
           if (err instanceof LookupsOffError) continue;
-          if (err instanceof ProviderError) unanswered.push(item.row.title);
+          if (err instanceof ProviderError) {
+            failedInARow++;
+            unanswered.push(item.row.title);
+          }
           // Trying again wouldn't help, such as when IGDB no longer has the game.
           else unsure.push({ ...item, state: "review", target: { type: "manual" }, candidates: [], reason: `Couldn't be added: ${errorMessage(err)}` });
         }

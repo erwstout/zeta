@@ -43,6 +43,12 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
 
   /** `igdbId`: the IGDB game it was matched to, when lookups went off before it could be added from there. */
   const addByHand = async (row: ImportRow, igdbId?: number): Promise<Extract<ImportResult, { entryId: number }>> => {
+    // Already linked to this Steam app, such as by this import before a restart cut it off: that is the same game.
+    const linked =
+      row.steamAppId == null
+        ? undefined
+        : await db.select({ entryId: libraryEntries.id }).from(libraryEntries).where(eq(libraryEntries.steamAppId, row.steamAppId)).get();
+    if (linked) return { outcome: "merged", entryId: linked.entryId, ...(await merge(linked.entryId, row)) };
     const existing = sameByHand(byHand, row, igdbId);
     if (existing) {
       const merged = await merge(existing.entryId, row);

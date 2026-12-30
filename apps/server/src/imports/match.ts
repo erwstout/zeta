@@ -8,8 +8,8 @@ import { igdbIdOf, normalizeTitle } from "../library.ts";
 import { type GameProvider, LookupsOffError, ProviderError, type ProviderSearchHit } from "../providers/types.ts";
 import { log } from "../log.ts";
 
-/** After this many titles in a row IGDB didn't answer for, it isn't asked about the rest. */
-const MAX_FAILED_SEARCHES = 3;
+/** After this many games in a row IGDB didn't answer for, it isn't asked about the rest. */
+export const MAX_FAILED_SEARCHES = 3;
 
 /** Most candidates offered for one game on the review screen. */
 const MAX_CANDIDATES = 5;

@@ -26,7 +26,7 @@ const IGDB: Record<number, { id: number; name: string; first_release_date?: numb
   5: { id: 5, name: "Outer Wilds", first_release_date: 1559001600 },
 };
 /** Steam app id → IGDB id. */
-const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5, 1145361: 1, 77: 77 };
+const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5, 1145361: 1, 77: 77, 78: 78 };
 
 /** Fake Twitch, IGDB and Steam. `owned` is what Steam says I own. */
 function fakeServices({
@@ -631,6 +631,40 @@ describe("Steam auto-import", () => {
     await t.app.request(`/api/imports/${jobId}/apply`, { method: "POST" });
     await settled(t.app, jobId!);
     expect(await removeOldImports(db)).toBe(1);
+  });
+
+  it("adds a reviewed game once when a restart cuts off its import after it was added", async () => {
+    const t = await autoSetup();
+    t.owned.push(OBSCURE);
+    const { jobId } = (await t.check()).autoImport.review!;
+    const { db } = t.database;
+    const before = await db.select().from(importJobs).get();
+    const apply = async () => {
+      await t.app.request(`/api/imports/${jobId}/apply`, { method: "POST" });
+      return settled(t.app, jobId!);
+    };
+    await apply();
+    // As it was before the result was saved.
+    await db
+      .update(importJobs)
+      .set({ ...before, status: "applying" })
+      .run();
+    await cleanUpImports(db);
+    expect((await apply()).items[0]!.result).toMatchObject({ outcome: "merged" });
+    expect(await library(t.app)).toMatchObject([{ game: { title: "Obscure Thing" }, steam: { appId: 999 } }]);
+  });
+
+  it("stops asking IGDB after a few failures in a row", async () => {
+    const asked: number[] = [];
+    const t = await autoSetup({
+      onGame: (id) => {
+        asked.push(id);
+        throw new TypeError("fetch failed");
+      },
+    });
+    t.owned.push(CELESTE, OUTER, { appid: 77, name: "Gone Game", playtime_forever: 0 }, { appid: 78, name: "Fourth", playtime_forever: 0 });
+    expect((await t.check()).autoImport.error).toMatch(/^IGDB didn't answer about Celeste and 3 more\./);
+    expect(new Set(asked)).toEqual(new Set([2, 5, 77]));
   });
 
   it("waits for another import without calling it an error", async () => {
