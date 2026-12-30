@@ -14,9 +14,11 @@ import {
 } from "@zeta/shared";
 import type { Conn, Database } from "./db/client.ts";
 import { AppError, errorMessage } from "./errors.ts";
-import { type ImageStore, imageName } from "./images.ts";
-import { listEntries } from "./library.ts";
+import { type ImageStore, imageName, jpegSize } from "./images.ts";
+import { igdbIdOf, listEntries, sharpenCover } from "./library.ts";
 import { log } from "./log.ts";
+import type { Lookups } from "./lookups.ts";
+import { LookupsOffError } from "./providers/types.ts";
 import { playDays } from "./playDays.ts";
 import { repeat } from "./schedule.ts";
 import { listSessions } from "./sessions.ts";
@@ -35,6 +37,8 @@ export interface BrokerConfig {
 export interface SensorsOptions {
   database: Database;
   images: ImageStore;
+  /** For a sharper cover of the game shown (see sharpenCover). */
+  lookups: Lookups;
   /** Null: no broker is set up, so sensors can't be turned on. */
   broker: BrokerConfig | null;
   /** Running as a Home Assistant app. */
@@ -48,6 +52,8 @@ export interface SensorsOptions {
 
 /** How long hanging up waits for the broker to answer. */
 const GOODBYE_MS = 2 * SECOND;
+/** Covers saved before 0.31 fit in this, in pixels (IGDB's "cover_big"): soft across a phone. */
+const SMALL_COVER = { width: 264, height: 374 };
 /** Games listed on the Up next sensor. */
 const QUEUE_SHOWN = 5;
 /** What a sensor for a game says when there is none. */
@@ -96,7 +102,7 @@ export function sensorsState(entries: LibraryEntry[], weekMinutes: number, last:
   };
 }
 
-async function readState(db: Conn): Promise<{ state: SensorsState; cover: string | null }> {
+async function readState(db: Conn): Promise<{ state: SensorsState; now: LibraryEntry | undefined }> {
   const entries = await listEntries(db);
   const days = playDays(db);
   const week = await db
@@ -105,7 +111,7 @@ async function readState(db: Conn): Promise<{ state: SensorsState; cover: string
     .where(gte(days.playedOn, daysAgoIso(6)))
     .get();
   const [last] = await listSessions(db, { limit: 1 });
-  return { state: sensorsState(entries, week?.minutes ?? 0, last), cover: imageName(playingOrder(entries)[0]?.game.coverUrl ?? null) };
+  return { state: sensorsState(entries, week?.minutes ?? 0, last), now: playingOrder(entries)[0] };
 }
 
 /** Where everything goes on the broker. `id` keeps two ZETAs on one broker apart. */
@@ -193,6 +199,7 @@ function brokerError(err: Error & { code?: number | string }, { url }: BrokerCon
 export class Sensors {
   private readonly database: Database;
   private readonly images: ImageStore;
+  private readonly lookups: Lookups;
   private readonly broker: BrokerConfig | null;
   private readonly homeAssistant: boolean;
   private readonly version: string;
@@ -210,12 +217,28 @@ export class Sensors {
   private sent = new Map<string, string>();
   /** Counts connections made, to notice a new one while an update waits. */
   private connections = 0;
+  /** The day a sharper cover was last asked for, by game id. */
+  private coverTried = new Map<number, string>();
+  /** Ids of games IGDB has no larger cover for. */
+  private noLargerCover = new Set<number>();
+  /** The download of a sharper cover, if one is running. */
+  private sharpening: Promise<void> = Promise.resolve();
   /** The database and day the last message was made from. */
   private seen = "";
 
-  constructor({ database, images, broker, homeAssistant = false, version = buildVersion, checkEveryMs = 5 * SECOND, retryMs = 10 * SECOND }: SensorsOptions) {
+  constructor({
+    database,
+    images,
+    lookups,
+    broker,
+    homeAssistant = false,
+    version = buildVersion,
+    checkEveryMs = 5 * SECOND,
+    retryMs = 10 * SECOND,
+  }: SensorsOptions) {
     this.database = database;
     this.images = images;
+    this.lookups = lookups;
     this.broker = broker;
     this.homeAssistant = homeAssistant;
     this.version = version;
@@ -272,6 +295,8 @@ export class Sensors {
       }
     }
     await this.disconnect();
+    // It needs the database, which closes next.
+    await within(GOODBYE_MS, this.sharpening);
   }
 
   /** Runs after what is already queued. A failure is logged: the next check or connection tries again. */
@@ -376,15 +401,43 @@ export class Sensors {
       await this.removed();
       return;
     }
-    const cover = shown.cover ? await this.images.read(shown.cover) : null;
+    const { now } = shown;
+    const coverName = imageName(now?.game.coverUrl ?? null);
+    const cover = coverName ? await this.images.read(coverName) : null;
     const state: SensorsState = { ...shown.state, cover: !!cover };
     await this.send(client, topics.discovery, JSON.stringify(discoveryMessage(setting.id, topics, this.version, cover?.type ?? "image/jpeg")));
     // The name is a hash of the image, so it stands for its bytes.
-    await this.send(client, topics.cover, cover ? Buffer.from(cover.bytes) : "", cover ? (shown.cover ?? "") : "");
+    await this.send(client, topics.cover, cover ? Buffer.from(cover.bytes) : "", cover ? (coverName ?? "") : "");
     await this.send(client, topics.state, JSON.stringify(state));
     await this.send(client, topics.status, "online");
     // On a new connection since, some of this went to the old one: the update queued by it must send it all.
     if (connection === this.connections) this.seen = seen;
+    // Not waited for: a slow IGDB must not hold up the sensors.
+    if (now && cover) this.sharpening = Promise.all([this.sharpening, this.sharpenCover(now, cover.bytes)]).then(() => {});
+  }
+
+  /**
+   * Cards show the cover large, and older ones were saved small: gets the
+   * game's larger one. Saving it changes the database, so the next check sends
+   * it. Once a day for each game while IGDB is away, and never again (until
+   * ZETA restarts) for one that has no larger cover.
+   */
+  private async sharpenCover({ game }: LibraryEntry, bytes: Uint8Array): Promise<void> {
+    const size = jpegSize(bytes);
+    if (game.customCover || igdbIdOf(game) === null || !size || size.width > SMALL_COVER.width || size.height > SMALL_COVER.height) return;
+    const today = localIsoDate();
+    const due = () => !this.stopped && !this.noLargerCover.has(game.id) && this.coverTried.get(game.id) !== today;
+    if (!due()) return;
+    try {
+      const provider = await this.lookups.provider();
+      // Asked again: another update may have started meanwhile.
+      if (!provider || !due()) return;
+      this.coverTried.set(game.id, today);
+      if (!(await sharpenCover(this.database.db, provider, this.images, game, size))) this.noLargerCover.add(game.id);
+    } catch (err) {
+      if (err instanceof LookupsOffError) return;
+      log.warn(`Couldn't get a sharper cover for Home Assistant: ${errorMessage(err)}`);
+    }
   }
 
   /** The broker is clean: forget to do it again, and hang up unless sensors went back on meanwhile. */

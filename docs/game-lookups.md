@@ -18,6 +18,7 @@ Your server makes every request, never your browser. Your ratings, notes, status
 | You import games | The titles, and the Steam ids of games from Steam, to match them |
 | You open a game's page | That game, for its screenshots, related games and details |
 | In the background | Which games are in your library, to keep their details current |
+| You use the [Home Assistant sensors](../deploy/home-assistant/DOCS.md#sensors) | The game you're playing, if its saved cover is small, to get a larger one. At most once a day |
 | Discover finds new games (daily, once you've rated 5) | The similar games and series of games you've played or rated, and lists that are the same for everyone |
 | You hide other versions of your games (Settings → Discover) | The originals, remasters and remakes ZETA looks up for them |
 

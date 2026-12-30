@@ -405,6 +405,22 @@ describe("lookups", () => {
     expect(await res.json()).toMatchObject({ exact: false });
   });
 
+  it("saves the large cover, or the small one when that fails", async () => {
+    for (const fails of [false, true]) {
+      const fake = fakeIgdb();
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        const answer = await fake.fetch(input, init);
+        return fails && String(input).includes("t_cover_big_2x") ? new Response("", { status: 404 }) : answer;
+      }) as typeof globalThis.fetch;
+      const { app } = await setup({ ...fake, fetch });
+      const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
+      expect(entry.game.coverUrl).toMatch(/^\/api\/images\//);
+      const covers = fake.calls.map((c) => c.url).filter((url) => url.includes("cover"));
+      const at = (size: string) => `https://images.igdb.com/igdb/image/upload/${size}/co2i0p.jpg`;
+      expect(covers).toEqual(fails ? [at("t_cover_big_2x"), at("t_cover_big")] : [at("t_cover_big_2x")]);
+    }
+  });
+
   it("restores IGDB art over an old upload that replaced it", async () => {
     const { app, database, imagesDir } = await setup();
     const entry = (await (await app.request("/api/library", json("POST", { source: "igdb", igdbId: 113112 }))).json()) as LibraryEntry;
