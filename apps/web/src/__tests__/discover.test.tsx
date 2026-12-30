@@ -285,6 +285,22 @@ describe("discover", () => {
     expect(await screen.findByText("Nothing hidden.")).toBeInTheDocument();
   });
 
+  it("shows five hidden picks in Settings until asked for all of them", async () => {
+    const hidden = (n: number) => ({ key: `igdb:${n}` as const, title: `Game ${n}`, reason: null, genre: null, hiddenAt: "2026-12-19T09:00:00.000Z" });
+    fakeApi({ lookups: { configured: true, enabled: true, available: true }, hidden: [1, 2, 3, 4, 5, 6].map(hidden) });
+    renderAt("/settings");
+    expect(await screen.findByText("Game 5")).toBeInTheDocument();
+    expect(screen.queryByText("Game 6")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 6" }));
+    expect(screen.getByText("Game 6")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show less" }));
+    expect(screen.queryByText("Game 6")).not.toBeInTheDocument();
+    // Restoring one leaves five: nothing left to unfold.
+    await userEvent.click(screen.getAllByRole("button", { name: "Restore" })[0]!);
+    expect(await screen.findByText("Game 6")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show/ })).not.toBeInTheDocument();
+  });
+
   it("labels how old the picks are", () => {
     const now = Date.parse("2026-12-19T12:00:00Z");
     expect(updatedLabel("2026-12-19T11:59:40Z", now)).toBe("Updated just now");
