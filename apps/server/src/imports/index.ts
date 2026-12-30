@@ -16,11 +16,11 @@ import { importJobs } from "../db/schema.ts";
 import type { ImageStore } from "../images.ts";
 import { AppError, errorMessage } from "../errors.ts";
 import type { Lookups } from "../lookups.ts";
-import { NO_GAMES_HELP } from "../providers/steam.ts";
+import { NO_GAMES_HELP, type SteamOwnedGame } from "../providers/steam.ts";
 import { LookupsOffError } from "../providers/types.ts";
-import type { Steam } from "../steam.ts";
+import { NEW_GAMES_LABEL, rememberSteamGames, type Steam, seenSteamGames } from "../steam.ts";
 import { applyItems } from "./apply.ts";
-import { LibraryIndex, matchRows } from "./match.ts";
+import { LibraryIndex, type MatchOptions, matchRows } from "./match.ts";
 import { log } from "../log.ts";
 import { DAY } from "../time.ts";
 
@@ -64,6 +64,12 @@ function toSummary(row: Omit<JobRow, "results">): ImportJobSummary {
     finishedAt: row.finishedAt,
   };
 }
+
+const steamRow = (g: SteamOwnedGame & { title: string }): ImportRow => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes });
+
+const renumbered = (items: ImportItem[]): ImportItem[] => items.map((it, index) => ({ ...it, index }));
+
+const appIdsOf = (rows: ImportRow[]) => rows.flatMap((r) => (r.steamAppId != null ? [r.steamAppId] : []));
 
 /** Most Steam app ids listed in a notice. */
 const MAX_LISTED_APPS = 10;
@@ -146,6 +152,7 @@ export class Imports {
     this.lookups = lookups;
     this.images = images;
     this.steam = steam;
+    steam.addNewGames = (steamId, owned) => this.addNewSteamGames(steamId, owned);
   }
 
   async list(): Promise<ImportJobSummary[]> {
@@ -200,8 +207,65 @@ export class Imports {
         );
       }
       if (leftOut) notices.push(leftOut);
-      const rows: ImportRow[] = kept.map((g) => ({ title: g.title, platform: "PC", steamAppId: g.appId, steamMinutes: g.minutes }));
-      return await this.start("steam", null, notices.join(" ") || null, rows);
+      const rows: ImportRow[] = kept.map(steamRow);
+      return await this.start("steam", null, notices.join(" ") || null, rows, key.steamId);
+    } finally {
+      release();
+    }
+  }
+
+  /**
+   * Adds the owned games that are new since auto-import was turned on, without asking. A sure match is
+   * added or merged as any import would; the rest become an import that waits for review.
+   *
+   * Nothing is written before it's done, so a failure or a restart halfway only means the next check
+   * tries again: what was already added is then merged with itself. Throws when some couldn't be added.
+   */
+  private async addNewSteamGames(steamId: string, owned: SteamOwnedGame[]): Promise<void> {
+    // Null once turned off, or the account changed: then nothing is new.
+    const findNew = async () => {
+      const seen = await seenSteamGames(this.db, steamId);
+      // A game without a name yet stays new: Steam may send one later.
+      return seen ? owned.flatMap((g) => (g.title && !seen.has(g.appId) ? [{ ...g, title: g.title }] : [])) : [];
+    };
+    if (!(await findNew()).length) return;
+    const release = this.claim();
+    try {
+      // Again: an import that just finished may have had them.
+      const rows = (await findNew()).map(steamRow);
+      if (!rows.length) return;
+      const items = await this.match(rows, { needAnswers: true });
+      // Turned off while matching: add nothing.
+      if (!(await findNew()).length) return;
+      const sure = items.filter((it) => it.state === "auto");
+      const unsure = renumbered(items.filter((it) => it.state !== "auto"));
+      const applied = await applyItems(this.db, sure, { source: "steam", provider: await this.lookups.provider(), images: this.images });
+      const done = renumbered(applied.filter((it) => it.result?.outcome !== "failed"));
+      const at = new Date().toISOString();
+      const job = (results: ImportItem[]) => ({
+        source: "steam" as const,
+        label: NEW_GAMES_LABEL,
+        counts: countStates(results),
+        progressDone: results.length,
+        progressTotal: results.length,
+      });
+      await this.db.transaction(async (tx) => {
+        if (done.length)
+          await tx
+            .insert(importJobs)
+            .values({ ...job(done), status: "done", results: trimmed(done), finishedAt: at })
+            .run();
+        if (unsure.length)
+          await tx
+            .insert(importJobs)
+            .values({ ...job(unsure), status: "review", results: unsure })
+            .run();
+        const titles = done.flatMap((it) => (it.result?.outcome === "added" ? [it.row.title] : []));
+        await rememberSteamGames(tx, steamId, appIdsOf([...done, ...unsure].map((it) => it.row)), titles.length ? { at, titles } : null);
+      });
+      log.info({ done: done.length, review: unsure.length, failed: applied.length - done.length }, "New Steam games imported");
+      const failed = applied.flatMap((it) => (it.result?.outcome === "failed" ? [`${it.row.title}: ${it.result.error}`] : []));
+      if (failed[0]) throw new AppError(`${failed.length === 1 ? "1 new game" : `${failed.length} new games`} couldn't be added. ${failed[0]}`, 502);
     } finally {
       release();
     }
@@ -280,23 +344,29 @@ export class Imports {
     }
   }
 
-  private async start(source: ImportSource, label: string | null, notice: string | null, rows: ImportRow[]): Promise<ImportJobSummary> {
+  /** Matches rows to my library and IGDB. Writes nothing. */
+  private async match(rows: ImportRow[], options: Pick<MatchOptions, "needAnswers" | "onProgress">): Promise<ImportItem[]> {
+    const provider = await this.lookups.provider();
+    const appIds = appIdsOf(rows);
+    const steamToIgdb = provider && appIds.length ? await provider.steamGames(appIds) : new Map<number, number>();
+    return matchRows(await LibraryIndex.load(this.db), rows, { provider, steamToIgdb, ...options });
+  }
+
+  /** `steamId`: whose library the rows are, for an import from Steam. */
+  private async start(source: ImportSource, label: string | null, notice: string | null, rows: ImportRow[], steamId?: string): Promise<ImportJobSummary> {
     const row = await this.db
       .insert(importJobs)
       .values({ source, label, notice, status: "running", progressTotal: rows.length })
       .returning(summaryColumns)
       .get();
     this.run(row.id, source, async () => {
-      const provider = await this.lookups.provider();
-      const appIds = rows.flatMap((r) => (r.steamAppId != null ? [r.steamAppId] : []));
-      const steamToIgdb = provider && appIds.length ? await provider.steamGames(appIds) : new Map<number, number>();
-      const library = await LibraryIndex.load(this.db);
-      const items = await matchRows(library, rows, {
-        provider,
-        steamToIgdb,
-        onProgress: (done) => this.progress(row.id, done, rows.length),
+      const items = await this.match(rows, { onProgress: (done) => this.progress(row.id, done, rows.length) });
+      await this.db.transaction(async (tx) => {
+        const set = { status: "review" as const, results: items, counts: countStates(items), progressDone: rows.length };
+        await tx.update(importJobs).set(set).where(eq(importJobs.id, row.id)).run();
+        // Mine to decide on now: auto-import must not add one I skip here.
+        if (steamId) await rememberSteamGames(tx, steamId, appIdsOf(rows));
       });
-      await this.update(row.id, { status: "review", results: items, counts: countStates(items), progressDone: rows.length });
     });
     return toSummary(row);
   }

@@ -1,5 +1,15 @@
 import { eq } from "drizzle-orm";
-import type { AppSettings, IgdbCredentials, LibraryViewSetting, ReleaseInfo, SettingsPatch, SteamKey, SteamSyncStatus, ThemeSetting } from "@zeta/shared";
+import type {
+  AppSettings,
+  IgdbCredentials,
+  LibraryViewSetting,
+  ReleaseInfo,
+  SettingsPatch,
+  SteamAutoImportStatus,
+  SteamKey,
+  SteamSyncStatus,
+  ThemeSetting,
+} from "@zeta/shared";
 import { localTimeZone } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { settings } from "./db/schema.ts";
@@ -11,6 +21,21 @@ export interface SteamSyncState {
   /** The last sync that worked, and whose library it read. Null until one has. */
   synced: { at: string; steamId: string } | null;
   moved: SteamSyncStatus["moved"];
+}
+
+export interface SteamAutoImportState {
+  /** The last try, whether it worked or not. */
+  triedAt: string;
+  error: string | null;
+  /** The last try that worked. */
+  checkedAt: string | null;
+  /**
+   * Every Steam app auto-import is done with, and whose library they are from: owned when it was
+   * turned on, or added, skipped or put up for review since. Only grows, so a game I delete or skip
+   * stays out, and so does one Steam leaves out of an answer and sends again. Null until Steam answered once.
+   */
+  seen: { steamId: string; appIds: number[] } | null;
+  added: SteamAutoImportStatus["added"];
 }
 
 /** Known settings keys and their value types. */
@@ -36,6 +61,10 @@ export interface SettingsMap {
   steamSync: { enabled: boolean };
   /** What the playtime sync last did. Gone when sync goes off, so turning it on again starts fresh. */
   steamSyncState: SteamSyncState;
+  /** Adding newly bought Steam games switched on. */
+  steamAutoImport: { enabled: boolean };
+  /** What auto-import knows and last did. Gone when it goes off, so turning it on again starts from what I own then. */
+  steamAutoImportState: SteamAutoImportState;
   /**
    * Home Assistant sensors. Missing = off. `id` names this ZETA on the broker and outlives switching off.
    * `remove`: turned off, but the broker hasn't been told yet.
@@ -84,6 +113,7 @@ const switchDefaults = {
   lookups: true,
   steamEnabled: false,
   steamSync: false,
+  steamAutoImport: false,
   discoverUnreleased: true,
   hideVersions: false,
   updateAutoCheck: false,

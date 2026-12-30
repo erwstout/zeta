@@ -88,8 +88,6 @@ const updates = new Updates({ db: database.db, backups, version, watchtower: con
 updates.startSchedule();
 
 const steam = new Steam(database.db);
-// Playtime sync, only when turned on in Settings.
-steam.startSchedule();
 
 const lookups = new Lookups(database.db);
 const sensors = new Sensors({ database, images: new ImageStore(config.imagesDir), lookups, broker: config.mqtt, homeAssistant: config.homeAssistant });
@@ -113,6 +111,8 @@ const app = createApp({
   lockLogin: config.lockLogin,
   homeAssistant: config.homeAssistant,
 });
+// Playtime sync and auto-import, only when turned on in Settings. After createApp, which gives it the imports it adds games with.
+steam.startSchedule();
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   log.info(`ZETA ${version} listening on http://${info.address}:${info.port} (data: ${config.dataDir}, time zone: ${localTimeZone()})`);
 });

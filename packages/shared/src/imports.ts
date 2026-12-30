@@ -14,7 +14,7 @@ export const steamKeySchema = z.object({
 });
 export type SteamKey = z.infer<typeof steamKeySchema>;
 
-/** Hours between playtime syncs. */
+/** Hours between checks of my Steam library, for playtime sync and auto-import. */
 export const STEAM_SYNC_HOURS = 6;
 
 /** The scheduled playtime sync. Off by default, apart from Steam import itself. */
@@ -28,6 +28,19 @@ export interface SteamSyncStatus {
   moved: { at: string; titles: string[] } | null;
 }
 
+/** Adding games newly bought on Steam. Off by default, apart from Steam import itself. */
+export interface SteamAutoImportStatus {
+  enabled: boolean;
+  /** When my Steam library was last checked for new games, or null. */
+  checkedAt: string | null;
+  /** Why the last try failed, if it did. */
+  error: string | null;
+  /** The last games it added. */
+  added: { at: string; titles: string[] } | null;
+  /** New games that need a look before they are added. `jobId`: their import, when they are all in one. */
+  review: { games: number; jobId: number | null } | null;
+}
+
 /** Steam import settings. Off by default. The key itself is never sent back. */
 export interface SteamStatus {
   /** Switched on (after the privacy warning). */
@@ -36,6 +49,7 @@ export interface SteamStatus {
   configured: boolean;
   steamId: string | null;
   sync: SteamSyncStatus;
+  autoImport: SteamAutoImportStatus;
 }
 
 /** One game read from an import, before matching. */

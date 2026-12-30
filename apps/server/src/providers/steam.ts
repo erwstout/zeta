@@ -59,7 +59,7 @@ const lastPlayed = (seconds: number | undefined) => (seconds && seconds > TOO_OL
 
 /**
  * The official Steam Web API, with my own key. Only called when Steam import
- * is switched on: when I save the key, start an import, or sync playtime. The key goes in the query string
+ * is switched on: when I save the key, start an import, or for playtime sync and auto-import. The key goes in the query string
  * (Steam's API requires it), so URLs are never logged.
  */
 export async function steamOwnedGames(key: SteamKey, fetchImpl: typeof fetch = fetch): Promise<SteamLibrary> {

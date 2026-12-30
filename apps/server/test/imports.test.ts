@@ -208,6 +208,7 @@ describe("Steam settings", () => {
       configured: false,
       steamId: null,
       sync: { enabled: false, syncedAt: null, error: null, moved: null },
+      autoImport: { enabled: false, checkedAt: null, error: null, added: null, review: null },
     } satisfies SteamStatus);
     expect((await app.request("/api/steam/key", json("PUT", KEY))).status).toBe(409);
     expect((await app.request("/api/imports/steam", { method: "POST" })).status).toBe(409);
@@ -416,6 +417,202 @@ describe("Steam import", () => {
     const games = await library(app);
     expect(games).toHaveLength(1);
     expect(games[0]).toMatchObject({ platforms: ["Nintendo Switch"], steam: { appId: 504230, minutes: 0 } });
+  });
+});
+
+describe("Steam auto-import", () => {
+  const HADES = { appid: 1145360, name: "Hades", playtime_forever: 100 };
+  const CELESTE = { appid: 504230, name: "Celeste", playtime_forever: 0 };
+  const OUTER = { appid: 753640, name: "Outer Wilds", playtime_forever: 0 };
+  const OBSCURE = { appid: 999, name: "Obscure Thing", playtime_forever: 0 };
+
+  /** Auto-import turned on while I own Hades. Push to `owned` to buy a game. */
+  async function autoSetup(fake: Parameters<typeof setup>[0] = {}) {
+    const owned: { appid: number; name?: string; playtime_forever: number | null }[] = [HADES];
+    const t = await setup({ owned, ...fake });
+    await enableSteam(t.app);
+    const steam = async (path: string, init: RequestInit) => (await (await t.app.request(`/api/steam${path}`, init)).json()) as SteamStatus;
+    const setAuto = (enabled: boolean) => steam("/auto-import", json("PUT", { enabled }));
+    const check = () => steam("/sync", { method: "POST" });
+    const jobs = async () => (await (await t.app.request("/api/imports")).json()) as ImportJobSummary[];
+    const titles = async () => (await library(t.app)).map((e) => e.game.title).sort();
+    const on = await setAuto(true);
+    return { ...t, owned, steam, setAuto, check, jobs, titles, on };
+  }
+
+  it("is off by default, and needs Steam import and a key", async () => {
+    const { app } = await setup();
+    expect((await app.request("/api/steam/auto-import", json("PUT", { enabled: true }))).status).toBe(409);
+  });
+
+  it("adds only games bought after it was turned on, to the backlog", async () => {
+    const t = await autoSetup();
+    expect(t.on.autoImport).toMatchObject({ enabled: true, error: null, added: null, review: null });
+    expect(t.on.sync.enabled).toBe(false);
+    expect((await t.check()).autoImport.added).toBeNull();
+    expect(await t.titles()).toEqual([]);
+
+    t.owned.push(CELESTE);
+    const s = await t.check();
+    expect(s.autoImport).toMatchObject({ error: null, added: { titles: ["Celeste"] }, review: null });
+    expect(await library(t.app)).toMatchObject([{ status: "backlog", storefront: "Steam", game: { title: "Celeste" }, steam: { appId: 504230 } }]);
+    expect(await t.jobs()).toMatchObject([{ source: "steam", label: "New games", status: "done", progress: { done: 1, total: 1 } }]);
+
+    // Nothing new: nothing happens, and IGDB isn't asked.
+    t.services.calls.length = 0;
+    await t.check();
+    expect(t.services.calls).toEqual(["steam"]);
+    expect(await t.jobs()).toHaveLength(1);
+  });
+
+  it("never brings back a deleted game, also when Steam leaves it out for a while", async () => {
+    const t = await autoSetup();
+    t.owned.push(CELESTE);
+    await t.check();
+    const [celeste] = await library(t.app);
+    await t.app.request(`/api/library/${celeste!.id}`, { method: "DELETE" });
+    await t.check();
+    t.owned.pop();
+    await t.check();
+    t.owned.push(CELESTE);
+    await t.check();
+    expect(await t.titles()).toEqual([]);
+  });
+
+  it("puts unsure matches up for review, and never again once discarded", async () => {
+    const t = await autoSetup();
+    t.owned.push(CELESTE, OBSCURE);
+    const s = await t.check();
+    expect(await t.titles()).toEqual(["Celeste"]);
+    expect(s.autoImport.added?.titles).toEqual(["Celeste"]);
+    const review = s.autoImport.review!;
+    expect(review.games).toBe(1);
+    const job = await settled(t.app, review.jobId!);
+    expect(job).toMatchObject({ status: "review", items: [{ index: 0, state: "notFound", row: { title: "Obscure Thing" } }] });
+
+    await t.app.request(`/api/imports/${job.id}`, { method: "DELETE" });
+    expect((await t.check()).autoImport.review).toBeNull();
+    expect(await t.titles()).toEqual(["Celeste"]);
+  });
+
+  it("adds a reviewed game as any import does", async () => {
+    const t = await autoSetup();
+    t.owned.push(OBSCURE);
+    const { jobId } = (await t.check()).autoImport.review!;
+    await t.app.request(`/api/imports/${jobId}/apply`, { method: "POST" });
+    expect((await settled(t.app, jobId!)).status).toBe("done");
+    expect(await t.titles()).toEqual(["Obscure Thing"]);
+    expect((await t.check()).autoImport.review).toBeNull();
+  });
+
+  it("merges into a game I already have and keeps its status", async () => {
+    const t = await autoSetup();
+    const mine = await addGame(t.app, { source: "igdb", igdbId: 2, status: "wishlist" });
+    t.owned.push(CELESTE);
+    expect((await t.check()).autoImport.added).toBeNull();
+    expect(await library(t.app)).toMatchObject([{ id: mine.id, status: "wishlist", steam: { appId: 504230 } }]);
+  });
+
+  it("leaves games of a Steam import I'm reviewing to me", async () => {
+    const t = await autoSetup();
+    t.owned.push(CELESTE);
+    const { id } = (await (await t.app.request("/api/imports/steam", { method: "POST" })).json()) as ImportJobSummary;
+    await settled(t.app, id);
+    await t.check();
+    await t.app.request(`/api/imports/${id}`, { method: "DELETE" });
+    await t.check();
+    expect(await t.titles()).toEqual([]);
+  });
+
+  it("tries again after IGDB fails, and leaves nothing behind meanwhile", async () => {
+    let failing = true;
+    const t = await autoSetup({ onSearch: () => (failing ? 500 : undefined) });
+    // Matched by title: Steam's id isn't known to IGDB.
+    t.owned.push({ appid: 42, name: "Outer Wilds", playtime_forever: 0 });
+    const s = await t.check();
+    expect(s.autoImport.error).toMatch(/IGDB/);
+    expect(await t.jobs()).toEqual([]);
+    failing = false;
+    expect((await t.check()).autoImport).toMatchObject({ error: null, added: { titles: ["Outer Wilds"] } });
+  });
+
+  it("keeps the others when one game can't be added, and tries that one again", async () => {
+    let failing = true;
+    const t = await autoSetup({
+      onGame: (id) => {
+        if (failing && id === 5) throw new TypeError("fetch failed");
+      },
+    });
+    t.owned.push(CELESTE, OUTER);
+    const s = await t.check();
+    expect(s.autoImport.error).toMatch(/^1 new game couldn't be added\. Outer Wilds: /);
+    expect(await t.titles()).toEqual(["Celeste"]);
+    failing = false;
+    expect((await t.check()).autoImport).toMatchObject({ error: null, added: { titles: ["Outer Wilds"] } });
+    expect(await t.titles()).toEqual(["Celeste", "Outer Wilds"]);
+  });
+
+  it("doesn't take an empty answer for my library when turned on", async () => {
+    const hidden: { appid: number; name?: string; playtime_forever: number | null }[] = [];
+    const t = await autoSetup({ owned: hidden });
+    expect(t.on.autoImport).toMatchObject({ enabled: true, checkedAt: null, error: expect.stringMatching(/^Steam sent no games/) });
+    hidden.push(HADES, CELESTE);
+    expect((await t.check()).autoImport).toMatchObject({ error: null, added: null });
+    hidden.push(OUTER);
+    await t.check();
+    expect(await t.titles()).toEqual(["Outer Wilds"]);
+  });
+
+  it("waits for a game Steam sends without a name", async () => {
+    const t = await autoSetup();
+    t.owned.push({ appid: 504230, playtime_forever: 0 });
+    expect((await t.check()).autoImport.error).toBeNull();
+    t.owned[1]!.name = "Celeste";
+    await t.check();
+    expect(await t.titles()).toEqual(["Celeste"]);
+  });
+
+  it("starts over when turned off and on, and stops with the key", async () => {
+    const t = await autoSetup();
+    await t.setAuto(false);
+    t.owned.push(CELESTE);
+    await t.setAuto(true);
+    await t.check();
+    expect(await t.titles()).toEqual([]);
+    expect((await t.steam("/key", { method: "DELETE" })).autoImport.enabled).toBe(false);
+  });
+
+  it("adds nothing when turned off while matching", async () => {
+    let open = () => {};
+    const searching = Promise.withResolvers<void>();
+    const gate = new Promise<void>((r) => {
+      open = r;
+    });
+    const t = await autoSetup({
+      onSearch: () => {
+        searching.resolve();
+        return gate.then(() => undefined);
+      },
+    });
+    t.owned.push({ appid: 42, name: "Outer Wilds", playtime_forever: 0 });
+    const checking = t.check();
+    await searching.promise;
+    await t.setAuto(false);
+    open();
+    expect((await checking).autoImport).toMatchObject({ enabled: false, checkedAt: null, error: null });
+    expect(await t.titles()).toEqual([]);
+  });
+
+  it("with sync on too, counts play after the game was added as new play, from one request", async () => {
+    const t = await autoSetup();
+    await t.steam("/sync", json("PUT", { enabled: true }));
+    t.owned.push({ ...CELESTE });
+    t.services.calls.length = 0;
+    await t.check();
+    expect(t.services.calls.filter((c) => c === "steam")).toHaveLength(1);
+    t.owned[1]!.playtime_forever = 30;
+    await t.check();
+    expect(await library(t.app)).toMatchObject([{ status: "playing", minutesLogged: 30 }]);
   });
 });
 

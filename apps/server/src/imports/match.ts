@@ -99,6 +99,8 @@ export interface MatchOptions {
   provider: GameProvider | null;
   /** IGDB ids for the rows' Steam apps, when known. */
   steamToIgdb?: Map<number, number>;
+  /** Stop with IGDB's error at the first title it doesn't answer for, instead of leaving that one for review. */
+  needAnswers?: boolean;
   /** Called after each row. */
   onProgress?: (done: number) => Promise<void> | void;
 }
@@ -117,9 +119,9 @@ export interface MatchOptions {
  * its error end the import.
  */
 export async function matchRows(library: LibraryIndex, rows: ImportRow[], options: MatchOptions): Promise<ImportItem[]> {
-  const { provider, steamToIgdb = new Map(), onProgress } = options;
+  const { provider, steamToIgdb = new Map(), needAnswers = false, onProgress } = options;
   const items: ImportItem[] = [];
-  const searches = provider && new Searches(provider);
+  const searches = provider && new Searches(provider, needAnswers);
 
   for (const [index, row] of rows.entries()) {
     const item = (state: ImportItem["state"], target: ImportTarget, candidates: ImportCandidate[] = [], reason: string | null = null) =>
@@ -204,9 +206,11 @@ class Searches {
   private answered = false;
   private stopped: "unanswered" | "off" | null = null;
   private readonly provider: GameProvider;
+  private readonly needAnswers: boolean;
 
-  constructor(provider: GameProvider) {
+  constructor(provider: GameProvider, needAnswers: boolean) {
     this.provider = provider;
+    this.needAnswers = needAnswers;
   }
 
   async find(title: string): Promise<Answer> {
@@ -232,7 +236,7 @@ class Searches {
       return hits;
     } catch (err) {
       if (err instanceof LookupsOffError) return this.stop("off");
-      if (!(err instanceof ProviderError)) throw err;
+      if (!(err instanceof ProviderError) || this.needAnswers) throw err;
       this.failed++;
       if (!err.badCredentials && this.failed < MAX_FAILED_SEARCHES) return "unanswered";
       if (!this.answered) throw err;

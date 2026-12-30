@@ -1,13 +1,13 @@
-import { eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { localIsoDate, STEAM_SYNC_HOURS, type SteamKey, type SteamStatus } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
-import { games, libraryEntries } from "./db/schema.ts";
+import { games, importJobs, libraryEntries } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
-import { type SteamLibrary, type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
+import { NO_GAMES_HELP, type SteamLibrary, type SteamOwnedGame, steamOwnedGames } from "./providers/steam.ts";
 import { addSteamPlay, applyToEntry, startsWhenPlayed } from "./sessions.ts";
 import { repeat } from "./schedule.ts";
-import { deleteSetting, getSetting, isOn, setSetting } from "./settings.ts";
+import { deleteSetting, getSetting, isOn, type SteamAutoImportState, setSetting } from "./settings.ts";
 import { HOUR, MINUTE } from "./time.ts";
 
 const SYNC_EVERY = STEAM_SYNC_HOURS * HOUR;
@@ -15,23 +15,32 @@ const RETRY_AFTER_ERROR = HOUR;
 /** How often the schedule looks whether a sync is due. Costs no request. */
 const CHECK_EVERY = 10 * MINUTE;
 
+/** Names the imports auto-import makes. */
+export const NEW_GAMES_LABEL = "New games";
+
 /** When a game was played, never later than now. Now, when Steam doesn't say. */
 const playedAt = (at: Date | null) => (at && at.getTime() < Date.now() ? at : new Date());
 
 /**
- * Steam settings (import on/off, key) and the playtime sync.
+ * Steam settings (import on/off, key), the playtime sync and auto-import.
  *
- * The sync reads my hours from Steam every few hours, for games already
+ * With either on, my library is read from Steam every few hours, in one request for both.
+ *
+ * The sync takes my hours from it, for games already
  * linked to a Steam app. New hours go in the play log on the day Steam says the
  * game was last played, and move a backlog, paused or wishlist game to Playing.
  * While sync is on, Steam's total counts as the game's playtime (see
- * playedMinutes). It never adds games: Import does, with a review.
+ * playedMinutes). It never adds games.
+ *
+ * Auto-import adds games I didn't own when it was turned on (see Imports.addNewSteamGames).
  */
 export class Steam {
   private readonly db: Db;
   private readonly fetchImpl: typeof fetch;
   private syncing: Promise<void> | null = null;
   private stopSchedule: (() => void) | null = null;
+  /** Imports the games of an account that auto-import hasn't seen. Set by Imports, which needs this class itself. */
+  addNewGames: ((steamId: string, owned: SteamOwnedGame[]) => Promise<void>) | null = null;
 
   constructor(db: Db, fetchImpl: typeof fetch = fetch) {
     this.db = db;
@@ -39,34 +48,50 @@ export class Steam {
   }
 
   async status(): Promise<SteamStatus> {
-    const [key, enabled, sync, state] = await Promise.all([
+    const [key, enabled, sync, state, autoImport, autoState, review] = await Promise.all([
       getSetting(this.db, "steam"),
       isOn(this.db, "steamEnabled"),
       isOn(this.db, "steamSync"),
       getSetting(this.db, "steamSyncState"),
+      isOn(this.db, "steamAutoImport"),
+      getSetting(this.db, "steamAutoImportState"),
+      this.waitingForReview(),
     ]);
     return {
       enabled,
       configured: !!key,
       steamId: key?.steamId ?? null,
       sync: { enabled: sync, syncedAt: state?.synced?.at ?? null, error: state?.error ?? null, moved: state?.moved ?? null },
+      autoImport: { enabled: autoImport, checkedAt: autoState?.checkedAt ?? null, error: autoState?.error ?? null, added: autoState?.added ?? null, review },
     };
   }
 
-  /** Off also removes the saved key and turns sync off: off means nothing of Steam's is kept. */
+  /** New games auto-import wasn't sure about. */
+  private async waitingForReview(): Promise<SteamStatus["autoImport"]["review"]> {
+    const jobs = await this.db
+      .select({ id: importJobs.id, games: importJobs.progressTotal })
+      .from(importJobs)
+      .where(and(eq(importJobs.source, "steam"), eq(importJobs.label, NEW_GAMES_LABEL), eq(importJobs.status, "review")))
+      .all();
+    const [job, another] = jobs;
+    return job ? { games: jobs.reduce((sum, j) => sum + j.games, 0), jobId: another ? null : job.id } : null;
+  }
+
+  /** Off also removes the saved key and turns sync and auto-import off: off means nothing of Steam's is kept. */
   async setEnabled(enabled: boolean): Promise<SteamStatus> {
     await this.db.transaction(async (tx) => {
       await setSetting(tx, "steamEnabled", { enabled });
       if (enabled) return;
       await deleteSetting(tx, "steam");
       await forgetSync(tx);
+      await forgetAutoImport(tx);
     });
     return this.status();
   }
 
   /**
    * Checks the key and SteamID with Steam, then saves them. Only while Steam
-   * import is on. With sync on, it syncs at once: an old key's error clears,
+   * import is on. With sync or auto-import on, it checks at once: an old key's error clears,
    * and another account catches up.
    */
   async saveKey(key: SteamKey): Promise<SteamStatus> {
@@ -80,17 +105,18 @@ export class Steam {
       await requireEnabled(tx);
       await setSetting(tx, "steam", key);
     });
-    if (!(await isOn(this.db, "steamSync"))) return this.status();
+    if (!(await this.checksOn())) return this.status();
     // A sync still running has the old key.
     await this.syncing?.catch(() => {});
     return this.syncNow();
   }
 
-  /** Also turns sync off: a key added later doesn't start it again on its own. */
+  /** Also turns sync and auto-import off: a key added later doesn't start them again on its own. */
   async clearKey(): Promise<SteamStatus> {
     await this.db.transaction(async (tx) => {
       await deleteSetting(tx, "steam");
       await forgetSync(tx);
+      await forgetAutoImport(tx);
     });
     return this.status();
   }
@@ -107,7 +133,7 @@ export class Steam {
     return steamOwnedGames(key, this.fetchImpl);
   }
 
-  // ── Playtime sync ─────────────────────────────────────────────────
+  // ── Playtime sync and auto-import ─────────────────────────────────
 
   /** Turning it on syncs at once. Turning it off forgets what past syncs did. */
   async setSync(enabled: boolean): Promise<SteamStatus> {
@@ -123,10 +149,30 @@ export class Steam {
     return this.syncNow();
   }
 
-  /** Syncs now, or joins the sync already running. A failure is in the status, not thrown. */
+  /** Turning it on notes what I own now; only games that turn up later are added. Turning it off forgets that. */
+  async setAutoImport(enabled: boolean): Promise<SteamStatus> {
+    if (!enabled) {
+      await this.db.transaction((tx) => forgetAutoImport(tx));
+      return this.status();
+    }
+    await this.db.transaction(async (tx) => {
+      await this.requireKey(tx);
+      await setSetting(tx, "steamAutoImport", { enabled });
+    });
+    // A check still running may be past the point where it would look for new games.
+    await this.syncing?.catch(() => {});
+    return this.syncNow();
+  }
+
+  private async checksOn(): Promise<boolean> {
+    const [sync, autoImport] = await Promise.all([isOn(this.db, "steamSync"), isOn(this.db, "steamAutoImport")]);
+    return sync || autoImport;
+  }
+
+  /** Does what is on now, or joins the check already running. A failure is in the status, not thrown. */
   async syncNow(): Promise<SteamStatus> {
     const key = await this.requireKey();
-    if (!(await isOn(this.db, "steamSync"))) throw new AppError("Turn on playtime sync first", 409);
+    if (!(await this.checksOn())) throw new AppError("Turn on playtime sync or auto-import first", 409);
     await this.sync(key);
     return this.status();
   }
@@ -140,11 +186,20 @@ export class Steam {
     this.stopSchedule = null;
   }
 
-  /** Syncs when it's on, has a key, and the last try is long enough ago. */
+  /** Checks when there's a key, and the last try of sync or auto-import, whichever is on, is long enough ago. */
   async syncIfDue(): Promise<void> {
-    const [status, key, state] = await Promise.all([this.status(), getSetting(this.db, "steam"), getSetting(this.db, "steamSyncState")]);
-    if (!status.enabled || !status.sync.enabled || !key) return;
-    if (state && Date.now() - Date.parse(state.triedAt) < (state.error ? RETRY_AFTER_ERROR : SYNC_EVERY)) return;
+    const [enabled, key, sync, syncState, autoImport, autoState] = await Promise.all([
+      isOn(this.db, "steamEnabled"),
+      getSetting(this.db, "steam"),
+      isOn(this.db, "steamSync"),
+      getSetting(this.db, "steamSyncState"),
+      isOn(this.db, "steamAutoImport"),
+      getSetting(this.db, "steamAutoImportState"),
+    ]);
+    if (!enabled || !key) return;
+    const due = (state: { triedAt: string; error: string | null } | null) =>
+      !state || Date.now() - Date.parse(state.triedAt) >= (state.error ? RETRY_AFTER_ERROR : SYNC_EVERY);
+    if (!(sync && due(syncState)) && !(autoImport && due(autoState))) return;
     await this.sync(key);
   }
 
@@ -156,14 +211,16 @@ export class Steam {
   }
 
   private async run(key: SteamKey): Promise<void> {
-    let owned: SteamOwnedGame[] = [];
+    let library: SteamLibrary = { games: [], unreadable: [] };
     let error: string | null = null;
     try {
-      owned = (await this.ownedGames(key)).games;
+      library = await this.ownedGames(key);
     } catch (err) {
       error = errorMessage(err);
       log.warn(`Steam sync failed: ${error}`);
     }
+    // First: a game added now has its hours noted below, so the next ones count as new play.
+    await this.autoImport(key, library, error);
     const at = new Date().toISOString();
     await this.db.transaction(async (tx) => {
       // Turned off, or the account changed, while Steam was answering: drop the answer.
@@ -176,7 +233,7 @@ export class Steam {
       }
       // The first sync of an account only catches up: hours from before it say nothing about what I play now.
       const catchUp = last?.synced?.steamId !== key.steamId;
-      const titles = await updateHours(tx, owned, catchUp);
+      const titles = await updateHours(tx, library.games, catchUp);
       if (titles.length) log.info(`Steam sync moved ${titles.length} game(s) to Playing`);
       await setSetting(tx, "steamSyncState", {
         triedAt: at,
@@ -186,6 +243,57 @@ export class Steam {
       });
     });
   }
+
+  /**
+   * Adds the games that are new, when auto-import is on. `failed`: why Steam didn't answer, if it didn't.
+   * The first answer for an account only notes what's in it. Never throws: the playtime sync goes on.
+   */
+  private async autoImport(key: SteamKey, { games: owned, unreadable }: SteamLibrary, failed: string | null): Promise<void> {
+    if (!(await isOn(this.db, "steamAutoImport"))) return;
+    const first = !(await seenSteamGames(this.db, key.steamId));
+    let error = failed;
+    // Noting an empty library would make every game new if Steam only hid them for now.
+    if (!error && first && !owned.length) error = `Steam sent no games. ${NO_GAMES_HELP}`;
+    if (!error && !first) {
+      try {
+        await this.addNewGames?.(key.steamId, owned);
+      } catch (err) {
+        error = errorMessage(err);
+        log.warn(`Steam auto-import failed: ${error}`);
+      }
+    }
+    const at = new Date().toISOString();
+    await this.db.transaction(async (tx) => {
+      const [on, current, last] = await Promise.all([isOn(tx, "steamAutoImport"), getSetting(tx, "steam"), getSetting(tx, "steamAutoImportState")]);
+      // Turned off, or the account changed, meanwhile: drop the answer.
+      if (!on || current?.steamId !== key.steamId) return;
+      const state: SteamAutoImportState = { seen: null, added: null, checkedAt: null, ...last, triedAt: at, error };
+      if (!error) state.checkedAt = at;
+      if (!error && first) {
+        state.seen = { steamId: key.steamId, appIds: [...owned.map((g) => g.appId), ...unreadable.filter((id) => id !== null)] };
+      }
+      await setSetting(tx, "steamAutoImportState", state);
+    });
+  }
+}
+
+async function forgetAutoImport(tx: Conn): Promise<void> {
+  await deleteSetting(tx, "steamAutoImport");
+  await deleteSetting(tx, "steamAutoImportState");
+}
+
+/** The Steam apps auto-import is done with, or null when it's off, for another account, or hasn't noted this one's games yet. */
+export async function seenSteamGames(db: Conn, steamId: string): Promise<Set<number> | null> {
+  const [on, key, state] = await Promise.all([isOn(db, "steamAutoImport"), getSetting(db, "steam"), getSetting(db, "steamAutoImportState")]);
+  return on && key?.steamId === steamId && state?.seen?.steamId === steamId ? new Set(state.seen.appIds) : null;
+}
+
+/** Marks Steam apps as done with, so auto-import never adds them (again). `added`: what it just added. */
+export async function rememberSteamGames(tx: Conn, steamId: string, appIds: number[], added: SteamAutoImportState["added"] = null): Promise<void> {
+  const [seen, state] = await Promise.all([seenSteamGames(tx, steamId), getSetting(tx, "steamAutoImportState")]);
+  if (!seen || !state) return;
+  for (const id of appIds) seen.add(id);
+  await setSetting(tx, "steamAutoImportState", { ...state, seen: { steamId, appIds: [...seen] }, added: added ?? state.added });
 }
 
 async function forgetSync(tx: Conn): Promise<void> {
