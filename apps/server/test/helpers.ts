@@ -21,6 +21,15 @@ export async function testApp(options: Partial<AppOptions> = {}) {
   return { app, database, imagesDir };
 }
 
+/** The start of a JPEG: enough to know its type and size. `tail` makes two of one size differ. */
+export const jpeg = (width: number, height: number, tail = 0) =>
+  // Start, an APP0 segment to skip, then the frame header.
+  Uint8Array.from([
+    ...[0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0],
+    ...[0xff, 0xc0, 0, 11, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 0x11, 0],
+    ...[0xff, 0xd9, tail],
+  ]);
+
 /** A real 1x1 PNG. */
 export const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (ch) =>
   ch.charCodeAt(0),

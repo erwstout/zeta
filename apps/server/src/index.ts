@@ -11,6 +11,7 @@ import { fromNewerVersion, openDatabase, runMigrations } from "./db/client.ts";
 import { cleanUpImports, removeOldImports } from "./imports/index.ts";
 import { normalizeSavedPlatforms } from "./library.ts";
 import { ImageStore } from "./images.ts";
+import { Lookups } from "./lookups.ts";
 import { Sensors } from "./sensors.ts";
 import { Steam } from "./steam.ts";
 import { applySavedTimeZone } from "./timeZone.ts";
@@ -90,7 +91,8 @@ const steam = new Steam(database.db);
 // Playtime sync, only when turned on in Settings.
 steam.startSchedule();
 
-const sensors = new Sensors({ database, images: new ImageStore(config.imagesDir), broker: config.mqtt, homeAssistant: config.homeAssistant });
+const lookups = new Lookups(database.db);
+const sensors = new Sensors({ database, images: new ImageStore(config.imagesDir), lookups, broker: config.mqtt, homeAssistant: config.homeAssistant });
 // Connects only when turned on in Settings. Not waited for: ZETA works without its broker.
 void sensors.start();
 
@@ -99,6 +101,7 @@ const app = createApp({
   imagesDir: config.imagesDir,
   webDir: config.webDir,
   backups,
+  lookups,
   discoverSchedule: true,
   updates,
   steam,

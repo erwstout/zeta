@@ -43,6 +43,8 @@ const STEAM_BATCH = 200;
 const imageSizes: Record<ImageSize, string> = {
   thumb: "t_cover_small",
   cover: "t_cover_big",
+  // "_2x" doubles any size: https://api-docs.igdb.com/#images
+  "cover-large": "t_cover_big_2x",
   hero: "t_1080p",
   screenshot: "t_720p",
   "screenshot-full": "t_1080p",

@@ -84,7 +84,7 @@ export interface SeriesHighlights {
   unrated: ProviderCandidate[];
 }
 
-export type ImageSize = "thumb" | "cover" | "hero" | "screenshot" | "screenshot-full";
+export type ImageSize = "thumb" | "cover" | "cover-large" | "hero" | "screenshot" | "screenshot-full";
 
 /**
  * A game database. IGDB is the only one now; RAWG or SteamGridDB (extra art)
