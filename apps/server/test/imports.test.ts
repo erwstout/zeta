@@ -5,7 +5,9 @@ import { parseCsv, parseDate, rowsFromCsv } from "../src/imports/csv.ts";
 import { rowsFromPlayniteJson } from "../src/imports/playnite.ts";
 import { cleanUpImports, removeOldImports } from "../src/imports/index.ts";
 import { importJobs, playSessions } from "../src/db/schema.ts";
-import { PNG, testApp } from "./helpers.ts";
+import { Steam } from "../src/steam.ts";
+import { HOUR } from "../src/time.ts";
+import { PNG, testApp, testDatabase } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
   method,
@@ -24,7 +26,7 @@ const IGDB: Record<number, { id: number; name: string; first_release_date?: numb
   5: { id: 5, name: "Outer Wilds", first_release_date: 1559001600 },
 };
 /** Steam app id → IGDB id. */
-const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5, 1145361: 1 };
+const STEAM_TO_IGDB: Record<number, number> = { 1145360: 1, 504230: 2, 753640: 5, 1145361: 1, 77: 77 };
 
 /** Fake Twitch, IGDB and Steam. `owned` is what Steam says I own. */
 function fakeServices({
@@ -427,9 +429,14 @@ describe("Steam auto-import", () => {
   const OBSCURE = { appid: 999, name: "Obscure Thing", playtime_forever: 0 };
 
   /** Auto-import turned on while I own Hades. Push to `owned` to buy a game. */
-  async function autoSetup(fake: Parameters<typeof setup>[0] = {}) {
+  async function autoSetup(fake: Parameters<typeof fakeServices>[0] = {}) {
     const owned: { appid: number; name?: string; playtime_forever: number | null }[] = [HADES];
-    const t = await setup({ owned, ...fake });
+    const services = fakeServices({ owned, ...fake });
+    const database = await testDatabase();
+    // Kept, to run what the schedule runs.
+    const schedule = new Steam(database.db, services.fetch);
+    const t = await testApp({ database, fetch: services.fetch, steam: schedule });
+    await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "s" }));
     await enableSteam(t.app);
     const steam = async (path: string, init: RequestInit) => (await (await t.app.request(`/api/steam${path}`, init)).json()) as SteamStatus;
     const setAuto = (enabled: boolean) => steam("/auto-import", json("PUT", { enabled }));
@@ -437,7 +444,7 @@ describe("Steam auto-import", () => {
     const jobs = async () => (await (await t.app.request("/api/imports")).json()) as ImportJobSummary[];
     const titles = async () => (await library(t.app)).map((e) => e.game.title).sort();
     const on = await setAuto(true);
-    return { ...t, owned, steam, setAuto, check, jobs, titles, on };
+    return { ...t, services, schedule, owned, steam, setAuto, check, jobs, titles, on };
   }
 
   it("is off by default, and needs Steam import and a key", async () => {
@@ -533,7 +540,8 @@ describe("Steam auto-import", () => {
     expect(s.autoImport.error).toMatch(/IGDB/);
     expect(await t.jobs()).toEqual([]);
     failing = false;
-    expect((await t.check()).autoImport).toMatchObject({ error: null, added: { titles: ["Outer Wilds"] } });
+    // By title only, so it isn't sure.
+    expect((await t.check()).autoImport).toMatchObject({ error: null, added: null, review: { games: 1 } });
   });
 
   it("keeps the others when one game can't be added, and tries that one again", async () => {
@@ -545,11 +553,122 @@ describe("Steam auto-import", () => {
     });
     t.owned.push(CELESTE, OUTER);
     const s = await t.check();
-    expect(s.autoImport.error).toMatch(/^1 new game couldn't be added\. Outer Wilds: /);
+    expect(s.autoImport.error).toMatch(/^IGDB didn't answer about Outer Wilds\./);
     expect(await t.titles()).toEqual(["Celeste"]);
     failing = false;
     expect((await t.check()).autoImport).toMatchObject({ error: null, added: { titles: ["Outer Wilds"] } });
     expect(await t.titles()).toEqual(["Celeste", "Outer Wilds"]);
+  });
+
+  it("asks before merging or adding by title alone", async () => {
+    const t = await autoSetup();
+    const doom = await addGame(t.app, { source: "igdb", igdbId: 3, status: "paused", platform: "PC" });
+    // IGDB doesn't know these apps yet.
+    t.owned.push({ appid: 379720, name: "DOOM", playtime_forever: 0 }, { appid: 42, name: "Outer Wilds", playtime_forever: 0 });
+    const s = await t.check();
+    expect(s.autoImport).toMatchObject({ added: null, review: { games: 2 } });
+    expect(await library(t.app)).toMatchObject([{ id: doom.id, steam: null }]);
+    const { items } = await settled(t.app, s.autoImport.review!.jobId!);
+    expect(items.map((it) => it.reason)).toEqual(["Same title already in your library", "Found on IGDB by its title only"]);
+  });
+
+  it("isn't held up by a title IGDB can't answer for, nor asks Steam more often for it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T12:00:00Z") });
+    try {
+      const t = await autoSetup({ onSearch: () => 400 });
+      t.owned.push({ appid: 42, name: "Odd / Title", playtime_forever: 0 }, CELESTE);
+      const s = await t.check();
+      expect(await t.titles()).toEqual(["Celeste"]);
+      expect(s.autoImport.error).toMatch(/^IGDB didn't answer about Odd \/ Title\./);
+      t.services.calls.length = 0;
+      vi.setSystemTime(Date.now() + 2 * HOUR);
+      await t.schedule.syncIfDue();
+      expect(t.services.calls).toEqual([]);
+      vi.setSystemTime(Date.now() + 4 * HOUR);
+      await t.schedule.syncIfDue();
+      expect(t.services.calls).toContain("steam");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts a game IGDB no longer has up for review", async () => {
+    const t = await autoSetup();
+    t.owned.push({ appid: 77, name: "Gone Game", playtime_forever: 0 });
+    const s = await t.check();
+    expect(s.autoImport).toMatchObject({ error: null, review: { games: 1 } });
+    const { items } = await settled(t.app, s.autoImport.review!.jobId!);
+    expect(items[0]).toMatchObject({ target: { type: "manual" }, reason: "Couldn't be added: IGDB has no game with that id" });
+  });
+
+  it.each(["auto-import", "lookups"] as const)("stops adding when %s goes off halfway", async (what) => {
+    let turnOff = async () => {};
+    const t = await autoSetup({ onGame: (id) => (id === 2 ? turnOff() : undefined) });
+    turnOff = async () => {
+      await t.app.request(what === "lookups" ? "/api/lookups/enabled" : "/api/steam/auto-import", json("PUT", { enabled: false }));
+    };
+    t.owned.push(CELESTE, OUTER);
+    await t.check();
+    if (what === "lookups") {
+      // Not added by hand without asking: the next check asks.
+      expect(await t.titles()).toEqual([]);
+      expect((await t.check()).autoImport.review).toMatchObject({ games: 2 });
+    } else {
+      expect(await t.titles()).toEqual(["Celeste"]);
+      expect(await t.jobs()).toMatchObject([{ label: "New games", status: "done", progress: { total: 1 } }]);
+    }
+  });
+
+  it("keeps a review through a restart and past the 30 days", async () => {
+    const t = await autoSetup();
+    t.owned.push(OBSCURE);
+    const { jobId } = (await t.check()).autoImport.review!;
+    const { db } = t.database;
+    await db.update(importJobs).set({ status: "applying", progressDone: 0, createdAt: "2026-01-01T00:00:00.000Z" }).run();
+    expect(await cleanUpImports(db)).toEqual({ interrupted: 0, removed: 0 });
+    expect(await settled(t.app, jobId!)).toMatchObject({ status: "review", items: [{ row: { title: "Obscure Thing" } }] });
+    // Once imported it goes like any other.
+    await t.app.request(`/api/imports/${jobId}/apply`, { method: "POST" });
+    await settled(t.app, jobId!);
+    expect(await removeOldImports(db)).toBe(1);
+  });
+
+  it("waits for another import without calling it an error", async () => {
+    let open = () => {};
+    const gate = new Promise<void>((r) => {
+      open = r;
+    });
+    const t = await autoSetup({ gate });
+    const { id } = (await (await uploadCsv(t.app, "Title\nSomething")).json()) as ImportJobSummary;
+    t.owned.push(CELESTE);
+    const s = await t.check();
+    expect(s.autoImport).toEqual(t.on.autoImport);
+    open();
+    await settled(t.app, id);
+    expect((await t.check()).autoImport.added?.titles).toEqual(["Celeste"]);
+  });
+
+  it("says why another import can't start while it adds games", async () => {
+    let during: Response | undefined;
+    let start = async () => {};
+    const t = await autoSetup({ onGame: () => start() });
+    start = async () => {
+      during ??= await uploadCsv(t.app, "Title\nSomething");
+    };
+    t.owned.push(CELESTE);
+    await t.check();
+    expect(during?.status).toBe(409);
+    expect(await during?.json()).toMatchObject({ error: expect.stringMatching(/adding new Steam games/) });
+  });
+
+  it("leaves a Steam game skipped in a file import to me", async () => {
+    const t = await autoSetup();
+    const { id } = (await (await uploadCsv(t.app, "Title,Steam App ID\nCeleste,504230")).json()) as ImportJobSummary;
+    expect((await settled(t.app, id)).items[0]!.row.steamAppId).toBe(504230);
+    await t.app.request(`/api/imports/${id}`, { method: "DELETE" });
+    t.owned.push(CELESTE);
+    await t.check();
+    expect(await t.titles()).toEqual([]);
   });
 
   it("doesn't take an empty answer for my library when turned on", async () => {

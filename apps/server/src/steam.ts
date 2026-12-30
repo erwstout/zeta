@@ -1,5 +1,5 @@
-import { and, eq, isNotNull } from "drizzle-orm";
-import { localIsoDate, STEAM_SYNC_HOURS, type SteamKey, type SteamStatus } from "@zeta/shared";
+import { eq, isNotNull, sql } from "drizzle-orm";
+import { localIsoDate, NEW_GAMES_LABEL, STEAM_SYNC_HOURS, type SteamKey, type SteamStatus } from "@zeta/shared";
 import type { Conn, Db } from "./db/client.ts";
 import { games, importJobs, libraryEntries } from "./db/schema.ts";
 import { AppError, errorMessage } from "./errors.ts";
@@ -15,8 +15,11 @@ const RETRY_AFTER_ERROR = HOUR;
 /** How often the schedule looks whether a sync is due. Costs no request. */
 const CHECK_EVERY = 10 * MINUTE;
 
-/** Names the imports auto-import makes. */
-export const NEW_GAMES_LABEL = "New games";
+/** isNewGamesReview, for a query. */
+export const newGamesReview = sql`(${importJobs.source} = 'steam' and ${importJobs.label} is ${NEW_GAMES_LABEL} and ${importJobs.status} = 'review')`;
+
+/** What came of adding new games: why some are left for the next check, or "busy" when another import is running. */
+export type NewGamesOutcome = { problem: string | null } | "busy";
 
 /** When a game was played, never later than now. Now, when Steam doesn't say. */
 const playedAt = (at: Date | null) => (at && at.getTime() < Date.now() ? at : new Date());
@@ -40,7 +43,7 @@ export class Steam {
   private syncing: Promise<void> | null = null;
   private stopSchedule: (() => void) | null = null;
   /** Imports the games of an account that auto-import hasn't seen. Set by Imports, which needs this class itself. */
-  addNewGames: ((steamId: string, owned: SteamOwnedGame[]) => Promise<void>) | null = null;
+  addNewGames: ((steamId: string, owned: SteamOwnedGame[]) => Promise<NewGamesOutcome>) | null = null;
 
   constructor(db: Db, fetchImpl: typeof fetch = fetch) {
     this.db = db;
@@ -68,11 +71,7 @@ export class Steam {
 
   /** New games auto-import wasn't sure about. */
   private async waitingForReview(): Promise<SteamStatus["autoImport"]["review"]> {
-    const jobs = await this.db
-      .select({ id: importJobs.id, games: importJobs.progressTotal })
-      .from(importJobs)
-      .where(and(eq(importJobs.source, "steam"), eq(importJobs.label, NEW_GAMES_LABEL), eq(importJobs.status, "review")))
-      .all();
+    const jobs = await this.db.select({ id: importJobs.id, games: importJobs.progressTotal }).from(importJobs).where(newGamesReview).all();
     const [job, another] = jobs;
     return job ? { games: jobs.reduce((sum, j) => sum + j.games, 0), jobId: another ? null : job.id } : null;
   }
@@ -197,9 +196,9 @@ export class Steam {
       getSetting(this.db, "steamAutoImportState"),
     ]);
     if (!enabled || !key) return;
-    const due = (state: { triedAt: string; error: string | null } | null) =>
-      !state || Date.now() - Date.parse(state.triedAt) >= (state.error ? RETRY_AFTER_ERROR : SYNC_EVERY);
-    if (!(sync && due(syncState)) && !(autoImport && due(autoState))) return;
+    const due = (triedAt: string | undefined, soon: boolean) => !triedAt || Date.now() - Date.parse(triedAt) >= (soon ? RETRY_AFTER_ERROR : SYNC_EVERY);
+    const syncDue = sync && due(syncState?.triedAt, !!syncState?.error);
+    if (!syncDue && !(autoImport && due(autoState?.triedAt, !!autoState?.retrySoon))) return;
     await this.sync(key);
   }
 
@@ -252,13 +251,22 @@ export class Steam {
     if (!(await isOn(this.db, "steamAutoImport"))) return;
     const first = !(await seenSteamGames(this.db, key.steamId));
     let error = failed;
+    let retrySoon = !!failed;
     // Noting an empty library would make every game new if Steam only hid them for now.
-    if (!error && first && !owned.length) error = `Steam sent no games. ${NO_GAMES_HELP}`;
+    if (!error && first && !owned.length) {
+      error = unreadable.length ? "Steam didn't send enough about your games to know which are new" : `Steam sent no games. ${NO_GAMES_HELP}`;
+      retrySoon = true;
+    }
     if (!error && !first) {
       try {
-        await this.addNewGames?.(key.steamId, owned);
+        if (!this.addNewGames) throw new Error("Nothing was set up to add games with");
+        const outcome = await this.addNewGames(key.steamId, owned);
+        // Nothing is saved, so this stays due and the schedule soon looks again.
+        if (outcome === "busy") return;
+        error = outcome.problem;
       } catch (err) {
         error = errorMessage(err);
+        retrySoon = true;
         log.warn(`Steam auto-import failed: ${error}`);
       }
     }
@@ -267,7 +275,7 @@ export class Steam {
       const [on, current, last] = await Promise.all([isOn(tx, "steamAutoImport"), getSetting(tx, "steam"), getSetting(tx, "steamAutoImportState")]);
       // Turned off, or the account changed, meanwhile: drop the answer.
       if (!on || current?.steamId !== key.steamId) return;
-      const state: SteamAutoImportState = { seen: null, added: null, checkedAt: null, ...last, triedAt: at, error };
+      const state: SteamAutoImportState = { seen: null, added: null, checkedAt: null, ...last, triedAt: at, error, retrySoon };
       if (!error) state.checkedAt = at;
       if (!error && first) {
         state.seen = { steamId: key.steamId, appIds: [...owned.map((g) => g.appId), ...unreadable.filter((id) => id !== null)] };

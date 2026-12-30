@@ -14,6 +14,8 @@ export interface ApplyOptions {
   provider: GameProvider | null;
   images: ImageStore;
   onProgress?: (done: number) => Promise<void> | void;
+  /** Throw what stops a game, instead of recording it as failed. Lookups going off then doesn't add it by hand either. */
+  rethrow?: boolean;
 }
 
 const LOOKUPS_WENT_OFF = "Game lookups were turned off, so it was added by hand with its imported details";
@@ -28,7 +30,7 @@ const LOOKUPS_WENT_OFF = "Game lookups were turned off, so it was added by hand 
  * already set: it only fills empty fields and adds the Steam link and playtime.
  */
 export async function applyItems(db: Db, items: ImportItem[], options: ApplyOptions): Promise<ImportItem[]> {
-  const { source, provider, images, onProgress } = options;
+  const { source, provider, images, onProgress, rethrow } = options;
   const out: ImportItem[] = [];
   // Games added by hand in this run. A second row for one (another platform) merges into it: see `sameByHand`.
   const byHand: ByHand[] = [];
@@ -72,7 +74,7 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
           const entry = await addFromProvider(db, provider, images, { ...addInput(row, source), igdbId: target.igdbId, force: true });
           result = { outcome: "added", entryId: entry.id, ...(await fillAdded(entry.id, row)) };
         } catch (err) {
-          if (err instanceof LookupsOffError) {
+          if (err instanceof LookupsOffError && !rethrow) {
             // Turned off since the import started: keep what was imported about it.
             const added = await addByHand(row, target.igdbId);
             result = added.outcome === "added" ? { ...added, note: [LOOKUPS_WENT_OFF, added.note].filter(Boolean).join(". ") } : added;
@@ -84,6 +86,7 @@ export async function applyItems(db: Db, items: ImportItem[], options: ApplyOpti
         }
       }
     } catch (err) {
+      if (rethrow) throw err;
       result = { outcome: "failed", error: errorMessage(err) };
     }
     out.push({ ...item, result });

@@ -27,6 +27,8 @@ export interface SteamAutoImportState {
   /** The last try, whether it worked or not. */
   triedAt: string;
   error: string | null;
+  /** Steam or IGDB didn't answer at all: try again sooner than the next check. */
+  retrySoon: boolean;
   /** The last try that worked. */
   checkedAt: string | null;
   /**

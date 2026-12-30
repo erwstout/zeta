@@ -54,8 +54,8 @@ Auto-import adds games you buy on Steam to your backlog by itself. Turn it on at
 
 Every 6 hours it looks for games that weren't in your Steam library before:
 
-- a sure match is added, or merged if you already have the game
-- the rest wait under Settings → Steam until you **Review** them. With [game lookups](game-lookups.md) off, that is every game you don't have yet
+- a game IGDB knows by its Steam id is added, or merged if you already have it
+- the rest, such as games matched only by title, wait under Settings → Steam until you **Review** them. With [game lookups](game-lookups.md) off, that is every game you don't have yet
 
 Good to know:
 

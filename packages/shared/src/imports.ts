@@ -141,7 +141,16 @@ export interface ImportJob extends ImportJobSummary {
   items: ImportItem[];
 }
 
-/** Days a finished or abandoned import is kept before it is deleted. */
+/** Names the imports Steam auto-import makes. */
+export const NEW_GAMES_LABEL = "New games";
+/**
+ * Whether an import holds auto-import's unsure games, waiting for me. It is their only trace, since auto-import
+ * is done with them, so it stays until I import or discard it.
+ */
+export const isNewGamesReview = (job: Pick<ImportJobSummary, "source" | "label" | "status">) =>
+  job.source === "steam" && job.label === NEW_GAMES_LABEL && job.status === "review";
+
+/** Days a finished or abandoned import is kept before it is deleted. Not one isNewGamesReview is about. */
 export const IMPORT_KEEP_DAYS = 30;
 
 /** Change what happens to some items before applying. The answer holds only the changed items. */
