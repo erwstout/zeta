@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/erwstout/zeta/compare/v0.29.0...v0.30.0) (2026-12-30)
+
+### Features
+
+* add Cartridge, a light theme, and pick themes in Settings ([#106](https://github.com/erwstout/zeta/issues/106)) ([6d9b392](https://github.com/erwstout/zeta/commit/6d9b39293ae44a55766a9cd8a5b35b9cc69c3660))
+* add the Save Room and Water Level themes ([#107](https://github.com/erwstout/zeta/issues/107)) ([9449588](https://github.com/erwstout/zeta/commit/9449588ecba641f923fa4e47a6758552e3789cd8))
+
 ## [0.29.0](https://github.com/erwstout/zeta/compare/v0.28.0...v0.29.0) (2026-12-28)
 
 ### Features
