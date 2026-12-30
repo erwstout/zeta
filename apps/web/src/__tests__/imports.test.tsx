@@ -54,6 +54,7 @@ const job = (status: ImportJobStatus): ImportJob => ({
 });
 
 const syncOff = { enabled: false, syncedAt: null, error: null, moved: null };
+const autoImport = { enabled: false, checkedAt: null, error: null, added: null, review: null };
 
 describe("Steam settings", () => {
   it("is off by default and warns about privacy before turning on", async () => {
@@ -79,7 +80,7 @@ describe("Steam settings", () => {
   });
 
   it("leads from a saved key to the import, and says sync adds no games", async () => {
-    fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff } });
+    fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff, autoImport } });
     renderAt("/settings");
     expect(await screen.findByText(/It never adds games\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Import library" }));
@@ -87,11 +88,11 @@ describe("Steam settings", () => {
   });
 
   it("syncs playtime only once switched on, and says what it moved", async () => {
-    const state = fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff } });
+    const state = fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff, autoImport } });
     renderAt("/settings");
     const toggle = await screen.findByRole("switch", { name: "Sync playtime" });
     expect(toggle).not.toBeChecked();
-    expect(screen.getByText(/Off by default.*Steam then sees a request every 6 hours/)).toBeInTheDocument();
+    expect(screen.getByText(/Off by default. Counts.*Steam then sees a request every 6 hours/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sync now" })).not.toBeInTheDocument();
 
     await userEvent.click(toggle);
@@ -103,9 +104,28 @@ describe("Steam settings", () => {
     expect(await screen.findByText(/Moved to Playing on .*: Hades, Celeste, Doom and 2 more\./)).toBeInTheDocument();
   });
 
+  it("auto-imports new games only once switched on, and leads to the unsure ones", async () => {
+    const state = fakeApi({ steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff, autoImport }, jobs: [job("review")] });
+    renderAt("/settings");
+    const toggle = await screen.findByRole("switch", { name: "Auto-import new games" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    const syncNow = await screen.findByRole("button", { name: "Sync now" });
+    expect(sent(state, "PUT", "/api/steam/auto-import")).toEqual([{ enabled: true }]);
+    expect(sent(state, "PUT", "/api/steam/sync")).toEqual([]);
+    expect(screen.queryByRole("link", { name: "Review" })).not.toBeInTheDocument();
+
+    Object.assign(state.steam.autoImport, { added: { at: "2026-12-22T20:00:00.000Z", titles: ["Celeste"] }, review: { games: 1, jobId: 7 } });
+    await userEvent.click(syncNow);
+    expect(await screen.findByText(/Added on .*: Celeste\./)).toBeInTheDocument();
+    expect(screen.getByText("1 new game needs a look")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Review" }));
+    expect(await screen.findByRole("heading", { name: /CSV import/ })).toBeInTheDocument();
+  });
+
   it("drops an old error once a sync works", async () => {
     const state = fakeApi({
-      steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: { ...syncOff, enabled: true } },
+      steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: { ...syncOff, enabled: true }, autoImport },
     });
     renderAt("/settings");
     const toggle = await screen.findByRole("switch", { name: "Sync playtime" });
@@ -125,6 +145,7 @@ describe("Steam settings", () => {
         configured: true,
         steamId: "76561197960287930",
         sync: { enabled: true, syncedAt: "2026-12-22T08:00:00.000Z", error: "Steam refused the API key", moved: null },
+        autoImport,
       },
     });
     renderAt("/settings");
@@ -266,7 +287,7 @@ describe("import", () => {
   });
 
   it("imports from Steam once it is set up", async () => {
-    const state = fakeApi({ importItems: items, steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff } });
+    const state = fakeApi({ importItems: items, steam: { enabled: true, configured: true, steamId: "76561197960287930", sync: syncOff, autoImport } });
     renderAt("/import");
     await userEvent.click(await screen.findByRole("button", { name: "Import from Steam" }));
     expect(await screen.findByRole("heading", { name: "Steam import" })).toBeInTheDocument();

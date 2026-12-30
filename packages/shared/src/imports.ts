@@ -14,7 +14,7 @@ export const steamKeySchema = z.object({
 });
 export type SteamKey = z.infer<typeof steamKeySchema>;
 
-/** Hours between playtime syncs. */
+/** Hours between checks of my Steam library, for playtime sync and auto-import. */
 export const STEAM_SYNC_HOURS = 6;
 
 /** The scheduled playtime sync. Off by default, apart from Steam import itself. */
@@ -28,6 +28,19 @@ export interface SteamSyncStatus {
   moved: { at: string; titles: string[] } | null;
 }
 
+/** Adding games newly bought on Steam. Off by default, apart from Steam import itself. */
+export interface SteamAutoImportStatus {
+  enabled: boolean;
+  /** When my Steam library was last checked for new games, or null. */
+  checkedAt: string | null;
+  /** Why the last try failed, if it did. */
+  error: string | null;
+  /** The last games it added. */
+  added: { at: string; titles: string[] } | null;
+  /** New games that need a look before they are added. `jobId`: their import, when they are all in one. */
+  review: { games: number; jobId: number | null } | null;
+}
+
 /** Steam import settings. Off by default. The key itself is never sent back. */
 export interface SteamStatus {
   /** Switched on (after the privacy warning). */
@@ -36,6 +49,7 @@ export interface SteamStatus {
   configured: boolean;
   steamId: string | null;
   sync: SteamSyncStatus;
+  autoImport: SteamAutoImportStatus;
 }
 
 /** One game read from an import, before matching. */
@@ -127,7 +141,16 @@ export interface ImportJob extends ImportJobSummary {
   items: ImportItem[];
 }
 
-/** Days a finished or abandoned import is kept before it is deleted. */
+/** Names the imports Steam auto-import makes. */
+export const NEW_GAMES_LABEL = "New games";
+/**
+ * Whether an import holds auto-import's unsure games, waiting for me. It is their only trace, since auto-import
+ * is done with them, so it stays until I import or discard it.
+ */
+export const isNewGamesReview = (job: Pick<ImportJobSummary, "source" | "label" | "status">) =>
+  job.source === "steam" && job.label === NEW_GAMES_LABEL && job.status === "review";
+
+/** Days a finished or abandoned import is kept before it is deleted. Not one isNewGamesReview is about. */
 export const IMPORT_KEEP_DAYS = 30;
 
 /** Change what happens to some items before applying. The answer holds only the changed items. */

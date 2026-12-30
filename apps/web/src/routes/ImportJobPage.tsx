@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { type GameStatus, IMPORT_KEEP_DAYS, type ImportChange, type ImportItem, type ImportJob, type ImportResult, type MatchState } from "@zeta/shared";
+import {
+  type GameStatus,
+  IMPORT_KEEP_DAYS,
+  type ImportChange,
+  type ImportItem,
+  type ImportJob,
+  type ImportResult,
+  isNewGamesReview,
+  type MatchState,
+} from "@zeta/shared";
 import { Art, Banner, BulkBar, Button, Checkbox, ProgressBar, SectionHeader, Select, statusOptions, useToast } from "@zeta/ui";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ConfirmSheet } from "../components/ConfirmSheet.tsx";
@@ -150,7 +159,9 @@ export function ImportJobPage({ id }: { id: number }) {
             {j.status === "review" ? "Discard import" : "Remove from list"}
           </Button>
           <p className="mt-2 text-small text-muted">
-            Finished imports keep only titles and results, and every import is deleted after {IMPORT_KEEP_DAYS} days.
+            {isNewGamesReview(j)
+              ? "These games wait here until you import or discard them."
+              : `Finished imports keep only titles and results, and every import is deleted after ${IMPORT_KEEP_DAYS} days.`}
           </p>
           {!discarding && <ErrorBanner error={discard.error} />}
           <ConfirmSheet
