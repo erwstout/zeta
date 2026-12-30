@@ -37,6 +37,18 @@ function ftypBrands(bytes: Uint8Array): string[] {
   return brands;
 }
 
+/** A JPEG's size in pixels, from its header. Null for anything else. */
+export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (sniffImage(bytes) !== "jpg") return null;
+  const word = (at: number) => (bytes[at]! << 8) | bytes[at + 1]!;
+  // Segments: 0xff, a marker, then a length that counts itself. The frame header (C0 to CF, less three others) has the size.
+  for (let i = 2; i + 9 <= bytes.length && bytes[i] === 0xff; i += 2 + word(i + 2)) {
+    const marker = bytes[i + 1]!;
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { height: word(i + 5), width: word(i + 7) };
+  }
+  return null;
+}
+
 /** Writes a file in `dir`: to a temp file, then renamed, so a crash never leaves half a file under a real name. */
 export async function writeAtomic(dir: string, file: string, bytes: Uint8Array): Promise<void> {
   const tmp = join(dir, `.${randomUUID()}.tmp`);

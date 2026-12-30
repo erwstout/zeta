@@ -316,7 +316,7 @@ export async function addFromProvider(db: Db, provider: GameProvider, images: Im
       log.warn({ igdbId: input.igdbId, size, err }, "Skipping game art");
       return null;
     });
-  const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover"), download(details.heroImageId, "hero")]);
+  const [coverPath, heroPath] = await Promise.all([download(details.coverImageId, "cover-large"), download(details.heroImageId, "hero")]);
   const art = (id: string | null, path: string | null) => (path ? "saved" : id ? "failed" : "none in IGDB");
   log.debug(
     { igdbId: details.id, cover: art(details.coverImageId, coverPath), hero: art(details.heroImageId, heroPath) },
@@ -543,15 +543,21 @@ async function replaceCustomArt(db: Db, images: ImageStore, gameId: number, kind
  * to download when the game was added. Uploads stay (they have their own
  * Remove), and art IGDB no longer has is kept.
  */
-export async function restoreProviderArt(db: Db, provider: GameProvider, images: ImageStore, id: number): Promise<LibraryEntry> {
+export async function restoreProviderArt(
+  db: Db,
+  provider: GameProvider,
+  images: ImageStore,
+  id: number,
+  kinds: readonly ArtKind[] = ["cover", "hero"],
+): Promise<LibraryEntry> {
   const entry = await requireEntry(db, id);
   const igdbId = igdbIdOf(entry.game);
   if (igdbId === null) throw new AppError("Only games from IGDB have art to restore", 400);
   const details = await provider.game(igdbId);
   if (!details) throw new AppError("IGDB no longer has this game", 404);
   const got = await Promise.allSettled([
-    downloadArt(provider, images, details.coverImageId, "cover"),
-    downloadArt(provider, images, details.heroImageId, "hero"),
+    kinds.includes("cover") ? downloadArt(provider, images, details.coverImageId, "cover-large") : null,
+    kinds.includes("hero") ? downloadArt(provider, images, details.heroImageId, "hero") : null,
   ]);
   const failed = got.find((r) => r.status === "rejected");
   if (failed) {

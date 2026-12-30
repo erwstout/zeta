@@ -59,6 +59,8 @@ export interface AppOptions extends NetworkOptions {
   lockLogin?: boolean;
   /** Gap between IGDB calls. Default: IGDB's rate limit. Tests pass 0. */
   igdbMinIntervalMs?: number;
+  /** Game database lookups; the server passes the one its sensors use too. Default: one of its own. */
+  lookups?: Lookups;
   /** Refresh Discover's picks daily in the background. Off in tests. */
   discoverSchedule?: boolean;
   /** Updates from Settings through Watchtower. Default: none (manual updates). Ignored when `updates` is given. */
@@ -207,15 +209,16 @@ export function createApp(options: AppOptions) {
     updates: updatesOption,
     steam: steamOption,
     sensors: sensorsOption,
+    lookups: lookupsOption,
     version = buildVersion,
     ...network
   } = options;
   const backups = backupsOption ?? new Backups(null, "");
   const auth = authOption ?? new Auth(database.db, undefined, network, lockLogin);
   const images = new ImageStore(imagesDir);
-  const lookups = new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
+  const lookups = lookupsOption ?? new Lookups(database.db, fetchImpl, igdbMinIntervalMs);
   const steam = steamOption ?? new Steam(database.db, fetchImpl);
-  const sensors = sensorsOption ?? new Sensors({ database, images, broker: null, homeAssistant: network.homeAssistant });
+  const sensors = sensorsOption ?? new Sensors({ database, images, lookups, broker: null, homeAssistant: network.homeAssistant });
   void removeStaleTemps(imagesDir).catch((err: unknown) => log.warn(`Couldn't clean up the images folder: ${errorMessage(err)}`));
   const imports = new Imports(database.db, lookups, images, steam);
   // Next to the images folder, not in it: these are IGDB's, not mine, and are never exported.

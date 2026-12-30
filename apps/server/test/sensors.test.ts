@@ -7,10 +7,11 @@ import { daysAgoIso, type LibraryEntry, localIsoDate, type PlaySession, type Sen
 import type { Database } from "../src/db/client.ts";
 import { ImageStore } from "../src/images.ts";
 import { log } from "../src/log.ts";
+import { Lookups } from "../src/lookups.ts";
 import { type BrokerConfig, Sensors, type SensorsState } from "../src/sensors.ts";
 import { getSetting } from "../src/settings.ts";
 import { addSteamPlay } from "../src/sessions.ts";
-import { PNG, testApp } from "./helpers.ts";
+import { jpeg, PNG, testApp } from "./helpers.ts";
 
 const json = (method: string, body: unknown): RequestInit => ({
   method,
@@ -91,11 +92,12 @@ async function startBroker(port = 0) {
 
 const configFor = (port: number): BrokerConfig => ({ url: `mqtt://127.0.0.1:${port}`, ...LOGIN });
 
-async function setup(broker: BrokerConfig | null, existing?: { database: Database; imagesDir: string }) {
+async function setup(broker: BrokerConfig | null, existing?: { database: Database; imagesDir: string }, fetchImpl?: typeof fetch) {
   const { database, imagesDir } = existing ?? (await testApp());
-  const sensors = new Sensors({ database, images: new ImageStore(imagesDir), broker, version: "1.2.3", checkEveryMs: 20, retryMs: 50 });
+  const lookups = new Lookups(database.db, fetchImpl, 0);
+  const sensors = new Sensors({ database, images: new ImageStore(imagesDir), lookups, broker, version: "1.2.3", checkEveryMs: 20, retryMs: 50 });
   cleanups.push(() => sensors.stop());
-  const { app } = await testApp({ database, imagesDir, sensors });
+  const { app } = await testApp({ database, imagesDir, lookups, sensors });
   const call = async <T>(path: string, init?: RequestInit) => (await (await app.request(path, init)).json()) as T;
   return {
     app,
@@ -198,6 +200,69 @@ describe("Home Assistant sensors", () => {
     await vi.waitFor(() => expect(broker.state()?.playing).toBe("Nothing"));
     expect(broker.cover()).toBeUndefined();
     expect(broker.state()?.cover).toBe(false);
+  });
+
+  describe("a cover saved small", () => {
+    const SMALL = jpeg(264, 352);
+    const LARGE = jpeg(528, 704);
+    /** Playing an IGDB game whose cover was saved small. `images` counts the covers asked of IGDB since. */
+    async function small({ answer = LARGE as Uint8Array<ArrayBuffer> | null } = {}) {
+      const images: string[] = [];
+      let cover: Uint8Array<ArrayBuffer> | null = SMALL;
+      const igdb = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.startsWith("https://id.twitch.tv/")) return Response.json({ access_token: "tok", expires_in: 5000 });
+        if (url.endsWith("/games")) return Response.json([{ id: 7, name: "Hades", cover: { image_id: "co7" }, artworks: [{ image_id: "ar7" }] }]);
+        if (!url.startsWith("https://images.igdb.com/")) return Response.json([]);
+        images.push(url);
+        return cover ? new Response(cover) : new Response("", { status: 500 });
+      }) as typeof fetch;
+      const broker = await startBroker();
+      const t = await setup(configFor(broker.port), undefined, igdb);
+      await t.app.request("/api/lookups/igdb", json("PUT", { clientId: "id", clientSecret: "secret" }));
+      const entry = await t.call<LibraryEntry>("/api/library", json("POST", { source: "igdb", igdbId: 7, status: "playing" }));
+      images.length = 0;
+      cover = answer;
+      return { ...t, broker, entry, images };
+    }
+
+    it("is downloaded larger, on its own, once", async () => {
+      const t = await small();
+      await t.turn(true);
+      await vi.waitFor(() => expect(new Uint8Array(t.broker.cover()!)).toEqual(LARGE));
+      await t.add("Another change");
+      await vi.waitFor(() => expect(t.broker.state()?.backlog).toBe(1));
+      expect(t.images).toEqual(["https://images.igdb.com/igdb/image/upload/t_cover_big_2x/co7.jpg"]);
+      expect((await t.call<LibraryEntry>(`/api/library/${t.entry.id}`)).game.heroUrl).toBe(t.entry.game.heroUrl);
+    });
+
+    it("stays when IGDB fails or has no larger one, without asking over and over", async () => {
+      vi.spyOn(log, "warn").mockImplementation(() => {});
+      for (const answer of [null, jpeg(200, 300)]) {
+        const t = await small({ answer });
+        await t.turn(true);
+        await vi.waitFor(() => expect(t.images).toHaveLength(1));
+        await t.add("Another change");
+        await vi.waitFor(() => expect(t.broker.state()?.backlog).toBe(1));
+        await vi.waitFor(() => expect(new Uint8Array(t.broker.cover()!)).toEqual(answer ?? SMALL));
+        expect(t.images).toHaveLength(1);
+      }
+    });
+
+    it("is left alone while lookups are off, and when it's my own", async () => {
+      const t = await small();
+      await t.call("/api/lookups/enabled", json("PUT", { enabled: false }));
+      await t.turn(true);
+      await vi.waitFor(() => expect(t.broker.status()).toBe("online"));
+      const form = new FormData();
+      form.set("file", new File([jpeg(100, 150)], "mine.jpg"));
+      expect((await t.app.request(`/api/library/${t.entry.id}/cover`, { method: "PUT", body: form })).ok).toBe(true);
+      await vi.waitFor(() => expect(new Uint8Array(t.broker.cover()!)).toEqual(jpeg(100, 150)));
+      await t.call("/api/lookups/enabled", json("PUT", { enabled: true }));
+      await t.add("Another change");
+      await vi.waitFor(() => expect(t.broker.state()?.backlog).toBe(1));
+      expect(t.images).toEqual([]);
+    });
   });
 
   it("send only what changed", async () => {
