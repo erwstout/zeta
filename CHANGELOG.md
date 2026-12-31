@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.31.0](https://github.com/erwstout/zeta/compare/v0.30.0...v0.31.0) (2026-12-31)
+
+### Features
+
+* **sensors:** send a sharper Now playing cover ([#113](https://github.com/erwstout/zeta/issues/113)) ([e7852fd](https://github.com/erwstout/zeta/commit/e7852fd77aae9942c816505f785dec25ac6832b9))
+* **steam:** auto-import games newly bought on Steam ([#115](https://github.com/erwstout/zeta/issues/115)) ([784971f](https://github.com/erwstout/zeta/commit/784971f27a4a8677cf64fd3706c20f65c1a28ede))
+
+### Bug Fixes
+
+* **web:** show five hidden picks in Settings until asked for all ([#111](https://github.com/erwstout/zeta/issues/111)) ([ad5153f](https://github.com/erwstout/zeta/commit/ad5153f8f20495c7f89cb4a402b8df179d001322))
+
 ## [0.30.0](https://github.com/erwstout/zeta/compare/v0.29.0...v0.30.0) (2026-12-30)
 
 ### Features
