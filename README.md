@@ -29,6 +29,7 @@
 - **Discover:** a random pick, games you can finish this weekend, and new games based on what you like.
 - **Stats:** your playtime by month and year, and what you finished.
 - **Import:** from Steam, Playnite (Epic, GOG, Xbox and more), Backloggd-style files or any CSV.
+- **Home Assistant:** [sensors](deploy/home-assistant/DOCS.md#sensors) for your game and stats, and [dashboard cards](https://github.com/erwstout/zeta-ha-cards) to show them.
 - **Keep your data:** nightly backups, and an export to one file.
 
 ## Privacy
