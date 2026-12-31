@@ -13,7 +13,12 @@ arch:
 # 9382 spells ZETA on a phone keypad. 8080 is often taken by other apps.
 ports:
   8080/tcp: 9382
-webui: "http://[HOST]:[PORT:8080]"
+# Opens ZETA inside Home Assistant (Open web UI, and the sidebar), also from outside your home.
+ingress: true
+ingress_port: 8080
+# Uploads are passed on as they come in, instead of kept in memory first.
+ingress_stream: true
+panel_icon: mdi:controller-classic
 watchdog: "http://[HOST]:[PORT:8080]/api/health"
 # The Mosquitto app's address and login, for ZETA's sensors. "want": ZETA works without it.
 services:

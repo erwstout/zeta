@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
+import type { AuthStatus } from "@zeta/shared";
 import { Button, SettingRow } from "@zeta/ui";
 import { useState } from "react";
 import { ErrorBanner } from "../ErrorBanner.tsx";
@@ -10,6 +11,16 @@ import { PartFailed } from "../QueryView.tsx";
 import { Rows, Section } from "../Section.tsx";
 import { DeviceRows } from "./DeviceRows.tsx";
 import { PasswordForm, type PasswordFormMode } from "./PasswordForm.tsx";
+
+function hintFor({ enabled, locked, homeAssistant }: AuthStatus) {
+  if (locked) return "This ZETA is shared, so its password can't be changed or turned off here.";
+  if (homeAssistant) {
+    return enabled
+      ? "Only needed at ZETA's own address. Here, Home Assistant's login counts."
+      : "Here, Home Assistant's login counts. At ZETA's own address, anyone on your network can open it.";
+  }
+  return enabled ? "A login lasts 90 days, or 30 without use." : "Anyone on your network can open ZETA.";
+}
 
 /** Login on/off, change password, log out. */
 export function LoginSettings() {
@@ -31,13 +42,7 @@ export function LoginSettings() {
         <Rows>
           <SettingRow
             title={s.enabled ? "Password is on" : "Login is off"}
-            hint={
-              s.locked
-                ? "This ZETA is shared, so its password can't be changed or turned off here."
-                : s.enabled
-                  ? "A login lasts 90 days, or 30 without use."
-                  : "Anyone on your network can open ZETA."
-            }
+            hint={hintFor(s)}
             trailing={
               mode || s.locked ? undefined : s.enabled ? (
                 <div className="flex flex-wrap justify-end gap-2">
@@ -56,7 +61,7 @@ export function LoginSettings() {
             }
           />
           {mode && <PasswordForm mode={mode} onClose={() => setMode(null)} />}
-          {s.enabled && !mode && <DeviceRows onLogout={() => logout.mutate()} loggingOut={logout.isPending} />}
+          {s.enabled && !mode && <DeviceRows onLogout={s.homeAssistant ? undefined : () => logout.mutate()} loggingOut={logout.isPending} />}
         </Rows>
       )}
       <ErrorBanner error={logout.error} />

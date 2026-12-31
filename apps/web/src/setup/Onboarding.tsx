@@ -18,11 +18,13 @@ export interface OnboardingProps {
   loginEnabled: boolean;
   /** The password can't be changed in Settings. */
   loginLocked?: boolean;
+  /** Opened through Home Assistant, which has a login of its own. */
+  viaHomeAssistant?: boolean;
   onDone: (to: "/library" | "/import") => void;
 }
 
 /** First run: welcome, login choice, time zone, game lookups choice, bring my games, done. */
-export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProps) {
+export function Onboarding({ loginEnabled, loginLocked, viaHomeAssistant, onDone }: OnboardingProps) {
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
   const [importNext, setImportNext] = useState(false);
@@ -62,7 +64,7 @@ export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProp
         />
       );
     }
-    if (step === 1) return <LoginStep loginEnabled={loginEnabled} loginLocked={loginLocked} onNext={next} onBack={back} />;
+    if (step === 1) return <LoginStep loginEnabled={loginEnabled} loginLocked={loginLocked} viaHomeAssistant={viaHomeAssistant} onNext={next} onBack={back} />;
     if (step === 2) return <TimeZoneStep picked={timeZone} onChange={setTimeZone} onNext={next} onBack={back} />;
     if (step === 3) return <LookupsStep onNext={next} onBack={back} />;
     if (step === 4) {
@@ -105,9 +107,9 @@ export function Onboarding({ loginEnabled, loginLocked, onDone }: OnboardingProp
   }
 }
 
-type LoginStepProps = Pick<OnboardingProps, "loginEnabled" | "loginLocked"> & { onNext: () => void; onBack: () => void };
+type LoginStepProps = Pick<OnboardingProps, "loginEnabled" | "loginLocked" | "viaHomeAssistant"> & { onNext: () => void; onBack: () => void };
 
-function LoginStep({ loginEnabled, loginLocked, onNext, onBack }: LoginStepProps) {
+function LoginStep({ loginEnabled, loginLocked, viaHomeAssistant, onNext, onBack }: LoginStepProps) {
   const qc = useQueryClient();
   const [choice, setChoice] = useState<"password" | "off">("password");
   const pw = useNewPassword("Password");
@@ -126,7 +128,11 @@ function LoginStep({ loginEnabled, loginLocked, onNext, onBack }: LoginStepProps
       step={1}
       total={TOTAL}
       title="Login"
-      description="Ask for a password, or leave ZETA open on your home network."
+      description={
+        viaHomeAssistant
+          ? "In Home Assistant, its login is enough. ZETA also has an address of its own: ask for a password there, or leave it open on your home network."
+          : "Ask for a password, or leave ZETA open on your home network."
+      }
       nextLabel={usePassword ? (save.isPending ? "Saving…" : "Set password") : "Continue"}
       nextDisabled={usePassword && (!!pw.problem || save.isPending)}
       onNext={() => (usePassword ? save.mutate() : onNext())}

@@ -15,10 +15,11 @@ import {
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
+import { BASE, withBase } from "./base.ts";
 import { reachingFetch, UnreachableError, whileReachable } from "./reach.ts";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
-const API_BASE = "/api";
+const API_BASE = `${BASE}/api`;
 
 /**
  * Typed client for the ZETA API. Request and response types come straight
@@ -73,7 +74,7 @@ async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   // An error page from a proxy isn't JSON: the status alone will do.
   if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
   try {
-    return await r.json();
+    return JSON.parse(await r.text(), withBase);
   } catch {
     // Cut off on the way, or not from ZETA (a proxy's login page). Never pass it on as an empty answer.
     throw new Error("ZETA's answer didn't arrive in full. Check your connection and try again.");

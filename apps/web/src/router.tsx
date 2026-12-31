@@ -1,5 +1,6 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, keys, retryOnce } from "./lib/api.ts";
+import { BASE } from "./lib/base.ts";
 import { createPageMotion } from "./lib/pageMotion.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
@@ -165,6 +166,7 @@ export function createAppRouter({ history }: { history?: RouterHistory } = {}) {
   const motion = createPageMotion();
   const router = createRouter({
     routeTree,
+    basepath: BASE || "/",
     history,
     defaultErrorComponent: ErrorPage,
     defaultPreload: "intent",

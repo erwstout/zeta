@@ -93,6 +93,14 @@ describe("login", () => {
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
+  it("has nothing to log out of through Home Assistant, but lists the devices at ZETA's own address", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, homeAssistant: true }, devices: devices.map((d) => ({ ...d, current: false })) });
+    renderAt("/settings");
+    expect(await screen.findByRole("button", { name: "Log out Firefox on Windows" })).toBeInTheDocument();
+    expect(screen.getByText(/Here, Home Assistant's login counts/)).toBeInTheDocument();
+    expect(screen.queryByText("This device")).not.toBeInTheDocument();
+  });
+
   it("shows the login screen when any call gets a 401", async () => {
     const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
     renderAt("/");
