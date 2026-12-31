@@ -43,6 +43,14 @@ describe("under Home Assistant's path", () => {
     expect(await app.api.readRaw(Response.json(body))).toEqual({ ...body, game: { coverUrl: `${PATH}/api/images/a.png`, heroUrl: null } });
   });
 
+  it("waits for Home Assistant to renew its login", async () => {
+    const refused = await app.api.readRaw(Response.json({}, { status: 401 })).catch((err: unknown) => err);
+    expect(refused).toMatchObject({ status: 401, message: "Home Assistant is reconnecting. Try again in a minute." });
+    // React Query waits 1, 2, 4, 8, 16 and 30 seconds between these.
+    expect([0, 5, 6, 7].map((count) => app.api.retryOnce(count, refused))).toEqual([true, true, true, false]);
+    expect(app.api.retryOnce(1, new app.api.ApiError(500))).toBe(false);
+  });
+
   it("keeps the app's own routes free of it", async () => {
     window.history.replaceState(null, "", `${PATH}/library/12?tab=x`);
     const router = app.router.createAppRouter();
@@ -50,6 +58,7 @@ describe("under Home Assistant's path", () => {
     expect(router.buildLocation({ to: "/stats" }).publicHref).toBe(`${PATH}/stats`);
     expect(app.base.withoutBase(`${PATH}/library/12`)).toBe("/library/12");
     expect(app.base.withoutBase(PATH)).toBe("/");
+    expect(app.base.withoutBase(`${PATH}2/library`)).toBe(`${PATH}2/library`);
     window.history.replaceState(null, "", "/");
   });
 });
@@ -58,5 +67,6 @@ it("changes nothing at ZETA's own address", async () => {
   const { base, api } = await loadUnder("/");
   expect(base.BASE).toBe("");
   expect(base.withoutBase("/library")).toBe("/library");
+  expect(api.retryOnce(0, new api.ApiError(401))).toBe(false);
   expect(await api.readRaw(Response.json({ coverUrl: "/api/images/a.png" }))).toEqual({ coverUrl: "/api/images/a.png" });
 });

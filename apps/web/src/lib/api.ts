@@ -46,11 +46,23 @@ export class ApiError extends Error {
 }
 
 /**
+ * Through Home Assistant, a 401 is never ZETA's: Home Assistant's own pass for
+ * this page ran out. Its page renews that every minute, but not while a phone sleeps.
+ */
+const homeAssistantReconnecting = (err: unknown) => BASE !== "" && err instanceof ApiError && err.status === 401;
+
+/** With React Query's growing delays (1 second, doubling up to 30): over a minute. */
+const RECONNECT_TRIES = 7;
+
+/**
  * Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own.
+ * Through Home Assistant a 401 does change on its own, so that one is tried for longer.
  * Nor after waiting for a ZETA that didn't answer: the message is overdue.
  */
 export const retryOnce = (count: number, err: unknown) =>
-  count < 1 && !(err instanceof ApiError && (err.status === 401 || err.status === 404)) && !(err instanceof UnreachableError && err.waited);
+  count < (homeAssistantReconnecting(err) ? RECONNECT_TRIES : 1) &&
+  !(err instanceof ApiError && ((err.status === 401 && !BASE) || err.status === 404)) &&
+  !(err instanceof UnreachableError && err.waited);
 
 /** The server answered that this doesn't exist (as opposed to not answering at all). */
 export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
@@ -72,7 +84,10 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
   // An error page from a proxy isn't JSON: the status alone will do.
-  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
+  if (!r.ok) {
+    const err = new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
+    throw homeAssistantReconnecting(err) ? new ApiError(401, { error: "Home Assistant is reconnecting. Try again in a minute." }) : err;
+  }
   try {
     return JSON.parse(await r.text(), withBase);
   } catch {

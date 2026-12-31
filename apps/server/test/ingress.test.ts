@@ -93,7 +93,7 @@ describe("through Home Assistant", () => {
   });
 
   it("refuses writes from another site", async () => {
-    const { send } = await setup();
+    const { send, direct } = await setup();
     const forwarded = { "X-Forwarded-Host": "ha.example.com", "X-Forwarded-Proto": "https" };
     const write = async (headers: Record<string, string>) =>
       (await send("/api/auth/onboarded", { method: "POST", headers: { ...forwarded, ...headers } })).status;
@@ -101,6 +101,10 @@ describe("through Home Assistant", () => {
     expect(await write({ "Sec-Fetch-Site": "same-origin" })).toBe(200);
     expect(await write({ Origin: "https://evil.example" })).toBe(403);
     expect(await write({ "Sec-Fetch-Site": "cross-site" })).toBe(403);
+    // Over plain HTTP a browser sends only Origin. Without the address it asked for, that can't be checked.
+    const bare = { method: "POST", headers: { Origin: "http://homeassistant.local:8123" } };
+    expect((await send("/api/auth/onboarded", bare)).status).toBe(200);
+    expect((await direct("/api/auth/onboarded", bare)).status).toBe(403);
   });
 
   it("never sets or removes a cookie: they would be Home Assistant's", async () => {

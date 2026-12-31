@@ -128,9 +128,10 @@ const routeTree = rootRoute.addChildren([
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
 export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   // A 401 means the session ended (expired, or signed out elsewhere):
-  // re-check login so the app shows the login screen.
+  // re-check login so the app shows the login screen. Not through Home
+  // Assistant (BASE): a 401 is its own there, and checking login gets one too.
   const onError = (err: Error) => {
-    if (err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
+    if (!BASE && err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
   };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),

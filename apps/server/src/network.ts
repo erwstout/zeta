@@ -212,6 +212,9 @@ export function sameOriginWrites(network: NetworkOptions): MiddlewareHandler {
     const origin = c.req.header("origin");
     let ok = true;
     if (site) ok = site === "same-origin" || site === "none";
+    // Home Assistant didn't say which address the browser asked for, so there's nothing to compare. A cross-site
+    // request can't get here anyway: Home Assistant's ingress cookie is SameSite=Strict.
+    else if (ingressPath(c, network) && !c.req.header("x-forwarded-host")) ok = true;
     else if (origin) ok = URL.canParse(origin) && new URL(origin).origin === requestOrigin(c, network);
     return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
   };

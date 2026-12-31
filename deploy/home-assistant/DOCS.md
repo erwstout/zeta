@@ -2,6 +2,8 @@
 
 ## Start
 
+ZETA needs Home Assistant 2026.12 or newer.
+
 1. Press **Start**, then **Open web UI**.
 2. Follow ZETA's setup.
 
