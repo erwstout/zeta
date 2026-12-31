@@ -105,6 +105,7 @@ describe("through Home Assistant", () => {
     const bare = { method: "POST", headers: { Origin: "http://homeassistant.local:8123" } };
     expect((await send("/api/auth/onboarded", bare)).status).toBe(200);
     expect((await direct("/api/auth/onboarded", bare)).status).toBe(403);
+    expect((await send("/api/auth/onboarded", { ...bare, headers: { ...bare.headers, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
   });
 
   it("never sets or removes a cookie: they would be Home Assistant's", async () => {

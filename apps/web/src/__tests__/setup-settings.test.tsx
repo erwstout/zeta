@@ -99,6 +99,9 @@ describe("login", () => {
     expect(await screen.findByRole("button", { name: "Log out Firefox on Windows" })).toBeInTheDocument();
     expect(screen.getByText(/Here, Home Assistant's login counts/)).toBeInTheDocument();
     expect(screen.queryByText("This device")).not.toBeInTheDocument();
+    expect(screen.getByText("All devices")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Log out all" }));
+    expect(await screen.findByText("Every device is logged out")).toBeInTheDocument();
   });
 
   it("shows the login screen when any call gets a 401", async () => {

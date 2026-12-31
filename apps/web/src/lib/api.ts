@@ -17,6 +17,7 @@ import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
 import { BASE, withBase } from "./base.ts";
 import { reachingFetch, UnreachableError, whileReachable } from "./reach.ts";
+import { isReconnecting, RECONNECTING } from "./reconnect.ts";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
 const API_BASE = `${BASE}/api`;
@@ -45,13 +46,7 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Through Home Assistant, a 401 is never ZETA's: Home Assistant's own pass for
- * this page ran out. Its page renews that every minute, but not while a phone sleeps.
- */
-const homeAssistantReconnecting = (err: unknown) => BASE !== "" && err instanceof ApiError && err.status === 401;
-
-/** With React Query's growing delays (1 second, doubling up to 30): over a minute. */
+/** With React Query's growing delays (1 second, doubling up to 30): about RECONNECT_MS in all. */
 const RECONNECT_TRIES = 7;
 
 /**
@@ -60,8 +55,8 @@ const RECONNECT_TRIES = 7;
  * Nor after waiting for a ZETA that didn't answer: the message is overdue.
  */
 export const retryOnce = (count: number, err: unknown) =>
-  count < (homeAssistantReconnecting(err) ? RECONNECT_TRIES : 1) &&
-  !(err instanceof ApiError && ((err.status === 401 && !BASE) || err.status === 404)) &&
+  count < (err instanceof ApiError && isReconnecting(err.status) ? RECONNECT_TRIES : 1) &&
+  !(err instanceof ApiError && ((err.status === 401 && !isReconnecting(err.status)) || err.status === 404)) &&
   !(err instanceof UnreachableError && err.waited);
 
 /** The server answered that this doesn't exist (as opposed to not answering at all). */
@@ -83,11 +78,9 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
  */
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
+  if (isReconnecting(r.status)) throw new ApiError(r.status, { error: RECONNECTING });
   // An error page from a proxy isn't JSON: the status alone will do.
-  if (!r.ok) {
-    const err = new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
-    throw homeAssistantReconnecting(err) ? new ApiError(401, { error: "Home Assistant is reconnecting. Try again in a minute." }) : err;
-  }
+  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
   try {
     return JSON.parse(await r.text(), withBase);
   } catch {

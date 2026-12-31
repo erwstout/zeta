@@ -45,10 +45,31 @@ describe("under Home Assistant's path", () => {
 
   it("waits for Home Assistant to renew its login", async () => {
     const refused = await app.api.readRaw(Response.json({}, { status: 401 })).catch((err: unknown) => err);
-    expect(refused).toMatchObject({ status: 401, message: "Home Assistant is reconnecting. Try again in a minute." });
+    expect(refused).toMatchObject({ status: 401, message: expect.stringContaining("Home Assistant is reconnecting") });
     // React Query waits 1, 2, 4, 8, 16 and 30 seconds between these.
     expect([0, 5, 6, 7].map((count) => app.api.retryOnce(count, refused))).toEqual([true, true, true, false]);
     expect(app.api.retryOnce(1, new app.api.ApiError(500))).toBe(false);
+  });
+
+  it("loads a part of the app only once Home Assistant lets us in", async () => {
+    vi.useFakeTimers();
+    const { loadPart } = await import("../lib/reconnect.ts");
+    let status = 401;
+    vi.stubGlobal("fetch", async () => new Response(null, { status }));
+    const load = vi.fn(async () => "part");
+    const part = loadPart(load);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(load).not.toHaveBeenCalled();
+    status = 200;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await part).toBe("part");
+    // It never comes: say so, and still don't ask for the script.
+    status = 401;
+    const given = expect(loadPart(load)).rejects.toThrow("open ZETA from Home Assistant again");
+    await vi.advanceTimersByTimeAsync(95_000);
+    await given;
+    expect(load).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("keeps the app's own routes free of it", async () => {

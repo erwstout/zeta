@@ -1,5 +1,6 @@
 import { Dialog } from "radix-ui";
 import { type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useBrokenPicture } from "../../lib/brokenPictures";
 import { reducedMotion } from "../../lib/reducedMotion";
 import { cn } from "../../lib/utils";
 import { useThemeStyle } from "../../theme/ThemeProvider";
@@ -39,7 +40,7 @@ export function ScreenshotRowPlaceholder() {
 
 /** A picture that fills its box, or a plain tile when it doesn't load. The button around it has the name. */
 function Thumb({ src }: { src: string }) {
-  const [broken, setBroken] = useState(false);
+  const [broken, onBroken] = useBrokenPicture(src);
   if (broken) {
     return (
       <span className="grid size-full place-items-center bg-raised text-muted">
@@ -47,7 +48,7 @@ function Thumb({ src }: { src: string }) {
       </span>
     );
   }
-  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} className="size-full object-cover" />;
+  return <img src={src} alt="" loading="lazy" decoding="async" onError={onBroken} className="size-full object-cover" />;
 }
 
 /** A game's screenshots: a row to swipe, and a tap opens them full screen. */
@@ -291,7 +292,7 @@ function Pager({ shots, at, onAt, onClose }: Pick<ViewerProps, "shots" | "at" | 
 /** Shows the row's picture at once, and the largest one when it has loaded. Only for the picture in view and its neighbors. */
 function Picture({ shot, name, near }: { shot: ScreenshotImage; name: string; near: boolean }) {
   const [full, setFull] = useState(false);
-  const [broken, setBroken] = useState(false);
+  const [broken, onBroken] = useBrokenPicture(shot.url);
   useEffect(() => {
     if (!near || full) return;
     const img = new Image();
@@ -311,7 +312,7 @@ function Picture({ shot, name, near }: { shot: ScreenshotImage; name: string; ne
   }
   return (
     <img
-      onError={() => setBroken(true)}
+      onError={onBroken}
       src={full ? shot.fullUrl : shot.url}
       alt={name}
       draggable={false}

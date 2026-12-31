@@ -5,6 +5,7 @@ import { createPageMotion } from "./lib/pageMotion.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
 import { UnreachableError } from "./lib/reach.ts";
+import { loadPart } from "./lib/reconnect.ts";
 import { pathId } from "./lib/nav.ts";
 import { ErrorPage } from "./routes/ErrorPage.tsx";
 import { GamePage } from "./routes/GamePage.tsx";
@@ -55,7 +56,7 @@ const unownedGameRoute = createRoute({
 const upNextRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/up-next",
-  component: lazyRouteComponent(() => import("./routes/UpNextPage.tsx"), "UpNextPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/UpNextPage.tsx")), "UpNextPage"),
 });
 
 // Lazy: Discover is its own screen and pulls in its sheets.
@@ -63,7 +64,7 @@ const discoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/discover",
   validateSearch: validateDiscoverSearch,
-  component: lazyRouteComponent(() => import("./routes/DiscoverPage.tsx"), "DiscoverPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/DiscoverPage.tsx")), "DiscoverPage"),
 });
 
 // Lazy: its charts are only needed here.
@@ -71,7 +72,7 @@ const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
   validateSearch: validateStatsSearch,
-  component: lazyRouteComponent(() => import("./routes/StatsPage.tsx"), "StatsPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/StatsPage.tsx")), "StatsPage"),
 });
 
 const logRoute = createRoute({
@@ -87,27 +88,27 @@ const logRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: lazyRouteComponent(() => import("./routes/SettingsPage.tsx"), "SettingsPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/SettingsPage.tsx")), "SettingsPage"),
 });
 
 // Lazy: imports are rare, so their screens load only when opened.
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
-  component: lazyRouteComponent(() => import("./routes/ImportPage.tsx"), "ImportPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/ImportPage.tsx")), "ImportPage"),
 });
 
 const importJobRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import/$jobId",
-  component: lazyRouteComponent(() => import("./routes/ImportJobPage.tsx"), "ImportJobRoute"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/ImportJobPage.tsx")), "ImportJobRoute"),
 });
 
 // Lazy: guides are read once in a while.
 const guideRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/guides/$slug",
-  component: lazyRouteComponent(() => import("./routes/GuidePage.tsx"), "GuideRoute"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/GuidePage.tsx")), "GuideRoute"),
 });
 
 const routeTree = rootRoute.addChildren([
