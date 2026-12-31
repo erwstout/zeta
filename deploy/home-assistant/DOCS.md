@@ -29,6 +29,8 @@ To set them up:
 
 A device named ZETA appears under the MQTT integration. ZETA only sends: Home Assistant can't change your library. Anyone who can see your Home Assistant can see these sensors, even with ZETA's login on, and Home Assistant keeps its own history of them.
 
+To show them on a dashboard, install [ZETA's cards](https://github.com/erwstout/zeta-ha-cards) from HACS: one for the game you're playing and one for your backlog stats.
+
 Turning **Sensors** off removes the device. Do that before you uninstall ZETA, or it stays behind as unavailable.
 
 ## Options
