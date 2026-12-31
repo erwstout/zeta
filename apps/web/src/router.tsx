@@ -14,6 +14,7 @@ import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
 import { validateStatsSearch } from "./lib/stats.ts";
+import { PendingPage } from "./routes/PendingPage.tsx";
 import { UnownedGamePage } from "./routes/UnownedGamePage.tsx";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 
@@ -171,6 +172,7 @@ export function createAppRouter({ history }: { history?: RouterHistory } = {}) {
     basepath: BASE || "/",
     history,
     defaultErrorComponent: ErrorPage,
+    defaultPendingComponent: BASE ? PendingPage : undefined,
     defaultPreload: "intent",
     scrollRestoration: true,
     defaultViewTransition: motion.viewTransition,

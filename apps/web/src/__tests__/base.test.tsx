@@ -72,6 +72,51 @@ describe("under Home Assistant's path", () => {
     vi.useRealTimers();
   });
 
+  it("doesn't wait for an answer that never comes", async () => {
+    vi.useFakeTimers();
+    const { loadPart } = await import("../lib/reconnect.ts");
+    vi.stubGlobal(
+      "fetch",
+      (_url: string, { signal }: RequestInit) => new Promise((_, reject) => signal!.addEventListener("abort", () => reject(signal!.reason))),
+    );
+    const part = loadPart(async () => "part");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await part).toBe("part");
+    vi.useRealTimers();
+  });
+
+  it("retries pictures once Home Assistant lets us in again, and a missing one only once", async () => {
+    vi.useFakeTimers();
+    const retryPictures = vi.fn();
+    vi.doMock("@zeta/ui", async (original) => ({ ...(await original<typeof import("@zeta/ui")>()), retryPictures }));
+    vi.resetModules();
+    const { retryRefusedPictures } = await import("../lib/reconnect.ts");
+    vi.doUnmock("@zeta/ui");
+    let status = 401;
+    vi.stubGlobal("fetch", async () => new Response(null, { status }));
+    retryRefusedPictures();
+    const img = document.body.appendChild(document.createElement("img"));
+    img.src = "/a.png";
+    const fail = async () => {
+      img.dispatchEvent(new Event("error"));
+      await vi.advanceTimersByTimeAsync(4_000);
+    };
+    await fail();
+    expect(retryPictures).not.toHaveBeenCalled();
+    status = 200;
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(retryPictures).toHaveBeenCalledTimes(1);
+    // Let in all along: the picture itself is the problem.
+    await fail();
+    expect(retryPictures).toHaveBeenCalledTimes(1);
+    img.src = "/b.png";
+    await fail();
+    await fail();
+    expect(retryPictures).toHaveBeenCalledTimes(2);
+    img.remove();
+    vi.useRealTimers();
+  });
+
   it("keeps the app's own routes free of it", async () => {
     window.history.replaceState(null, "", `${PATH}/library/12?tab=x`);
     const router = app.router.createAppRouter();

@@ -15,6 +15,22 @@ export const RECONNECTING = "Home Assistant is reconnecting. Try again in a minu
 /** How long to wait for the new pass: it takes up to a minute. */
 export const RECONNECT_MS = 90_000;
 const ASK_EVERY_MS = 2_000;
+/** A phone that just woke can get no answer and no error for minutes: stop waiting for one after this long. */
+const ANSWER_MS = 5_000;
+
+/** Whether Home Assistant refuses us now. No answer isn't a refusal: what comes next finds out, as it does at ZETA's own address. */
+async function isRefused(): Promise<boolean> {
+  // Not AbortSignal.timeout: older iPhones don't have it.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
+  try {
+    return isReconnecting((await fetch(SIGN_OF_LIFE, { cache: "no-store", signal: stop.signal })).status);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 let waiting: Promise<"in" | "back in" | "refused"> | null = null;
 
@@ -23,12 +39,7 @@ function letIn() {
   waiting ??= (async () => {
     const giveUpAt = Date.now() + RECONNECT_MS;
     for (let asked = 0; ; asked++) {
-      const refused = await fetch(SIGN_OF_LIFE, { cache: "no-store" }).then(
-        (res) => isReconnecting(res.status),
-        // No answer at all isn't a refusal: what comes next finds out, as it does at ZETA's own address.
-        () => false,
-      );
-      if (!refused) return asked ? "back in" : "in";
+      if (!(await isRefused())) return asked ? "back in" : "in";
       if (Date.now() >= giveUpAt) return "refused";
       await new Promise((done) => setTimeout(done, ASK_EVERY_MS));
     }
@@ -51,11 +62,19 @@ export async function loadPart<T>(load: () => Promise<T>): Promise<T> {
 /** Through Home Assistant: gives pictures it refused another try once it lets us in again. Called once, when the app starts. */
 export function retryRefusedPictures() {
   if (!BASE) return;
+  // The pass can be back before we ask. So a picture gets one try then too, but only one: it may really be gone.
+  const tried = new Set<string>();
+  const retry = async ({ src }: HTMLImageElement) => {
+    const answer = await letIn();
+    if (answer === "refused" || (answer === "in" && tried.has(src))) return;
+    tried.add(src);
+    retryPictures();
+  };
   // Errors of pictures don't bubble, but can be caught on their way down.
   window.addEventListener(
     "error",
     (e) => {
-      if (e.target instanceof HTMLImageElement) void letIn().then((answer) => answer === "back in" && retryPictures());
+      if (e.target instanceof HTMLImageElement) void retry(e.target);
     },
     { capture: true },
   );
