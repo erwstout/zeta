@@ -104,6 +104,21 @@ describe("login", () => {
     expect(await screen.findByText("Every device is logged out")).toBeInTheDocument();
   });
 
+  it("links to ZETA's own address through Home Assistant", async () => {
+    fakeApi({ auth: { enabled: false, authenticated: true, onboarded: true, homeAssistant: true, ownAddress: "http://192.168.1.5:9382" } });
+    renderAt("/settings");
+    const link = await screen.findByRole("link", { name: "Open" });
+    expect(link).toHaveAttribute("href", "http://192.168.1.5:9382");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("has no such link when that address is off or unknown", async () => {
+    fakeApi({ auth: { enabled: false, authenticated: true, onboarded: true, homeAssistant: true } });
+    renderAt("/settings");
+    await screen.findByText("Sensors");
+    expect(screen.queryByText("Open in your browser")).not.toBeInTheDocument();
+  });
+
   it("shows the login screen when any call gets a 401", async () => {
     const state = fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true } });
     renderAt("/");

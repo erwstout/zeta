@@ -28,12 +28,16 @@ docker run -d --name "$name-broker" --network "$name" --network-alias core-mosqu
   mosquitto_passwd -b -c /tmp/logins addons s3cret && chown mosquitto /tmp/logins
   printf "listener 1883\npassword_file /tmp/logins\n" > /tmp/mosquitto.conf
   exec mosquitto -c /tmp/mosquitto.conf' >/dev/null
-# The one answer of Home Assistant's Supervisor that run.mjs asks for.
+# The answers of Home Assistant's Supervisor that run.mjs asks for.
 docker run -d --name "$name-supervisor" --network "$name" --ip 172.30.32.2 --network-alias supervisor --user root --entrypoint node zeta:home-assistant -e '
   http.createServer((req, res) => {
-    const ok = req.url === "/services/mqtt" && req.headers.authorization === "Bearer smoke-token";
-    res.statusCode = ok ? 200 : 403;
-    res.end(JSON.stringify({ result: "ok", data: { host: "core-mosquitto", port: 1883, ssl: false, username: "addons", password: "s3cret" } }));
+    const data = {
+      "/services/mqtt": { host: "core-mosquitto", port: 1883, ssl: false, username: "addons", password: "s3cret" },
+      "/addons/self/info": { network: { "8080/tcp": 9382 } },
+      "/info": { hostname: "homeassistant" },
+    }[req.headers.authorization === "Bearer smoke-token" && req.url];
+    res.statusCode = data ? 200 : 403;
+    res.end(JSON.stringify(data ? { result: "ok", data } : { result: "error" }));
   }).listen(80)' >/dev/null
 
 start() { # <options.json contents>
@@ -85,6 +89,7 @@ ingress() { # <container that asks> <path>
       .then(async (res) => console.log(res.status, await res.text()))' "$2"
 }
 if grep -q '"homeAssistant":true' <<< "$(ingress "$name-supervisor" /api/auth)"; then
+  grep -q '"ownAddress":"http://homeassistant.local:9382"' <<< "$(ingress "$name-supervisor" /api/auth)" || fail "ZETA doesn't know its own address"
   curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"password":"violin ember dusk"}' http://localhost:9382/api/auth/password
   echo
   grep -q '^200 ' <<< "$(ingress "$name-supervisor" /api/settings)" || fail "Home Assistant's login doesn't count"

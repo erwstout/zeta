@@ -32,6 +32,8 @@ export interface Config {
   mqtt: BrokerConfig | null;
   /** ZETA_HOME_ASSISTANT=1: running as a Home Assistant app, which does the updates. */
   homeAssistant: boolean;
+  /** ZETA_HOME_ASSISTANT_ADDRESS: where ZETA's own port is on the home network. Set by the app's start script. */
+  homeAssistantAddress?: string;
 }
 
 /** A comma-separated variable as a list, blanks dropped. */
@@ -82,6 +84,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, baseDir = impor
     watchtower,
     mqtt: mqttConfig(env),
     homeAssistant: flag(env.ZETA_HOME_ASSISTANT),
+    homeAssistantAddress: text(env.ZETA_HOME_ASSISTANT_ADDRESS),
   };
 }
 

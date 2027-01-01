@@ -19,6 +19,8 @@ Home Assistant's login is enough here: ZETA doesn't ask for its password. Only H
 
 ZETA is also at `http://<your Home Assistant address>:9382`, on your home network. Bookmark it, or add it to your phone's home screen. If another app already uses port 9382, change it on the **Configuration** tab under **Network**.
 
+From inside Home Assistant, **Open in your browser** in ZETA's Settings takes you to this address. It only works while you're on your home network.
+
 Set a password in ZETA: without one, anyone on your network can open it here.
 
 If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.

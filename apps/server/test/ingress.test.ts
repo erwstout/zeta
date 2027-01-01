@@ -64,6 +64,22 @@ describe("through Home Assistant", () => {
     expect(await (await direct("/api/auth")).json()).not.toHaveProperty("homeAssistant");
   });
 
+  it("says where ZETA's own port is, on the local name Home Assistant was opened with", async () => {
+    const { send, direct } = await setup({ homeAssistantAddress: "http://homeassistant.local:9000" });
+    const address = async (host?: string) =>
+      ((await (await send("/api/auth", { headers: host ? { "X-Forwarded-Host": host } : {} })).json()) as { ownAddress?: string }).ownAddress;
+    expect(await address("192.168.1.5:8123")).toBe("http://192.168.1.5:9000");
+    expect(await address("[fd00::5]:8123")).toBe("http://[fd00::5]:9000");
+    expect(await address("ha.lan")).toBe("http://ha.lan:9000");
+    // Away from home, or no name at all: the machine's name.
+    for (const host of ["ha.example.com", "abc.ui.nabu.casa", "a b", undefined]) {
+      expect(await address(host), host).toBe("http://homeassistant.local:9000");
+    }
+    expect(await (await direct("/api/auth")).json()).not.toHaveProperty("ownAddress");
+    // Port turned off in Home Assistant.
+    expect(await (await (await setup()).send("/api/auth")).json()).not.toHaveProperty("ownAddress");
+  });
+
   it("takes the header only from the Supervisor, in its own form, and as a Home Assistant app", async () => {
     const { send, login } = await setup();
     await login();

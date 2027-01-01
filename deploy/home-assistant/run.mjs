@@ -10,8 +10,8 @@ const options = JSON.parse(readFileSync("/data/options.json", "utf8"));
 process.env.ZETA_LOG_LEVEL = options.log_level;
 if (options.reset_login) process.env.ZETA_RESET_LOGIN = "1";
 if (options.allowed_hosts?.length) process.env.ZETA_ALLOWED_HOSTS = options.allowed_hosts.join(",");
-await findBroker();
-// Home Assistant gives every app a key to its API. Only findBroker uses it: ZETA never sees it.
+await Promise.all([findBroker(), findOwnAddress()]);
+// Home Assistant gives every app a key to its API. Only the two above use it: ZETA never sees it.
 delete process.env.SUPERVISOR_TOKEN;
 delete process.env.HASSIO_TOKEN;
 
@@ -22,10 +22,7 @@ delete process.env.HASSIO_TOKEN;
 async function findBroker() {
   if (!process.env.SUPERVISOR_TOKEN) return;
   try {
-    const res = await fetch("http://supervisor/services/mqtt", {
-      headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` },
-      signal: AbortSignal.timeout(5000),
-    });
+    const res = await ask("/services/mqtt");
     // Refused when no app offers a broker. Settings in ZETA then says to install Mosquitto.
     if (!res.ok) return;
     const { data } = /** @type {{ data?: { host?: string, port?: number, ssl?: boolean, username?: string, password?: string } }} */ (await res.json());
@@ -38,6 +35,42 @@ async function findBroker() {
   } catch (err) {
     console.warn(`Couldn't ask Home Assistant for its MQTT broker: ${err instanceof Error ? err.message : err}`);
   }
+}
+
+/**
+ * Asks Home Assistant for its name and the port it gave ZETA, for the link in
+ * Settings that opens ZETA outside Home Assistant. No link without them, or
+ * with the port turned off. A new port restarts ZETA, so this stays right.
+ */
+async function findOwnAddress() {
+  if (!process.env.SUPERVISOR_TOKEN) return;
+  try {
+    const [app, system] = await Promise.all(
+      ["/addons/self/info", "/info"].map(async (path) => {
+        const res = await ask(path);
+        if (!res.ok) throw new Error(`it answered ${res.status} to ${path}`);
+        return /** @type {{ data?: { network?: Record<string, number | null> | null, hostname?: string } }} */ (await res.json()).data;
+      }),
+    );
+    const port = app?.network?.["8080/tcp"];
+    if (!port) return;
+    const url = `http://${system?.hostname}.local:${port}`;
+    if (!system?.hostname || !URL.canParse(url)) throw new Error("it gave no usable name");
+    process.env.ZETA_HOME_ASSISTANT_ADDRESS = url;
+  } catch (err) {
+    console.warn(`Couldn't ask Home Assistant for ZETA's own address: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
+/**
+ * Asks Home Assistant's Supervisor.
+ * @param {string} path
+ */
+function ask(path) {
+  return fetch(`http://supervisor${path}`, {
+    headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` },
+    signal: AbortSignal.timeout(5000),
+  });
 }
 
 /**

@@ -25,6 +25,8 @@ export interface NetworkOptions {
   allowedHosts?: string[];
   /** Running as a Home Assistant app: messages name its options, not env vars, and requests may come through ingress (see ingressPath). */
   homeAssistant?: boolean;
+  /** ZETA's own address as a Home Assistant app, e.g. "http://homeassistant.local:9382". Undefined when its port is off or unknown. */
+  homeAssistantAddress?: string;
 }
 
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
@@ -180,6 +182,22 @@ export function isLocalHost(host: string, allowed: string[] = []): boolean {
   // Single-label names ("nas") and local-only suffixes can't be bought on the internet.
   if (!host.includes(".")) return true;
   return /\.(localhost|local|lan|home\.arpa|internal|home)$/.test(host);
+}
+
+/**
+ * ZETA's own address, for someone who opened it through Home Assistant. Keeps
+ * the name they reach Home Assistant on when that is a local one, as it surely
+ * works for them. A public one (Home Assistant Cloud, their own domain) doesn't
+ * lead to ZETA's port, so then it is the machine's name on the home network.
+ */
+export function ownAddress(c: Context<NodeEnv>, network: NetworkOptions): string | null {
+  const address = network.homeAssistantAddress;
+  if (!address || !URL.canParse(address) || !ingressPath(c, network)) return null;
+  const url = new URL(address);
+  const asked = `http://${lastValue(c, "x-forwarded-host") ?? ""}`;
+  const host = URL.canParse(asked) ? new URL(asked).hostname : "";
+  if (host && isLocalHost(host.replace(/^\[(.*)\]$/, "$1"))) url.hostname = host;
+  return url.origin;
 }
 
 /**

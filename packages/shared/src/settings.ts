@@ -118,6 +118,8 @@ export interface AuthStatus {
   onboarded: boolean;
   /** Opened through Home Assistant, whose login counts here: there is no session to log out of. */
   homeAssistant?: true;
+  /** Opened through Home Assistant: where ZETA itself is on the home network. Missing when its port is off or unknown. */
+  ownAddress?: string;
   /** The password can't be changed or turned off, nor other devices logged out (ZETA_LOCK_LOGIN, for a demo whose password is shared). */
   locked?: boolean;
 }

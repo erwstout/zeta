@@ -9,7 +9,7 @@ import type { Conn, Db } from "./db/client.ts";
 import { hasDeviceHints, requestDevice } from "./deviceName.ts";
 import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
-import { clientAddress, ingressPath, type NetworkOptions, requestOrigin, throttleKey } from "./network.ts";
+import { clientAddress, ingressPath, type NetworkOptions, ownAddress, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
 import { deleteSetting, getSetting, setSetting } from "./settings.ts";
 import { DAY, MINUTE } from "./time.ts";
@@ -335,8 +335,13 @@ export class Auth {
   }
 
   /** What only some setups have. */
-  private extraStatus(c: Context, enabled: boolean): Pick<AuthStatus, "locked" | "homeAssistant"> {
-    return { ...(this.lockLogin && enabled && { locked: true }), ...(this.viaHomeAssistant(c) && { homeAssistant: true }) };
+  private extraStatus(c: Context, enabled: boolean): Pick<AuthStatus, "locked" | "homeAssistant" | "ownAddress"> {
+    const address = ownAddress(c, this.network);
+    return {
+      ...(this.lockLogin && enabled && { locked: true }),
+      ...(this.viaHomeAssistant(c) && { homeAssistant: true }),
+      ...(address && { ownAddress: address }),
+    };
   }
 
   /** Refuses what would let one visitor of a shared ZETA take it from the others. Only while login is on: the first password can be set. */
