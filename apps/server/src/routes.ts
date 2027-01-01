@@ -366,7 +366,7 @@ export function authRoutes({ auth }: RouteDeps) {
     .get("/", async (c) => c.json(await auth.status(c)))
     .post("/login", jsonBody(currentPasswordSchema), async (c) => {
       await auth.login(c, c.req.valid("json").password);
-      return c.json(await auth.statusLoggedIn());
+      return c.json(await auth.statusLoggedIn(c));
     })
     .post("/logout", async (c) => {
       await auth.logout(c);
@@ -384,7 +384,7 @@ export function authRoutes({ auth }: RouteDeps) {
     .put("/password", jsonBody(setPasswordSchema), async (c) => {
       const { password, currentPassword } = c.req.valid("json");
       await auth.setPassword(c, password, currentPassword);
-      return c.json(await auth.statusLoggedIn());
+      return c.json(await auth.statusLoggedIn(c));
     })
     .delete("/password", jsonBody(currentPasswordSchema), async (c) => {
       await auth.disable(c, c.req.valid("json").password);

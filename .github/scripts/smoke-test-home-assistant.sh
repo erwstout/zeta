@@ -21,31 +21,40 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker network create "$name" >/dev/null
+# The addresses Home Assistant uses: ZETA only trusts its Supervisor at 172.30.32.2.
+docker network create --subnet 172.30.32.0/23 --ip-range 172.30.33.0/24 --gateway 172.30.32.1 "$name" >/dev/null
 # The Mosquitto app, with a login like the one Home Assistant makes up.
 docker run -d --name "$name-broker" --network "$name" --network-alias core-mosquitto eclipse-mosquitto:2 sh -c '
   mosquitto_passwd -b -c /tmp/logins addons s3cret && chown mosquitto /tmp/logins
   printf "listener 1883\npassword_file /tmp/logins\n" > /tmp/mosquitto.conf
   exec mosquitto -c /tmp/mosquitto.conf' >/dev/null
-# The one answer of Home Assistant's Supervisor that run.mjs asks for.
-docker run -d --name "$name-supervisor" --network "$name" --network-alias supervisor --user root --entrypoint node zeta:home-assistant -e '
+# The answers of Home Assistant's Supervisor that run.mjs asks for.
+docker run -d --name "$name-supervisor" --network "$name" --ip 172.30.32.2 --network-alias supervisor --user root --entrypoint node zeta:home-assistant -e '
   http.createServer((req, res) => {
-    const ok = req.url === "/services/mqtt" && req.headers.authorization === "Bearer smoke-token";
-    res.statusCode = ok ? 200 : 403;
-    res.end(JSON.stringify({ result: "ok", data: { host: "core-mosquitto", port: 1883, ssl: false, username: "addons", password: "s3cret" } }));
+    const data = {
+      "/services/mqtt": { host: "core-mosquitto", port: 1883, ssl: false, username: "addons", password: "s3cret" },
+      "/addons/self/info": { network: { "8080/tcp": 9382 } },
+      "/info": { hostname: "homeassistant" },
+    }[req.headers.authorization === "Bearer smoke-token" && req.url];
+    res.statusCode = data ? 200 : 403;
+    res.end(JSON.stringify(data ? { result: "ok", data } : { result: "error" }));
   }).listen(80)' >/dev/null
 
 start() { # <options.json contents>
   sudo tee "$data/options.json" <<< "$1" >/dev/null
   sudo chmod 600 "$data/options.json"
   docker rm -f "$name" >/dev/null 2>&1 || true
-  docker run -d --init --name "$name" --network "$name" -e SUPERVISOR_TOKEN=smoke-token -p 9382:8080 -e TZ=America/Chicago -v "$data:/data" zeta:home-assistant >/dev/null
+  docker run -d --init --name "$name" --network "$name" --network-alias zeta -e SUPERVISOR_TOKEN=smoke-token -p 9382:8080 -e TZ=America/Chicago -v "$data:/data" zeta:home-assistant >/dev/null
   for _ in $(seq 1 30); do
     curl -fsS http://localhost:9382/api/health 2>/dev/null && echo && return
     sleep 1
   done
   echo "ZETA didn't start"
   exit 1
+}
+login_cookie() {
+  curl -fsS -o /dev/null -c - -X POST -H 'Content-Type: application/json' -d '{"password":"violin ember dusk"}' http://localhost:9382/api/auth/login |
+    awk '$6 == "zeta_session" { print $6 "=" $7 }'
 }
 fail() { echo "$1"; exit 1; }
 node_ids=$(docker run --rm --entrypoint stat zeta:home-assistant -c %u:%g /home/node)
@@ -71,6 +80,26 @@ if [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:9382/api/sensors
   if docker logs "$name" 2>&1 | grep -qE 'smoke-token|s3cret'; then fail "a secret is in the log"; fi
 else
   echo "No sensors in this image: skipped"
+fi
+
+# Opened through Home Assistant: its login counts, but only when the Supervisor says so.
+ingress() { # <container that asks> <path>
+  docker exec "$1" node -e '
+    fetch(`http://zeta:8080${process.argv[1]}`, { headers: { "X-Ingress-Path": "/api/hassio_ingress/smoke" } })
+      .then(async (res) => console.log(res.status, await res.text()))' "$2"
+}
+if grep -q '"homeAssistant":true' <<< "$(ingress "$name-supervisor" /api/auth)"; then
+  grep -q '"ownAddress":"http://homeassistant.local:9382"' <<< "$(ingress "$name-supervisor" /api/auth)" || fail "ZETA doesn't know its own address"
+  curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"password":"violin ember dusk"}' http://localhost:9382/api/auth/password
+  echo
+  grep -q '^200 ' <<< "$(ingress "$name-supervisor" /api/settings)" || fail "Home Assistant's login doesn't count"
+  grep -q '^401 ' <<< "$(ingress "$name" /api/settings)" || fail "another sender got in as Home Assistant"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Ingress-Path: /api/hassio_ingress/smoke' http://localhost:9382/api/settings)" = 401 ] || fail "ZETA's port got in as Home Assistant"
+  grep -q 'src="/api/hassio_ingress/smoke/assets/' <<< "$(ingress "$name-supervisor" /library)" || fail "the page isn't under Home Assistant's path"
+  curl -fsS -X DELETE -H 'Content-Type: application/json' -H "Cookie: $(login_cookie)" -d '{"password":"violin ember dusk"}' http://localhost:9382/api/auth/password
+  echo
+else
+  echo "No ingress in this image: skipped"
 fi
 
 host_status() { curl -s -o /dev/null -w '%{http_code}' -H "Host: $1" http://localhost:9382/api/settings; }

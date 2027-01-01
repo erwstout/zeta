@@ -31,6 +31,7 @@ export class Screenshots {
   private readonly maxBytes: number;
   /** A clean-up is running: pictures kept meanwhile wait for the next one. */
   private trimming = false;
+  private trimAgain = false;
 
   constructor(dir: string, { maxBytes = MAX_BYTES, now = Date.now }: { maxBytes?: number; now?: () => number } = {}) {
     this.dir = dir;
@@ -72,16 +73,25 @@ export class Screenshots {
       log.warn(`Couldn't keep a screenshot: ${errorMessage(err)}`);
       return;
     }
+    // One that is running may have missed this picture: it goes round again.
+    this.trimAgain = this.trimming;
     if (this.trimming) return;
-    this.trimming = true;
-    void this.trim()
-      .catch((err: unknown) => log.warn(`Couldn't clean up old screenshots: ${errorMessage(err)}`))
-      .finally(() => {
-        this.trimming = false;
-      });
+    void this.trim().catch((err: unknown) => log.warn(`Couldn't clean up old screenshots: ${errorMessage(err)}`));
   }
 
   private async trim(): Promise<void> {
+    this.trimming = true;
+    try {
+      do {
+        this.trimAgain = false;
+        await this.trimOnce();
+      } while (this.trimAgain);
+    } finally {
+      this.trimming = false;
+    }
+  }
+
+  private async trimOnce(): Promise<void> {
     const files: { path: string; bytes: number; at: number }[] = [];
     for (const name of await readdir(this.dir)) {
       if (!FILE.test(name)) continue;

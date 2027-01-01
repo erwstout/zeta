@@ -110,6 +110,7 @@ const app = createApp({
   allowedHosts: config.allowedHosts,
   lockLogin: config.lockLogin,
   homeAssistant: config.homeAssistant,
+  homeAssistantAddress: config.homeAssistantAddress,
 });
 // Playtime sync and auto-import, only when turned on in Settings. After createApp, which gives it the imports it adds games with.
 steam.startSchedule();

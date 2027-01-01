@@ -65,11 +65,11 @@ docker run -d --name zeta --restart unless-stopped \
 
 ### Home Assistant
 
-Needs Home Assistant OS.
+Needs Home Assistant OS, version 2026.12 or newer.
 
 1. [Add ZETA to your app store](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Ferwstout%2Fzeta). Or do it by hand: Settings → Apps → the app store, then ⋮ → Repositories, and add `https://github.com/erwstout/zeta`.
 2. Install ZETA from the list and start it.
-3. Press **Open web UI**.
+3. Press **Open web UI**. Turn on **Show in sidebar** to keep ZETA there. It opens wherever Home Assistant does, also away from home.
 
 [The app's guide](deploy/home-assistant/DOCS.md) covers its options, backups and updates.
 

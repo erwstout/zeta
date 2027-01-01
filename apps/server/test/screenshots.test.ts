@@ -71,4 +71,16 @@ describe("screenshots", () => {
     // The clean-up doesn't hold up the picture.
     await vi.waitFor(() => expect(readdirSync(dir).sort()).toEqual(["cover-co1.img", "screenshot-b.img", "screenshot-c.img"]));
   });
+
+  it("keeps to the limit when pictures arrive during a clean-up", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "zeta-shots-"));
+    const provider = { image: vi.fn(async () => PNG) } as unknown as GameProvider;
+    // Enough files that the clean-up is still going through them when the second picture arrives.
+    const limit = 1000;
+    for (let i = 0; i < limit; i++) writeFileSync(join(dir, `screenshot-old${i}.img`), PNG);
+    const shots = new Screenshots(dir, { maxBytes: PNG.length * limit });
+    await shots.get(provider, "screenshot", "new1");
+    await shots.get(provider, "screenshot", "new2");
+    await vi.waitFor(() => expect(readdirSync(dir)).toHaveLength(limit), { timeout: 3000 });
+  });
 });

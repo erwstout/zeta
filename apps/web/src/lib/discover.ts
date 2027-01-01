@@ -14,6 +14,7 @@ import { useToast } from "@zeta/ui";
 import { useAppActions } from "./actions.tsx";
 import type { DiscoverSearch } from "./discoverFilter.ts";
 import { api, ApiError, invalidateOwned, keys, read, writeAnswer } from "./api.ts";
+import { withoutBase } from "./base.ts";
 import { useOpenGame } from "./nav.ts";
 import { addPickAction } from "./picks.ts";
 import { useBusySet } from "./useBusySet.ts";
@@ -134,7 +135,7 @@ export function useAddPicks() {
     if (pick.igdbId == null) return;
     const { key } = pick;
     // On the game's own page, no link: its library page opens by itself, maybe before the answer is read. Unless I left meanwhile.
-    const path = () => router.history.location.pathname;
+    const path = () => withoutBase(router.history.location.pathname);
     const itsPage = `/games/${pick.igdbId}`;
     const wasThere = path() === itsPage;
     const link = (entryId: number) =>

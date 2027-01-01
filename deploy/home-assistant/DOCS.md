@@ -2,12 +2,26 @@
 
 ## Start
 
+ZETA needs Home Assistant 2026.12 or newer.
+
 1. Press **Start**, then **Open web UI**.
-2. Follow ZETA's setup. Setting a password is a good idea: ZETA has its own login, and without one anyone on your network can open it.
+2. Follow ZETA's setup.
 
-ZETA opens at `http://<your Home Assistant address>:9382`. Bookmark it, or add it to your phone's home screen. If another app already uses port 9382, change it on the **Configuration** tab under **Network**.
+There are two ways to open ZETA:
 
-ZETA doesn't open inside Home Assistant's sidebar yet, and Home Assistant Cloud's remote address doesn't reach it.
+### In Home Assistant
+
+**Open web UI** shows ZETA inside Home Assistant. Turn on **Show in sidebar** on the app's page to keep it one tap away. This works wherever you can open Home Assistant, also away from home through Home Assistant Cloud or your own domain.
+
+Home Assistant's login is enough here: ZETA doesn't ask for its password. Only Home Assistant users who are administrators can open it, and they can see and change your whole library.
+
+### At its own address
+
+ZETA is also at `http://<your Home Assistant address>:9382`, on your home network. Bookmark it, or add it to your phone's home screen. If another app already uses port 9382, change it on the **Configuration** tab under **Network**.
+
+From inside Home Assistant, **Open in your browser** in ZETA's Settings takes you to this address. It only works while you're on your home network.
+
+Set a password in ZETA: without one, anyone on your network can open it here.
 
 If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.
 

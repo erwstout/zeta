@@ -1,3 +1,5 @@
+import { BASE } from "./base.ts";
+
 /** How long a request may go without an answer before asking whether ZETA is there at all, and how long that may take. */
 export const CHECK_AFTER_MS = 8_000;
 
@@ -15,9 +17,9 @@ export const GIVE_UP_AFTER_MS = 5 * 60_000;
 export const MAX_AT_ONCE = 4;
 
 /** A small file, not /api/health: that waits for the database, which can be busy while ZETA is fine. */
-export const SIGN_OF_LIFE = "/favicon.svg";
+export const SIGN_OF_LIFE = `${BASE}/favicon.svg`;
 
-const CHECK = "Check that it's running and that this device is on your home network";
+const CHECK = BASE ? "Check that it's running and that this device is online" : "Check that it's running and that this device is on your home network";
 
 /** ZETA didn't answer: it's off, or this device is on another network. */
 export class UnreachableError extends Error {
@@ -56,7 +58,7 @@ function heard(signal: AbortSignal): Promise<true> {
     const observer = new PerformanceObserver((list) => {
       const entries = list.getEntries() as PerformanceResourceTiming[];
       // Nothing transferred: from the browser's cache, or failed.
-      if (entries.some((e) => e.transferSize > 0 && e.name.startsWith(`${location.origin}/`))) resolve(true);
+      if (entries.some((e) => e.transferSize > 0 && e.name.startsWith(`${location.origin}${BASE}/`))) resolve(true);
     });
     observer.observe({ type: "resource" });
     signal.addEventListener("abort", () => observer.disconnect());

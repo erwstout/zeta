@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { dirname, extname, join, relative } from "node:path";
 import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -12,7 +13,7 @@ import { errorMessage } from "./errors.ts";
 import { ImageStore, removeStaleTemps } from "./images.ts";
 import { ArtCache } from "./discover/artCache.ts";
 import { Lookups } from "./lookups.ts";
-import { localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
+import { ingressPath, localHostsOnly, type NetworkOptions, sameOriginWrites } from "./network.ts";
 import { Auth } from "./auth.ts";
 import { DEVICE_HINTS } from "./deviceName.ts";
 import { Backups } from "./backups.ts";
@@ -194,6 +195,23 @@ function setCacheHeaders(path: string, c: Context) {
   c.header("Cache-Control", /(^|[\\/])assets[\\/]/.test(path) ? "public, max-age=31536000, immutable" : "no-cache");
 }
 
+/**
+ * The page for a ZETA opened through Home Assistant, which serves it under a
+ * path of its own: every address in index.html starts there instead of at "/".
+ * That includes the zeta-base meta tag, which tells the web app. Its scripts
+ * and styles find each other by relative addresses (see apps/web/vite.config.ts).
+ */
+function homeAssistantPage(webDir: string, network: NetworkOptions): MiddlewareHandler {
+  return async (c, next) => {
+    const path = ingressPath(c, network);
+    // The page itself, and the app's routes. Other files are the same everywhere.
+    if (!path || (c.req.path !== "/index.html" && STATIC_EXTENSIONS.has(extname(c.req.path).toLowerCase()))) return next();
+    const indexHtml = await readFile(join(webDir, "index.html"), "utf8");
+    setCacheHeaders("index.html", c);
+    return c.html(indexHtml.replaceAll('="/', `="${path}/`));
+  };
+}
+
 export function createApp(options: AppOptions) {
   const {
     database,
@@ -301,6 +319,8 @@ export function createApp(options: AppOptions) {
   if (webDir && existsSync(webDir)) {
     // serveStatic resolves root from the working directory.
     const root = relative(process.cwd(), webDir) || ".";
+    // First: the page on disk is for "/", and must not be sent as is through Home Assistant.
+    app.use("*", homeAssistantPage(webDir, network));
     // Precompressed: sends the .br or .gz the web build put next to a file, when the browser takes it.
     // Accept-Encoding entries with a q-value (gzip;q=1.0) aren't matched: those rare clients get the plain file.
     app.use("*", serveStatic({ root, precompressed: true, onFound: setCacheHeaders }));

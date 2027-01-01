@@ -23,8 +23,10 @@ export interface NetworkOptions {
   clientIpHeader?: string;
   /** Extra host names allowed with login off (ZETA_ALLOWED_HOSTS), e.g. a domain behind a proxy. "*" allows any. */
   allowedHosts?: string[];
-  /** Running as a Home Assistant app: messages name its options, not env vars. */
+  /** Running as a Home Assistant app: messages name its options, not env vars, and requests may come through ingress (see ingressPath). */
   homeAssistant?: boolean;
+  /** ZETA's own address as a Home Assistant app, e.g. "http://homeassistant.local:9382". Undefined when its port is off or unknown. */
+  homeAssistantAddress?: string;
 }
 
 /** The Node server's bindings. Absent under app.request (tests), hence Partial. */
@@ -82,6 +84,25 @@ export function fromTrustedProxy(c: Context<NodeEnv>, { trustProxy, trustedProxi
   }
   const address = plainAddress(peer);
   return list.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
+}
+
+/** Home Assistant's Supervisor, which passes on ingress requests. Its address is fixed, and no other app can have it. */
+const SUPERVISOR = "172.30.32.2";
+
+/**
+ * The path ZETA is opened under when the request came through Home Assistant
+ * (its sidebar), e.g. "/api/hassio_ingress/<token>". Null for any other
+ * request, such as one to ZETA's own port.
+ *
+ * Home Assistant only passes on requests of a user it logged in, so these need
+ * no ZETA login. That makes the check on the sender matter: anyone can send
+ * the header. A request without a known sender never counts.
+ */
+export function ingressPath(c: Context<NodeEnv>, { homeAssistant }: NetworkOptions = {}): string | null {
+  if (!homeAssistant || plainAddress(c.env?.incoming?.socket.remoteAddress ?? "") !== SUPERVISOR) return null;
+  const path = c.req.header("x-ingress-path") ?? "";
+  // It is written into the page, so nothing but the form Home Assistant gives it.
+  return /^\/api\/hassio_ingress\/[\w-]+$/.test(path) ? path : null;
 }
 
 /** Some proxies add the caller's port, a new one for each connection: "1.2.3.4:5678", "[::1]:5678". */
@@ -146,7 +167,8 @@ function requestHost(c: Context, network: NetworkOptions): string {
 
 /** This server's origin as the browser sees it (scheme, host and port). */
 export function requestOrigin(c: Context, network: NetworkOptions = {}): string | null {
-  const trustProxy = fromTrustedProxy(c, network);
+  // Home Assistant passes on the address the browser asked it for.
+  const trustProxy = fromTrustedProxy(c, network) || ingressPath(c, network) !== null;
   const proto = (trustProxy && lastValue(c, "x-forwarded-proto")) || new URL(c.req.url).protocol.replace(":", "");
   const candidate = `${proto}://${askedHost(c, trustProxy)}`;
   // new URL() drops default ports, the same way a browser's Origin does.
@@ -163,12 +185,30 @@ export function isLocalHost(host: string, allowed: string[] = []): boolean {
 }
 
 /**
+ * ZETA's own address, for someone who opened it through Home Assistant. Keeps
+ * the name they reach Home Assistant on when that is a local one, as it surely
+ * works for them. A public one (Home Assistant Cloud, their own domain) doesn't
+ * lead to ZETA's port, so then it is the machine's name on the home network.
+ */
+export function ownAddress(c: Context<NodeEnv>, network: NetworkOptions): string | null {
+  const address = network.homeAssistantAddress;
+  if (!address || !URL.canParse(address) || !ingressPath(c, network)) return null;
+  const url = new URL(address);
+  const asked = `http://${lastValue(c, "x-forwarded-host") ?? ""}`;
+  const host = URL.canParse(asked) ? new URL(asked).hostname : "";
+  if (host && isLocalHost(host.replace(/^\[(.*)\]$/, "$1"))) url.hostname = host;
+  return url.origin;
+}
+
+/**
  * With login off, refuse API calls addressed to a public host name. A web page
  * can point its own domain at your server (DNS rebinding) and would then get
  * same-origin access; with login on, the session cookie stays with the real host.
+ * Through Home Assistant, its login does the same.
  */
 export function localHostsOnly(loginEnabled: () => Promise<boolean>, network: NetworkOptions): MiddlewareHandler {
   return async (c, next) => {
+    if (ingressPath(c, network)) return next();
     const host = requestHost(c, network);
     if (isLocalHost(host, network.allowedHosts) || (await loginEnabled())) return next();
     const fix = network.homeAssistant
@@ -190,6 +230,10 @@ export function sameOriginWrites(network: NetworkOptions): MiddlewareHandler {
     const origin = c.req.header("origin");
     let ok = true;
     if (site) ok = site === "same-origin" || site === "none";
+    // Home Assistant didn't say which address the browser asked for, so there's nothing to compare. Another site's
+    // page can't get here anyway: Home Assistant's ingress cookie is SameSite=Strict. A page on another port of the
+    // same host does send that cookie, but doesn't know the secret token in the path.
+    else if (ingressPath(c, network) && !c.req.header("x-forwarded-host")) ok = true;
     else if (origin) ok = URL.canParse(origin) && new URL(origin).origin === requestOrigin(c, network);
     return ok ? next() : c.json({ error: "Cross-site request refused" }, 403);
   };
