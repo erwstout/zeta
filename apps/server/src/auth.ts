@@ -11,7 +11,7 @@ import { AppError, errorMessage } from "./errors.ts";
 import { log } from "./log.ts";
 import { clientAddress, ingressPath, type NetworkOptions, ownAddress, requestOrigin, throttleKey } from "./network.ts";
 import { authSessions, libraryEntries } from "./db/schema.ts";
-import { deleteSetting, getSetting, setSetting } from "./settings.ts";
+import { deleteSetting, getSetting, isOn, setSetting } from "./settings.ts";
 import { DAY, MINUTE } from "./time.ts";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, opts: object) => Promise<Buffer>;
@@ -24,6 +24,12 @@ const KEY_LEN = 64;
 const MAXMEM = 64 * 1024 * 1024;
 
 const SESSION_COOKIE = "zeta_session";
+/**
+ * The session's cookie through Home Assistant. Another name, because cookies
+ * ignore ports: the one from ZETA's own port comes along on the same host name,
+ * and each place has its own login.
+ */
+const HOME_ASSISTANT_COOKIE = "zeta_ha_session";
 /**
  * Set on a device once it logs in: a random id signed with the server's
  * device key. Wrong passwords from it count against that device alone, never
@@ -163,14 +169,20 @@ const DEVICES_LOCKED = "This ZETA is shared, so you can't log out other devices.
 /**
  * Login: one password, sessions in an httpOnly cookie. Off when no password is set.
  *
- * Through Home Assistant (ingress) its own login counts instead: no session and
- * no cookies. ZETA shares Home Assistant's address there, so a cookie would
- * reach Home Assistant and its other apps, and one from ZETA's own port can
- * come along (cookies ignore ports): it is ignored.
+ * Through Home Assistant (ingress) the password is asked too, unless that is
+ * turned off in Settings: then Home Assistant's login counts. ZETA shares Home
+ * Assistant's address there, so its cookie is kept to ZETA's own path: no other
+ * app gets it. Scripts on that address can still call ZETA with it, but they
+ * can also act as the Home Assistant user, who may reset ZETA's login.
+ * That cookie is the only one set there: some Supervisors pass on one
+ * Set-Cookie per answer. So no device cookie, and wrong passwords are counted
+ * per Home Assistant user.
  */
 export class Auth {
   private readonly db: Db;
   readonly throttle: LoginThrottle;
+  /** Its own shared limit: guesses at ZETA's port can't lock people out in Home Assistant, nor the other way around. */
+  private readonly homeAssistantThrottle = new LoginThrottle();
   /** Proxy settings: key the throttle on X-Forwarded-For when it comes from a trusted proxy, and know Home Assistant's requests. */
   private readonly network: NetworkOptions;
   /** A set password stays: people who were given it (a shared demo) can't take ZETA over or open it to everyone. */
@@ -186,6 +198,29 @@ export class Auth {
   /** Home Assistant logged this visitor in. */
   private viaHomeAssistant(c: Context): boolean {
     return ingressPath(c, this.network) !== null;
+  }
+
+  /** Home Assistant's login is enough for this visitor. */
+  private async skipsPassword(c: Context): Promise<boolean> {
+    return this.viaHomeAssistant(c) && (await isOn(this.db, "skipPasswordInHomeAssistant"));
+  }
+
+  /** The session cookie where this request came in: its name, and the path it is kept to. */
+  private sessionCookie(c: Context): { name: string; path: string } {
+    const path = ingressPath(c, this.network);
+    return path ? { name: HOME_ASSISTANT_COOKIE, path } : { name: SESSION_COOKIE, path: "/" };
+  }
+
+  private setSessionCookie(c: Context, token: string, maxAge = (SESSION_DAYS * DAY) / 1000): void {
+    const { name, path } = this.sessionCookie(c);
+    forgetAnswerCookie(c, name);
+    setCookie(c, name, token, { ...cookieOptions(c, this.network), path, maxAge });
+  }
+
+  private deleteSessionCookie(c: Context): void {
+    const { name, path } = this.sessionCookie(c);
+    forgetAnswerCookie(c, name);
+    deleteCookie(c, name, { path });
   }
 
   async enabled(): Promise<boolean> {
@@ -206,10 +241,9 @@ export class Auth {
     await setSetting(this.db, "onboarded", { at: new Date().toISOString() });
   }
 
-  /** The session id behind this request's cookie, if it is valid. Null through Home Assistant. */
+  /** The session id behind this request's cookie, if it is valid. */
   async sessionId(c: Context): Promise<string | null> {
-    if (this.viaHomeAssistant(c)) return null;
-    const token = getCookie(c, SESSION_COOKIE);
+    const token = getCookie(c, this.sessionCookie(c).name);
     if (!token || token.length > 200) return null;
     const id = tokenId(token);
     const row = await this.db
@@ -254,14 +288,15 @@ export class Auth {
         .update(authSessions)
         .set({ expiresAt: new Date(expires).toISOString() })
         .where(eq(authSessions.id, row.id));
-      setCookie(c, SESSION_COOKIE, token, { ...cookieOptions(c, this.network), maxAge: Math.floor((expires - now) / 1000) });
+      this.setSessionCookie(c, token, Math.floor((expires - now) / 1000));
     }
   }
 
-  /** This request's session, or null while login is off or through Home Assistant. Refuses (401) one that ended after the guard let it in. */
+  /** This request's session, or null while login is off or Home Assistant's is enough. Refuses (401) one that ended after the guard let it in. */
   private async currentSession(c: Context): Promise<string | null> {
+    if (await this.skipsPassword(c)) return null;
     const id = await this.sessionId(c);
-    if (!id && !this.viaHomeAssistant(c) && (await this.enabled())) throw new AuthError("Log in first", 401);
+    if (!id && (await this.enabled())) throw new AuthError("Log in first", 401);
     return id;
   }
 
@@ -294,7 +329,7 @@ export class Auth {
     if (cookie) this.setDeviceCookie(c, cookie);
   }
 
-  /** Logs out and forgets every device but this one (through Home Assistant: every device). */
+  /** Logs out and forgets every device but this one (every device, without a session of its own). */
   async logoutOtherDevices(c: Context): Promise<void> {
     const current = await this.currentSession(c);
     // Login is off: there are no sessions.
@@ -314,7 +349,8 @@ export class Auth {
     await deleteSetting(tx, "deviceKey");
     if (!current) return null;
     // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
-    const trusted = known ? await this.trustDevice(tx, known) : null;
+    // Through Home Assistant it gets a new id, without a cookie: one without any would count as from before ids were kept.
+    const trusted = known || this.viaHomeAssistant(c) ? await this.trustDevice(tx, known) : null;
     await tx
       .update(authSessions)
       .set({ deviceId: trusted?.id ?? null })
@@ -324,22 +360,23 @@ export class Auth {
 
   async status(c: Context): Promise<AuthStatus> {
     const [enabled, onboarded] = await Promise.all([this.enabled(), this.onboarded()]);
-    const authenticated = !enabled || this.viaHomeAssistant(c) || !!(await this.sessionId(c));
-    return { enabled, authenticated, onboarded, ...this.extraStatus(c, enabled) };
+    const authenticated = !enabled || (await this.skipsPassword(c)) || !!(await this.sessionId(c));
+    return { enabled, authenticated, onboarded, ...(await this.extraStatus(c, enabled)) };
   }
 
   /** The status right after a login or a new password: that request doesn't carry the new cookie yet. */
   async statusLoggedIn(c: Context): Promise<AuthStatus> {
     const [enabled, onboarded] = await Promise.all([this.enabled(), this.onboarded()]);
-    return { enabled, authenticated: true, onboarded, ...this.extraStatus(c, enabled) };
+    return { enabled, authenticated: true, onboarded, ...(await this.extraStatus(c, enabled)) };
   }
 
   /** What only some setups have. */
-  private extraStatus(c: Context, enabled: boolean): Pick<AuthStatus, "locked" | "homeAssistant" | "ownAddress"> {
+  private async extraStatus(c: Context, enabled: boolean): Promise<Pick<AuthStatus, "locked" | "homeAssistant" | "skipPassword" | "ownAddress">> {
     const address = ownAddress(c, this.network);
     return {
       ...(this.lockLogin && enabled && { locked: true }),
       ...(this.viaHomeAssistant(c) && { homeAssistant: true }),
+      ...(enabled && (await this.skipsPassword(c)) && { skipPassword: true }),
       ...(address && { ownAddress: address }),
     };
   }
@@ -351,7 +388,6 @@ export class Auth {
 
   /** Checks the password (throttled per address) and starts a session. */
   async login(c: Context, password: string): Promise<void> {
-    if (this.viaHomeAssistant(c)) return;
     const login = await getSetting(this.db, "login");
     if (!login) return;
     await this.checkPassword(c, password, login.hash, 401);
@@ -363,10 +399,26 @@ export class Auth {
   }
 
   async logout(c: Context): Promise<void> {
-    if (this.viaHomeAssistant(c)) return;
-    const token = getCookie(c, SESSION_COOKIE);
+    const token = getCookie(c, this.sessionCookie(c).name);
     if (token) await this.db.delete(authSessions).where(eq(authSessions.id, tokenId(token)));
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
+    this.deleteSessionCookie(c);
+  }
+
+  /**
+   * Whether Home Assistant's login is enough there, without ZETA's password.
+   * Off until someone who is logged in to ZETA turns it on.
+   */
+  async setSkipPassword(c: Context, skip: boolean): Promise<void> {
+    const current = await this.currentSession(c);
+    await this.db.transaction(async (tx) => {
+      if (current) await requireLiveSession(tx, current);
+      // Login went on, or stopped being skipped, since the request was let in.
+      else if (skip && (await getSetting(tx, "login")) && !(await isOn(tx, "skipPasswordInHomeAssistant"))) throw new AuthError("Log in first", 401);
+      // Kept for a later password, it would be skipped there without anyone asking for that.
+      if (!(await getSetting(tx, "login"))) throw new AppError("Set a password first", 400);
+      if (skip) this.requireUnlocked();
+      await setSetting(tx, "skipPasswordInHomeAssistant", { enabled: skip });
+    });
   }
 
   /**
@@ -389,9 +441,9 @@ export class Auth {
       // A new device key: old device cookies stop counting. This device gets a fresh one below.
       await deleteSetting(tx, "deviceKey");
       await tx.delete(authSessions);
-      return this.viaHomeAssistant(c) ? null : this.startSession(tx, c);
+      return this.startSession(tx, c);
     });
-    if (started) this.setLoginCookies(c, started);
+    this.setLoginCookies(c, started);
   }
 
   /** Turns login off (trusted home network only). Needs the password. */
@@ -404,19 +456,18 @@ export class Auth {
       await requireSameLogin(tx, login.hash, 403);
       await removeLogin(tx);
     });
-    if (this.viaHomeAssistant(c)) return;
-    deleteCookie(c, SESSION_COOKIE, { path: "/" });
-    deleteCookie(c, DEVICE_COOKIE, { path: DEVICE_PATH });
+    this.deleteSessionCookie(c);
+    if (!this.viaHomeAssistant(c)) deleteCookie(c, DEVICE_COOKIE, { path: DEVICE_PATH });
   }
 
-  /** Middleware: when login is on, API calls need a session, or Home Assistant's login. Reading health and login itself stay open. */
+  /** Middleware: when login is on, API calls need a session, or Home Assistant's login where that is enough. Reading health and login itself stay open. */
   guard(): MiddlewareHandler {
     return async (c, next) => {
       const path = c.req.path;
       // Health for reads only: a write has a body, and a stranger's must not be read (see the limits in app.ts).
       const readsHealth = path === "/api/health" && ["GET", "HEAD"].includes(c.req.method);
       const open = readsHealth || path === "/api/auth" || path === "/api/auth/login" || path === "/api/auth/logout";
-      if (open || this.viaHomeAssistant(c) || !(await this.enabled()) || (await this.sessionId(c))) return next();
+      if (open || !(await this.enabled()) || (await this.skipsPassword(c)) || (await this.sessionId(c))) return next();
       return c.json({ error: "Log in first" }, 401);
     };
   }
@@ -425,18 +476,30 @@ export class Auth {
     // A known device has its own count; anything else is counted by address.
     const device = await this.knownDevice(c);
     const known = device !== null;
-    const key = known ? `device:${device}` : throttleKey(clientAddress(c, this.network));
-    const wait = this.throttle.retryAfter(key, known);
+    const throttle = this.viaHomeAssistant(c) ? this.homeAssistantThrottle : this.throttle;
+    const key = known ? `device:${device}` : this.visitorKey(c);
+    const wait = throttle.retryAfter(key, known);
     if (wait) throw new TooManyAttemptsError(wait);
     // Count the try before hashing, so guesses sent in parallel (while
     // earlier ones are still hashing) hit the limit too.
-    this.throttle.fail(key, known);
+    throttle.fail(key, known);
     if (!(await verifyPassword(password, hash))) throw new AuthError("Wrong password", status);
-    this.throttle.clear(key, known);
+    throttle.clear(key, known);
   }
 
-  /** The id in this request's device cookie, if its signature checks out. */
+  /**
+   * Who a wrong password counts against. Everyone in Home Assistant comes from
+   * the Supervisor's address, so there it is the user. The Supervisor sets that
+   * header itself, and drops one that the browser sent.
+   */
+  private visitorKey(c: Context): string {
+    if (!this.viaHomeAssistant(c)) return throttleKey(clientAddress(c, this.network));
+    return `user:${c.req.header("x-remote-user-id")?.slice(0, 64) ?? ""}`;
+  }
+
+  /** The id in this request's device cookie, if its signature checks out. Null through Home Assistant, where there is none. */
   private async knownDevice(c: Context, db: Conn = this.db): Promise<string | null> {
+    if (this.viaHomeAssistant(c)) return null;
     const [id, sig] = getCookie(c, DEVICE_COOKIE)?.split(".") ?? [];
     if (!id || !sig || id.length > 64) return null;
     const stored = await getSetting(db, "deviceKey");
@@ -469,11 +532,12 @@ export class Auth {
   }
 
   private setLoginCookies(c: Context, { session, device }: LoginCookies): void {
-    setCookie(c, SESSION_COOKIE, session, cookieOptions(c, this.network));
+    this.setSessionCookie(c, session);
     this.setDeviceCookie(c, device);
   }
 
   private setDeviceCookie(c: Context, device: string): void {
+    if (this.viaHomeAssistant(c)) return;
     setCookie(c, DEVICE_COOKIE, device, { ...cookieOptions(c, this.network), path: DEVICE_PATH, maxAge: (DEVICE_DAYS * DAY) / 1000 });
   }
 }
@@ -488,6 +552,7 @@ interface LoginCookies {
 async function removeLogin(tx: Conn): Promise<void> {
   await deleteSetting(tx, "login");
   await deleteSetting(tx, "deviceKey");
+  await deleteSetting(tx, "skipPasswordInHomeAssistant");
   await tx.delete(authSessions);
 }
 
@@ -564,8 +629,15 @@ async function newSession(db: Conn, deviceId: string, device: string | null): Pr
 
 const signDevice = (key: string, id: string) => createHmac("sha256", key).update(id).digest("base64url");
 
+/** Takes a cookie this answer already sets off it (a session renewed on the way in), so the answer never has two of that name. */
+function forgetAnswerCookie(c: Context, name: string): void {
+  const others = c.res.headers.getSetCookie().filter((cookie) => !cookie.startsWith(`${name}=`));
+  c.header("Set-Cookie", undefined);
+  for (const cookie of others) c.header("Set-Cookie", cookie, { append: true });
+}
+
 function cookieOptions(c: Context, network: NetworkOptions) {
   // Secure only over HTTPS (directly, or behind a trusted proxy): most home servers are plain HTTP.
   const https = requestOrigin(c, network)?.startsWith("https:") ?? false;
-  return { httpOnly: true, sameSite: "Lax", path: "/", secure: https, maxAge: (SESSION_DAYS * DAY) / 1000 } as const;
+  return { httpOnly: true, sameSite: "Lax", secure: https } as const;
 }

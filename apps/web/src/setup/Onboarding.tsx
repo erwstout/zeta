@@ -18,7 +18,7 @@ export interface OnboardingProps {
   loginEnabled: boolean;
   /** The password can't be changed in Settings. */
   loginLocked?: boolean;
-  /** Opened through Home Assistant, which has a login of its own. */
+  /** Opened through Home Assistant, whose administrators can all get here. */
   viaHomeAssistant?: boolean;
   onDone: (to: "/library" | "/import") => void;
 }
@@ -130,7 +130,7 @@ function LoginStep({ loginEnabled, loginLocked, viaHomeAssistant, onNext, onBack
       title="Login"
       description={
         viaHomeAssistant
-          ? "In Home Assistant, its login is enough. ZETA also has an address of its own: ask for a password there, or leave it open on your home network."
+          ? "Ask for a password, or leave ZETA open on your home network and to your Home Assistant's administrators."
           : "Ask for a password, or leave ZETA open on your home network."
       }
       nextLabel={usePassword ? (save.isPending ? "Saving…" : "Set password") : "Continue"}

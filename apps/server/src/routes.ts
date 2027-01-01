@@ -31,6 +31,7 @@ import {
   sessionPatchSchema,
   sessionQuerySchema,
   setPasswordSchema,
+  skipPasswordSchema,
   settingsPatchSchema,
   steamKeySchema,
   switchSchema,
@@ -388,6 +389,10 @@ export function authRoutes({ auth }: RouteDeps) {
     })
     .delete("/password", jsonBody(currentPasswordSchema), async (c) => {
       await auth.disable(c, c.req.valid("json").password);
+      return c.json(await auth.status(c));
+    })
+    .put("/home-assistant", jsonBody(skipPasswordSchema), async (c) => {
+      await auth.setSkipPassword(c, c.req.valid("json").skipPassword);
       return c.json(await auth.status(c));
     })
     .post("/onboarded", async (c) => {
