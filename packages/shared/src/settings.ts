@@ -141,9 +141,10 @@ export interface LoggedInDevice {
 /** The current password: to log in, or to turn login off. */
 export const currentPasswordSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
 
-/** Turn login on, or change the password. `currentPassword` is required when login is already on. */
+/** Whether Home Assistant's login is enough to open ZETA there. */
 export const skipPasswordSchema = z.object({ skipPassword: z.boolean() });
 
+/** Turn login on, or change the password. `currentPassword` is required when login is already on. */
 export const setPasswordSchema = z.object({
   currentPassword: z.string().max(MAX_PASSWORD_LENGTH).optional(),
   password,

@@ -13,7 +13,7 @@ There are two ways to open ZETA:
 
 **Open web UI** shows ZETA inside Home Assistant. Turn on **Show in sidebar** on the app's page to keep it one tap away. This works wherever you can open Home Assistant, also away from home through Home Assistant Cloud or your own domain.
 
-Only Home Assistant users who are administrators can open it. Set a password in ZETA to have it asked here too, once per device. To skip it here, turn on **Skip the password in Home Assistant** in ZETA's Settings: every administrator can then see and change your whole library.
+Only Home Assistant users who are administrators can open it. Set a password in ZETA to have it asked here too. Each device then stays logged in for 90 days, or 30 without use. To skip it here, turn on **Skip the password in Home Assistant** in ZETA's Settings: every administrator can then see and change your whole library.
 
 ### At its own address
 

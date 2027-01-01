@@ -213,11 +213,13 @@ export class Auth {
 
   private setSessionCookie(c: Context, token: string, maxAge = (SESSION_DAYS * DAY) / 1000): void {
     const { name, path } = this.sessionCookie(c);
+    forgetAnswerCookie(c, name);
     setCookie(c, name, token, { ...cookieOptions(c, this.network), path, maxAge });
   }
 
   private deleteSessionCookie(c: Context): void {
     const { name, path } = this.sessionCookie(c);
+    forgetAnswerCookie(c, name);
     deleteCookie(c, name, { path });
   }
 
@@ -347,7 +349,8 @@ export class Auth {
     await deleteSetting(tx, "deviceKey");
     if (!current) return null;
     // Only a device that was already known stays so: a session alone (no password given here) doesn't earn it.
-    const trusted = known ? await this.trustDevice(tx, known) : null;
+    // Through Home Assistant it gets a new id, without a cookie: one without any would count as from before ids were kept.
+    const trusted = known || this.viaHomeAssistant(c) ? await this.trustDevice(tx, known) : null;
     await tx
       .update(authSessions)
       .set({ deviceId: trusted?.id ?? null })
@@ -409,6 +412,8 @@ export class Auth {
     const current = await this.currentSession(c);
     await this.db.transaction(async (tx) => {
       if (current) await requireLiveSession(tx, current);
+      // Login went on, or stopped being skipped, since the request was let in.
+      else if (skip && (await getSetting(tx, "login")) && !(await isOn(tx, "skipPasswordInHomeAssistant"))) throw new AuthError("Log in first", 401);
       // Kept for a later password, it would be skipped there without anyone asking for that.
       if (!(await getSetting(tx, "login"))) throw new AppError("Set a password first", 400);
       if (skip) this.requireUnlocked();
@@ -623,6 +628,13 @@ async function newSession(db: Conn, deviceId: string, device: string | null): Pr
 }
 
 const signDevice = (key: string, id: string) => createHmac("sha256", key).update(id).digest("base64url");
+
+/** Takes a cookie this answer already sets off it (a session renewed on the way in), so the answer never has two of that name. */
+function forgetAnswerCookie(c: Context, name: string): void {
+  const others = c.res.headers.getSetCookie().filter((cookie) => !cookie.startsWith(`${name}=`));
+  c.header("Set-Cookie", undefined);
+  for (const cookie of others) c.header("Set-Cookie", cookie, { append: true });
+}
 
 function cookieOptions(c: Context, network: NetworkOptions) {
   // Secure only over HTTPS (directly, or behind a trusted proxy): most home servers are plain HTTP.

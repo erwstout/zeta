@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { authSessions } from "../src/db/schema.ts";
 import type { AppOptions } from "../src/app.ts";
 import { testApp } from "./helpers.ts";
 
@@ -228,6 +229,32 @@ describe("through Home Assistant", () => {
       send("/api/auth/password", { method: "PUT", body: { password: "copper lantern tide", currentPassword }, headers });
     expect((await change()).status).toBe(403);
     expect((await change(PASSWORD)).status).toBe(200);
+  });
+
+  it("sets only the new session's cookie when an old one was due for renewal", async () => {
+    const { database, send, login, enter } = await setup();
+    await login();
+    const headers = { Cookie: cookieOf(await enter()) };
+    const inTenDays = new Date(Date.now() + 10 * 86_400_000).toISOString();
+    const age = () => database.db.update(authSessions).set({ expiresAt: inTenDays });
+    await age();
+    expect(cookieOf(await send("/api/library", { headers }))).toBe(headers.Cookie);
+    await age();
+    const res = await send("/api/auth/password", { method: "PUT", body: { password: "copper lantern tide", currentPassword: PASSWORD }, headers });
+    const changed = { Cookie: cookieOf(res) };
+    expect((await send("/api/library", { headers: changed })).status).toBe(200);
+    await age();
+    expect(cookieOf(await send("/api/auth/logout", { method: "POST", headers: changed }))).toBe("zeta_ha_session=");
+  });
+
+  it("keeps an id for its login after logging out the others", async () => {
+    const { database, send, login, enter } = await setup();
+    await login();
+    const headers = { Cookie: cookieOf(await enter()) };
+    await send("/api/auth/devices", { method: "DELETE", headers });
+    const [left, ...more] = await database.db.select().from(authSessions);
+    expect(more).toEqual([]);
+    expect(left!.deviceId).not.toBeNull();
   });
 
   it("lists every device, and can log out one or the others", async () => {
