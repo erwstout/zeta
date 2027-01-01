@@ -13,7 +13,7 @@ There are two ways to open ZETA:
 
 **Open web UI** shows ZETA inside Home Assistant. Turn on **Show in sidebar** on the app's page to keep it one tap away. This works wherever you can open Home Assistant, also away from home through Home Assistant Cloud or your own domain.
 
-Home Assistant's login is enough here: ZETA doesn't ask for its password. Only Home Assistant users who are administrators can open it, and they can see and change your whole library.
+Only Home Assistant users who are administrators can open it. Set a password in ZETA to have it asked here too, once per device. To skip it here, turn on **Skip the password in Home Assistant** in ZETA's Settings: every administrator can then see and change your whole library.
 
 ### At its own address
 
@@ -21,7 +21,7 @@ ZETA is also at `http://<your Home Assistant address>:9382`, on your home networ
 
 From inside Home Assistant, **Open in your browser** in ZETA's Settings takes you to this address. It only works while you're on your home network.
 
-Set a password in ZETA: without one, anyone on your network can open it here.
+Set a password in ZETA: without one, anyone on your network can open it here. ZETA keeps this login apart from the one inside Home Assistant.
 
 If ZETA says it doesn't answer to a name (such as `homeassistant.fritz.box`), open it by IP address or `homeassistant.local`, or add the name to **Allowed host names** below. This only matters while ZETA's login is off.
 

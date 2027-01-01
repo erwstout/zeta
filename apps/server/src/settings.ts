@@ -53,6 +53,8 @@ export interface SettingsMap {
    * `forgotten`: ids of devices logged out from Settings, whose cookies no longer count.
    */
   deviceKey: { key: string; forgotten?: string[] };
+  /** Home Assistant's login is enough to open ZETA there. Goes when login goes off. */
+  skipPasswordInHomeAssistant: { enabled: boolean };
   /** First-run setup finished. */
   onboarded: { at: string };
   /** Steam Web API key and SteamID64. */
@@ -119,6 +121,7 @@ const switchDefaults = {
   discoverUnreleased: true,
   hideVersions: false,
   updateAutoCheck: false,
+  skipPasswordInHomeAssistant: false,
 } as const satisfies Partial<Record<keyof SettingsMap, boolean>>;
 
 /** Whether one of those settings is on. */

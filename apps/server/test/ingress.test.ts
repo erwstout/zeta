@@ -19,6 +19,13 @@ function webDir() {
   return dir;
 }
 
+/** The one cookie an answer sets, as the browser sends it back. */
+function cookieOf(res: Response) {
+  const cookies = res.headers.getSetCookie();
+  expect(cookies).toHaveLength(1);
+  return cookies[0]!.split(";")[0]!;
+}
+
 interface Sender {
   address?: string;
   headers?: Record<string, string>;
@@ -50,18 +57,94 @@ async function setup(options: Partial<AppOptions> = {}) {
       .find((c) => c.startsWith("zeta_session="))!
       .split(";")[0]!;
   };
-  return { app, database, send, direct, login };
+  /** Logs in through Home Assistant, as `user`. */
+  const enter = (password = PASSWORD, user = "ann") => send("/api/auth/login", { method: "POST", body: { password }, headers: { "X-Remote-User-Id": user } });
+  /** Lets Home Assistant's login be enough there. */
+  const skip = async (Cookie: string) => send("/api/auth/home-assistant", { method: "PUT", body: { skipPassword: true }, headers: { Cookie } });
+  return { app, database, send, direct, login, enter, skip };
 }
 
 describe("through Home Assistant", () => {
-  it("needs no ZETA login", async () => {
-    const { send, direct, login } = await setup();
+  it("asks for ZETA's password", async () => {
+    const { send, login, enter } = await setup();
     await login();
+    expect((await send("/api/library")).status).toBe(401);
+    expect(await (await send("/api/auth")).json()).toMatchObject({ enabled: true, authenticated: false, homeAssistant: true });
+    expect((await enter("wrong")).status).toBe(401);
+    const res = await enter();
+    // Kept to ZETA's path: the rest of that address is Home Assistant's and its other apps'.
+    expect(res.headers.getSetCookie()[0]).toMatch(new RegExp(`^zeta_ha_session=[\\w-]+; Max-Age=\\d+; Path=${PATH}; HttpOnly; SameSite=Lax$`));
+    const headers = { Cookie: cookieOf(res) };
+    expect((await send("/api/library", { headers })).status).toBe(200);
+    expect(cookieOf(await send("/api/auth/logout", { method: "POST", headers }))).toBe("zeta_ha_session=");
+    expect((await send("/api/library", { headers })).status).toBe(401);
+  });
+
+  it("marks the cookie Secure when Home Assistant was opened over HTTPS", async () => {
+    const { send, login } = await setup();
+    await login();
+    const headers = { "X-Forwarded-Host": "ha.example.com", "X-Forwarded-Proto": "https" };
+    expect((await send("/api/auth/login", { method: "POST", body: { password: PASSWORD }, headers })).headers.getSetCookie()[0]).toContain("Secure");
+  });
+
+  it("keeps the login there and the one at ZETA's port apart", async () => {
+    const { send, direct, login, enter } = await setup();
+    const port = await login();
+    const inside = cookieOf(await enter());
+    expect((await send("/api/library", { headers: { Cookie: port } })).status).toBe(401);
+    expect((await direct("/api/library", { headers: { Cookie: inside } })).status).toBe(401);
+    // Browsers send both on the same host name. Logging out of one leaves the other.
+    const headers = { Cookie: `${inside}; ${port}` };
+    expect((await send("/api/library", { headers })).status).toBe(200);
+    await send("/api/auth/logout", { method: "POST", headers });
+    expect((await send("/api/library", { headers })).status).toBe(401);
+    expect((await direct("/api/library", { headers })).status).toBe(200);
+  });
+
+  it("counts wrong passwords per Home Assistant user, apart from ZETA's port", async () => {
+    const { direct, login, enter } = await setup();
+    await login();
+    for (let i = 0; i < 5; i++) expect((await enter("wrong", "bob")).status).toBe(401);
+    expect((await enter(PASSWORD, "bob")).status).toBe(429);
+    expect((await enter(PASSWORD, "ann")).status).toBe(200);
+    // Past the port's shared limit.
+    for (let i = 0; i < 30; i++) await direct("/api/auth/login", { method: "POST", body: { password: "wrong" }, address: `192.168.1.${i + 30}` });
+    expect((await direct("/api/auth/login", { method: "POST", body: { password: PASSWORD } })).status).toBe(429);
+    expect((await enter(PASSWORD, "ann")).status).toBe(200);
+  });
+
+  it("can skip the password there, once someone who is logged in says so", async () => {
+    const { send, direct, login, enter, skip } = await setup();
+    await login();
+    expect((await skip("")).status).toBe(401);
+    expect(await (await skip(cookieOf(await enter()))).json()).toMatchObject({ authenticated: true, skipPassword: true });
     expect((await send("/api/library")).status).toBe(200);
-    expect(await (await send("/api/auth")).json()).toMatchObject({ enabled: true, authenticated: true, homeAssistant: true });
+    expect(await (await send("/api/auth")).json()).toMatchObject({ enabled: true, authenticated: true, homeAssistant: true, skipPassword: true });
     // The port still asks for it.
+    expect(await (await direct("/api/auth")).json()).not.toHaveProperty("skipPassword");
     expect((await direct("/api/library")).status).toBe(401);
     expect(await (await direct("/api/auth")).json()).not.toHaveProperty("homeAssistant");
+    // Off again: without a login of its own, this visitor is asked too.
+    const off = await send("/api/auth/home-assistant", { method: "PUT", body: { skipPassword: false } });
+    expect(await off.json()).toMatchObject({ authenticated: false });
+    expect((await send("/api/library")).status).toBe(401);
+  });
+
+  it("forgets to skip the password when it is removed", async () => {
+    const { send, login, enter, skip } = await setup();
+    const noPassword = await skip("");
+    expect(noPassword.status).toBe(400);
+    await login();
+    await skip(cookieOf(await enter()));
+    await send("/api/auth/password", { method: "DELETE", body: { password: PASSWORD } });
+    await login();
+    expect((await send("/api/library")).status).toBe(401);
+  });
+
+  it("doesn't let a locked login be skipped", async () => {
+    const { login, enter, skip } = await setup({ lockLogin: true });
+    await login();
+    expect((await skip(cookieOf(await enter()))).status).toBe(403);
   });
 
   it("says where ZETA's own port is, on the local name Home Assistant was opened with", async () => {
@@ -81,8 +164,9 @@ describe("through Home Assistant", () => {
   });
 
   it("takes the header only from the Supervisor, in its own form, and as a Home Assistant app", async () => {
-    const { send, login } = await setup();
+    const { send, login, enter, skip } = await setup();
     await login();
+    await skip(cookieOf(await enter()));
     for (const address of ["172.30.32.1", "172.30.33.4", "127.0.0.1", "192.168.1.20", ""]) {
       expect((await send("/api/library", { address })).status, address).toBe(401);
     }
@@ -91,13 +175,15 @@ describe("through Home Assistant", () => {
       expect((await send("/api/library", { headers: { "X-Ingress-Path": path } })).status, path).toBe(401);
     }
     const docker = await setup({ homeAssistant: false });
-    await docker.login();
+    const port = await docker.login();
+    await docker.skip(port);
     expect((await docker.send("/api/library")).status).toBe(401);
   });
 
   it("doesn't count a request without a known sender", async () => {
-    const { app, login } = await setup();
+    const { app, login, enter, skip } = await setup();
     await login();
+    await skip(cookieOf(await enter()));
     expect((await app.request("/api/library", { headers: { "X-Ingress-Path": PATH } })).status).toBe(401);
   });
 
@@ -124,49 +210,48 @@ describe("through Home Assistant", () => {
     expect((await send("/api/auth/onboarded", { ...bare, headers: { ...bare.headers, "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
   });
 
-  it("never sets or removes a cookie: they would be Home Assistant's", async () => {
-    const { send, direct, login } = await setup();
+  it("sets one cookie at a time there: a Supervisor can drop the others", async () => {
+    const { send } = await setup();
     const on = await send("/api/auth/password", { method: "PUT", body: { password: PASSWORD } });
-    expect(await on.json()).toMatchObject({ enabled: true, authenticated: true, homeAssistant: true });
-    // The browser also sends a cookie it got at ZETA's own port.
-    const session = await (async () => {
-      const res = await direct("/api/auth/login", { method: "POST", body: { password: PASSWORD } });
-      return res.headers.getSetCookie()[0]!.split(";")[0]!;
-    })();
-    const headers = { Cookie: session };
-    const answers = [
-      on,
-      await send("/api/auth", { headers }),
-      await send("/api/auth/login", { method: "POST", body: { password: PASSWORD }, headers }),
-      await send("/api/auth/logout", { method: "POST", headers }),
-    ];
-    // Logging out there didn't end the port's session.
-    expect((await direct("/api/library", { headers })).status).toBe(200);
-    answers.push(await send("/api/auth/password", { method: "DELETE", body: { password: PASSWORD }, headers }));
-    for (const res of answers) {
-      expect(res.status).toBe(200);
-      expect(res.headers.getSetCookie()).toEqual([]);
-    }
-    await login();
+    const headers = { Cookie: cookieOf(on) };
+    expect((await send("/api/library", { headers })).status).toBe(200);
+    // And leaves those of ZETA's own port alone.
+    const off = await send("/api/auth/password", { method: "DELETE", body: { password: PASSWORD }, headers });
+    expect(cookieOf(off)).toBe("zeta_ha_session=");
   });
 
   it("asks for the current password before changing it", async () => {
-    const { send, login } = await setup();
+    const { send, login, enter } = await setup();
     await login();
-    const change = (currentPassword?: string) => send("/api/auth/password", { method: "PUT", body: { password: "copper lantern tide", currentPassword } });
+    const headers = { Cookie: cookieOf(await enter()) };
+    const change = (currentPassword?: string) =>
+      send("/api/auth/password", { method: "PUT", body: { password: "copper lantern tide", currentPassword }, headers });
     expect((await change()).status).toBe(403);
     expect((await change(PASSWORD)).status).toBe(200);
   });
 
-  it("lists the port's devices, and can log out one or all", async () => {
-    const { send, direct, login } = await setup();
-    const first = await login();
-    const second = (await direct("/api/auth/login", { method: "POST", body: { password: PASSWORD } })).headers.getSetCookie()[0]!.split(";")[0]!;
-    const list = (await (await send("/api/auth/devices", { headers: { Cookie: first } })).json()) as { id: string; current: boolean }[];
+  it("lists every device, and can log out one or the others", async () => {
+    const { send, direct, login, enter } = await setup();
+    const port = await login();
+    const first = cookieOf(await enter());
+    const headers = { Cookie: cookieOf(await enter()) };
+    const list = (await (await send("/api/auth/devices", { headers })).json()) as { id: string; current: boolean }[];
+    expect(list.map((d) => d.current)).toEqual([true, false, false]);
+    expect(await (await send(`/api/auth/devices/${list[1]!.id}`, { method: "DELETE", headers })).json()).toHaveLength(2);
+    expect(await (await send("/api/auth/devices", { method: "DELETE", headers })).json()).toHaveLength(1);
+    expect((await send("/api/library", { headers: { Cookie: first } })).status).toBe(401);
+    expect((await direct("/api/library", { headers: { Cookie: port } })).status).toBe(401);
+  });
+
+  it("can log out every device while the password is skipped", async () => {
+    const { send, direct, login, enter, skip } = await setup();
+    const port = await login();
+    const headers = { Cookie: cookieOf(await enter()) };
+    await skip(headers.Cookie);
+    const list = (await (await send("/api/auth/devices", { headers })).json()) as { current: boolean }[];
     expect(list.map((d) => d.current)).toEqual([false, false]);
-    expect(await (await send(`/api/auth/devices/${list[0]!.id}`, { method: "DELETE" })).json()).toHaveLength(1);
-    expect(await (await send("/api/auth/devices", { method: "DELETE" })).json()).toEqual([]);
-    for (const Cookie of [first, second]) expect((await direct("/api/library", { headers: { Cookie } })).status).toBe(401);
+    expect(await (await send("/api/auth/devices", { method: "DELETE", headers })).json()).toEqual([]);
+    expect((await direct("/api/library", { headers: { Cookie: port } })).status).toBe(401);
   });
 
   it("sends the page with every address under its path, also for deep links", async () => {

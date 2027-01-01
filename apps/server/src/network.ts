@@ -95,8 +95,9 @@ const SUPERVISOR = "172.30.32.2";
  * request, such as one to ZETA's own port.
  *
  * Home Assistant only passes on requests of a user it logged in, so these need
- * no ZETA login. That makes the check on the sender matter: anyone can send
- * the header. A request without a known sender never counts.
+ * no ZETA login if that is turned on in Settings, and its headers about the
+ * visitor are believed. That makes the check on the sender matter: anyone can
+ * send the header. A request without a known sender never counts.
  */
 export function ingressPath(c: Context<NodeEnv>, { homeAssistant }: NetworkOptions = {}): string | null {
   if (!homeAssistant || plainAddress(c.env?.incoming?.socket.remoteAddress ?? "") !== SUPERVISOR) return null;

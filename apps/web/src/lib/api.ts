@@ -46,18 +46,26 @@ export class ApiError extends Error {
   }
 }
 
+/** Home Assistant refused this, not ZETA (see isReconnecting). */
+class ReconnectingError extends ApiError {
+  constructor() {
+    super(401, { error: RECONNECTING });
+  }
+}
+
+/** ZETA refused this because this browser isn't logged in (any more). */
+export const isLoggedOut = (err: unknown) => err instanceof ApiError && err.status === 401 && !(err instanceof ReconnectingError);
+
 /** With React Query's growing delays (1 second, doubling up to 30): about RECONNECT_MS in all. */
 const RECONNECT_TRIES = 7;
 
 /**
  * Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own.
- * Through Home Assistant a 401 does change on its own, so that one is tried for longer.
+ * Home Assistant's own 401 does change on its own, so that one is tried for longer.
  * Nor after waiting for a ZETA that didn't answer: the message is overdue.
  */
 export const retryOnce = (count: number, err: unknown) =>
-  count < (err instanceof ApiError && isReconnecting(err.status) ? RECONNECT_TRIES : 1) &&
-  !(err instanceof ApiError && ((err.status === 401 && !isReconnecting(err.status)) || err.status === 404)) &&
-  !(err instanceof UnreachableError && err.waited);
+  count < (err instanceof ReconnectingError ? RECONNECT_TRIES : 1) && !isLoggedOut(err) && !isNotFound(err) && !(err instanceof UnreachableError && err.waited);
 
 /** The server answered that this doesn't exist (as opposed to not answering at all). */
 export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
@@ -78,9 +86,11 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
  */
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
-  if (isReconnecting(r.status)) throw new ApiError(r.status, { error: RECONNECTING });
-  // An error page from a proxy isn't JSON: the status alone will do.
-  if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
+  if (!r.ok) {
+    // An error page from a proxy isn't JSON: the status alone will do.
+    const body = apiErrorBodySchema.parse(await r.json().catch(() => ({})));
+    throw isReconnecting(r.status, body.error) ? new ReconnectingError() : new ApiError(r.status, body);
+  }
   try {
     return JSON.parse(await r.text(), withBase);
   } catch {

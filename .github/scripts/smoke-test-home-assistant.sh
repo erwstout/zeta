@@ -82,17 +82,22 @@ else
   echo "No sensors in this image: skipped"
 fi
 
-# Opened through Home Assistant: its login counts, but only when the Supervisor says so.
-ingress() { # <container that asks> <path>
+# Opened through Home Assistant: its login can be enough, but only when the Supervisor says so.
+ingress() { # <container that asks> <path> [<method> <JSON body> [<cookie>]]. Answers the status, the cookie it set and the body.
   docker exec "$1" node -e '
-    fetch(`http://zeta:8080${process.argv[1]}`, { headers: { "X-Ingress-Path": "/api/hassio_ingress/smoke" } })
-      .then(async (res) => console.log(res.status, await res.text()))' "$2"
+    const [path, method = "GET", body, cookie = ""] = process.argv.slice(1);
+    const headers = { "X-Ingress-Path": "/api/hassio_ingress/smoke", "Content-Type": "application/json", cookie };
+    fetch(`http://zeta:8080${path}`, { method, body, headers })
+      .then(async (res) => console.log(res.status, res.headers.getSetCookie().map((c) => c.split(";")[0]).join(), await res.text()))' "${@:2}"
 }
 if grep -q '"homeAssistant":true' <<< "$(ingress "$name-supervisor" /api/auth)"; then
   grep -q '"ownAddress":"http://homeassistant.local:9382"' <<< "$(ingress "$name-supervisor" /api/auth)" || fail "ZETA doesn't know its own address"
   curl -fsS -X PUT -H 'Content-Type: application/json' -d '{"password":"violin ember dusk"}' http://localhost:9382/api/auth/password
   echo
-  grep -q '^200 ' <<< "$(ingress "$name-supervisor" /api/settings)" || fail "Home Assistant's login doesn't count"
+  grep -q '^401 ' <<< "$(ingress "$name-supervisor" /api/settings)" || fail "ZETA doesn't ask for its password in Home Assistant"
+  cookie=$(ingress "$name-supervisor" /api/auth/login POST '{"password":"violin ember dusk"}' | cut -d' ' -f2)
+  grep -q '^200 ' <<< "$(ingress "$name-supervisor" /api/auth/home-assistant PUT '{"skipPassword":true}' "$cookie")" || fail "can't log in through Home Assistant"
+  grep -q '^200 ' <<< "$(ingress "$name-supervisor" /api/settings)" || fail "the password isn't skipped in Home Assistant"
   grep -q '^401 ' <<< "$(ingress "$name" /api/settings)" || fail "another sender got in as Home Assistant"
   [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Ingress-Path: /api/hassio_ingress/smoke' http://localhost:9382/api/settings)" = 401 ] || fail "ZETA's port got in as Home Assistant"
   grep -q 'src="/api/hassio_ingress/smoke/assets/' <<< "$(ingress "$name-supervisor" /library)" || fail "the page isn't under Home Assistant's path"

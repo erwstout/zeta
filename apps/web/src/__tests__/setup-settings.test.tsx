@@ -93,15 +93,39 @@ describe("login", () => {
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
-  it("has nothing to log out of through Home Assistant, but lists the devices at ZETA's own address", async () => {
-    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true, homeAssistant: true }, devices: devices.map((d) => ({ ...d, current: false })) });
+  it("asks for the password in Home Assistant too, until told to skip it there", async () => {
+    const state = fakeApi({ auth: { enabled: true, authenticated: false, onboarded: true, homeAssistant: true }, devices });
+    renderAt("/settings");
+    await userEvent.type(await screen.findByLabelText("Password"), state.password);
+    await userEvent.click(screen.getByRole("button", { name: "Log in" }));
+    const skip = await screen.findByRole("switch", { name: "Skip the password in Home Assistant" });
+    expect(skip).not.toBeChecked();
+    expect(screen.getByText("This device")).toBeInTheDocument();
+    await userEvent.click(skip);
+    expect(await screen.findByText(/Here, Home Assistant's login is enough/)).toBeInTheDocument();
+    expect(skip).toBeChecked();
+    expect(screen.queryByText("This device")).not.toBeInTheDocument();
+  });
+
+  it("has nothing to log out of when the password is skipped, and asks for it once that is turned off", async () => {
+    fakeApi({
+      auth: { enabled: true, authenticated: true, onboarded: true, homeAssistant: true, skipPassword: true },
+      devices: devices.map((d) => ({ ...d, current: false })),
+    });
     renderAt("/settings");
     expect(await screen.findByRole("button", { name: "Log out Firefox on Windows" })).toBeInTheDocument();
-    expect(screen.getByText(/Here, Home Assistant's login counts/)).toBeInTheDocument();
     expect(screen.queryByText("This device")).not.toBeInTheDocument();
-    expect(screen.getByText("All devices")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Log out all" }));
     expect(await screen.findByText("Every device is logged out")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Skip the password in Home Assistant" }));
+    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+  });
+
+  it("offers to skip the password only in Home Assistant, with a password set", async () => {
+    fakeApi({ auth: { enabled: true, authenticated: true, onboarded: true }, devices });
+    renderAt("/settings");
+    await screen.findByText("This device");
+    expect(screen.queryByText("Skip the password in Home Assistant")).not.toBeInTheDocument();
   });
 
   it("links to ZETA's own address through Home Assistant", async () => {

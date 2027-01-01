@@ -1,5 +1,5 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
-import { ApiError, keys, retryOnce } from "./lib/api.ts";
+import { isLoggedOut, keys, retryOnce } from "./lib/api.ts";
 import { BASE } from "./lib/base.ts";
 import { createPageMotion } from "./lib/pageMotion.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
@@ -130,10 +130,10 @@ const routeTree = rootRoute.addChildren([
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
 export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   // A 401 means the session ended (expired, or signed out elsewhere):
-  // re-check login so the app shows the login screen. Not through Home
-  // Assistant (BASE): a 401 is its own there, and checking login gets one too.
+  // re-check login so the app shows the login screen. Not for Home Assistant's
+  // own 401: checking login gets one too.
   const onError = (err: Error) => {
-    if (!BASE && err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
+    if (isLoggedOut(err)) void client.invalidateQueries({ queryKey: keys.auth });
   };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
