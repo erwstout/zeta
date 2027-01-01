@@ -116,8 +116,10 @@ export interface AuthStatus {
   authenticated: boolean;
   /** First-run setup is done (or skipped). */
   onboarded: boolean;
-  /** Opened through Home Assistant, whose login counts here: there is no session to log out of. */
+  /** Opened through Home Assistant. */
   homeAssistant?: true;
+  /** Opened through Home Assistant, whose login is enough here. Without it, ZETA asks for its password there too. */
+  skipPassword?: true;
   /** Opened through Home Assistant: where ZETA itself is on the home network. Missing when its port is off or unknown. */
   ownAddress?: string;
   /** The password can't be changed or turned off, nor other devices logged out (ZETA_LOCK_LOGIN, for a demo whose password is shared). */
@@ -138,6 +140,9 @@ export interface LoggedInDevice {
 
 /** The current password: to log in, or to turn login off. */
 export const currentPasswordSchema = z.object({ password: z.string().min(1).max(MAX_PASSWORD_LENGTH) });
+
+/** Whether Home Assistant's login is enough to open ZETA there. */
+export const skipPasswordSchema = z.object({ skipPassword: z.boolean() });
 
 /** Turn login on, or change the password. `currentPassword` is required when login is already on. */
 export const setPasswordSchema = z.object({

@@ -44,11 +44,19 @@ describe("under Home Assistant's path", () => {
   });
 
   it("waits for Home Assistant to renew its login", async () => {
-    const refused = await app.api.readRaw(Response.json({}, { status: 401 })).catch((err: unknown) => err);
+    const refused = await app.api.readRaw(new Response("401: Unauthorized", { status: 401 })).catch((err: unknown) => err);
     expect(refused).toMatchObject({ status: 401, message: expect.stringContaining("Home Assistant is reconnecting") });
     // React Query waits 1, 2, 4, 8, 16 and 30 seconds between these.
     expect([0, 5, 6, 7].map((count) => app.api.retryOnce(count, refused))).toEqual([true, true, true, false]);
     expect(app.api.retryOnce(1, new app.api.ApiError(500))).toBe(false);
+    expect(app.api.isLoggedOut(refused)).toBe(false);
+  });
+
+  it("knows ZETA's own login that ran out from Home Assistant's", async () => {
+    const loggedOut = await app.api.readRaw(Response.json({ error: "Log in first" }, { status: 401 })).catch((err: unknown) => err);
+    expect(loggedOut).toMatchObject({ status: 401, message: "Log in first" });
+    expect(app.api.isLoggedOut(loggedOut)).toBe(true);
+    expect(app.api.retryOnce(0, loggedOut)).toBe(false);
   });
 
   it("loads a part of the app only once Home Assistant lets us in", async () => {

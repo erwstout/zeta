@@ -290,6 +290,12 @@ export function fakeApi({
       state.devices = state.devices.filter((d) => !p.endsWith(`/${d.id}`));
       return Response.json(state.devices);
     }
+    if (p === "/api/auth/home-assistant") {
+      const { skipPassword } = body as { skipPassword: boolean };
+      // Without a login of its own, turning it off asks for the password.
+      state.auth = { ...state.auth, skipPassword: skipPassword || undefined, authenticated: skipPassword || state.devices.some((d) => d.current) };
+      return Response.json(state.auth);
+    }
     if (p === "/api/settings" && method === "PATCH") Object.assign(state.settings, body);
     if (p === "/api/settings") return Response.json(state.settings);
     if (p === "/api/data/backups" && method === "POST") {

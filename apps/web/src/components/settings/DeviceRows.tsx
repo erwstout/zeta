@@ -20,7 +20,7 @@ function detailsOf(d: LoggedInDevice) {
 }
 
 export interface DeviceRowsProps {
-  /** Log out of this browser. Left out when it has no login of its own (through Home Assistant). */
+  /** Log out of this browser. Left out when it has no login of its own (Home Assistant's is enough). */
   onLogout?: () => void;
   loggingOut: boolean;
 }

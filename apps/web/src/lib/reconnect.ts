@@ -3,11 +3,12 @@ import { BASE } from "./base.ts";
 import { SIGN_OF_LIFE } from "./reach.ts";
 
 /**
- * Through Home Assistant (BASE), a 401 is never ZETA's: Home Assistant's own
- * pass for this page ran out. Its page renews that every minute, but not while
- * a phone sleeps, so right after waking everything is refused for a while.
+ * Through Home Assistant (BASE), a 401 can be Home Assistant's own: its pass
+ * for this page ran out. Its page renews that every minute, but not while a
+ * phone sleeps, so right after waking everything is refused for a while.
+ * ZETA's 401 ("Log in first") says why in JSON; Home Assistant's is plain text.
  */
-export const isReconnecting = (status: number) => BASE !== "" && status === 401;
+export const isReconnecting = (status: number, zetaSays?: string) => BASE !== "" && status === 401 && !zetaSays;
 
 /** The second half is for a ZETA opened outside Home Assistant's page, where nothing renews the pass. */
 export const RECONNECTING = "Home Assistant is reconnecting. Try again in a minute, or open ZETA from Home Assistant again.";
@@ -18,7 +19,7 @@ const ASK_EVERY_MS = 2_000;
 /** A phone that just woke can get no answer and no error for minutes: stop waiting for one after this long. */
 const ANSWER_MS = 5_000;
 
-/** Whether Home Assistant refuses us now. No answer isn't a refusal: what comes next finds out, as it does at ZETA's own address. */
+/** Whether Home Assistant refuses us now: ZETA itself gives this file to anyone. No answer isn't a refusal: what comes next finds out, as it does at ZETA's own address. */
 async function isRefused(): Promise<boolean> {
   // Not AbortSignal.timeout: older iPhones don't have it.
   const stop = new AbortController();
