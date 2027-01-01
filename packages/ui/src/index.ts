@@ -6,6 +6,7 @@ export * from "./theme/ThemeProvider";
 export { cn } from "./lib/utils";
 export { formatMinutes, hoursText, parseHours } from "./lib/format";
 export { landedReel, type ReelGame, type ReelRun, restingReel, type Rng, spinReel } from "./lib/reel";
+export { retryPictures } from "./lib/brokenPictures";
 export { reducedMotion } from "./lib/reducedMotion";
 export { useListMotion } from "./lib/useListMotion";
 export { useSettling } from "./lib/useSettling";

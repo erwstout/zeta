@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -28,6 +28,7 @@ import {
   hoursText,
   parseHours,
   type GameSummary,
+  retryPictures,
 } from "../index";
 
 const games: GameSummary[] = [
@@ -70,6 +71,10 @@ describe("atoms", () => {
     fireEvent.error(container.querySelector("img")!);
     expect(container.querySelector("img")).not.toBeInTheDocument();
     expect(screen.getByTestId("placeholder-art")).toBeInTheDocument();
+    // Whatever kept it from loading is over.
+    act(() => retryPictures());
+    expect(container.querySelector("img")).toBeInTheDocument();
+    expect(screen.queryByTestId("placeholder-art")).not.toBeInTheDocument();
   });
 
   it("NativeSelect shows a placeholder that can't be picked, then reports a pick", async () => {

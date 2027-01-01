@@ -1,5 +1,6 @@
 import type { PasswordStrength } from "@zeta/shared";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { loadPart } from "./reconnect.ts";
 
 type PasswordModule = typeof import("@zeta/shared/password");
 
@@ -9,7 +10,7 @@ let loading: Promise<PasswordModule> | undefined;
  * is set. A failed load is forgotten, so the next call tries again.
  */
 export function loadPasswordModule(): Promise<PasswordModule> {
-  loading ??= import("@zeta/shared/password").catch((err: unknown) => {
+  loading ??= loadPart(() => import("@zeta/shared/password")).catch((err: unknown) => {
     loading = undefined;
     throw err;
   });

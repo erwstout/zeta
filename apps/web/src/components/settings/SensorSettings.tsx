@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SensorsStatus } from "@zeta/shared";
-import { Banner } from "@zeta/ui";
-import { api, keys, read, sensorsQuery, writeAnswer } from "../../lib/api.ts";
+import { Banner, Button, SettingRow } from "@zeta/ui";
+import { api, authQuery, keys, read, sensorsQuery, writeAnswer } from "../../lib/api.ts";
 import { useLateError } from "../../lib/useLateError.ts";
 import { ErrorBanner } from "../ErrorBanner.tsx";
 import { PartFailed } from "../QueryView.tsx";
@@ -31,6 +31,7 @@ export function SensorSettings() {
   return (
     <Section title="Home Assistant">
       <Rows>
+        <OwnAddressRow />
         <SwitchRow
           title="Sensors"
           hint={s?.enabled ? connectionHint(s) : s?.removing ? removingHint(s) : `Off by default. ${WHAT} ${PRIVACY}`}
@@ -48,6 +49,30 @@ export function SensorSettings() {
       )}
       <ErrorBanner error={toggle.error} />
     </Section>
+  );
+}
+
+/** A way out of Home Assistant's window, to ZETA's own port. Only there when opened through Home Assistant. */
+function OwnAddressRow() {
+  const address = useQuery(authQuery()).data?.ownAddress;
+  if (!address) return null;
+  return (
+    <SettingRow
+      title="Open in your browser"
+      hint={
+        <>
+          Only works on your home network.
+          <span className="block break-words">{address}</span>
+        </>
+      }
+      trailing={
+        <Button size="sm" asChild>
+          <a href={address} target="_blank" rel="noreferrer">
+            Open
+          </a>
+        </Button>
+      }
+    />
   );
 }
 

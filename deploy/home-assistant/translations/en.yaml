@@ -13,4 +13,4 @@ configuration:
       Forgot your password? Turn this on, save and restart ZETA. Login is then
       off. Set a new password in ZETA's Settings, then turn this off again.
 network:
-  8080/tcp: The port you open ZETA on
+  8080/tcp: The port of ZETA's own address. Not needed to open it in Home Assistant

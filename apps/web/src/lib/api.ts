@@ -15,10 +15,12 @@ import {
 } from "@zeta/shared";
 import { type ClientResponse, hc } from "hono/client";
 import type { SuccessStatusCode } from "hono/utils/http-status";
+import { BASE, withBase } from "./base.ts";
 import { reachingFetch, UnreachableError, whileReachable } from "./reach.ts";
+import { isReconnecting, RECONNECTING } from "./reconnect.ts";
 
 /** Where the API lives. Raw fetches (multipart, query strings) build on it too. */
-const API_BASE = "/api";
+const API_BASE = `${BASE}/api`;
 
 /**
  * Typed client for the ZETA API. Request and response types come straight
@@ -44,12 +46,18 @@ export class ApiError extends Error {
   }
 }
 
+/** With React Query's growing delays (1 second, doubling up to 30): about RECONNECT_MS in all. */
+const RECONNECT_TRIES = 7;
+
 /**
  * Retry once, but not a refused session (401) or something that isn't there (404): those won't change on their own.
+ * Through Home Assistant a 401 does change on its own, so that one is tried for longer.
  * Nor after waiting for a ZETA that didn't answer: the message is overdue.
  */
 export const retryOnce = (count: number, err: unknown) =>
-  count < 1 && !(err instanceof ApiError && (err.status === 401 || err.status === 404)) && !(err instanceof UnreachableError && err.waited);
+  count < (err instanceof ApiError && isReconnecting(err.status) ? RECONNECT_TRIES : 1) &&
+  !(err instanceof ApiError && ((err.status === 401 && !isReconnecting(err.status)) || err.status === 404)) &&
+  !(err instanceof UnreachableError && err.waited);
 
 /** The server answered that this doesn't exist (as opposed to not answering at all). */
 export const isNotFound = (err: unknown) => err instanceof ApiError && err.status === 404;
@@ -70,10 +78,11 @@ type Endpoint = (...args: never[]) => Promise<ClientResponse<unknown, number, st
  */
 async function parse(r: Response | ClientResponse<unknown>): Promise<unknown> {
   if (r.status === 204) return undefined;
+  if (isReconnecting(r.status)) throw new ApiError(r.status, { error: RECONNECTING });
   // An error page from a proxy isn't JSON: the status alone will do.
   if (!r.ok) throw new ApiError(r.status, apiErrorBodySchema.parse(await r.json().catch(() => ({}))));
   try {
-    return await r.json();
+    return JSON.parse(await r.text(), withBase);
   } catch {
     // Cut off on the way, or not from ZETA (a proxy's login page). Never pass it on as an empty answer.
     throw new Error("ZETA's answer didn't arrive in full. Check your connection and try again.");

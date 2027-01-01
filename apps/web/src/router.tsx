@@ -1,9 +1,11 @@
 import { type DefaultOptions, MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { ApiError, keys, retryOnce } from "./lib/api.ts";
+import { BASE } from "./lib/base.ts";
 import { createPageMotion } from "./lib/pageMotion.ts";
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, type RouterHistory } from "@tanstack/react-router";
 import { AppShell } from "./AppShell.tsx";
 import { UnreachableError } from "./lib/reach.ts";
+import { loadPart } from "./lib/reconnect.ts";
 import { pathId } from "./lib/nav.ts";
 import { ErrorPage } from "./routes/ErrorPage.tsx";
 import { GamePage } from "./routes/GamePage.tsx";
@@ -12,6 +14,7 @@ import { LibraryPage, validateLibrarySearch } from "./routes/LibraryPage.tsx";
 import { LogPage, validateLogSearch } from "./routes/LogPage.tsx";
 import { validateDiscoverSearch } from "./lib/discoverFilter.ts";
 import { validateStatsSearch } from "./lib/stats.ts";
+import { PendingPage } from "./routes/PendingPage.tsx";
 import { UnownedGamePage } from "./routes/UnownedGamePage.tsx";
 import { NotFoundPage } from "./routes/NotFoundPage.tsx";
 
@@ -54,7 +57,7 @@ const unownedGameRoute = createRoute({
 const upNextRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/up-next",
-  component: lazyRouteComponent(() => import("./routes/UpNextPage.tsx"), "UpNextPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/UpNextPage.tsx")), "UpNextPage"),
 });
 
 // Lazy: Discover is its own screen and pulls in its sheets.
@@ -62,7 +65,7 @@ const discoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/discover",
   validateSearch: validateDiscoverSearch,
-  component: lazyRouteComponent(() => import("./routes/DiscoverPage.tsx"), "DiscoverPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/DiscoverPage.tsx")), "DiscoverPage"),
 });
 
 // Lazy: its charts are only needed here.
@@ -70,7 +73,7 @@ const statsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/stats",
   validateSearch: validateStatsSearch,
-  component: lazyRouteComponent(() => import("./routes/StatsPage.tsx"), "StatsPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/StatsPage.tsx")), "StatsPage"),
 });
 
 const logRoute = createRoute({
@@ -86,27 +89,27 @@ const logRoute = createRoute({
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/settings",
-  component: lazyRouteComponent(() => import("./routes/SettingsPage.tsx"), "SettingsPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/SettingsPage.tsx")), "SettingsPage"),
 });
 
 // Lazy: imports are rare, so their screens load only when opened.
 const importRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import",
-  component: lazyRouteComponent(() => import("./routes/ImportPage.tsx"), "ImportPage"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/ImportPage.tsx")), "ImportPage"),
 });
 
 const importJobRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/import/$jobId",
-  component: lazyRouteComponent(() => import("./routes/ImportJobPage.tsx"), "ImportJobRoute"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/ImportJobPage.tsx")), "ImportJobRoute"),
 });
 
 // Lazy: guides are read once in a while.
 const guideRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/guides/$slug",
-  component: lazyRouteComponent(() => import("./routes/GuidePage.tsx"), "GuideRoute"),
+  component: lazyRouteComponent(() => loadPart(() => import("./routes/GuidePage.tsx")), "GuideRoute"),
 });
 
 const routeTree = rootRoute.addChildren([
@@ -127,9 +130,10 @@ const routeTree = rootRoute.addChildren([
 /** App defaults; tests pass overrides (e.g. `{ retry: false }`). */
 export function createQueryClient(queries: DefaultOptions["queries"] = {}) {
   // A 401 means the session ended (expired, or signed out elsewhere):
-  // re-check login so the app shows the login screen.
+  // re-check login so the app shows the login screen. Not through Home
+  // Assistant (BASE): a 401 is its own there, and checking login gets one too.
   const onError = (err: Error) => {
-    if (err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
+    if (!BASE && err instanceof ApiError && err.status === 401) void client.invalidateQueries({ queryKey: keys.auth });
   };
   const client: QueryClient = new QueryClient({
     queryCache: new QueryCache({ onError }),
@@ -165,8 +169,10 @@ export function createAppRouter({ history }: { history?: RouterHistory } = {}) {
   const motion = createPageMotion();
   const router = createRouter({
     routeTree,
+    basepath: BASE || "/",
     history,
     defaultErrorComponent: ErrorPage,
+    defaultPendingComponent: BASE ? PendingPage : undefined,
     defaultPreload: "intent",
     scrollRestoration: true,
     defaultViewTransition: motion.viewTransition,

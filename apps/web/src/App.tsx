@@ -4,11 +4,12 @@ import { applyTheme, ThemeProvider, ToastProvider, useTheme, Wordmark } from "@z
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { authQuery, settingsQuery } from "./lib/api.ts";
 import { rememberedTheme, rememberPaint, rememberTheme } from "./lib/rememberedTheme.ts";
+import { loadPart } from "./lib/reconnect.ts";
 import type { AppRouter } from "./router.tsx";
 import { LoginScreen } from "./setup/LoginScreen.tsx";
 
 /** Shown once per server, so it isn't part of the main bundle. */
-const Onboarding = lazy(() => import("./setup/Onboarding.tsx").then((m) => ({ default: m.Onboarding })));
+const Onboarding = lazy(() => loadPart(() => import("./setup/Onboarding.tsx")).then((m) => ({ default: m.Onboarding })));
 
 export interface AppProps {
   router: AppRouter;
@@ -58,7 +59,7 @@ function Gate({ router }: { router: AppRouter }) {
   if (s?.onboarded === false) {
     return (
       <Suspense fallback={<Starting />}>
-        <Onboarding loginEnabled={s.enabled} loginLocked={s.locked} onDone={(to) => void router.navigate({ to })} />
+        <Onboarding loginEnabled={s.enabled} loginLocked={s.locked} viaHomeAssistant={s.homeAssistant} onDone={(to) => void router.navigate({ to })} />
       </Suspense>
     );
   }
