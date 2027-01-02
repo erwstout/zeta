@@ -14,11 +14,11 @@
   "dependencies": {
     "@dnd-kit/dom": "^0.5.4",
     "@dnd-kit/react": "^0.5.4",
-    "@tanstack/react-query": "^5.108.9",
-    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-router": "^1.172.1",
     "@zeta/shared": "workspace:*",
     "@zeta/ui": "workspace:*",
-    "hono": "^5.0.5",
+    "hono": "^5.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
